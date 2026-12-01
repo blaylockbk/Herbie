@@ -13,6 +13,7 @@ import json
 import logging
 import os
 import subprocess
+import tempfile
 import urllib.request
 import warnings
 from datetime import datetime, timedelta
@@ -92,6 +93,12 @@ def download_with_requests(
             # mimic urllib reporthook(count, blocksize, totalsize)
             if reporthook and verbose:
                 reporthook(downloaded // chunk_size, chunk_size, total)
+
+    # A connection that closes early can end the loop without an error.
+    # Content-Length is the size on the wire, so only compare it when the
+    # response is not compressed.
+    if total and "content-encoding" not in response.headers and downloaded != total:
+        raise OSError(f"Incomplete download: got {downloaded} of {total} bytes")
 
 
 def wgrib2_idx(grib2filepath: Path | str) -> str:
@@ -1099,7 +1106,9 @@ class Herbie:
             idx_df = self.inventory(search).copy()
 
             if len(idx_df) == 0:
-                return
+                return 0
+
+            written = 0
 
             idx_df["download_groups"] = idx_df.grib_message.diff().ne(1).cumsum()
 
@@ -1174,10 +1183,30 @@ class Herbie:
 
                         data = response.content
 
+                        # Content-Range says which bytes the server sent, so a
+                        # short body is caught instead of saved as complete.
+                        # (The index end_byte is not used here because some
+                        # index formats point one byte past the message.)
+                        content_range = response.headers.get("Content-Range", "")
+                        sent = content_range.removeprefix("bytes ").split("/")[0]
+                        first, sep, last = sent.partition("-")
+                        if (
+                            sep
+                            and first.isdigit()
+                            and last.isdigit()
+                            and "content-encoding" not in response.headers
+                        ):
+                            expected = int(last) - int(first) + 1
+                            if len(data) != expected:
+                                raise OSError(
+                                    f"Incomplete subset: got {len(data)} of {expected} bytes"
+                                )
+
                     # Write or append to output file
                     mode = "wb" if i == 1 else "ab"
                     with open(outFile, mode) as f:
                         f.write(data)
+                    written += 1
 
                     if verbose:
                         print(
@@ -1189,8 +1218,7 @@ class Herbie:
                         print(f"  ✗ Failed to process: {e}")
                     raise RuntimeError(f"Processing failed: {e}") from e
 
-            if verbose:
-                print(f"💾 Saved the subset to {outFile}")
+            return written
 
         # TODO: Remove this eventually
         if searchString is not None:
@@ -1275,10 +1303,48 @@ class Herbie:
         # ===============
         # Do the Download
         # ===============
-        if search in [None, ":"] or self.idx is None:
-            # Download the full file from remote source
-            download_with_requests(self.grib, outFile, _reporthook, verbose=verbose)
+        # Write to a temporary ".part" file and only move it to outFile when
+        # the download finishes. If a download fails partway, an incomplete
+        # file left at outFile would be skipped as "Already have local copy"
+        # on the next call, and the missing data would go unnoticed. The
+        # name is unique per call so two downloads of the same file never
+        # share (or remove) each other's temporary file.
+        fd, part = tempfile.mkstemp(
+            dir=outFile.parent, prefix=f"{outFile.name}.", suffix=".part"
+        )
+        os.close(fd)
+        partFile = Path(part)
+        full_file = search in [None, ":"] or self.idx is None
 
+        try:
+            if full_file:
+                # Download the full file from remote source
+                download_with_requests(
+                    self.grib, partFile, _reporthook, verbose=verbose
+                )
+                wrote = True
+            else:
+                # Download a subset of the file
+                wrote = subset(search, partFile, verbose=verbose) > 0
+
+            if wrote:
+                partFile.replace(outFile)
+            else:
+                # Nothing matched the search, so nothing was written.
+                partFile.unlink()
+        except BaseException:
+            # Remove the incomplete file so the next call starts fresh. A
+            # failed cleanup must not hide the original error.
+            try:
+                partFile.unlink(missing_ok=True)
+            except OSError:
+                log.warning(f"Could not remove incomplete download {partFile}")
+            raise
+
+        if not wrote:
+            return outFile
+
+        if full_file:
             original_source = self.grib
 
             self.grib = outFile
@@ -1288,10 +1354,8 @@ class Herbie:
                 print(
                     f"✅ Success! Downloaded {self.model.upper()} from \033[38;5;202m{self.grib_source:20s}\033[0m\n\tsrc: {original_source}\n\tdst: {outFile}"
                 )
-
-        else:
-            # Download a subset of the file
-            subset(search, outFile, verbose=verbose)
+        elif verbose:
+            print(f"💾 Saved the subset to {outFile}")
 
         return outFile
 
