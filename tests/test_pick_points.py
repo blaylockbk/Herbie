@@ -380,6 +380,45 @@ class TestPickPointsEdgeCases:
         # Should still work, just pick nearest valid point
         assert not np.isnan(result.a.item())
 
+    def test_weighted_with_nans_in_grid(self):
+        """Test weighted interpolation skips NaN neighbors and preserves all-NaN."""
+        ds = xr.Dataset(
+            {
+                "partial": (
+                    ["latitude", "longitude"],
+                    [[100.0, 100.0], [np.nan, np.nan]],
+                ),
+                "all_nan": (
+                    ["latitude", "longitude"],
+                    [[np.nan, np.nan], [np.nan, np.nan]],
+                ),
+                "exact_nan": (
+                    ["latitude", "longitude"],
+                    [[np.nan, 20.0], [30.0, 40.0]],
+                ),
+            },
+            coords={
+                "latitude": (["latitude"], [45.0, 46.0]),
+                "longitude": (["longitude"], [100.0, 101.0]),
+            },
+        )
+
+        # Interior point: partial has 2 valid neighbors of 100.0 and 2 NaN neighbors
+        center = pd.DataFrame({"latitude": [45.5], "longitude": [100.5]})
+        res_center = ds.herbie.pick_points(
+            center, method="weighted", k=4, use_cached_tree=False
+        )
+        np.testing.assert_allclose(res_center.partial.item(), 100.0)
+        assert np.isnan(res_center.all_nan.item())
+
+        # Exact match on a NaN cell should stay NaN, not return 0
+        corner = pd.DataFrame({"latitude": [45.0], "longitude": [100.0]})
+        res_corner = ds.herbie.pick_points(
+            corner, method="weighted", k=4, use_cached_tree=False
+        )
+        assert np.isnan(res_corner.exact_nan.item())
+        np.testing.assert_allclose(res_corner.partial.item(), 100.0)
+
     def test_dataframe_index_independence(self):
         """Test that non-standard DataFrame indices don't break things."""
         ds = xr.Dataset(
