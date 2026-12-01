@@ -48,6 +48,7 @@ AZURE_SAS_SIGN_ENDPOINT = (
     "https://planetarycomputer.microsoft.com/api/sas/v1/sign?href="
 )
 
+
 # Location of wgrib2 command, if it exists. Required to make missing idx files.
 wgrib2 = which("wgrib2")
 
