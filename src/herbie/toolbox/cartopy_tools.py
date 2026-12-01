@@ -553,7 +553,7 @@ def state_polygon(
     else:
         URL = f"https://raw.githubusercontent.com/johan/world.geo.json/master/countries/{country.upper()}.geo.json"
 
-    f = requests.get(URL)
+    f = requests.get(URL, timeout=30)
 
     features = f.json()["features"]
     poly = sgeom.GeometryCollection(
