@@ -442,14 +442,13 @@ def compute_weighted_mean(k_points: list[xr.Dataset]) -> xr.Dataset:
         # Override weights for exact match cases
         weights = xr.where(is_exact_match, exact_mask.astype(float), weights)
 
-    # Compute weighted average for DATA VARIABLES (reduces k dimension)
-    sum_of_weights = weights.sum(dim="k")
-
-    # Build result dataset with only data variables reduced
-    result_data_vars = {}
-    for var_name in combined.data_vars:
-        weighted_sum = (combined[var_name] * weights).sum(dim="k")
-        result_data_vars[var_name] = weighted_sum / sum_of_weights
+    # Build result dataset with only data variables reduced, excluding NaN
+    # values from both numerator and denominator weights.
+    clean_weights = weights.fillna(0.0)
+    result_data_vars = {
+        var_name: combined[var_name].weighted(clean_weights).mean(dim="k")
+        for var_name in combined.data_vars
+    }
 
     result = xr.Dataset(result_data_vars)
 
