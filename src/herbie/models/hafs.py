@@ -18,12 +18,12 @@ class Storms:
         storms = {}
         for subdir in ("inphfsb/", "inphfsa/"):
             url = base_url + subdir
-            response = requests.get(url)
+            response = requests.get(url, timeout=30)
             if not response.ok:
                 continue
             messages = set(re.findall(r"message\d+", response.text))
             for message in messages:
-                msg_response = requests.get(url + message)
+                msg_response = requests.get(url + message, timeout=30)
                 if not msg_response.ok:
                     continue
                 text = msg_response.text.strip()
