@@ -112,9 +112,40 @@ def test_EasyMap_mario_theme_uses_green_lakes_and_rivers():
         plt.close(fig)
 
 
+def test_EasyMap_grey_is_an_alias_for_gray():
+    gray = EasyMap(theme="gray", add_coastlines=False)
+    grey = EasyMap(theme="grey", add_coastlines=False)
+
+    assert gray.theme_dict is grey.theme_dict
+
+
+def test_EasyMap_black_theme_uses_near_black_land_and_white_edges():
+    map_ = EasyMap(theme="black", add_coastlines=False)
+
+    assert map_.theme_dict["land"] == ".02"
+    assert map_.kwargs["edgecolor"] == "#ffffff"
+
+
+def test_EasyMap_black_white_theme_uses_white_ocean():
+    map_ = EasyMap(theme="black_white", add_coastlines=False)
+
+    assert map_.theme_dict["water"] == "#ffffff"
+    assert map_.theme_dict["facecolor"] == "#ffffff"
+
+
 @pytest.mark.parametrize(
     "theme",
-    ["print", "high_contrast", "ocean", "mono", "retro", "night", "candy"],
+    [
+        "print",
+        "high_contrast",
+        "ocean",
+        "mono",
+        "retro",
+        "night",
+        "candy",
+        "black",
+        "black_white",
+    ],
 )
 def test_EasyMap_accepts_additional_themes(theme):
     fig = plt.figure()

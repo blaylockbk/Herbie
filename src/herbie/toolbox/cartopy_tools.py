@@ -62,6 +62,8 @@ EasyMapTheme = Literal[
     "dark",
     "grey",
     "gray",
+    "black",
+    "black_white",
     "mario",
     "star_wars",
     "mono",
@@ -683,7 +685,7 @@ EASYMAP_THEMES: dict[str, ThemeStyle] = {
         "alpha_mask": "k",
         "facecolor": "#060613",
     },
-    "grey": {
+    "gray": {
         "land": "#bdbdbd",
         "land1": "#bdbdbd",
         "water": "#ffffff",
@@ -693,6 +695,28 @@ EASYMAP_THEMES: dict[str, ThemeStyle] = {
         "river": "#ffffff",
         "alpha_mask": "w",
         "facecolor": "#bdbdbd",
+    },
+    "black": {
+        "land": ".02",
+        "land1": ".02",
+        "water": "#000000",
+        "edgecolor": "#ffffff",
+        "playa": "#333333",
+        "lake": "#000000",
+        "river": "#ffffff",
+        "alpha_mask": "k",
+        "facecolor": "#000000",
+    },
+    "black_white": {
+        "land": "#000000",
+        "land1": "#000000",
+        "water": "#ffffff",
+        "edgecolor": "#000000",
+        "playa": "#bdbdbd",
+        "lake": "#ffffff",
+        "river": "#000000",
+        "alpha_mask": "w",
+        "facecolor": "#ffffff",
     },
     "mario": {
         "land": "#f8e0b0",
@@ -816,7 +840,7 @@ EASYMAP_THEMES: dict[str, ThemeStyle] = {
         "facecolor": "#f4a7c3",
     },
 }
-EASYMAP_THEMES["gray"] = EASYMAP_THEMES["grey"]
+EASYMAP_THEMES["grey"] = EASYMAP_THEMES["gray"]
 
 
 class EasyMap:
