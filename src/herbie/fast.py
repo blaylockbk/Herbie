@@ -347,6 +347,7 @@ class FastHerbie:
                 ds = xr.combine_nested(
                     hypercube_ds_list,
                     concat_dim=["time", "step"],
+                    compat="no_conflicts",
                     combine_attrs="drop_conflicts",
                 )
             except Exception:
@@ -354,6 +355,7 @@ class FastHerbie:
                 ds = xr.combine_nested(
                     hypercube_ds_list,
                     concat_dim=["time", "step"],
+                    compat="no_conflicts",
                 )
             ds = ds.squeeze()
             hypercubes[type_of_level] = ds
