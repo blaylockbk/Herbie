@@ -8,7 +8,19 @@ National Weather Service standard color maps:
 
 - Source: Joseph Moore <joseph.moore@noaa.gov>
 - Document: references/NWS Standard Color Curve Summary.pdf
+  (April 2018 DRAFT / work-in-progress; not official NWS policy)
 
+Notes on the NWS classes
+------------------------
+- ``bounds`` are expressed in the class's ``units`` (°C, m/s, mm, m, %), and
+  are converted from the NWS native units (°F, mph, in, ft) with *exact*
+  conversion factors.
+- ``native_bounds`` / ``native_units`` hold the original NWS values. Use
+  ``Class.native_kwargs()`` to plot data that is already in NWS native units.
+- Bins the PDF defines as open-ended ("< -60", "> 120", "36+") are drawn as
+  colorbar extensions (``extend``) rather than as finite-width bins.
+- ``kwargs2`` / ``cbar_kwargs2`` give the segmented (discrete) colormap with
+  *exactly* the RGB values from the PDF.
 """
 
 try:
@@ -20,92 +32,214 @@ except ImportError:
     raise ImportError("herbie.paint requires matplotlib.")
 
 
-def make_custom_cmaps(name, colors, bounds: list = None, N: int = None):
+# ======================================================================
+# Exact unit conversions (NWS native units -> SI)
+# ======================================================================
+MPH_TO_MS = 0.44704  # miles per hour -> m/s (exact)
+FT_TO_M = 0.3048  # feet -> m (exact)
+IN_TO_MM = 25.4  # inches -> mm (exact)
+
+
+def _f_to_c(f):
+    """Convert degrees Fahrenheit to degrees Celsius (exact)."""
+    return (np.asarray(f, dtype=float) - 32.0) * 5.0 / 9.0
+
+
+# ======================================================================
+# Helpers
+# ======================================================================
+_EXTEND_COUNT = {"neither": 0, "min": 1, "max": 1, "both": 2}
+
+
+def make_custom_cmaps(
+    name, colors, bounds: list = None, N: int = None, extend="neither", under=None
+):
+    """Register a continuous (``name``) and a segmented (``name + "2"``) colormap.
+
+    Parameters
+    ----------
+    name : str
+        Colormap name. The segmented version is registered as ``name + "2"``.
+        Reversed versions (``name + "_r"``, ``name + "2_r"``) are also registered.
+    colors : sequence of color
+        One color per bin (plus one per extension for ``extend``).
+    bounds : array-like, optional
+        Bin edges. If given, returns ``(norm, norm2)`` where ``norm`` is a
+        continuous ``Normalize`` and ``norm2`` is a ``BoundaryNorm`` that is
+        paired with the segmented colormap (``name + "2"``).
+    N : int, optional
+        Number of colors in the segmented colormap (default: ``len(colors)``).
+    extend : {"neither", "min", "max", "both"}
+        Which ends of the colorbar are open-ended. The number of bins plus the
+        number of extensions must equal the number of colors.
+    under : color, optional
+        Color for values below the lowest bound. By default matplotlib paints
+        them with the lowest color; use ``"none"`` to leave them transparent.
+    """
     if N is None:
         N = len(colors)
+
+    if bounds is not None:
+        bounds = np.asarray(bounds, dtype=float)
+        n_bins = len(bounds) - 1 + _EXTEND_COUNT[extend]
+        if n_bins != len(colors):
+            raise ValueError(
+                f"{name}: {len(bounds)} bounds with extend='{extend}' define "
+                f"{n_bins} bins, but {len(colors)} colors were given."
+            )
+
     linear_cmap = mcolors.LinearSegmentedColormap.from_list(name, colors)
     segment_cmap = mcolors.LinearSegmentedColormap.from_list(name + "2", colors, N=N)
 
-    # When data is NaN, set color to transparent
-    linear_cmap.set_bad("#ffffff00")
-    segment_cmap.set_bad("#ffffff00")
-
     for cm in [linear_cmap, segment_cmap]:
+        # When data is NaN, set color to transparent
+        cm.set_bad("#ffffff00")
+        if under is not None:
+            cm.set_under(under)
         mpl.colormaps.register(cmap=cm, force=True)
         mpl.colormaps.register(cmap=cm.reversed(), force=True)
 
     if bounds is not None:
         return (
             mcolors.Normalize(bounds.min(), bounds.max()),
-            mcolors.BoundaryNorm(bounds, linear_cmap.N),
+            # Pair with the *segmented* colormap so colors are exact.
+            mcolors.BoundaryNorm(bounds, segment_cmap.N, extend=extend),
         )
+
+
+def _cbar_kwargs(
+    variable,
+    units,
+    bounds,
+    extend="neither",
+    spacing="proportional",
+    step=1,
+    fmt=None,
+):
+    """Return ``(cbar_kwargs, cbar_kwargs2)`` for continuous/segmented colorbars."""
+    cbar_kwargs = dict(label=f"{variable} ({units})")
+    if extend != "neither":
+        cbar_kwargs["extend"] = extend
+    if fmt is not None:
+        cbar_kwargs["format"] = fmt
+    cbar_kwargs2 = cbar_kwargs | dict(spacing=spacing, ticks=np.asarray(bounds)[::step])
+    return cbar_kwargs, cbar_kwargs2
+
+
+class _NWSColormap:
+    """Shared behavior for the NWS colormap classes."""
+
+    @classmethod
+    def native_kwargs(cls, segmented=True):
+        """Return ``(kwargs, cbar_kwargs)`` for data in the NWS native units.
+
+        Use this when your data is already in the units the NWS color curves
+        were designed in (°F, mph, inches, feet) and you want round-number
+        colorbar ticks.
+
+        >>> kw, cb = paint.NWSTemperature.native_kwargs()
+        >>> art = ax.pcolormesh(lon, lat, t2m_degF, **kw, transform=pc)
+        >>> plt.colorbar(art, **cb)
+        """
+        bounds = np.asarray(getattr(cls, "native_bounds", cls.bounds), dtype=float)
+        units = getattr(cls, "native_units", cls.units)
+        extend = getattr(cls, "extend", "neither")
+        cbar, cbar2 = _cbar_kwargs(
+            cls.variable,
+            units,
+            bounds,
+            extend,
+            getattr(cls, "spacing", "proportional"),
+            getattr(cls, "tick_step", 1),
+        )
+        if segmented:
+            kwargs = dict(
+                cmap=cls.cmap2,
+                norm=mcolors.BoundaryNorm(bounds, cls.cmap2.N, extend=extend),
+            )
+            return kwargs, cbar2
+        kwargs = dict(cmap=cls.cmap, norm=mcolors.Normalize(bounds.min(), bounds.max()))
+        return kwargs, cbar
 
 
 # ======================================================================
 # National Weather Service proposed standard color curves (2018)
 # ======================================================================
+# Temperature colors (38 bins: "< -60", 36 five-degree bins, "> 120").
+_NWS_TMP_COLORS = [
+    "#91003f",
+    "#ce1256",
+    "#e7298a",
+    "#df65b0",
+    "#ff73df",
+    "#ffbee8",
+    "#ffffff",
+    "#dadaeb",
+    "#bcbddc",
+    "#9e9ac8",
+    "#756bb1",
+    "#54278f",
+    "#0d007d",
+    "#0d3d9c",
+    "#0066c2",
+    "#299eff",
+    "#4ac7ff",
+    "#73d7ff",
+    "#adffff",
+    "#30cfc2",
+    "#009996",
+    "#125757",
+    "#066d2c",
+    "#31a354",
+    "#74c476",
+    "#a1d99b",
+    "#d3ffbe",
+    "#ffffb3",
+    "#ffeda0",
+    "#fed176",
+    "#feae2a",
+    "#fd8d3c",
+    "#fc4e2a",
+    "#e31a1c",
+    "#b10026",
+    "#800026",
+    "#590042",
+    "#280028",
+]
+
+# Apparent temperature: temperature colors, except one gray for 40-75 F
+# (seven 5-degree bins). The PDF's heat-index slide lists 80-85 F as
+# (254,217,118), but says "same colors as Temperature", which is (254,209,118);
+# we follow the latter.
+_NWS_APPARENT_TEMP_COLORS = (
+    _NWS_TMP_COLORS[:21] + ["#dcdcdc"] * 7 + _NWS_TMP_COLORS[28:]
+)
+
+# Temperature bin edges, deg F. The first and last bins are open-ended.
+_NWS_TMP_BOUNDS_F = np.arange(-60, 121, 5)
 
 
-class NWSTemperature:
+class NWSTemperature(_NWSColormap):
     name = "nws.tmp"
     units = r"$\degree$C"
     variable = "Temperature"
-    colors = np.array(
-        [
-            "#91003f",
-            "#ce1256",
-            "#e7298a",
-            "#df65b0",
-            "#ff73df",
-            "#ffbee8",
-            "#ffffff",
-            "#dadaeb",
-            "#bcbddc",
-            "#9e9ac8",
-            "#756bb1",
-            "#54278f",
-            "#0d007d",
-            "#0d3d9c",
-            "#0066c2",
-            "#299eff",
-            "#4ac7ff",
-            "#73d7ff",
-            "#adffff",
-            "#30cfc2",
-            "#009996",
-            "#125757",
-            "#066d2c",
-            "#31a354",
-            "#74c476",
-            "#a1d99b",
-            "#d3ffbe",
-            "#ffffb3",
-            "#ffeda0",
-            "#fed176",
-            "#feae2a",
-            "#fd8d3c",
-            "#fc4e2a",
-            "#e31a1c",
-            "#b10026",
-            "#800026",
-            "#590042",
-            "#280028",
-        ]
-    )
-    # NWS bounds in Fahrenheit
-    bounds = np.linspace(-65, 125, len(colors) + 1)
-    # Convert to Celsius (approximate)
-    bounds = (bounds - 30) / 2
-    norm, norm2 = make_custom_cmaps(name, colors, bounds)
+    native_units = r"$\degree$F"
+    colors = np.array(_NWS_TMP_COLORS)
+    extend = "both"  # "< -60" and "> 120" are open-ended
+    tick_step = 2
+    native_bounds = _NWS_TMP_BOUNDS_F
+    bounds = _f_to_c(native_bounds)
+    norm, norm2 = make_custom_cmaps(name, colors, bounds, extend=extend)
     cmap = plt.get_cmap(name)
     cmap2 = plt.get_cmap(name + "2")
     kwargs = dict(cmap=cmap, norm=norm)
-    kwargs2 = dict(cmap=cmap, norm=norm2)
-    cbar_kwargs = dict(label=f"{variable} ({units})")
-    cbar_kwargs2 = cbar_kwargs | dict(spacing="proportional", ticks=bounds[1::2])
+    kwargs2 = dict(cmap=cmap2, norm=norm2)
+    cbar_kwargs, cbar_kwargs2 = _cbar_kwargs(
+        variable, units, bounds, extend, step=tick_step, fmt="%.1f"
+    )
 
 
-class NWSWindChill:
+class NWSWindChill(_NWSColormap):
     """National Weather Service Wind Chill colormap properties.
 
     Identical to NWSHeatIndex.
@@ -114,126 +248,49 @@ class NWSWindChill:
     name = "nws.wind_chill"
     units = r"$\degree$C"
     variable = "Wind Chill"
-    colors = np.array(
-        [
-            "#91003f",
-            "#ce1256",
-            "#e7298a",
-            "#df65b0",
-            "#ff73df",
-            "#ffbee8",
-            "#ffffff",
-            "#dadaeb",
-            "#bcbddc",
-            "#9e9ac8",
-            "#756bb1",
-            "#54278f",
-            "#0d007d",
-            "#0d3d9c",
-            "#0066c2",
-            "#299eff",
-            "#4ac7ff",
-            "#73d7ff",
-            "#adffff",
-            "#30cfc2",
-            "#009996",
-            "#dcdcdc",  # grey
-            "#dcdcdc",  # grey
-            "#dcdcdc",  # grey
-            "#dcdcdc",  # grey
-            "#dcdcdc",  # grey
-            "#dcdcdc",  # grey
-            "#dcdcdc",  # grey
-            "#ffeda0",
-            "#fed176",
-            "#feae2a",
-            "#fd8d3c",
-            "#fc4e2a",
-            "#e31a1c",
-            "#b10026",
-            "#800026",
-            "#590042",
-            "#280028",
-        ]
-    )
-    # NWS bounds in Fahrenheit
-    bounds = np.linspace(-65, 125, len(colors) + 1)
-    # Convert to Celsius (approximate)
-    bounds = (bounds - 30) / 2
-    norm, norm2 = make_custom_cmaps(name, colors, bounds)
+    native_units = r"$\degree$F"
+    colors = np.array(_NWS_APPARENT_TEMP_COLORS)
+    extend = "both"
+    tick_step = 2
+    native_bounds = _NWS_TMP_BOUNDS_F
+    bounds = _f_to_c(native_bounds)
+    norm, norm2 = make_custom_cmaps(name, colors, bounds, extend=extend)
     cmap = plt.get_cmap(name)
     cmap2 = plt.get_cmap(name + "2")
     kwargs = dict(cmap=cmap, norm=norm)
-    kwargs2 = dict(cmap=cmap, norm=norm2)
-    cbar_kwargs = dict(label=f"{variable} ({units})")
-    cbar_kwargs2 = cbar_kwargs | dict(spacing="proportional", ticks=bounds[1::2])
+    kwargs2 = dict(cmap=cmap2, norm=norm2)
+    cbar_kwargs, cbar_kwargs2 = _cbar_kwargs(
+        variable, units, bounds, extend, step=tick_step, fmt="%.1f"
+    )
 
 
-class NWSHeatIndex:
+class NWSHeatIndex(_NWSColormap):
     """Identical to NWSWindChill."""
 
     name = "nws.heat_index"
     units = r"$\degree$C"
     variable = "Heat Index"
-    colors = np.array(
-        [
-            "#91003f",
-            "#ce1256",
-            "#e7298a",
-            "#df65b0",
-            "#ff73df",
-            "#ffbee8",
-            "#ffffff",
-            "#dadaeb",
-            "#bcbddc",
-            "#9e9ac8",
-            "#756bb1",
-            "#54278f",
-            "#0d007d",
-            "#0d3d9c",
-            "#0066c2",
-            "#299eff",
-            "#4ac7ff",
-            "#73d7ff",
-            "#adffff",
-            "#30cfc2",
-            "#009996",
-            "#dcdcdc",  # grey
-            "#dcdcdc",  # grey
-            "#dcdcdc",  # grey
-            "#dcdcdc",  # grey
-            "#dcdcdc",  # grey
-            "#dcdcdc",  # grey
-            "#dcdcdc",  # grey
-            "#ffeda0",
-            "#fed176",
-            "#feae2a",
-            "#fd8d3c",
-            "#fc4e2a",
-            "#e31a1c",
-            "#b10026",
-            "#800026",
-            "#590042",
-            "#280028",
-        ]
-    )
-    # NWS bounds in Fahrenheit
-    bounds = np.linspace(-65, 125, len(colors) + 1)
-    # Convert to Celsius (approximate)
-    bounds = (bounds - 30) / 2
-    norm, norm2 = make_custom_cmaps(name, colors, bounds)
+    native_units = r"$\degree$F"
+    colors = np.array(_NWS_APPARENT_TEMP_COLORS)
+    extend = "both"
+    tick_step = 2
+    native_bounds = _NWS_TMP_BOUNDS_F
+    bounds = _f_to_c(native_bounds)
+    norm, norm2 = make_custom_cmaps(name, colors, bounds, extend=extend)
     cmap = plt.get_cmap(name)
     cmap2 = plt.get_cmap(name + "2")
     kwargs = dict(cmap=cmap, norm=norm)
-    kwargs2 = dict(cmap=cmap, norm=norm2)
-    cbar_kwargs = dict(label=f"{variable} ({units})")
-    cbar_kwargs2 = cbar_kwargs | dict(spacing="proportional", ticks=bounds[1::2])
+    kwargs2 = dict(cmap=cmap2, norm=norm2)
+    cbar_kwargs, cbar_kwargs2 = _cbar_kwargs(
+        variable, units, bounds, extend, step=tick_step, fmt="%.1f"
+    )
 
 
-class NWSDewPointTemperature:
+class NWSDewPointTemperature(_NWSColormap):
     name = "nws.dpt"
     units = r"$\degree$C"
     variable = "Dew Point"
+    native_units = r"$\degree$F"
     colors = np.array(
         [
             "#3b2204",
@@ -252,20 +309,25 @@ class NWSDewPointTemperature:
             "#002921",
         ]
     )
-    # NWS bounds in F
-    bounds = np.array([-10, 0, 10, 20, 30, 40, 45, 50, 55, 60, 65, 70, 75, 80, 85])
-    # convert to C (approximate)
-    bounds = (bounds - 30) / 2
-    norm, norm2 = make_custom_cmaps(name, colors, bounds)
+    extend = "both"  # "< 0" and "> 80" are open-ended
+    # NWS bounds in deg F
+    native_bounds = np.array([0, 10, 20, 30, 40, 45, 50, 55, 60, 65, 70, 75, 80])
+    bounds = _f_to_c(native_bounds)
+    norm, norm2 = make_custom_cmaps(name, colors, bounds, extend=extend)
     cmap = plt.get_cmap(name)
     cmap2 = plt.get_cmap(name + "2")
     kwargs = dict(cmap=cmap, norm=norm)
-    kwargs2 = dict(cmap=cmap, norm=norm2)
-    cbar_kwargs = dict(label=f"{variable} ({units})")
-    cbar_kwargs2 = cbar_kwargs | dict(spacing="proportional", ticks=bounds)
+    kwargs2 = dict(cmap=cmap2, norm=norm2)
+    cbar_kwargs, cbar_kwargs2 = _cbar_kwargs(
+        variable, units, bounds, extend, fmt="%.1f"
+    )
 
 
-class NWSRelativeHumidity:
+# Names used in the documentation table
+NWSDewPoint = NWSDewPointTemperature
+
+
+class NWSRelativeHumidity(_NWSColormap):
     name = "nws.rh"
     units = "%"
     variable = "Relative Humidity"
@@ -287,20 +349,21 @@ class NWSRelativeHumidity:
             "#00572e",
         ]
     )
+    # The PDF lists 14 bins (its summary table says 15).
     bounds = np.array([0, 5, 10, 15, 20, 25, 30, 35, 40, 50, 60, 70, 80, 90, 100])
     norm, norm2 = make_custom_cmaps(name, colors, bounds)
     cmap = plt.get_cmap(name)
     cmap2 = plt.get_cmap(name + "2")
     kwargs = dict(cmap=cmap, norm=norm)
-    kwargs2 = dict(cmap=cmap, norm=norm2)
-    cbar_kwargs = dict(label=f"{variable} ({units})")
-    cbar_kwargs2 = cbar_kwargs | dict(spacing="proportional", ticks=bounds)
+    kwargs2 = dict(cmap=cmap2, norm=norm2)
+    cbar_kwargs, cbar_kwargs2 = _cbar_kwargs(variable, units, bounds)
 
 
-class NWSWindSpeed:
+class NWSWindSpeed(_NWSColormap):
     name = "nws.wind"
     units = r"m s$\mathregular{^{-1}}$"
     variable = "Wind Speed"
+    native_units = "mph"
     colors = np.array(
         [
             "#103f78",
@@ -322,22 +385,24 @@ class NWSWindSpeed:
             "#ff73df",
         ]
     )
-    # MPH
-    bounds = np.array(
-        [0.0, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 60, 70, 80, 100, 120, 140, 160]
+    extend = "max"  # "> 140" is open-ended
+    # NWS bounds in mph
+    native_bounds = np.array(
+        [0, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 60, 70, 80, 100, 120, 140],
+        dtype=float,
     )
-    # Convert to m/s (approximate)
-    bounds *= 0.5
-    norm, norm2 = make_custom_cmaps(name, colors, bounds)
+    bounds = native_bounds * MPH_TO_MS
+    norm, norm2 = make_custom_cmaps(name, colors, bounds, extend=extend)
     cmap = plt.get_cmap(name)
     cmap2 = plt.get_cmap(name + "2")
     kwargs = dict(cmap=cmap, norm=norm)
-    kwargs2 = dict(cmap=cmap, norm=norm2)
-    cbar_kwargs = dict(label=f"{variable} ({units})")
-    cbar_kwargs2 = cbar_kwargs | dict(spacing="proportional", ticks=bounds)
+    kwargs2 = dict(cmap=cmap2, norm=norm2)
+    cbar_kwargs, cbar_kwargs2 = _cbar_kwargs(
+        variable, units, bounds, extend, fmt="%.1f"
+    )
 
 
-class NWSCloudCover:
+class NWSCloudCover(_NWSColormap):
     name = "nws.cloud"
     units = "%"
     variable = "Cloud Cover"
@@ -360,12 +425,11 @@ class NWSCloudCover:
     cmap = plt.get_cmap(name)
     cmap2 = plt.get_cmap(name + "2")
     kwargs = dict(cmap=cmap, norm=norm)
-    kwargs2 = dict(cmap=cmap, norm=norm2)
-    cbar_kwargs = dict(label=f"{variable} ({units})")
-    cbar_kwargs2 = cbar_kwargs | dict(spacing="proportional", ticks=bounds)
+    kwargs2 = dict(cmap=cmap2, norm=norm2)
+    cbar_kwargs, cbar_kwargs2 = _cbar_kwargs(variable, units, bounds)
 
 
-class NWSProbabilityOfPrecipitation:
+class NWSProbabilityOfPrecipitation(_NWSColormap):
     name = "nws.pop"
     units = "%"
     variable = "Probability of Precipitation"
@@ -388,12 +452,11 @@ class NWSProbabilityOfPrecipitation:
     cmap = plt.get_cmap(name)
     cmap2 = plt.get_cmap(name + "2")
     kwargs = dict(cmap=cmap, norm=norm)
-    kwargs2 = dict(cmap=cmap, norm=norm2)
-    cbar_kwargs = dict(label=f"{variable} ({units})")
-    cbar_kwargs2 = cbar_kwargs | dict(spacing="proportional", ticks=bounds)
+    kwargs2 = dict(cmap=cmap2, norm=norm2)
+    cbar_kwargs, cbar_kwargs2 = _cbar_kwargs(variable, units, bounds)
 
 
-class NWSProbabilityOfPrecipitationSnow:
+class NWSProbabilityOfPrecipitationSnow(_NWSColormap):
     name = "nws.pop_snow"
     units = "%"
     variable = "Probability of Snow"
@@ -416,12 +479,11 @@ class NWSProbabilityOfPrecipitationSnow:
     cmap = plt.get_cmap(name)
     cmap2 = plt.get_cmap(name + "2")
     kwargs = dict(cmap=cmap, norm=norm)
-    kwargs2 = dict(cmap=cmap, norm=norm2)
-    cbar_kwargs = dict(label=f"{variable} ({units})")
-    cbar_kwargs2 = cbar_kwargs | dict(spacing="proportional", ticks=bounds)
+    kwargs2 = dict(cmap=cmap2, norm=norm2)
+    cbar_kwargs, cbar_kwargs2 = _cbar_kwargs(variable, units, bounds)
 
 
-class NWSProbabilityOfPrecipitationIce:
+class NWSProbabilityOfPrecipitationIce(_NWSColormap):
     name = "nws.pop_ice"
     units = "%"
     variable = "Probability of Ice"
@@ -444,20 +506,26 @@ class NWSProbabilityOfPrecipitationIce:
     cmap = plt.get_cmap(name)
     cmap2 = plt.get_cmap(name + "2")
     kwargs = dict(cmap=cmap, norm=norm)
-    kwargs2 = dict(cmap=cmap, norm=norm2)
-    cbar_kwargs = dict(label=f"{variable} ({units})")
-    cbar_kwargs2 = cbar_kwargs | dict(spacing="proportional", ticks=bounds[1::2])
+    kwargs2 = dict(cmap=cmap2, norm=norm2)
+    cbar_kwargs, cbar_kwargs2 = _cbar_kwargs(variable, units, bounds)
 
 
-class NWSPrecipitation:
+# Names used in the documentation table
+NWSProbabilityofPrecipitation = NWSProbabilityOfPrecipitation
+NWSProbabilityofPrecipitationSnow = NWSProbabilityOfPrecipitationSnow
+NWSProbabilityofPrecipitationIce = NWSProbabilityOfPrecipitationIce
+
+
+class NWSPrecipitation(_NWSColormap):
     """National Weather Service precipitation amount colorbar properties.
 
-    Also known as Qualitative Precipitation Forecast/Estimate (QPF/QPE).
+    Also known as Quantitative Precipitation Forecast/Estimate (QPF/QPE).
     """
 
     name = "nws.pcp"
     units = "mm"
     variable = "Precipitation"
+    native_units = "in"
     colors = np.array(
         [
             "#ffffff",
@@ -478,25 +546,28 @@ class NWSPrecipitation:
             "#ffdbff",
         ]
     )
+    spacing = "uniform"
     # NWS bounds in inches
-    bounds = np.array(
-        [0, 0.01, 0.1, 0.25, 0.5, 1, 1.5, 2, 3, 4, 6, 8, 10, 15, 20, 30, 50]
+    native_bounds = np.array(
+        [0, 0.01, 0.1, 0.25, 0.5, 1, 1.5, 2, 3, 4, 6, 8, 10, 15, 20, 30, 50],
+        dtype=float,
     )
-    # Convert to mm (approximate)
-    bounds *= 25
+    bounds = native_bounds * IN_TO_MM
     norm, norm2 = make_custom_cmaps(name, colors, bounds)
     cmap = plt.get_cmap(name)
     cmap2 = plt.get_cmap(name + "2")
     kwargs = dict(cmap=cmap, norm=norm)
-    kwargs2 = dict(cmap=cmap, norm=norm2)
-    cbar_kwargs = dict(label=f"{variable} ({units})")
-    cbar_kwargs2 = cbar_kwargs | dict(spacing="uniform", ticks=bounds)
+    kwargs2 = dict(cmap=cmap2, norm=norm2)
+    cbar_kwargs, cbar_kwargs2 = _cbar_kwargs(
+        variable, units, bounds, spacing=spacing, fmt="%.1f"
+    )
 
 
-class NWSPrecipitationSnow:
+class NWSPrecipitationSnow(_NWSColormap):
     name = "nws.pcp_snow"
     units = "mm"
     variable = "Snow"
+    native_units = "in"
     colors = np.array(
         [
             "#ffffff",
@@ -514,23 +585,31 @@ class NWSPrecipitationSnow:
             "#360000",
         ]
     )
-    # NWS bounds in inches
-    bounds = np.array([0, 0.1, 1, 2, 3, 4, 6, 8, 12, 18, 24, 30, 36, 42])
-    # Convert to mm (approximate)
-    bounds *= 25
-    norm, norm2 = make_custom_cmaps(name, colors, bounds)
+    extend = "max"  # "36+" is open-ended
+    spacing = "uniform"
+    # NWS bounds in inches. The PDF's first bin is "0" (white); the 0.1 in
+    # edge is the threshold used here to separate "none" from "< 1 in".
+    native_bounds = np.array(
+        [0, 0.1, 1, 2, 3, 4, 6, 8, 12, 18, 24, 30, 36], dtype=float
+    )
+    bounds = native_bounds * IN_TO_MM
+    norm, norm2 = make_custom_cmaps(name, colors, bounds, extend=extend)
     cmap = plt.get_cmap(name)
     cmap2 = plt.get_cmap(name + "2")
     kwargs = dict(cmap=cmap, norm=norm)
-    kwargs2 = dict(cmap=cmap, norm=norm2)
-    cbar_kwargs = dict(label=f"{variable} ({units})")
-    cbar_kwargs2 = cbar_kwargs | dict(spacing="uniform", ticks=bounds)
+    kwargs2 = dict(cmap=cmap2, norm=norm2)
+    cbar_kwargs, cbar_kwargs2 = _cbar_kwargs(
+        variable, units, bounds, extend, spacing, fmt="%.0f"
+    )
 
 
-class NWSPrecipitationIce:
+class NWSPrecipitationIce(_NWSColormap):
+    """Ice accumulation. Values below 0.01 in are left transparent."""
+
     name = "nws.pcp_ice"
     units = "mm"
     variable = "Ice"
+    native_units = "in"
     colors = np.array(
         [
             "#f3ea3b",
@@ -542,23 +621,27 @@ class NWSPrecipitationIce:
             "#24055b",
         ]
     )
+    extend = "max"  # "2.00+" is open-ended
+    spacing = "uniform"
     # NWS bounds in inches
-    bounds = np.array([0.01, 0.1, 0.25, 0.5, 0.75, 1.0, 2.0, 3.0])
-    # convert to mm (approximate)
-    bounds *= 25
-    norm, norm2 = make_custom_cmaps(name, colors, bounds)
+    native_bounds = np.array([0.01, 0.1, 0.25, 0.5, 0.75, 1.0, 2.0], dtype=float)
+    bounds = native_bounds * IN_TO_MM
+    # The PDF defines no color for zero ice; don't paint it yellow ("caution").
+    norm, norm2 = make_custom_cmaps(name, colors, bounds, extend=extend, under="none")
     cmap = plt.get_cmap(name)
     cmap2 = plt.get_cmap(name + "2")
     kwargs = dict(cmap=cmap, norm=norm)
-    kwargs2 = dict(cmap=cmap, norm=norm2)
-    cbar_kwargs = dict(label=f"{variable} ({units})")
-    cbar_kwargs2 = cbar_kwargs | dict(spacing="uniform", ticks=bounds)
+    kwargs2 = dict(cmap=cmap2, norm=norm2)
+    cbar_kwargs, cbar_kwargs2 = _cbar_kwargs(
+        variable, units, bounds, extend, spacing, fmt="%.1f"
+    )
 
 
-class NWSWaveHeight:
+class NWSWaveHeight(_NWSColormap):
     name = "nws.wave"
     units = "m"
     variable = "Wave Height"
+    native_units = "ft"
     colors = np.array(
         [
             "#ebfdff",
@@ -580,19 +663,20 @@ class NWSWaveHeight:
             "#330023",
         ]
     )
+    extend = "max"  # "60+" is open-ended
     # NWS bounds in feet
-    bounds = np.array(
-        [0.0, 1, 2, 3, 4, 5, 7, 10, 12, 15, 20, 25, 30, 35, 40, 50, 60, 70], dtype=float
+    native_bounds = np.array(
+        [0, 1, 2, 3, 4, 5, 7, 10, 12, 15, 20, 25, 30, 35, 40, 50, 60], dtype=float
     )
-    # convert to meters (approximate)
-    bounds *= 0.3
-    norm, norm2 = make_custom_cmaps(name, colors, bounds)
+    bounds = native_bounds * FT_TO_M
+    norm, norm2 = make_custom_cmaps(name, colors, bounds, extend=extend)
     cmap = plt.get_cmap(name)
     cmap2 = plt.get_cmap(name + "2")
     kwargs = dict(cmap=cmap, norm=norm)
-    kwargs2 = dict(cmap=cmap, norm=norm2)
-    cbar_kwargs = dict(label=f"{variable} ({units})")
-    cbar_kwargs2 = cbar_kwargs | dict(spacing="proportional", ticks=bounds)
+    kwargs2 = dict(cmap=cmap2, norm=norm2)
+    cbar_kwargs, cbar_kwargs2 = _cbar_kwargs(
+        variable, units, bounds, extend, fmt="%.1f"
+    )
 
 
 # ======================================================================
@@ -628,7 +712,7 @@ class NCARProbability:
     cmap = plt.get_cmap(name)
     cmap2 = plt.get_cmap(name + "2")
     kwargs = dict(cmap=cmap, norm=norm)
-    kwargs2 = dict(cmap=cmap, norm=norm2)
+    kwargs2 = dict(cmap=cmap2, norm=norm2)
     cbar_kwargs = dict(label=f"{variable} ({units})")
     cbar_kwargs2 = cbar_kwargs | dict(spacing="proportional", ticks=bounds)
 
@@ -661,7 +745,7 @@ class AQIPm25:
     cmap = plt.get_cmap(name)
     cmap2 = plt.get_cmap(name + "2")
     kwargs = dict(cmap=cmap, norm=norm)
-    kwargs2 = dict(cmap=cmap, norm=norm2)
+    kwargs2 = dict(cmap=cmap2, norm=norm2)
     cbar_kwargs = dict(label=f"{variable} ({units})")
     cbar_kwargs2 = cbar_kwargs | dict(spacing="proportional", ticks=bounds)
 
@@ -691,7 +775,7 @@ class AQIOzone:
     cmap = plt.get_cmap(name)
     cmap2 = plt.get_cmap(name + "2")
     kwargs = dict(cmap=cmap, norm=norm)
-    kwargs2 = dict(cmap=cmap, norm=norm2)
+    kwargs2 = dict(cmap=cmap2, norm=norm2)
     cbar_kwargs = dict(label=f"{variable} ({units})")
     cbar_kwargs2 = cbar_kwargs | dict(spacing="proportional", ticks=bounds)
 
@@ -726,13 +810,12 @@ class RadarReflectivity:
             "#000000",
         ]
     )
-    # NWS bounds in feet
     bounds = np.linspace(0, 80, len(colors) + 1)
     norm, norm2 = make_custom_cmaps(name, colors, bounds)
     cmap = plt.get_cmap(name)
     cmap2 = plt.get_cmap(name + "2")
     kwargs = dict(cmap=cmap, norm=norm)
-    kwargs2 = dict(cmap=cmap, norm=norm2)
+    kwargs2 = dict(cmap=cmap2, norm=norm2)
     cbar_kwargs = dict(label=f"{variable} ({units})")
     cbar_kwargs2 = cbar_kwargs | dict(spacing="proportional", ticks=bounds)
 
@@ -760,13 +843,12 @@ class RadarRadialVelocity:
             "#ff0000",
         ]
     )
-    # NWS bounds in feet
     bounds = np.linspace(0, 80, len(colors) + 1)
     norm, norm2 = make_custom_cmaps(name, colors, bounds)
     cmap = plt.get_cmap(name)
     cmap2 = plt.get_cmap(name + "2")
     kwargs = dict(cmap=cmap, norm=norm)
-    kwargs2 = dict(cmap=cmap, norm=norm2)
+    kwargs2 = dict(cmap=cmap2, norm=norm2)
     cbar_kwargs = dict(label=f"{variable} ({units})")
     cbar_kwargs2 = cbar_kwargs | dict(spacing="proportional", ticks=bounds)
 
@@ -864,10 +946,10 @@ class MODIS21:
         21: {"color": "#2362af", "label": "Lake"},
     }
     colors = np.array([v["color"] for k, v in landuse.items()])
-    bounds = np.array(list(landuse) + [22])
+    bounds = np.arange(1, len(landuse) + 2)  # 1..22 (22 edges, 21 bins)
     labels = np.array([f"{k}  " + v["label"] for k, v in landuse.items()])
-    cmap = mcolors.LinearSegmentedColormap.from_list(name, colors, N=len(bounds) - 1)
-    norm = mcolors.BoundaryNorm(boundaries=bounds, ncolors=len(bounds))
+    cmap = mcolors.LinearSegmentedColormap.from_list(name, colors, N=len(colors))
+    norm = mcolors.BoundaryNorm(boundaries=bounds, ncolors=len(colors))
     plt.colormaps.register(cmap, force=True)
     cmap = plt.get_cmap(name)
     kwargs = dict(cmap=cmap, norm=norm)
@@ -900,24 +982,25 @@ class USGS24:
         15: {"color": "#4e8c3a", "label": "Mixed Forests"},
         16: {"color": "#4a7ab5", "label": "Water Bodies"},
         17: {"color": "#5ba8a0", "label": "Herbaceous Wetlands"},
-        18: {"color": "#6fb8af", "label": "Wooden Wetlands"},
+        18: {"color": "#6fb8af", "label": "Wooded Wetlands"},
         19: {"color": "#c8b89a", "label": "Barren or Sparsely Vegetated"},
-        20: {"color": "#b5ab85", "label": "Herbaceous Tundraa"},
+        20: {"color": "#b5ab85", "label": "Herbaceous Tundra"},
         21: {"color": "#7a9e6e", "label": "Wooded Tundra"},
         22: {"color": "#9c9270", "label": "Mixed Tundra"},
         23: {"color": "#c8bea8", "label": "Barren Tundra"},
         24: {"color": "#e8e8e8", "label": "Snow and Ice"},
     }
     colors = np.array([v["color"] for k, v in landuse.items()])
-    bounds = np.array(list(landuse) + [22])
+    bounds = np.arange(1, len(landuse) + 2)  # 1..25 (25 edges, 24 bins)
     labels = np.array([f"{k}  " + v["label"] for k, v in landuse.items()])
-    cmap = mcolors.LinearSegmentedColormap.from_list(name, colors, N=len(bounds) - 1)
-    norm = mcolors.BoundaryNorm(boundaries=bounds, ncolors=len(bounds))
+    cmap = mcolors.LinearSegmentedColormap.from_list(name, colors, N=len(colors))
+    norm = mcolors.BoundaryNorm(boundaries=bounds, ncolors=len(colors))
     plt.colormaps.register(cmap, force=True)
     cmap = plt.get_cmap(name)
     kwargs = dict(cmap=cmap, norm=norm)
     cbar_kwargs = dict(label="USGS Landuse")
     cbar_kwargs2 = cbar_kwargs | dict(spacing="proportional", ticks=bounds)
+
 
 class SOIL16:
     """Colormap for 16-category Soil Dataset."""
@@ -942,14 +1025,14 @@ class SOIL16:
         16: {"color": "#c8b89a", "label": "Other/Ice"},
     }
     colors = np.array([v["color"] for k, v in landuse.items()])
-    bounds = np.array(list(landuse) + [22])
+    bounds = np.arange(1, len(landuse) + 2)  # 1..17 (17 edges, 16 bins)
     labels = np.array([f"{k}  " + v["label"] for k, v in landuse.items()])
-    cmap = mcolors.LinearSegmentedColormap.from_list(name, colors, N=len(bounds) - 1)
-    norm = mcolors.BoundaryNorm(boundaries=bounds, ncolors=len(bounds))
+    cmap = mcolors.LinearSegmentedColormap.from_list(name, colors, N=len(colors))
+    norm = mcolors.BoundaryNorm(boundaries=bounds, ncolors=len(colors))
     plt.colormaps.register(cmap, force=True)
     cmap = plt.get_cmap(name)
     kwargs = dict(cmap=cmap, norm=norm)
-    cbar_kwargs = dict(label="Soild Categories")
+    cbar_kwargs = dict(label="Soil Categories")
     cbar_kwargs2 = cbar_kwargs | dict(spacing="proportional", ticks=bounds)
 
 
