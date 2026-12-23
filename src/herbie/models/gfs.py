@@ -62,7 +62,7 @@ class gfs:
 
             self.SOURCES = {
                 "aws": f"https://noaa-gfs-bdp-pds.s3.amazonaws.com/{post_root}",
-                "nomads": f"https://nomads.ncep.noaa.gov/pub/data/nccf/com/gfs/prod/{post_root}",
+                "nomads": f"https://nomads.hpc.noaa.gov/pub/data/nccf/com/gfs/prod/{post_root}",
                 "google": f"https://storage.googleapis.com/global-forecast-system/{post_root}",
                 "azure": f"https://noaagfs.blob.core.windows.net/gfs/{post_root}",
                 "ncar_rda": f"https://gdex.ucar.edu/data/d084001/{self.date:%Y/%Y%m%d}/gfs.0p25.{self.date:%Y%m%d%H}.f{self.fxx:03d}.grib2",
@@ -119,7 +119,7 @@ class gfs_wave:
 
         self.SOURCES = {
             "aws": f"https://noaa-gfs-bdp-pds.s3.amazonaws.com/{post_root}",
-            "nomads": f"https://nomads.ncep.noaa.gov/pub/data/nccf/com/gfs/prod/{post_root}",
+            "nomads": f"https://nomads.hpc.noaa.gov/pub/data/nccf/com/gfs/prod/{post_root}",
             "google": f"https://storage.googleapis.com/global-forecast-system/{post_root}",
             "azure": f"https://noaahrrr.blob.core.windows.net/gfs/{post_root}",
         }
@@ -156,7 +156,7 @@ class gdas:
         self.SOURCES = {
             "aws": f"https://noaa-gfs-bdp-pds.s3.amazonaws.com/{post_root}",
             "aws-old": f"https://noaa-gfs-bdp-pds.s3.amazonaws.com/{post_root}",
-            "nomads": f"https://nomads.ncep.noaa.gov/pub/data/nccf/com/gfs/prod/{post_root}",
+            "nomads": f"https://nomads.hpc.noaa.gov/pub/data/nccf/com/gfs/prod/{post_root}",
             "google": f"https://storage.googleapis.com/global-forecast-system/{post_root}",
             "azure": f"https://noaagfs.blob.core.windows.net/gfs/{post_root}",
         }
@@ -184,7 +184,7 @@ class gdas_wave:
 
         self.SOURCES = {
             "aws": f"https://noaa-gfs-bdp-pds.s3.amazonaws.com/{post_root}",
-            "nomads": f"https://nomads.ncep.noaa.gov/pub/data/nccf/com/gfs/prod/{post_root}",
+            "nomads": f"https://nomads.hpc.noaa.gov/pub/data/nccf/com/gfs/prod/{post_root}",
             "google": f"https://storage.googleapis.com/global-forecast-system/{post_root}",
             "azure": f"https://noaahrrr.blob.core.windows.net/gfs/{post_root}",
         }
@@ -223,7 +223,7 @@ class aigfs:
         }
         post_root = f"aigfs.{self.date:%Y%m%d/%H}/model/atmos/grib2/aigfs.t{self.date:%H}z.{self.product}.f{self.fxx:03d}"
         self.SOURCES = {
-            "nomads": f"https://nomads.ncep.noaa.gov/pub/data/nccf/com/aigfs/prod/{post_root}.grib2"
+            "nomads": f"https://nomads.hpc.noaa.gov/pub/data/nccf/com/aigfs/prod/{post_root}.grib2"
         }
         self.LOCALFILE = f"{self.get_remoteFileName}"
         self.IDX_SUFFIX = [".grib2.idx", ".idx"]

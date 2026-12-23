@@ -101,7 +101,7 @@ class gefs:
 
         self.SOURCES = {
             "aws": f"https://noaa-gefs-pds.s3.amazonaws.com/{filepath}",
-            "nomads": f"https://nomads.ncep.noaa.gov/pub/data/nccf/com/gens/prod/{filepath}",
+            "nomads": f"https://nomads.hpc.noaa.gov/pub/data/nccf/com/gens/prod/{filepath}",
             "google": f"https://storage.googleapis.com/gfs-ensemble-forecast-system/{filepath}",
             "azure": f"https://noaagefs.blob.core.windows.net/gefs/{filepath}",
         }
@@ -261,7 +261,7 @@ class aigefs:
             )
 
         self.SOURCES = {
-            "nomads": f"https://nomads.ncep.noaa.gov/pub/data/nccf/com/aigefs/prod/{filepath}.grib2"
+            "nomads": f"https://nomads.hpc.noaa.gov/pub/data/nccf/com/aigefs/prod/{filepath}.grib2"
         }
 
         self.IDX_SUFFIX = [".grib2.idx"]
@@ -324,7 +324,7 @@ class hgefs:
             )
 
         self.SOURCES = {
-            "nomads": f"https://nomads.ncep.noaa.gov/pub/data/nccf/com/hgefs/prod/{filepath}.grib2"
+            "nomads": f"https://nomads.hpc.noaa.gov/pub/data/nccf/com/hgefs/prod/{filepath}.grib2"
         }
 
         self.IDX_SUFFIX = [".grib2.idx"]

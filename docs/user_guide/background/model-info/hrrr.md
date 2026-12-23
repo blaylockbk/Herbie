@@ -14,7 +14,7 @@
 | `prioriy=` | Data source                                                                                                           | Archive Duration      |
 | ---------- | --------------------------------------------------------------------------------------------------------------------- | --------------------- |
 | `"aws"`    | [Amazon Web Services](https://registry.opendata.aws/noaa-hrrr-pds/)                                                   | 2014-07-30 to present |
-| `"nomads"` | [NOMADS](https://nomads.ncep.noaa.gov/pub/data/nccf/com/hrrr/prod/)                                                   | Yesterday and today   |
+| `"nomads"` | [NOMADS](https://nomads.hpc.noaa.gov/pub/data/nccf/com/hrrr/prod/)                                                   | Yesterday and today   |
 | `"google"` | [Google Cloud Platform ](https://console.cloud.google.com/marketplace/product/noaa-public/hrrr?project=python-232920) | 2014-07-30 to present |
 | `"azure"`  | [Microsoft Azure](https://github.com/microsoft/AIforEarthDataSets/blob/main/data/noaa-hrrr.md)                        | 2021-03-21 to present |
 | `"pando"`  | [University of Utah Pando archive](https://home.chpc.utah.edu/~u0553130/Brian_Blaylock/cgi-bin/hrrr_download.cgi)     | varies                |

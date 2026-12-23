@@ -235,7 +235,7 @@ herbie data -m hrrr -d 2023-03-15 -f 0 -p google
 
 Herbie automatically searches for data at multiple data sources:
 
-- [NOMADS](https://nomads.ncep.noaa.gov/)
+- [NOMADS](https://nomads.hpc.noaa.gov/)
 - [NOAA Open Data Dissemination Program (NODD)](https://www.noaa.gov/information-technology/open-data-dissemination) partners (i.e., AWS, Google, Azure).
 - [ECMWF Open Data Forecasts](https://www.ecmwf.int/en/forecasts/datasets/open-data)
 - University of Utah CHPC Pando archive
