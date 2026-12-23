@@ -14,7 +14,7 @@ class Storms:
 
     @functools.cached_property
     def id_to_name(self):
-        base_url = "https://nomads.ncep.noaa.gov/pub/data/nccf/com/hafs/prod/"
+        base_url = "https://nomads.hpc.noaa.gov/pub/data/nccf/com/hafs/prod/"
         storms = {}
         for subdir in ("inphfsb/", "inphfsa/"):
             url = base_url + subdir
@@ -92,7 +92,7 @@ class hafsa:
         PATH = f"hfs{self.flavor}.{self.date:%Y%m%d/%H}/{self.storm}.{self.date:%Y%m%d%H}.hfs{self.flavor}.{self.product}.f{self.fxx:03d}.grb2"
 
         self.SOURCES = {
-            "nomads": f"https://nomads.ncep.noaa.gov/pub/data/nccf/com/hafs/prod/{PATH}"
+            "nomads": f"https://nomads.hpc.noaa.gov/pub/data/nccf/com/hafs/prod/{PATH}"
         }
         self.IDX_SUFFIX = [".grb2.idx"]
         self.EXPECT_IDX_FILE = "remote"
@@ -118,7 +118,7 @@ class hafsb:
         PATH = f"hfs{self.flavor}.{self.date:%Y%m%d/%H}/{self.storm}.{self.date:%Y%m%d%H}.hfs{self.flavor}.{self.product}.f{self.fxx:03d}.grb2"
 
         self.SOURCES = {
-            "nomads": f"https://nomads.ncep.noaa.gov/pub/data/nccf/com/hafs/prod/{PATH}"
+            "nomads": f"https://nomads.hpc.noaa.gov/pub/data/nccf/com/hafs/prod/{PATH}"
         }
         self.IDX_SUFFIX = [".grb2.idx"]
         self.EXPECT_IDX_FILE = "remote"

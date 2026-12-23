@@ -30,7 +30,7 @@ class nbm:
             )
 
         self.SOURCES = {
-            "nomads": f"https://nomads.ncep.noaa.gov/pub/data/nccf/com/blend/prod/blend.{self.date:%Y%m%d/%H}/core/blend.t{self.date:%H}z.core.f{self.fxx:03d}.{self.product}.grib2",
+            "nomads": f"https://nomads.hpc.noaa.gov/pub/data/nccf/com/blend/prod/blend.{self.date:%Y%m%d/%H}/core/blend.t{self.date:%H}z.core.f{self.fxx:03d}.{self.product}.grib2",
             "aws": f"https://noaa-nbm-grib2-pds.s3.amazonaws.com/blend.{self.date:%Y%m%d/%H}/core/blend.t{self.date:%H}z.core.f{self.fxx:03d}.{self.product}.grib2",
         }
         self.LOCALFILE = f"{self.get_remoteFileName}"
@@ -62,7 +62,7 @@ class nbmqmd:
             )
 
         self.SOURCES = {
-            "nomads": f"https://nomads.ncep.noaa.gov/pub/data/nccf/com/blend/prod/blend.{self.date:%Y%m%d/%H}/qmd/blend.t{self.date:%H}z.qmd.f{self.fxx:03d}.{self.product}.grib2",
+            "nomads": f"https://nomads.hpc.noaa.gov/pub/data/nccf/com/blend/prod/blend.{self.date:%Y%m%d/%H}/qmd/blend.t{self.date:%H}z.qmd.f{self.fxx:03d}.{self.product}.grib2",
             "aws": f"https://noaa-nbm-grib2-pds.s3.amazonaws.com/blend.{self.date:%Y%m%d/%H}/qmd/blend.t{self.date:%H}z.qmd.f{self.fxx:03d}.{self.product}.grib2",
         }
         self.LOCALFILE = f"{self.get_remoteFileName}"

@@ -14,7 +14,7 @@ For example, the following are the most popular data sources:
 
 2. NOMADS: NOAA Operational Model Archive and Distribution System
     - Herbie source string, `"nomads"`.
-    - Website: <https://nomads.ncep.noaa.gov/>
+    - Website: <https://nomads.hpc.noaa.gov/>
     - Original data source for NCEP models.
     - Lowest latency.
     - Limited archive period.

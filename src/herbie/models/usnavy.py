@@ -107,13 +107,13 @@ class navgem_nomads:
         self.DESCRIPTION = "Navy Global Environment Model (NAVGEM) from NOMADS."
         self.DETAILS = {
             "NRL description": "https://www.nrlmry.navy.mil/metoc/nogaps/navgem.html",
-            "NOMADS": "https://nomads.ncep.noaa.gov/pub/data/nccf/com/fnmoc/prod/",
+            "NOMADS": "https://nomads.hpc.noaa.gov/pub/data/nccf/com/fnmoc/prod/",
         }
         self.PRODUCTS = {
             "none": "",
         }
         self.SOURCES = {
-            "nomads": f"https://nomads.ncep.noaa.gov/pub/data/nccf/com/fnmoc/prod/navgem.{self.date:%Y%m%d}/navgem_{self.date:%Y%m%d%H}f{self.fxx:03d}.grib2",
+            "nomads": f"https://nomads.hpc.noaa.gov/pub/data/nccf/com/fnmoc/prod/navgem.{self.date:%Y%m%d}/navgem_{self.date:%Y%m%d%H}f{self.fxx:03d}.grib2",
         }
         self.LOCALFILE = f"{self.get_remoteFileName}"
 

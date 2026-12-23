@@ -179,7 +179,7 @@ class cfs:
 
             self.SOURCES = {
                 "aws": f"https://noaa-cfs-pds.s3.amazonaws.com/{post_root}",
-                "nomads": f"https://nomads.ncep.noaa.gov/pub/data/nccf/com/cfs/prod/{post_root}",
+                "nomads": f"https://nomads.hpc.noaa.gov/pub/data/nccf/com/cfs/prod/{post_root}",
                 # "azure": f"https://noaacfs.blob.core.windows.net/cfs/{PATH}"
             }
 
@@ -203,7 +203,7 @@ class cfs:
 
             self.SOURCES = {
                 "aws": f"https://noaa-cfs-pds.s3.amazonaws.com/{post_root}",
-                "nomads": f"https://nomads.ncep.noaa.gov/pub/data/nccf/com/cfs/prod/{post_root}",
+                "nomads": f"https://nomads.hpc.noaa.gov/pub/data/nccf/com/cfs/prod/{post_root}",
                 # "azure": f"https://noaacfs.blob.core.windows.net/cfs/{post_root}"
             }
 
@@ -242,7 +242,7 @@ class cfs:
 
             self.SOURCES = {
                 "aws": f"https://noaa-cfs-pds.s3.amazonaws.com/{post_root}",
-                "nomads": f"https://nomads.ncep.noaa.gov/pub/data/nccf/com/cfs/prod/{post_root}",
+                "nomads": f"https://nomads.hpc.noaa.gov/pub/data/nccf/com/cfs/prod/{post_root}",
                 # "azure": f"https://noaacfs.blob.core.windows.net/cfs/{post_root}"
             }
 
