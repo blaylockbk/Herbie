@@ -56,10 +56,39 @@ jobs:
 
       - name: Install the project
         shell: bash -el {0}
-        run: uv sync --extra extras ${{ matrix.resolution && format('--resolution {0}', matrix.resolution) || '' }}
+        run: uv sync --extra extras --extra v2 --extra gribberish ${{ matrix.resolution && format('--resolution {0}', matrix.resolution) || '' }}
 
       - name: Run tests
         shell: bash -el {0}
         env:
           TMPDIR: ${{ runner.temp }}
         run: uv run pytest
+
+  v1-only:
+    # The v1 API must keep working for a plain `pip install herbie-data`.
+    runs-on: ubuntu-latest
+    name: v1 without the [v2] extra
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.13"
+      - name: Install only the core dependencies
+        run: |
+          uv venv
+          uv pip install --editable . pytest pytest-cov
+      - name: polars and rich are absent, v1 imports, v2 explains itself
+        run: uv run --no-sync python tests/check_plain_install.py
+      - name: Run core v1 tests
+        run: >
+          uv run --no-sync pytest tests/test_hrrr.py tests/test_init.py
+          tests/test_end_byte_last_message.py
+          tests/test_subset_range_validation.py
+
+  format:
+    runs-on: ubuntu-latest
+    name: Ruff format (v2)
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: uv run --only-group dev --no-install-project ruff format --check src/herbie/v2 tests/v2

@@ -285,5 +285,3 @@ class GEFS(HerbieModel):
                 idx,
             ),
         }
-
-

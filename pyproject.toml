@@ -35,11 +35,8 @@ dependencies = [
     "eccodeslib>=2.44.1.8; sys_platform != 'win32'",
     "numpy>=1.26.4",
     "pandas>=2.2.3",
-    "polars>=2.2.0",
-    "pyarrow>=23.0.0",
     "pyproj>=3.7.0",
     "requests>=2.23.3",
-    "rich[jupyter]>=14.3.3",
     "xarray>=2025.1.1",
 ]
 dynamic = ["version"]
@@ -104,9 +101,19 @@ pygrib = ["pygrib>=2.1.8"]
 extras = [
     "herbie-data[plot,metpy,scikit-learn]", # Didn't include pygrib on purpose
 ]
-# v2 is included in a standard installation; keep this empty alias for
-# compatibility with existing ``herbie-data[v2]`` installs.
-v2 = []
+# Everything needed for ``import herbie.v2`` on top of the core dependencies.
+v2 = [
+    "polars>=2.2.0",
+    "pyarrow>=23.0.0",
+    "rich[jupyter]>=14.3.3",
+]
+# GRIB decoders for ``H.xarray()``. cfgrib is currently also a core dependency
+# (the v1 API needs it), so this extra is here to make the opt-in explicit.
+cfgrib = [
+    "cfgrib>=0.9.15",
+    "eccodes>=2.45.0",
+    "eccodeslib>=2.44.1.8; sys_platform != 'win32'",
+]
 zarr = [
     "aiohttp>=3.13.5",
     "dask>=2026.3.0",
@@ -153,11 +160,13 @@ convention = "numpy"
 
 [tool.pytest.ini_options]
 minversion = "2.0"
-addopts = "-rsfEX -p pytester --strict-markers --verbosity=3 --cov=src/herbie"
+addopts = "-rsfEX -p pytester --strict-markers --verbosity=3 --cov=src/herbie -m 'not live'"
 log_level = "DEBUG"
 testpaths = ["tests"]
 xfail_strict = true
-markers = []
+markers = [
+    "live: talks to real data servers; run with `pytest -m live`",
+]
 
 [tool.uv.sources]
 herbie-data = { workspace = true }

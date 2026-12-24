@@ -267,5 +267,3 @@ class HIRESW(HerbieModel):
                 idx,
             ),
         }
-
-

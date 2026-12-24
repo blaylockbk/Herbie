@@ -25,6 +25,11 @@ dependencies:
   - toml
   - xarray
 
+  # herbie.v2
+  - polars
+  - pyarrow
+  - rich
+
   # Testing
   - pytest
   - pytest-cov

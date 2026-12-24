@@ -29,6 +29,14 @@ from __future__ import annotations
 import importlib
 import inspect
 import pkgutil
+from importlib.util import find_spec as _find_spec
+
+_missing = [_name for _name in ("polars", "rich") if _find_spec(_name) is None]
+if _missing:
+    raise ImportError(
+        f"herbie.v2 needs {' and '.join(_missing)}, which the core install does "
+        "not include. Install the extra with: pip install 'herbie-data[v2]'"
+    )
 
 import herbie.v2.models as _models_pkg
 from herbie.v2._base import HerbieModel
