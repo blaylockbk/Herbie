@@ -231,24 +231,48 @@ def check(url: str) -> Check:
                     int(size) if size and size.isdigit() else None,
                     response.headers.get("Accept-Ranges", "").lower() == "bytes",
                 )
-            if _is_missing(status, url):
-                return Check("missing", detail=f"HTTP {status}")
-            return Check("unknown", detail=f"HTTP {status}")
+        # The first answer is closed by now: this may need a second request.
+        if status == 403 and _is_noaa(url):
+            with open_url(url, attempts=CHECK_ATTEMPTS) as response:
+                reason = _no_data_page(response)
+        elif status in MISSING_STATUS:
+            reason = f"HTTP {status}"
+        else:
+            reason = ""
+        if reason:
+            return Check("missing", detail=reason)
+        return Check("unknown", detail=f"HTTP {status}")
     except SourceUnavailableError as error:
         return Check("unknown", detail=str(error))
 
 
-def _is_missing(status: int, url: str) -> bool:
-    # NOMADS answers 403 when it blocks a client for sending too many requests.
-    if status == 403 and host_of(url).endswith("ncep.noaa.gov"):
-        return False
-    return status in MISSING_STATUS
+def _is_noaa(url: str) -> bool:
+    return host_of(url).endswith("ncep.noaa.gov")
+
+
+def _no_data_page(response: requests.Response) -> str:
+    """
+    Read why NOMADS answered 403, and return the reason if there is no file.
+
+    It does so for some folders that do not exist yet or any more, with a page
+    that says so, and also when it blocks a client for sending too many
+    requests. Only the second (an empty answer here) is worth another try.
+    """
+    page = response.text.lower()
+    if "future data" in page:
+        return "HTTP 403, not yet available"
+    if "old data" in page:
+        return "HTTP 403, no longer available"
+    return ""
 
 
 def raise_for_status(response: requests.Response, url: str) -> None:
     """Turn an unsuccessful status into a Herbie error that names *url*."""
     status = response.status_code
-    if _is_missing(status, url):
+    missing = status in MISSING_STATUS
+    if status == 403 and _is_noaa(url):
+        missing = bool(_no_data_page(response))
+    if missing:
         raise DataNotFoundError(f"Not found (HTTP {status}): {url}")
     if status >= 400:
         raise SourceUnavailableError(f"{host_of(url)} answered HTTP {status} for {url}")

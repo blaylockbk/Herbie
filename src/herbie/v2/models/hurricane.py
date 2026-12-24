@@ -92,7 +92,9 @@ class HAFSA(HerbieModel):
         ``'parent.atm'``   Parent domain, atmospheric fields.
         ``'parent.sat'``   Parent domain, satellite-sim fields.
         ``'parent.swath'`` Parent domain, max-wind swath; one file per run.
-        ``'ww3'``          WAVEWATCH III wave output; one file per run.
+        ``'ww3'``          WAVEWATCH III wave output; one file per run. Only for
+                           Atlantic (l) and eastern or central Pacific (e, c)
+                           storms.
 
     References
     ----------
@@ -134,7 +136,7 @@ class HAFSA(HerbieModel):
                 "parent.atm": "Parent domain, atmospheric fields",
                 "parent.sat": "Parent domain, satellite-sim fields",
                 "parent.swath": "Parent domain, max-wind swath; one file per run",
-                "ww3": "WaveWatch III wave output; one file per run",
+                "ww3": "Waves (WAVEWATCH III); one file per run, storms l, e and c",
             },
         },
     }
@@ -200,6 +202,16 @@ class HAFSA(HerbieModel):
         if match := re.fullmatch(r"(al|ep|cp|wp)(\d\d)\d{4}", storm):
             return match[2] + {"al": "l"}.get(match[1], match[1][0])
         return storm
+
+    def _reasons(self) -> list[str]:
+        reasons = super()._reasons()
+        storm = self._resolve_storm(self.params.get("storm"))
+        if self.params["product"] == "ww3" and storm[-1] not in "lec":
+            reasons.append(
+                "Waves are only forecast for Atlantic (l) and eastern or central "
+                f"Pacific (e, c) storms, not for {storm!r}."
+            )
+        return reasons
 
     # These hold the whole run, so there is no lead time in their names.
     _WHOLE_RUN = ("parent.swath", "ww3")

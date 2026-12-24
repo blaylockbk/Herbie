@@ -2,9 +2,13 @@
 
 from __future__ import annotations
 
-import pytest
+from io import BytesIO
 
-from herbie.v2 import DataNotFoundError, FastHerbie, HerbieModel
+import pytest
+import requests
+
+from herbie.v2 import DataNotFoundError, FastHerbie, HerbieModel, _http
+from herbie.v2._errors import SourceUnavailableError
 from herbie.v2._sources import DirectorySource
 from tests.v2.conftest import fake_message
 
@@ -226,3 +230,29 @@ def test_a_busy_server_is_asked_again(fake, server, ncep_file):
     server.faults[MAIN] = ["503", "503"]
     model = fake.ncep(priority="main")
     assert model.download("TMP:2 m").read_bytes() == fake_message(1, 201)
+
+
+@pytest.mark.parametrize(
+    ("page", "state"),
+    [
+        ("<title>Request for Future Data</title>", "missing"),
+        ("<title>Request for Old Data</title>", "missing"),
+        ("<title>Access Denied</title> Over Rate Limit", "unknown"),
+    ],
+)
+def test_nomads_says_why_it_refuses(monkeypatch, page, state):
+    """A run that is not published yet is missing; a blocked client is not."""
+
+    def answer(method, url, **_):
+        response = requests.Response()
+        response.status_code = 403
+        response._content = b"" if method == "HEAD" else page.encode()
+        response.raw = BytesIO()
+        return response
+
+    monkeypatch.setattr(_http._session, "request", answer)
+    url = "https://nomads.ncep.noaa.gov/pub/data/nccf/com/gfs/prod/file"
+    assert _http.check(url).state == state
+    error = DataNotFoundError if state == "missing" else SourceUnavailableError
+    with pytest.raises(error):
+        _http.get_text(url)

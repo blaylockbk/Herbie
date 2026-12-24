@@ -547,6 +547,12 @@ def test_minutes_of_a_lead_time_count_for_the_valid_time():
     assert f"{H.valid_date:%H:%M}" == "15:00"
 
 
+def test_hafs_waves_are_not_forecast_in_every_basin():
+    """A missing wave file is explained by the basin of the storm."""
+    assert "Atlantic" in HAFSA(RUN, storm="08p", product="ww3")._reasons()[-1]
+    assert "Atlantic" not in str(HAFSA(RUN, storm="14e", product="ww3")._reasons())
+
+
 def test_offered_storms_are_those_with_files(monkeypatch):
     """``HWRF`` takes the number or name of a storm of that run."""
     monkeypatch.setattr(HWRF, "storms", classmethod(lambda cls, date: ["zita08p"]))
