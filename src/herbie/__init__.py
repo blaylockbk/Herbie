@@ -26,7 +26,9 @@ inside and will get you to the finish line. Happy racing! 🏁
 
 import os
 import tomllib
+from importlib import import_module
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from herbie.misc import ANSI
 
@@ -202,9 +204,64 @@ if os.getenv("HERBIE_SAVE_DIR"):
         f" ╰──────────────────────────────────────────────────────╯\n"
     )
 
-from herbie.accessors import HerbieAccessor
-from herbie.core import Herbie
-from herbie.fast import FastHerbie
-from herbie.latest import HerbieLatest, HerbieWait
+from herbie import _accessor_hook
+
+# These two are quick to import. They must be imported here because each is also
+# the name of its module, which would take its place if it were loaded later.
 from herbie.show_versions import show_versions
 from herbie.wgrib2 import wgrib2
+
+if TYPE_CHECKING:  # So that editors know them.
+    from herbie.accessors import HerbieAccessor
+    from herbie.core import Herbie
+    from herbie.fast import FastHerbie
+    from herbie.latest import HerbieLatest, HerbieWait
+
+########################################################################
+# Load the rest of the v1 API when it is first used.
+#
+# It needs pandas, xarray and cfgrib, which take most of the import time.
+# ``import herbie.v2`` runs this file too, and does not need them.
+_LAZY = {  # name: the module it is in
+    "Herbie": "core",
+    "FastHerbie": "fast",
+    "HerbieLatest": "latest",
+    "HerbieWait": "latest",
+    "HerbieAccessor": "accessors",
+}
+_LAZY_MODULES = {
+    "accessors",
+    "core",
+    "crs",
+    "fast",
+    "help",
+    "latest",
+    "models",
+    "pick_points",
+}
+
+
+def __getattr__(name: str):
+    """Import a part of the v1 API; only called for names that are missing."""
+    if name in _LAZY_MODULES:
+        return import_module(f"herbie.{name}")
+    if name not in _LAZY:
+        raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+    value = getattr(import_module(f"herbie.{_LAZY[name]}"), name)
+    globals()[name] = value  # From now on, this function is not needed for it.
+    return value
+
+
+def __dir__() -> list[str]:
+    return sorted({*globals(), *_LAZY, *_LAZY_MODULES})
+
+
+# What ``from herbie import *`` gives, the same as before parts became lazy.
+__all__ = [
+    _name
+    for _name in __dir__()
+    if not _name.startswith("_")
+    and _name not in ("TYPE_CHECKING", "import_module")
+]
+
+_accessor_hook.install()
