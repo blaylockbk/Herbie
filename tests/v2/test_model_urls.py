@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from herbie.v2 import AIFS, AIGEFS, GEFS, HGEFS, URMA, GFSWave
+from herbie.v2 import AIFS, AIGEFS, GEFS, HGEFS, URMA, GFSWave, RAPHistorical
 
 phase4 = pytest.mark.xfail(reason="fixed in phase 4 (model coverage)")
 RUN = "2026-12-22 12:00"
@@ -67,12 +67,36 @@ def test_urma_names(date, options, name):
     assert URMA(date, **options).SOURCES["aws"].url.endswith("/" + name)
 
 
+@pytest.mark.parametrize(
+    ("date", "grid", "grib", "index"),
+    [
+        ("2026-12-02 04:00", "130", "rap-130-13km/{}/rap_130_{}.grb2", ".grb2.inv"),
+        ("2020-01-01 00:00", "252", "historical/{}/rap_252_{}.grb2", ".inv"),
+        ("2012-03-15 00:00", "252", "historical/{}/ruc2anl_252_{}.grb2", ".inv"),
+        ("2010-01-01 00:00", "252", "historical/{}/ruc2anl_252_{}.grb", ".inv"),
+        ("2010-01-01 00:00", "130", "historical/{}/ruc2anl_130_{}.grb2", ".inv"),
+    ],
+)
+def test_rap_archive_layouts(date, grid, grib, index):
+    """NCEI names its files and indexes differently in each period."""
+    model = RAPHistorical(date, grid=grid)
+    day = f"{model.date:%Y%m%d}"
+    path = grib.format(f"analysis/{day[:6]}/{day}", f"{day}_{model.date:%H%M}_000")
+    source = model.SOURCES["ncei"]
+    assert source.url.endswith("/oa/prod-model/rapid-refresh/access/" + path)
+    assert source.index_urls == [source.url.rpartition(".")[0] + index]
+
+
+def test_different_grids_never_share_a_local_file():
+    """A cached 20 km file must not be returned for a 13 km request."""
+    paths = {RAPHistorical("2010-01-01", grid=g).local_path for g in ("130", "252")}
+    assert len(paths) == 2
+
+
 def test_urma_products_that_do_not_exist():
     """Impossible combinations are refused with the reason."""
     with pytest.raises(ValueError, match="conus"):
         URMA(RUN, product="pcp_01h", domain="alaska")
-    with pytest.raises(ValueError, match="08 UTC"):
-        URMA(RUN, product="minRH")
 
 
 @phase4

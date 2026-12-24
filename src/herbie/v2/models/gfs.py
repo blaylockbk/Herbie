@@ -2,15 +2,21 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping, Sequence
 from datetime import datetime
-from typing import ClassVar
+from typing import Literal, Unpack
 
 from herbie.v2._base import HerbieModel
-from herbie.v2._sources import GribSource, ZarrCatalogEntry
+from herbie.v2._hosts import FTPPRD, NOMADS, aws, azure, google, mirrors
+from herbie.v2._sources import Source, ZarrCatalogEntry
+from herbie.v2._typing import Common, DateLike, StepLike
 
 # ---------------------------------------------------------------------------
 # GFS  –  Main Deterministic Forecast
 # ---------------------------------------------------------------------------
+
+
+_HOURLY_THEN_3_HOURLY = [*range(121), *range(123, 385, 3)]
 
 
 class GFS(HerbieModel):
@@ -34,7 +40,7 @@ class GFS(HerbieModel):
           3-hourly f123–f384.
         * For all 0.50° and 1.00° products: f000 for analysis, then
           3-hourly f003, f006, … only (f001 and f002 are **not** produced).
-        * For ``sfluxgrb``: hourly f001–f384 (no f000 file).
+        * For ``sfluxgrb``: hourly f000–f120, then 3-hourly f123–f384.
         * For ``pgrb2full.0p50``: f000 then 3-hourly f003–f384.
 
     product : str, default ``'pgrb2.0p25'``
@@ -67,7 +73,7 @@ class GFS(HerbieModel):
     *sfluxgrb* (surface flux on the native T1534 semi-Lagrangian grid):
 
     +----------------+--------------------------------------------------------+
-    | ``sfluxgrb``   | Surface flux fields; native Gaussian grid, f001-f384  |
+    | ``sfluxgrb``   | Surface flux fields; native Gaussian grid               |
     +----------------+--------------------------------------------------------+
 
     Handy aliases for ``product``:
@@ -123,17 +129,23 @@ class GFS(HerbieModel):
     >>> H = GFS("2024-01-15 00:00", step=24, product="pgrb2b.0p25")  # supplementary
     >>> H = GFS("2024-01-15 00:00", step=6,  product="sflux")        # surface flux
     >>> H.status()
-    >>> H.find().inventory("TMP:2 m above ground")
+    >>> H.inventory("TMP:2 m above ground")
     """
 
     MODEL_NAME = "GFS"
     MODEL_DESCRIPTION = "Global Forecast System -- NCEP deterministic global NWP"
     MODEL_WEBSITES = {
-        "NCO Products": "https://www.nco.ncep.noaa.gov/pmb/products/gfs/",
-        "EMC Overview": "https://www.emc.ncep.noaa.gov/emc/pages/numerical_forecast_systems/gfs.php",
+        "NCEP products": "https://www.nco.ncep.noaa.gov/pmb/products/gfs/",
+        "NCEP model page": "https://www.emc.ncep.noaa.gov/emc/pages/numerical_forecast_systems/gfs.php",
+        "Version history": "https://www.emc.ncep.noaa.gov/emc/pages/numerical_forecast_systems/gfs/implementations.php",
         "AWS Open Data": "https://registry.opendata.aws/noaa-gfs-bdp-pds/",
-        "NOMADS": "https://nomads.ncep.noaa.gov/pub/data/nccf/com/gfs/prod/",
+        "NCEI": "https://www.ncei.noaa.gov/products/weather-climate-models/global-forecast",
+        "NCAR archive": "https://gdex.ucar.edu/datasets/d084001/",
+        "Zarr forecast": "https://dynamical.org/catalog/noaa-gfs-forecast/",
+        "Zarr analysis": "https://dynamical.org/catalog/noaa-gfs-analysis/",
     }
+
+    CYCLES = range(0, 24, 6)
 
     PARAMS = {
         "product": {
@@ -196,17 +208,53 @@ class GFS(HerbieModel):
                 ),
                 "sfluxgrb": (
                     "Surface flux fields on native T1534 semi-Lagrangian Gaussian grid; "
-                    "hourly f001-f384 (no f000); aws/nomads/ftpprd only"
+                    "hourly f000-f120, 3-hourly f123-f384; aws/nomads/ftpprd only"
                 ),
             },
         },
     }
 
+    def __init__(
+        self,
+        date: DateLike,
+        step: StepLike = None,
+        *,
+        product: Literal[
+            "pgrb2.0p25",
+            "pgrb2.0p50",
+            "pgrb2.1p00",
+            "pgrb2b.0p25",
+            "pgrb2b.0p50",
+            "pgrb2b.1p00",
+            "pgrb2full.0p50",
+            "sfluxgrb",
+            "0p25",
+            "0p50",
+            "1p00",
+            "quarter",
+            "half",
+            "one",
+            "b0p25",
+            "b0p50",
+            "b1p00",
+            "full",
+            "sflux",
+        ]
+        | None = None,
+        **common: Unpack[Common],
+    ) -> None:
+        super().__init__(date, step, product=product, **common)
+
+    def _steps(self) -> Sequence[int]:
+        if self.params["product"].endswith(("0p50", "1p00")):
+            return range(0, 385, 3)
+        return _HOURLY_THEN_3_HOURLY
+
     # ------------------------------------------------------------------
     # Zarr sources (cloud-optimised, no GRIB2 byte-range needed)
     # ------------------------------------------------------------------
 
-    ZARR_SOURCES: ClassVar[dict] = {
+    ZARR_SOURCES = {
         # ── dynamical.org analysis ─────────────────────────────────────────
         # Concatenation of the first 6 hours of every GFS forecast run,
         # providing a continuous hourly best-estimate analysis.
@@ -269,60 +317,38 @@ class GFS(HerbieModel):
         ),
     }
 
-    def _build_sources(self) -> dict:
-        d = self.date
-        step = self.step
-        product = self.params["product"]
-
-        # The directory gained an ``atmos/`` segment with GFS v16.0.
+    def _build_sources(self) -> Mapping[str, Source]:
+        d, product = self.date, self.params["product"]
+        # The folder gained an ``atmos/`` level with GFS v16.
         atmos = "/atmos" if d >= datetime(2021, 3, 23) else ""
-
-        def _atmos(host):
-            return f"{host}/gfs.{d:%Y%m%d}/{d:%H}{atmos}"
-
-        aws = _atmos("https://noaa-gfs-bdp-pds.s3.amazonaws.com")
-        nomads = _atmos("https://nomads.ncep.noaa.gov/pub/data/nccf/com/gfs/prod")
-        ftpprd = _atmos("https://ftpprd.ncep.noaa.gov/data/nccf/com/gfs/prod")
-        google = _atmos("https://storage.googleapis.com/global-forecast-system")
-        azure = _atmos("https://noaagfs.blob.core.windows.net/gfs")
-
-        idx = [".idx"]
-
-        if product == "sfluxgrb":
-            # Surface flux: distinct stem, no .idx files, 3 sources only
-            stem = f"gfs.t{d:%H}z.sfluxgrbf{step:03d}.grib2"
-            return {
-                "aws": GribSource(f"{aws}/{stem}", []),
-                "nomads": GribSource(f"{nomads}/{stem}", []),
-                "ftpprd": GribSource(f"{ftpprd}/{stem}", []),
-            }
-
-        if product == "pgrb2full.0p50":
-            # Combined file: aws/nomads/ftpprd only (not on google/azure)
-            stem = f"gfs.t{d:%H}z.pgrb2full.0p50.f{step:03d}"
-            return {
-                "aws": GribSource(f"{aws}/{stem}", idx),
-                "nomads": GribSource(f"{nomads}/{stem}", idx),
-                "ftpprd": GribSource(f"{ftpprd}/{stem}", idx),
-            }
-
-        # All pgrb2.Rres and pgrb2b.Rres products share the same stem pattern
-        stem = f"gfs.t{d:%H}z.{product}.f{step:03d}"
-
-        sources = {
-            "aws": GribSource(f"{aws}/{stem}", idx),
-            "nomads": GribSource(f"{nomads}/{stem}", idx),
-            "ftpprd": GribSource(f"{ftpprd}/{stem}", idx),
-            "google": GribSource(f"{google}/{stem}", idx),
-            "azure": GribSource(f"{azure}/{stem}", idx),
+        folder = f"gfs.{d:%Y%m%d/%H}{atmos}"
+        main = {
+            "aws": aws("noaa-gfs-bdp-pds"),
+            "nomads": f"{NOMADS}/gfs/prod",
+            "ftpprd": f"{FTPPRD}/gfs/prod",
         }
+        if product == "sfluxgrb":
+            name = f"gfs.t{d:%H}z.sfluxgrbf{self.step:03d}.grib2"
+            return mirrors(f"{folder}/{name}", main, index=[])
 
-        # NCAR RDA (ds084.1) -- 0.25 deg pgrb2 only; flat directory, different naming
+        path = f"{folder}/gfs.t{d:%H}z.{product}.f{self.step:03d}"
+        if product == "pgrb2full.0p50":
+            return mirrors(path, main)
+
+        sources = mirrors(
+            path,
+            {
+                **main,
+                "google": google("global-forecast-system"),
+                "azure": azure("noaagfs", "gfs"),
+            },
+        )
         if product == "pgrb2.0p25":
-            ncar_base = f"https://data.rda.ucar.edu/d084001/{d:%Y}/{d:%Y%m%d}"
-            ncar_stem = f"gfs.0p25.{d:%Y%m%d%H}.f{step:03d}.grib2"
-            sources["ncar_rda"] = GribSource(f"{ncar_base}/{ncar_stem}", idx)
-
+            # NCAR has a long archive with its own names.
+            sources |= mirrors(
+                f"{d:%Y/%Y%m%d}/gfs.0p25.{d:%Y%m%d%H}.f{self.step:03d}.grib2",
+                {"ncar_rda": "https://data.rda.ucar.edu/d084001"},
+            )
         return sources
 
 
@@ -371,15 +397,19 @@ class GDAS(HerbieModel):
     --------
     >>> from herbie.v2 import GDAS
     >>> H = GDAS("2024-01-15 06:00", step=0)
-    >>> H.find().inventory("TMP:500 mb")
+    >>> H.inventory("TMP:500 mb")
     """
 
     MODEL_NAME = "GDAS"
     MODEL_DESCRIPTION = "Global Data Assimilation System -- NCEP analysis"
     MODEL_WEBSITES = {
-        "NCO Products": "https://www.nco.ncep.noaa.gov/pmb/products/gfs/",
-        "NOMADS": "https://nomads.ncep.noaa.gov/pub/data/nccf/com/gfs/prod/",
+        "NCEP products": "https://www.nco.ncep.noaa.gov/pmb/products/gfs/",
+        "NCEP model page": "https://www.emc.ncep.noaa.gov/emc/pages/numerical_forecast_systems/gfs.php",
+        "AWS Open Data": "https://registry.opendata.aws/noaa-gfs-bdp-pds/",
+        "NCEI": "https://www.ncei.noaa.gov/products/weather-climate-models/global-data-assimilation",
     }
+
+    CYCLES = range(0, 24, 6)
 
     PARAMS = {
         "product": {
@@ -402,46 +432,49 @@ class GDAS(HerbieModel):
         },
     }
 
-    def _build_sources(self) -> dict:
-        d = self.date
-        step = self.step
-        product = self.params["product"]
+    def __init__(
+        self,
+        date: DateLike,
+        step: StepLike = None,
+        *,
+        product: Literal[
+            "pgrb2.0p25", "pgrb2.1p00", "sfluxgrb", "0p25", "1p00", "sflux"
+        ]
+        | None = None,
+        **common: Unpack[Common],
+    ) -> None:
+        super().__init__(date, step, product=product, **common)
 
-        # GDAS also gained an ``atmos/`` segment with GFS v16.0.
+    def _steps(self) -> Sequence[int]:
+        return range(0, 10, 3 if self.params["product"] == "sfluxgrb" else 1)
+
+    def _build_sources(self) -> Mapping[str, Source]:
+        d, product = self.date, self.params["product"]
+        # The folder gained an ``atmos/`` level with GFS v16.
         atmos = "/atmos" if d >= datetime(2021, 3, 23) else ""
-
-        def _atmos(host):
-            return f"{host}/gdas.{d:%Y%m%d}/{d:%H}{atmos}"
-
-        aws = _atmos("https://noaa-gfs-bdp-pds.s3.amazonaws.com")
-        nomads = _atmos("https://nomads.ncep.noaa.gov/pub/data/nccf/com/gfs/prod")
-        ftpprd = _atmos("https://ftpprd.ncep.noaa.gov/data/nccf/com/gfs/prod")
-        google = _atmos("https://storage.googleapis.com/global-forecast-system")
-        azure = _atmos("https://noaagfs.blob.core.windows.net/gfs")
-
-        idx = [".idx"]
-
-        if product == "sfluxgrb":
-            stem = f"gdas.t{d:%H}z.sfluxgrbf{step:03d}.grib2"
-            return {
-                "aws": GribSource(f"{aws}/{stem}", []),
-                "nomads": GribSource(f"{nomads}/{stem}", []),
-                "ftpprd": GribSource(f"{ftpprd}/{stem}", []),
-            }
-
-        # pgrb2.0p25 and pgrb2.1p00
-        stem = f"gdas.t{d:%H}z.{product}.f{step:03d}"
-        return {
-            "aws": GribSource(f"{aws}/{stem}", idx),
-            "nomads": GribSource(f"{nomads}/{stem}", idx),
-            "ftpprd": GribSource(f"{ftpprd}/{stem}", idx),
-            "google": GribSource(f"{google}/{stem}", idx),
-            "azure": GribSource(f"{azure}/{stem}", idx),
+        folder = f"gdas.{d:%Y%m%d/%H}{atmos}"
+        main = {
+            "aws": aws("noaa-gfs-bdp-pds"),
+            "nomads": f"{NOMADS}/gfs/prod",
+            "ftpprd": f"{FTPPRD}/gfs/prod",
         }
+        if product == "sfluxgrb":
+            name = f"gdas.t{d:%H}z.sfluxgrbf{self.step:03d}.grib2"
+            return mirrors(f"{folder}/{name}", main, index=[])
+
+        path = f"{folder}/gdas.t{d:%H}z.{product}.f{self.step:03d}"
+        return mirrors(
+            path,
+            {
+                **main,
+                "google": google("global-forecast-system"),
+                "azure": azure("noaagfs", "gfs"),
+            },
+        )
 
 
 # ---------------------------------------------------------------------------
-# GFS_Wave  –  GFS-coupled wave model (GFSwave)
+# GFSWave  –  GFS-coupled wave model (GFSwave)
 # ---------------------------------------------------------------------------
 
 
@@ -491,18 +524,22 @@ class GFSWave(HerbieModel):
 
     Examples
     --------
-    >>> from herbie.v2 import GFS_Wave
-    >>> H = GFS_Wave("2024-01-15 00:00", step=24, product="atlocn.0p16")
-    >>> H.find().inventory("HTSGW")
-    >>> H = GFS_Wave("2024-01-15 00:00", step=0, product="arctic")
+    >>> from herbie.v2 import GFSWave
+    >>> H = GFSWave("2024-01-15 00:00", step=24, product="atlocn.0p16")
+    >>> H.inventory("HTSGW")
+    >>> H = GFSWave("2024-01-15 00:00", step=0, product="arctic")
     """
 
-    MODEL_NAME = "GFS_Wave"
+    MODEL_NAME = "GFSWave"
     MODEL_DESCRIPTION = "GFS-coupled wave model (GFSwave)"
     MODEL_WEBSITES = {
-        "NCO Products": "https://www.nco.ncep.noaa.gov/pmb/products/gfs/",
+        "NCEP products": "https://www.nco.ncep.noaa.gov/pmb/products/gfs/",
         "AWS Open Data": "https://registry.opendata.aws/noaa-gfs-bdp-pds/",
     }
+
+    CYCLES = range(0, 24, 6)
+    STEPS = _HOURLY_THEN_3_HOURLY
+    FIRST_RUN = datetime(2021, 3, 23)
 
     PARAMS = {
         "product": {
@@ -538,6 +575,30 @@ class GFSWave(HerbieModel):
         },
     }
 
+    def __init__(
+        self,
+        date: DateLike,
+        step: StepLike = None,
+        *,
+        product: Literal[
+            "global.0p16",
+            "global.0p25",
+            "gsouth.0p25",
+            "arctic.9km",
+            "epacif.0p16",
+            "wcoast.0p16",
+            "atlocn.0p16",
+            "global",
+            "arctic",
+            "epacif",
+            "wcoast",
+            "atlocn",
+        ]
+        | None = None,
+        **common: Unpack[Common],
+    ) -> None:
+        super().__init__(date, step, product=product, **common)
+
     # Product key -> WCOSS/S3 filename domain segment inserted into the stem.
     # None = global.0p16 special case (no domain segment in filename).
     _DOMAIN_STEM = {
@@ -550,28 +611,17 @@ class GFSWave(HerbieModel):
         "atlocn.0p16": "atlocn.0p16",
     }
 
-    def _build_sources(self) -> dict:
+    def _build_sources(self) -> Mapping[str, Source]:
         d = self.date
-        step = self.step
-        product = self.params["product"]
-
-        domain_seg = self._DOMAIN_STEM[product]
-        if domain_seg is None:
-            # global.0p16: short stem, no domain segment
-            stem = f"gfswave.t{d:%H}z.f{step:03d}.grib2"
-        else:
-            stem = f"gfswave.t{d:%H}z.{domain_seg}.f{step:03d}.grib2"
-
-        def _wave(host):
-            return f"{host}/gfs.{d:%Y%m%d}/{d:%H}/wave/gridded/{stem}"
-
-        idx = [".idx"]
-        return {
-            "aws": GribSource(_wave("https://noaa-gfs-bdp-pds.s3.amazonaws.com"), idx),
-            "nomads": GribSource(
-                _wave("https://nomads.ncep.noaa.gov/pub/data/nccf/com/gfs/prod"), idx
-            ),
-            "ftpprd": GribSource(
-                _wave("https://ftpprd.ncep.noaa.gov/data/nccf/com/gfs/prod"), idx
-            ),
-        }
+        domain = self._DOMAIN_STEM[self.params["product"]]
+        # global.0p16 has no domain in its name.
+        middle = f".{domain}" if domain else ""
+        name = f"gfswave.t{d:%H}z{middle}.f{self.step:03d}.grib2"
+        return mirrors(
+            f"gfs.{d:%Y%m%d/%H}/wave/gridded/{name}",
+            {
+                "aws": aws("noaa-gfs-bdp-pds"),
+                "nomads": f"{NOMADS}/gfs/prod",
+                "ftpprd": f"{FTPPRD}/gfs/prod",
+            },
+        )

@@ -11,15 +11,18 @@ RDPS   Regional Deterministic Prediction System         (10-km)
 GDPS   Global Deterministic Prediction System           (15-km)
 
 Data: https://dd.weather.gc.ca/
-License: https://eccc-msc.github.io/open-data/licence/readme_en/
+License: https://eccc-msc.github.io/open-data/en/
 """
 
 from __future__ import annotations
 
 import re
+from collections.abc import Mapping
+from typing import Literal, Unpack
 
 from herbie.v2._base import HerbieModel
-from herbie.v2._sources import DirectorySource
+from herbie.v2._sources import DirectorySource, Source
+from herbie.v2._typing import Common, DateLike, StepLike
 
 
 def _parse_msc_filename(fname: str) -> dict:
@@ -46,7 +49,7 @@ class HRDPS(HerbieModel):
     Canadian High Resolution Deterministic Prediction System (HRDPS).
 
     2.5-km deterministic model over a continental or north domain.
-    Data available for the last ~24 hours from the MSC Datamart.
+    Data available for the last 30 days from the MSC Datamart.
 
     Parameters
     ----------
@@ -69,15 +72,18 @@ class HRDPS(HerbieModel):
 
     References
     ----------
-    * https://eccc-msc.github.io/open-data/msc-data/nwp_hrdps/readme_hrdps-datamart_en/
+    * https://eccc-msc.github.io/open-data/en/msc-data/nwp_hrdps/readme_hrdps-datamart/
     """
 
     MODEL_NAME = "HRDPS"
     MODEL_DESCRIPTION = "Canadian High Resolution Deterministic Prediction System"
     MODEL_WEBSITES = {
-        "Datamart": "https://eccc-msc.github.io/open-data/msc-data/nwp_hrdps/",
-        "Data": "https://dd.weather.gc.ca/model_hrdps/",
+        "About the model": "https://eccc-msc.github.io/open-data/en/msc-data/nwp_hrdps/readme_hrdps/",
+        "File guide": "https://eccc-msc.github.io/open-data/en/msc-data/nwp_hrdps/readme_hrdps-datamart/",
     }
+
+    CYCLES = range(0, 24, 6)
+    STEPS = range(49)
 
     PARAMS = {
         "product": {
@@ -90,11 +96,21 @@ class HRDPS(HerbieModel):
         },
     }
 
+    def __init__(
+        self,
+        date: DateLike,
+        step: StepLike = None,
+        *,
+        product: Literal["continental", "north"] | None = None,
+        **common: Unpack[Common],
+    ) -> None:
+        super().__init__(date, step, product=product, **common)
+
     _RES = {"continental": "2.5km", "north": "3km"}
     _GRID = {"continental": "RLatLon0.0225", "north": "RLatLon0.03"}
     _TAG = {"continental": "HRDPS", "north": "HRDPS-North"}
 
-    def _build_sources(self) -> dict:
+    def _build_sources(self) -> Mapping[str, Source]:
         d = self.date
         step = self.step
         product = self.params["product"]
@@ -125,7 +141,7 @@ class RDPS(HerbieModel):
     Canadian Regional Deterministic Prediction System (RDPS).
 
     10-km deterministic regional model.
-    Data available for the last ~24 hours from the MSC Datamart.
+    Data available for the last 30 days from the MSC Datamart.
 
     Parameters
     ----------
@@ -136,18 +152,30 @@ class RDPS(HerbieModel):
 
     References
     ----------
-    * https://eccc-msc.github.io/open-data/msc-data/nwp_rdps/readme_rdps-datamart_en/
+    * https://eccc-msc.github.io/open-data/en/msc-data/nwp_rdps/readme_rdps-datamart/
     """
 
     MODEL_NAME = "RDPS"
     MODEL_DESCRIPTION = "Canadian Regional Deterministic Prediction System"
     MODEL_WEBSITES = {
-        "Datamart": "https://eccc-msc.github.io/open-data/msc-data/nwp_rdps/",
+        "About the model": "https://eccc-msc.github.io/open-data/en/msc-data/nwp_rdps/readme_rdps/",
+        "File guide": "https://eccc-msc.github.io/open-data/en/msc-data/nwp_rdps/readme_rdps-datamart/",
     }
+
+    CYCLES = range(0, 24, 6)
+    STEPS = range(85)
 
     PARAMS = {}
 
-    def _build_sources(self) -> dict:
+    def __init__(
+        self,
+        date: DateLike,
+        step: StepLike = None,
+        **common: Unpack[Common],
+    ) -> None:
+        super().__init__(date, step, **common)
+
+    def _build_sources(self) -> Mapping[str, Source]:
         d = self.date
         step = self.step
         base = (
@@ -173,7 +201,7 @@ class GDPS(HerbieModel):
     Canadian Global Deterministic Prediction System (GDPS).
 
     15-km deterministic global model.
-    Data available for the last ~24 hours from the MSC Datamart.
+    Data available for the last 30 days from the MSC Datamart.
 
     Parameters
     ----------
@@ -184,18 +212,30 @@ class GDPS(HerbieModel):
 
     References
     ----------
-    * https://eccc-msc.github.io/open-data/msc-data/nwp_gdps/readme_gdps-datamart_en/
+    * https://eccc-msc.github.io/open-data/en/msc-data/nwp_gdps/readme_gdps-datamart/
     """
 
     MODEL_NAME = "GDPS"
     MODEL_DESCRIPTION = "Canadian Global Deterministic Prediction System"
     MODEL_WEBSITES = {
-        "Datamart": "https://eccc-msc.github.io/open-data/msc-data/nwp_gdps/",
+        "About the model": "https://eccc-msc.github.io/open-data/en/msc-data/nwp_gdps/readme_gdps/",
+        "File guide": "https://eccc-msc.github.io/open-data/en/msc-data/nwp_gdps/readme_gdps-datamart/",
     }
+
+    CYCLES = (0, 12)
+    STEPS = range(0, 241, 3)
 
     PARAMS = {}
 
-    def _build_sources(self) -> dict:
+    def __init__(
+        self,
+        date: DateLike,
+        step: StepLike = None,
+        **common: Unpack[Common],
+    ) -> None:
+        super().__init__(date, step, **common)
+
+    def _build_sources(self) -> Mapping[str, Source]:
         d = self.date
         step = self.step
         base = (

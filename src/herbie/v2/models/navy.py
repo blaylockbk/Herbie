@@ -7,8 +7,13 @@ NAVGEM_GODAE    — NAVGEM / NOGAPS historical archive (GODAE server)
 
 from __future__ import annotations
 
+from collections.abc import Mapping
+from typing import Literal, Unpack
+
 from herbie.v2._base import HerbieModel
-from herbie.v2._sources import GribSource
+from herbie.v2._hosts import NOMADS, mirrors
+from herbie.v2._sources import GribSource, Source
+from herbie.v2._typing import Common, DateLike, StepLike
 
 # ---------------------------------------------------------------------------
 # NAVGEM (recent — NOMADS)
@@ -30,27 +35,33 @@ class NAVGEM(HerbieModel):
 
     References
     ----------
-    * https://www.nrlmry.navy.mil/metoc/nogaps/navgem.html
+    * https://nomads.ncep.noaa.gov/pub/data/nccf/com/fnmoc/prod/
     """
 
-    MODEL_NAME = "NavgemNOMADS"
+    MODEL_NAME = "NAVGEM"
     MODEL_DESCRIPTION = "Navy Global Environment Model — NOMADS (recent)"
     MODEL_WEBSITES = {
-        "NOMADS": "https://nomads.ncep.noaa.gov/pub/data/nccf/com/fnmoc/prod/",
+        "Files": "https://nomads.ncep.noaa.gov/pub/data/nccf/com/fnmoc/prod/",
     }
+
+    CYCLES = range(0, 24, 6)
 
     PARAMS = {}
 
-    def _build_sources(self) -> dict:
+    def __init__(
+        self,
+        date: DateLike,
+        step: StepLike = None,
+        **common: Unpack[Common],
+    ) -> None:
+        super().__init__(date, step, **common)
+
+    def _build_sources(self) -> Mapping[str, Source]:
         d = self.date
-        step = self.step
-        path = f"navgem.{d:%Y%m%d}/navgem_{d:%Y%m%d%H}f{step:03d}.grib2"
-        return {
-            "nomads": GribSource(
-                f"https://nomads.ncep.noaa.gov/pub/data/nccf/com/fnmoc/prod/{path}",
-                [".idx"],
-            ),
-        }
+        return mirrors(
+            f"navgem.{d:%Y%m%d}/navgem_{d:%Y%m%d%H}f{self.step:03d}.grib2",
+            {"nomads": f"{NOMADS}/fnmoc/prod"},
+        )
 
 
 # ---------------------------------------------------------------------------
@@ -83,12 +94,16 @@ class NAVGEM_GODAE(HerbieModel):
     * https://usgodae.org/docs/layout/mdllayout.pns.html
     """
 
-    MODEL_NAME = "NavgemGODAE"
+    MODEL_NAME = "NAVGEM_GODAE"
     MODEL_DESCRIPTION = "NAVGEM / NOGAPS Historical — GODAE Archive"
     MODEL_WEBSITES = {
         "GODAE": "https://usgodae.org/",
-        "Filename guide": "https://usgodae.org/docs/layout/mdllayout.pns.html",
+        "File names": "https://usgodae.org/docs/layout/mdllayout.pns.html",
+        "Level types": "https://usgodae.org/docs/layout/pn_level_type_tbl.pns.html",
+        "NCEI": "https://www.ncei.noaa.gov/products/weather-climate-models/navy-operational-global-atmospheric-prediction",
     }
+
+    CYCLES = range(0, 24, 6)
 
     PARAMS = {
         "product": {
@@ -105,6 +120,17 @@ class NAVGEM_GODAE(HerbieModel):
             "default": "TMP:500 mb",
         },
     }
+
+    def __init__(
+        self,
+        date: DateLike,
+        step: StepLike = None,
+        *,
+        product: Literal["GMET", "GLND", "GOCN", "GCOM"] | None = None,
+        variable: str | None = None,
+        **common: Unpack[Common],
+    ) -> None:
+        super().__init__(date, step, product=product, variable=variable, **common)
 
     # wgrib2 variable name → GODAE filename variable component
     _VAR_MAP = {
@@ -161,7 +187,7 @@ class NAVGEM_GODAE(HerbieModel):
 
         return godae_var, "0001_000000-000000"
 
-    def _build_sources(self) -> dict:
+    def _build_sources(self) -> Mapping[str, Source]:
         d = self.date
         step = self.step
         product = self.params["product"]
@@ -173,10 +199,7 @@ class NAVGEM_GODAE(HerbieModel):
             f"US058{product}-GR1mdl.0018_0056_{step:03d}00F0RL"
             f"{d:%Y%m%d%H}_{godae_level}{godae_var}"
         )
-        navgem_gr2 = (
-            navgem_url.replace("GR1mdl", "GR2mdl").replace("0018_0056", "0018_0056")
-            + ".gr2"
-        )
+        navgem_gr2 = navgem_url.replace("GR1mdl", "GR2mdl") + ".gr2"
         nogaps_url = (
             f"https://usgodae.org/ftp/outgoing/fnmoc/models/nogaps/"
             f"{d:%Y/%Y%m%d%H}/"

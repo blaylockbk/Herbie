@@ -13,21 +13,24 @@ Design principles
   unless the user passes ``priority``.
 
 A model subclass must define ``MODEL_NAME``, ``MODEL_DESCRIPTION``, ``PARAMS``
-and ``_build_sources()``. It may define ``MODEL_WEBSITES`` (links shown in
-notebooks), ``ZARR_SOURCES`` and ``_validate_params()``.
+and ``_build_sources()``, and should have an ``__init__`` that names its options
+so that editors can suggest them. It may define ``MODEL_WEBSITES`` (links shown
+in notebooks), ``ZARR_SOURCES``, ``_validate_params()``, and what is known about
+its schedule: ``CYCLES``, ``STEPS``, ``FIRST_RUN``, ``LAST_RUN`` and
+``REPLACED_BY``. The schedule explains why a file was not found; it never stops
+anyone from trying, so an outdated value does no harm.
 """
 
 from __future__ import annotations
 
 import difflib
 import functools
-import re
+import time
 import warnings
 from abc import ABC, abstractmethod
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
-from datetime import date as Date
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, ClassVar, Literal
 from urllib.parse import urlparse
@@ -58,8 +61,12 @@ from herbie.v2._sources import (
     ZarrCatalogEntry,
     ZarrSource,
 )
+from herbie.v2._times import parse_date, parse_duration, parse_step
+from herbie.v2._typing import DateLike, Option, StepLike
 
 if TYPE_CHECKING:
+    from typing import Self
+
     import xarray as xr
     from rich.panel import Panel
 
@@ -68,71 +75,19 @@ console = Console()
 _NOT_CHECKED = _http.Check("unknown", detail="not checked")
 
 
-# ---------------------------------------------------------------------------
-# Reading dates and lead times
-# ---------------------------------------------------------------------------
-
-
-def _parse_date(value: Any) -> datetime:
-    """Return a model run as a naive UTC datetime."""
-    parsed: Any = value
-    if isinstance(value, str):
-        text = value.strip()
-        try:
-            if re.fullmatch(r"\d{10}", text):
-                parsed = datetime.strptime(text, "%Y%m%d%H")
-            else:
-                parsed = datetime.fromisoformat(text)
-        except ValueError:
-            import pandas as pd
-
-            parsed = pd.Timestamp(text)
-    elif not isinstance(value, Date):
-        import pandas as pd
-
-        parsed = pd.Timestamp(value)
-
-    if str(parsed) == "NaT":
-        raise ValueError(f"date={value!r} is not a date.")
-    if hasattr(parsed, "to_pydatetime"):
-        parsed = parsed.to_pydatetime(warn=False)
-    if not isinstance(parsed, datetime):
-        parsed = datetime(parsed.year, parsed.month, parsed.day)
-    if parsed.tzinfo is not None:
-        parsed = parsed.astimezone(UTC).replace(tzinfo=None)
-    return parsed
-
-
-def _parse_step(value: Any) -> int:
-    """Return a lead time in whole hours."""
-    parsed: Any = value
-    if isinstance(value, str):
-        text = value.strip()
-        if re.fullmatch(r"[+-]?\d+(\.\d+)?", text):
-            parsed = float(text)
-        else:
-            import pandas as pd
-
-            try:
-                parsed = pd.Timedelta(text)
-            except ValueError:
-                raise ValueError(
-                    f"Cannot read step={value!r}. Use hours (6) or text such as "
-                    "'6h' or '1 day'."
-                ) from None
-    elif hasattr(value, "item"):  # numpy numbers and timedelta64
-        import pandas as pd
-
-        parsed = pd.Timedelta(value) if value.dtype.kind == "m" else value.item()
-
-    if isinstance(parsed, timedelta):
-        parsed = parsed / timedelta(hours=1)
-    if str(parsed) in ("nan", "NaT") or parsed != int(parsed) or parsed < 0:
-        raise ValueError(
-            f"step={value!r} is not possible: a lead time is a whole number of "
-            "hours, 0 or more."
-        )
-    return int(parsed)
+def _spans(steps: Sequence[int]) -> str:
+    """Write ``[0, 1, 2, 3, 6, 9]`` as ``0–3, 6–9 every 3``."""
+    parts = []
+    rest = list(steps)
+    while rest:
+        gap = rest[1] - rest[0] if len(rest) > 1 else 1
+        end = 1
+        while end < len(rest) and rest[end] - rest[end - 1] == gap:
+            end += 1
+        every = f" every {gap}" if gap > 1 else ""
+        parts.append(f"{rest[0]}–{rest[end - 1]}{every}" if end > 1 else f"{rest[0]}")
+        rest = rest[end:]
+    return ", ".join(parts)
 
 
 # ---------------------------------------------------------------------------
@@ -147,8 +102,9 @@ class HerbieModel(ABC):
     Parameters
     ----------
     date
-        Model run. Text, datetime, pandas or numpy value. A time zone is
-        converted to UTC; without one the time is taken as UTC.
+        Model run. A datetime, or text that starts with the year, such as
+        ``"2024-06-15 18:00"``. A time zone is converted to UTC; without one
+        the time is taken as UTC.
     step
         Lead time in whole hours, or text such as ``"6h"``, or a timedelta.
         Default: the first one the model has, which is nearly always 0.
@@ -172,37 +128,50 @@ class HerbieModel(ABC):
     MODEL_NAME: ClassVar[str] = ""
     MODEL_DESCRIPTION: ClassVar[str] = ""
     MODEL_WEBSITES: ClassVar[dict[str, str]] = {}
-    PARAMS: ClassVar[dict[str, dict[str, Any]]] = {}
+    PARAMS: ClassVar[Mapping[str, Option]] = {}
+    """The model's own options, with their defaults and possible values."""
+
+    # --- Subclasses may define these ---
     FIRST_STEP: ClassVar[int] = 0
-    """First lead time the model publishes, used when ``step`` is not given."""
+    """First lead time the model ever has, used when ``step`` is not given."""
+    CYCLES: ClassVar[Sequence[int]] = range(24)
+    """Hours of the day (UTC) at which the model runs."""
+    STEPS: ClassVar[Sequence[int] | None] = None
+    """Lead times it has, if they are always the same; see also ``_steps()``."""
+    FIRST_RUN: ClassVar[datetime | None] = None
+    """Oldest run that any source has."""
+    LAST_RUN: ClassVar[datetime | None] = None
+    """Last run, for a model that has ended."""
+    REPLACED_BY: ClassVar[str] = ""
+    """What to use instead of a model that has ended."""
 
     def __init__(
         self,
-        date: str | datetime,
-        step: int | str | timedelta | None = None,
+        date: DateLike,
+        step: StepLike = None,
         *,
         product: str | None = None,
-        priority: str | list[str] | None = None,
+        priority: str | Sequence[str] | None = None,
         save_dir: Path | str | None = None,
         overwrite: bool | None = None,
         verbose: bool = True,
         **kwargs: Any,
     ) -> None:
-        if product is not None:
-            kwargs["product"] = product
+        kwargs["product"] = product
+        kwargs = {name: value for name, value in kwargs.items() if value is not None}
         self._reject_unknown(kwargs)
         settings = self._settings(kwargs)
 
-        self.date = _parse_date(date)
+        self.date = parse_date(date)
         if step is None:
             step = settings.get("step")
-        self.step = self.FIRST_STEP if step is None else _parse_step(step)
+        self.step = self.FIRST_STEP if step is None else parse_step(step)
         if self.step < self.FIRST_STEP:
             warnings.warn(
                 f"{self.MODEL_NAME} does not include step={self.step}; "
                 f"using step={self.FIRST_STEP}.",
                 UserWarning,
-                stacklevel=2,
+                stacklevel=3,
             )
             self.step = self.FIRST_STEP
         self.save_dir = Path(save_dir or settings["save_dir"]).expanduser()
@@ -210,12 +179,15 @@ class HerbieModel(ABC):
         self.verbose = verbose
         self.index_fallback_method = settings["index_fallback_method"]
 
-        if "step" in self.PARAMS:
-            kwargs["step"] = self.step
         self.params = self._resolve_params(kwargs)
         self._validate_params()
+        if self.step and self.steps == [0]:
+            raise ValueError(
+                f"{self.MODEL_NAME} is an analysis without lead times, so "
+                f"step={self.step} is not possible."
+            )
 
-        self._all_sources: dict[str, Source] = self._build_sources()
+        self._all_sources: dict[str, Source] = dict(self._build_sources())
         self.priority = self._check_priority(priority, settings["priority"])
         self.SOURCES: dict[str, Source] = {
             name: self._all_sources[name] for name in self.priority
@@ -233,8 +205,154 @@ class HerbieModel(ABC):
         return self.date + timedelta(hours=self.step)
 
     @abstractmethod
-    def _build_sources(self) -> dict[str, Source]:
-        """Return ``{source name: Source}``, best source first."""
+    def _build_sources(self) -> Mapping[str, Source]:
+        """
+        Return ``{source name: Source}``, best source first.
+
+        Sources are copies of the same file, and share one local copy. Files
+        that differ, for example in grid, belong in ``PARAMS`` instead.
+        """
+
+    # ── Schedule ───────────────────────────────────────────────────────────
+
+    @property
+    def cycles(self) -> list[int]:
+        """Hours of the day (UTC) at which the model makes this product."""
+        return list(self._cycles())
+
+    @property
+    def steps(self) -> list[int] | None:
+        """Lead times this run normally has, or None if that is not known."""
+        steps = self._steps()
+        return None if steps is None else list(steps)
+
+    def _cycles(self) -> Sequence[int]:
+        """Override this if the run hours depend on the product."""
+        return self.CYCLES
+
+    def _steps(self) -> Sequence[int] | None:
+        """Override this if the lead times depend on the run or the product."""
+        return self.STEPS
+
+    def _reasons(self) -> list[str]:
+        """Say why this file may not exist, judging by the schedule."""
+        name, run, steps = self.MODEL_NAME, self.date, self.steps
+        now = datetime.now(UTC).replace(tzinfo=None)
+        reasons = []
+        if run > now:
+            reasons.append(f"The run {run:%Y-%m-%d %H:%M} UTC is in the future.")
+        if run.hour not in self.cycles or run.minute:
+            hours = ", ".join(f"{hour:02d}" for hour in self.cycles)
+            when = "every hour" if len(self.cycles) == 24 else f"at {hours} UTC"
+            reasons.append(f"{name} runs {when}, not at {run:%H:%M}.")
+        if steps is not None and self.step not in steps:
+            reasons.append(
+                f"This {name} run normally has steps {_spans(steps)}, not {self.step}."
+            )
+        if self.FIRST_RUN and run < self.FIRST_RUN:
+            reasons.append(f"The {name} archive starts on {self.FIRST_RUN:%Y-%m-%d}.")
+        if self.LAST_RUN and run > self.LAST_RUN:
+            instead = f" Use {self.REPLACED_BY} instead." if self.REPLACED_BY else ""
+            reasons.append(f"{name} ended on {self.LAST_RUN:%Y-%m-%d}.{instead}")
+        elif self.REPLACED_BY and not self.LAST_RUN:
+            reasons.append(f"{name} has ended. Use {self.REPLACED_BY} instead.")
+        hosts = {_http.host_of(source.url) for source in self.SOURCES.values()}
+        if hosts == {"nomads.ncep.noaa.gov"} and now - run > timedelta(days=2):
+            reasons.append("NOMADS only keeps the last few days.")
+        return reasons
+
+    @classmethod
+    def latest(
+        cls,
+        step: StepLike = None,
+        *,
+        look_back: str | timedelta = "2 days",
+        **options: Any,
+    ) -> Self:
+        """
+        Return the newest run that is available.
+
+        Parameters
+        ----------
+        step
+            Lead time the run must have. With ``step=48``, a run that is still
+            being published and has only reached hour 20 is passed over.
+        look_back
+            How far back to search.
+        **options
+            Passed to the model, for example ``product=`` or ``priority=``.
+
+        Examples
+        --------
+        >>> H = HRRR.latest()
+        >>> H = GFS.latest(step=24, product="pgrb2.0p50")
+        """
+        now = datetime.now(UTC).replace(tzinfo=None)
+        run = now.replace(minute=0, second=0, microsecond=0)
+        oldest = now - parse_duration(look_back)
+        unsure: list[str] = []
+        while run >= oldest:
+            model = cls(run, step, **options)
+            run -= timedelta(hours=1)
+            wrong_step = model.steps is not None and model.step not in model.steps
+            if model.date.hour not in model.cycles or wrong_step:
+                continue
+            if model:
+                if unsure:
+                    warnings.warn(
+                        "A newer run may exist, but some servers could not be "
+                        f"checked: {'; '.join(unsure[:3])}",
+                        UserWarning,
+                        stacklevel=2,
+                    )
+                return model
+            unsure += [c.detail for c in model._checks.values() if c.exists is None]
+        message = f"No {cls.MODEL_NAME} run was found in the last {look_back}."
+        if unsure:
+            raise SourceUnavailableError(
+                f"{message} Some servers could not be checked: {'; '.join(unsure[:3])}"
+            )
+        if cls.LAST_RUN or cls.REPLACED_BY:
+            message += " The model has ended."
+        if cls.REPLACED_BY:
+            message += f" Use {cls.REPLACED_BY} instead."
+        raise DataNotFoundError(message)
+
+    def wait(
+        self, timeout: str | timedelta = "1 hour", *, every: str | timedelta = "1 min"
+    ) -> Self:
+        """
+        Wait until the file is published, and return this object.
+
+        Parameters
+        ----------
+        timeout
+            Give up after this long and raise ``TimeoutError``.
+        every
+            Time between two looks. Please do not look much more often than
+            once a minute.
+
+        Examples
+        --------
+        >>> ds = HRRR("2026-12-24 12:00", step=6).wait().xarray(":TMP:2 m")
+        """
+        seconds = parse_duration(every).total_seconds()
+        if seconds <= 0:
+            raise ValueError(f"every={every!r} must be longer than zero.")
+        end = time.monotonic() + parse_duration(timeout).total_seconds()
+        while True:
+            # The index appears a little after the file it describes.
+            indexed = any(True for _ in self._index_candidates())
+            if self._find_grib() and (not indexed or self._find_index()):
+                return self
+            if time.monotonic() + seconds > end:
+                reasons = " ".join(self._reasons())
+                raise TimeoutError(
+                    f"{self!r} was not published within {timeout}. {reasons}".strip()
+                )
+            if self.verbose:
+                console.print(f"[dim]Waiting for {self!r}…[/dim]")
+            time.sleep(seconds)
 
     # ── Options ────────────────────────────────────────────────────────────
 
@@ -243,7 +361,7 @@ class HerbieModel(ABC):
         if not unknown:
             return
         common = ["step", "priority", "save_dir", "overwrite", "verbose"]
-        known = [*self.PARAMS, *(n for n in common if n not in self.PARAMS)]
+        known = [*self.PARAMS, *common]
         name = unknown[0]
         close = {"fxx": ["step"]}.get(name) or difflib.get_close_matches(name, known, 1)
         hint = f" Did you mean {close[0]!r}?" if close else ""
@@ -257,7 +375,7 @@ class HerbieModel(ABC):
         general, own = settings_for(type(self).__name__, self.MODEL_NAME)
         for name, value in (general | own).items():
             cfg = self.PARAMS.get(name)
-            if cfg is None or name in kwargs or name == "step":
+            if cfg is None or name in kwargs:
                 continue
             valid = cfg.get("valid")
             if valid is None or cfg.get("aliases", {}).get(value, value) in valid:
@@ -296,7 +414,7 @@ class HerbieModel(ABC):
         """Check combinations of options. Models override this."""
 
     def _check_priority(
-        self, priority: str | list[str] | None, setting: str | list[str] | None
+        self, priority: str | Sequence[str] | None, setting: str | Sequence[str] | None
     ) -> list[str]:
         available = list(self._all_sources)
         if priority is None:
@@ -315,7 +433,7 @@ class HerbieModel(ABC):
 
     # ── Zarr catalog interface ─────────────────────────────────────────────
 
-    ZARR_SOURCES: ClassVar[dict[tuple[str, str], ZarrCatalogEntry]] = {}
+    ZARR_SOURCES: ClassVar[Mapping[tuple[str, str], ZarrCatalogEntry]] = {}
     """
     Model-level Zarr catalog.  Override in subclasses as::
 
@@ -346,7 +464,7 @@ class HerbieModel(ABC):
         Parameters
         ----------
         source
-            Provider name (e.g. ``'dynamical'``, ``'utah'``).
+            Provider name (e.g. ``'dynamical'``, ``'mesowest'``).
             See ``HRRR.list_zarr_sources()`` for all available options.
         product
             Dataset name within the provider (e.g. ``'forecast'``,
@@ -354,7 +472,7 @@ class HerbieModel(ABC):
         **open_kwargs
             Passed through to ``xr.open_zarr`` *or* to ``store_factory``
             for sources that need extra arguments (e.g. ``date=``,
-            ``variable=``, ``level=`` for the Utah hrrrzarr store).
+            ``variable=``, ``level=`` for the MesoWest hrrrzarr store).
 
         Returns
         -------
@@ -372,11 +490,11 @@ class HerbieModel(ABC):
         >>> ds['temperature_2m'].sel(time='2025-01-01T06').plot()
 
         >>> ds = HRRR.from_zarr(
-        ...     'utah', 'analysis',
+        ...     'mesowest', 'analysis',
         ...     date='2021-01-01 00:00', variable='TMP', level='surface',
         ... )
         """
-        catalog: dict = cls.ZARR_SOURCES
+        catalog = cls.ZARR_SOURCES
         entry = catalog.get((source, product))
         if entry is None:
             available = sorted(catalog.keys())
@@ -401,7 +519,7 @@ class HerbieModel(ABC):
         Shows the ``(source, product)`` key, URL, and dimension structure
         for each entry in ``ZARR_SOURCES``.
         """
-        catalog: dict = cls.ZARR_SOURCES
+        catalog = cls.ZARR_SOURCES
         if not catalog:
             console.print(
                 f"[yellow]{cls.__name__} has no Zarr sources defined.[/yellow]"
@@ -520,14 +638,15 @@ class HerbieModel(ABC):
         unsure = [
             f"  {self._known(u).detail}" for u in urls if self._known(u).exists is None
         ]
+        reasons = " ".join(self._reasons())
         if unsure:
             return SourceUnavailableError(
                 f"No {what} was found for {self!r}, but some servers could not be "
-                "checked, so it may exist:\n" + "\n".join(unsure)
+                "checked, so it may exist:\n" + "\n".join([*unsure, reasons]).rstrip()
             )
         return DataNotFoundError(
             f"No {what} found for {self!r}. Looked at: {', '.join(self.SOURCES)}. "
-            "It may not be available yet, or no longer."
+            + (reasons or "It may not be available yet, or no longer.")
         )
 
     @property
@@ -926,7 +1045,7 @@ class HerbieModel(ABC):
 
     def __repr__(self) -> str:
         """Return a short description of the object."""
-        params = "".join(f", {k}={v!r}" for k, v in self.params.items() if k != "step")
+        params = "".join(f", {k}={v!r}" for k, v in self.params.items())
         source = f", source={self.grib_source!r}" if self.grib_source else ""
         return (
             f"{self.MODEL_NAME}({self.date:%Y-%m-%d %H:%M UTC}, "

@@ -21,7 +21,7 @@ from typing import TYPE_CHECKING, Literal
 import xarray as xr
 
 if TYPE_CHECKING:
-    from herbie.v2._sources import ZarrSource
+    from herbie.v2._sources import ZarrCatalogEntry, ZarrSource
 
 
 _CFGRIB_READ_KEYS = [
@@ -58,8 +58,9 @@ _SPLIT_SKIP_COORDS = frozenset(
 
 def _node_name(ds: xr.Dataset) -> str:
     """
-    Derive a DataTree node name from the vertical/level coordinate(s) that
-    prevented cfgrib from merging this dataset with the others.
+    Name a DataTree node after its level coordinates.
+
+    These are what kept cfgrib from merging this dataset with the others.
 
     Rules
     -----
@@ -91,8 +92,7 @@ def _node_name(ds: xr.Dataset) -> str:
 
 def _make_datatree(datasets: list[xr.Dataset]) -> xr.DataTree:
     """
-    Package a list of cfgrib datasets into a DataTree, naming each node
-    after its distinguishing vertical coordinate(s).
+    Put cfgrib datasets in a DataTree, with nodes named after their level.
 
     Duplicate names (rare but possible) are disambiguated with a ``_N`` suffix.
     """
@@ -166,7 +166,8 @@ def _attach_crs(ds: xr.Dataset) -> None:
     """Attach a ``gribfile_projection`` coordinate with CF grid mapping attrs."""
     try:
         cf_params = _get_cf_crs(ds)
-    except Exception:
+    # Data without a map projection is still worth returning.
+    except Exception:  # noqa: BLE001
         cf_params = {}
 
     ds.coords["gribfile_projection"] = None
@@ -220,7 +221,7 @@ def open_zarr(source: ZarrSource) -> xr.Dataset:
 
 
 def open_zarr_catalog(
-    entry: "ZarrCatalogEntry",
+    entry: ZarrCatalogEntry,
     **extra_kwargs,
 ) -> xr.Dataset:
     """

@@ -15,10 +15,13 @@ a single collection:
 
 Examples
 --------
->>> import pandas as pd
+>>> from datetime import datetime
+>>> import polars as pl
 >>> from herbie.v2 import HRRR, FastHerbie
 >>> FH = FastHerbie(
-...     pd.date_range("2024-06-01", periods=24, freq="1h"),
+...     pl.datetime_range(
+...         datetime(2024, 6, 1), datetime(2024, 6, 1, 23), "1h", eager=True
+...     ),
 ...     model=HRRR,
 ...     step=[0, 1, 3, 6],
 ...     product="sfc",
@@ -37,6 +40,7 @@ import re
 import warnings
 from collections.abc import Iterable, Iterator, Sequence
 from concurrent.futures import ThreadPoolExecutor
+from datetime import date as Date
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal
@@ -54,6 +58,7 @@ from herbie.v2._inventory import (
     generate_local_index,
     search_key,
 )
+from herbie.v2._typing import DateLike, StepLike
 
 if TYPE_CHECKING:
     import xarray as xr
@@ -70,7 +75,8 @@ class FastHerbie:
     Parameters
     ----------
     dates
-        Model runs; ``pd.date_range(...)`` works well. A single date is fine.
+        Model runs; ``pl.datetime_range(..., eager=True)`` works well. A single
+        date is fine.
     model
         A model class such as ``HRRR`` or ``GFS`` (not an object).
     step
@@ -93,10 +99,10 @@ class FastHerbie:
 
     def __init__(
         self,
-        dates: Iterable[Any] | str | datetime,
+        dates: Iterable[Any] | DateLike,
         *,
         model: type[HerbieModel],
-        step: int | str | timedelta | Iterable[Any] | None = None,
+        step: Iterable[Any] | StepLike = None,
         label: str | None = None,
         index_fallback_method: Literal["auto", "wgrib2", "eccodes"] = "auto",
         **kwargs: Any,
@@ -110,9 +116,8 @@ class FastHerbie:
         self.label = label
         self.index_fallback_method = index_fallback_method
 
-        runs = [dates] if isinstance(dates, (str, datetime)) else list(dates)
-        one = step is None or isinstance(step, (int, str, timedelta))
-        steps = [step] if one else list(step)
+        runs = _as_list(dates)
+        steps = _as_list(step)
         self.objects: list[HerbieModel] = [
             model(run, lead, **kwargs) for run in runs for lead in steps
         ]
@@ -475,6 +480,13 @@ def _name_part(value: object) -> str:
         return f"{value / timedelta(hours=1):g}h"
     text = str(value).replace(">", "gt").replace("<", "lt")
     return re.sub(r"[^\w.+=-]+", "_", text).strip("_")
+
+
+def _as_list(value: Any) -> list[Any]:
+    """Return several values as a list, and a single one as a list of one."""
+    if isinstance(value, (str, Date)) or not isinstance(value, Iterable):
+        return [value]
+    return list(value)
 
 
 def _summary(title: str, lines: list[str], limit: int = 5) -> str:

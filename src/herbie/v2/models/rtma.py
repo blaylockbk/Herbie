@@ -2,10 +2,14 @@
 
 from __future__ import annotations
 
-from herbie.v2._base import HerbieModel
-from herbie.v2._sources import GribSource
+from collections.abc import Mapping, Sequence
+from datetime import datetime
+from typing import Literal, Unpack
 
-_IDX = [".idx"]
+from herbie.v2._base import HerbieModel
+from herbie.v2._hosts import NOMADS, aws, mirrors
+from herbie.v2._sources import Source
+from herbie.v2._typing import Common, DateLike, StepLike
 
 
 class RTMA(HerbieModel):
@@ -39,9 +43,13 @@ class RTMA(HerbieModel):
     MODEL_NAME = "RTMA"
     MODEL_DESCRIPTION = "CONUS Real-Time Mesoscale Analysis"
     MODEL_WEBSITES = {
-        "NOMADS": "https://www.nco.ncep.noaa.gov/pmb/products/rtma/",
-        "AWS": "https://registry.opendata.aws/noaa-rtma/",
+        "NCEP products": "https://www.nco.ncep.noaa.gov/pmb/products/rtma/",
+        "NCEP model page": "https://www.emc.ncep.noaa.gov/emc/pages/numerical_forecast_systems/rtma.php",
+        "AWS Open Data": "https://registry.opendata.aws/noaa-rtma/",
     }
+
+    STEPS = [0]
+    FIRST_RUN = datetime(2013, 3, 19)
 
     PARAMS = {
         "product": {
@@ -63,21 +71,41 @@ class RTMA(HerbieModel):
         },
     }
 
-    def _build_sources(self) -> dict:
-        d = self.date
-        product = self.params["product"]
+    def __init__(
+        self,
+        date: DateLike,
+        step: StepLike = None,
+        *,
+        product: Literal[
+            "anl",
+            "err",
+            "ges",
+            "pcp",
+            "analysis",
+            "error",
+            "forecast",
+            "guess",
+            "precipitation",
+        ]
+        | None = None,
+        **common: Unpack[Common],
+    ) -> None:
+        super().__init__(date, step, product=product, **common)
 
-        if product != "pcp":
-            path = f"rtma2p5.{d:%Y%m%d}/rtma2p5.t{d:%H}z.2dvar{product}_ndfd.grb2_wexp"
-        else:
-            path = f"rtma2p5.{d:%Y%m%d}/rtma2p5.{d:%Y%m%d%H}.{product}.184.grb2"
-
-        return {
-            "aws": GribSource(f"https://noaa-rtma-pds.s3.amazonaws.com/{path}", _IDX),
-            "nomads": GribSource(
-                f"https://nomads.ncep.noaa.gov/pub/data/nccf/com/rtma/prod/{path}", _IDX
-            ),
-        }
+    def _build_sources(self) -> Mapping[str, Source]:
+        d, product = self.date, self.params["product"]
+        name = (
+            f"rtma2p5.{d:%Y%m%d%H}.pcp.184.grb2"
+            if product == "pcp"
+            else f"rtma2p5.t{d:%H}z.2dvar{product}_ndfd.grb2_wexp"
+        )
+        return mirrors(
+            f"rtma2p5.{d:%Y%m%d}/{name}",
+            {
+                "aws": aws("noaa-rtma-pds"),
+                "nomads": f"{NOMADS}/rtma/prod",
+            },
+        )
 
 
 class RTMA_AK(HerbieModel):
@@ -85,6 +113,14 @@ class RTMA_AK(HerbieModel):
 
     MODEL_NAME = "RTMA_AK"
     MODEL_DESCRIPTION = "Alaska Real-Time Mesoscale Analysis"
+    MODEL_WEBSITES = {
+        "NCEP products": "https://www.nco.ncep.noaa.gov/pmb/products/rtma/",
+        "NCEP model page": "https://www.emc.ncep.noaa.gov/emc/pages/numerical_forecast_systems/rtma.php",
+        "AWS Open Data": "https://registry.opendata.aws/noaa-rtma/",
+    }
+
+    STEPS = [0]
+    FIRST_RUN = datetime(2013, 3, 19)
 
     PARAMS = {
         "product": {
@@ -94,16 +130,26 @@ class RTMA_AK(HerbieModel):
         },
     }
 
-    def _build_sources(self) -> dict:
-        d = self.date
-        product = self.params["product"]
-        path = f"akrtma.{d:%Y%m%d}/akrtma.t{d:%H}z.2dvar{product}_ndfd_3p0.grb2"
-        return {
-            "aws": GribSource(f"https://noaa-rtma-pds.s3.amazonaws.com/{path}", _IDX),
-            "nomads": GribSource(
-                f"https://nomads.ncep.noaa.gov/pub/data/nccf/com/rtma/prod/{path}", _IDX
-            ),
-        }
+    def __init__(
+        self,
+        date: DateLike,
+        step: StepLike = None,
+        *,
+        product: Literal["anl", "err", "ges", "analysis", "error", "forecast"]
+        | None = None,
+        **common: Unpack[Common],
+    ) -> None:
+        super().__init__(date, step, product=product, **common)
+
+    def _build_sources(self) -> Mapping[str, Source]:
+        d, product = self.date, self.params["product"]
+        return mirrors(
+            f"akrtma.{d:%Y%m%d}/akrtma.t{d:%H}z.2dvar{product}_ndfd_3p0.grb2",
+            {
+                "aws": aws("noaa-rtma-pds"),
+                "nomads": f"{NOMADS}/rtma/prod",
+            },
+        )
 
 
 class URMA(HerbieModel):
@@ -138,9 +184,13 @@ class URMA(HerbieModel):
     MODEL_NAME = "URMA"
     MODEL_DESCRIPTION = "NOAA Un-Restricted Mesoscale Analysis"
     MODEL_WEBSITES = {
-        "NOMADS": "https://www.nco.ncep.noaa.gov/pmb/products/rtma/",
-        "AWS": "https://registry.opendata.aws/noaa-rtma/",
+        "NCEP products": "https://www.nco.ncep.noaa.gov/pmb/products/rtma/",
+        "NCEP model page": "https://www.emc.ncep.noaa.gov/emc/pages/numerical_forecast_systems/rtma.php",
+        "AWS Open Data": "https://registry.opendata.aws/noaa-rtma/",
     }
+
+    STEPS = [0]
+    FIRST_RUN = datetime(2014, 1, 28)
 
     PARAMS = {
         "domain": {
@@ -182,6 +232,33 @@ class URMA(HerbieModel):
         },
     }
 
+    def __init__(
+        self,
+        date: DateLike,
+        step: StepLike = None,
+        *,
+        product: Literal[
+            "anl",
+            "err",
+            "ges",
+            "pcp_01h",
+            "pcp_06h",
+            "minRH",
+            "maxRH",
+            "analysis",
+            "error",
+            "forecast",
+            "guess",
+        ]
+        | None = None,
+        domain: Literal["conus", "alaska", "hawaii", "puertorico"] | None = None,
+        pcp_type: Literal["wexp", "mask"] | None = None,
+        **common: Unpack[Common],
+    ) -> None:
+        super().__init__(
+            date, step, product=product, domain=domain, pcp_type=pcp_type, **common
+        )
+
     _PREFIX = {
         "conus": "urma2p5",
         "alaska": "akurma",
@@ -202,32 +279,25 @@ class URMA(HerbieModel):
                 f"URMA product={product!r} is only available for domain='conus', "
                 f"not {domain!r}."
             )
-        hour = {"minRH": 8, "maxRH": 20}.get(product, self.date.hour)
-        if self.date.hour != hour:
-            raise ValueError(
-                f"URMA product={product!r} is only made at {hour:02d} UTC, "
-                f"not {self.date:%H} UTC."
-            )
 
-    def _build_sources(self) -> dict:
-        d = self.date
+    def _cycles(self) -> Sequence[int]:
+        hour = {"minRH": 8, "maxRH": 20}.get(self.params["product"])
+        return self.CYCLES if hour is None else [hour]
+
+    def _build_sources(self) -> Mapping[str, Source]:
+        d, product = self.date, self.params["product"]
         domain = self.params["domain"]
-        product = self.params["product"]
-
-        prefix = self._PREFIX[domain]
-        suffix = self._SUFFIX[domain]
+        prefix, suffix = self._PREFIX[domain], self._SUFFIX[domain]
         if product in ("anl", "err", "ges"):
-            filename = f"{prefix}.t{d:%H}z.2dvar{product}{suffix}"
+            name = f"{prefix}.t{d:%H}z.2dvar{product}{suffix}"
         elif product in ("minRH", "maxRH"):
-            filename = f"{prefix}.t{d:%H}z.{product}{suffix}"
+            name = f"{prefix}.t{d:%H}z.{product}{suffix}"
         else:
-            pcp_type = self.params["pcp_type"]
-            filename = f"{prefix}.{d:%Y%m%d%H}.{product}.{pcp_type}.grb2"
-        path = f"{prefix}.{d:%Y%m%d}/{filename}"
-
-        return {
-            "aws": GribSource(f"https://noaa-urma-pds.s3.amazonaws.com/{path}", _IDX),
-            "nomads": GribSource(
-                f"https://nomads.ncep.noaa.gov/pub/data/nccf/com/urma/prod/{path}", _IDX
-            ),
-        }
+            name = f"{prefix}.{d:%Y%m%d%H}.{product}.{self.params['pcp_type']}.grb2"
+        return mirrors(
+            f"{prefix}.{d:%Y%m%d}/{name}",
+            {
+                "aws": aws("noaa-urma-pds"),
+                "nomads": f"{NOMADS}/urma/prod",
+            },
+        )

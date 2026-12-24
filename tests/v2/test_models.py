@@ -26,7 +26,7 @@ def test_rrfs_passes_step_to_template_and_selects_para_urls():
     """Use normalized step and pre-implementation URLs for RRFS."""
     model = RRFS(datetime(2026, 6, 1), step=12)
 
-    assert model.params["step"] == 12
+    assert model.step == 12
     assert model.SOURCES["aws"].url == (
         "https://noaa-rrfs-pds.s3.amazonaws.com/"
         "rrfs.20260601/00/rrfs.t00z.prslev.3km.f012.conus.grib2"
@@ -49,7 +49,6 @@ def test_refs_defaults_to_first_available_forecast_step():
     model = REFS(datetime(2026, 9, 1))
 
     assert model.step == 1
-    assert model.params["step"] == 1
     assert ".f01.conus.grib2" in model.SOURCES["aws"].url
     assert model.SOURCES["aws"].url.startswith(
         "https://noaa-rrfs-ops-pds.s3.amazonaws.com/"
@@ -62,7 +61,6 @@ def test_refs_explicit_zero_step_uses_legacy_fallback():
         model = REFS(datetime(2026, 9, 1), step=0)
 
     assert model.step == 1
-    assert model.params["step"] == 1
 
 
 def test_refs_rejects_ffri_outside_conus():

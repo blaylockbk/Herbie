@@ -10,10 +10,21 @@ https://creativecommons.org/licenses/by/4.0/
 
 from __future__ import annotations
 
+from collections.abc import Mapping, Sequence
 from datetime import datetime
+from typing import Literal, Unpack
 
 from herbie.v2._base import HerbieModel
-from herbie.v2._sources import EccodesGribSource
+from herbie.v2._hosts import aws, azure, google, mirrors
+from herbie.v2._sources import EccodesGribSource, Source
+from herbie.v2._typing import Common, DateLike, StepLike
+
+_HOSTS = {
+    "google": google("ecmwf-open-data"),
+    "aws": aws("ecmwf-forecasts", "eu-central-1"),
+    "ecmwf": "https://data.ecmwf.int/forecasts",
+    "azure": azure("ai4edataeuwest", "ecmwf"),
+}
 
 
 class IFS(HerbieModel):
@@ -75,9 +86,14 @@ class IFS(HerbieModel):
     MODEL_NAME = "IFS"
     MODEL_DESCRIPTION = "ECMWF Open Data — Integrated Forecast System"
     MODEL_WEBSITES = {
-        "ECMWF": "https://confluence.ecmwf.int/display/DAC/ECMWF+open+data%3A+real-time+forecasts",
-        "ECMWF Open Data": "https://www.ecmwf.int/en/forecasts/datasets/open-data",
+        "ECMWF open data": "https://www.ecmwf.int/en/forecasts/datasets/open-data",
+        "File guide": "https://confluence.ecmwf.int/display/DAC/ECMWF+open+data%3A+real-time+forecasts",
+        "Parameter names": "https://codes.ecmwf.int/grib/param-db/",
+        "AWS Open Data": "https://registry.opendata.aws/ecmwf-forecasts/",
+        "License": "https://creativecommons.org/licenses/by/4.0/",
     }
+
+    CYCLES = range(0, 24, 6)
 
     PARAMS = {
         "resolution": {
@@ -116,7 +132,47 @@ class IFS(HerbieModel):
         },
     }
 
-    def _build_sources(self) -> dict:
+    def __init__(
+        self,
+        date: DateLike,
+        step: StepLike = None,
+        *,
+        product: Literal[
+            "oper",
+            "enfo",
+            "wave",
+            "waef",
+            "scda",
+            "scwv",
+            "mmsf",
+            "operational",
+            "ensemble",
+            "high-frequency",
+            "wave-ensemble",
+            "wave-short-cutoff",
+            "seasonal",
+        ]
+        | None = None,
+        resolution: Literal["0p1", "0p25", "0p4-beta"] | None = None,
+        level_type: Literal["sfc", "pl", "surface", "prs", "pressure"] | None = None,
+        **common: Unpack[Common],
+    ) -> None:
+        super().__init__(
+            date,
+            step,
+            product=product,
+            resolution=resolution,
+            level_type=level_type,
+            **common,
+        )
+
+    def _steps(self) -> Sequence[int]:
+        # The long runs at 00 and 12 UTC go to day 15; the others stop at day 6.
+        if self.date.hour % 12:
+            return range(0, 145, 3)
+        return [*range(0, 145, 3), *range(150, 361, 6)]
+
+    def _build_sources(self) -> Mapping[str, Source]:
         d = self.date
         step = self.step
         product = self.params["product"]
@@ -152,22 +208,7 @@ class IFS(HerbieModel):
                 f"/{d:%Y%m%d%H%M%S}-{step}h-{product}-{product_suffix}.grib2"
             )
 
-        idx = [".index"]
-        return {
-            "google": EccodesGribSource(
-                f"https://storage.googleapis.com/ecmwf-open-data/{post_root}", idx
-            ),
-            "aws": EccodesGribSource(
-                f"https://ecmwf-forecasts.s3.eu-central-1.amazonaws.com/{post_root}",
-                idx,
-            ),
-            "ecmwf": EccodesGribSource(
-                f"https://data.ecmwf.int/forecasts/{post_root}", idx
-            ),
-            "azure": EccodesGribSource(
-                f"https://ai4edataeuwest.blob.core.windows.net/ecmwf/{post_root}", idx
-            ),
-        }
+        return mirrors(post_root, _HOSTS, kind=EccodesGribSource)
 
 
 class AIFS(HerbieModel):
@@ -201,9 +242,16 @@ class AIFS(HerbieModel):
     MODEL_NAME = "AIFS"
     MODEL_DESCRIPTION = "ECMWF Open Data — AI Integrated Forecast System"
     MODEL_WEBSITES = {
-        "ECMWF": "https://confluence.ecmwf.int/display/DAC/ECMWF+open+data%3A+real-time+forecasts",
         "Announcement": "https://www.ecmwf.int/en/about/media-centre/news/2025/ecmwfs-ai-forecasts-become-operational",
+        "ECMWF open data": "https://www.ecmwf.int/en/forecasts/datasets/open-data",
+        "File guide": "https://confluence.ecmwf.int/display/DAC/ECMWF+open+data%3A+real-time+forecasts",
+        "Parameter names": "https://codes.ecmwf.int/grib/param-db/",
+        "AWS Open Data": "https://registry.opendata.aws/ecmwf-forecasts/",
+        "License": "https://creativecommons.org/licenses/by/4.0/",
     }
+
+    CYCLES = range(0, 24, 6)
+    STEPS = range(0, 361, 6)
 
     PARAMS = {
         "product": {
@@ -225,13 +273,24 @@ class AIFS(HerbieModel):
         },
     }
 
+    def __init__(
+        self,
+        date: DateLike,
+        step: StepLike = None,
+        *,
+        product: Literal["oper", "enfo"] | None = None,
+        member: Literal["pf", "cf", "perturbed", "control"] | None = None,
+        **common: Unpack[Common],
+    ) -> None:
+        super().__init__(date, step, product=product, member=member, **common)
+
     def _validate_params(self) -> None:
         if self.params["product"] == "enfo":
             self.params.setdefault("member", "pf")
         elif "member" in self.params:
             raise ValueError("AIFS member= is only possible with product='enfo'.")
 
-    def _build_sources(self) -> dict:
+    def _build_sources(self) -> Mapping[str, Source]:
         d = self.date
         step = self.step
         product = self.params["product"]
@@ -262,19 +321,4 @@ class AIFS(HerbieModel):
                 f"/{d:%Y%m%d%H%M%S}-{step}h-{product}-{product_suffix}.grib2"
             )
 
-        idx = [".index"]
-        return {
-            "google": EccodesGribSource(
-                f"https://storage.googleapis.com/ecmwf-open-data/{post_root}", idx
-            ),
-            "aws": EccodesGribSource(
-                f"https://ecmwf-forecasts.s3.eu-central-1.amazonaws.com/{post_root}",
-                idx,
-            ),
-            "ecmwf": EccodesGribSource(
-                f"https://data.ecmwf.int/forecasts/{post_root}", idx
-            ),
-            "azure": EccodesGribSource(
-                f"https://ai4edataeuwest.blob.core.windows.net/ecmwf/{post_root}", idx
-            ),
-        }
+        return mirrors(post_root, _HOSTS, kind=EccodesGribSource)

@@ -1,22 +1,22 @@
 """
-HAFS, HIRESW, and NAVGEM model templates for Herbie v2.
+HAFS and HIRESW model templates for Herbie v2.
 
 HAFSA / HAFSB  — Hurricane Analysis and Forecast System
 HIRESW         — High-Resolution Window Forecast System
-NavgemNOMADS   — Navy Global Environment Model (recent, from NOMADS)
-NavgemGODAE    — NAVGEM / NOGAPS historical archive (GODAE server)
 """
 
 from __future__ import annotations
 
 import functools
 import re
+from collections.abc import Mapping
+from typing import Literal, Unpack
 
-import requests
-
+from herbie.v2 import _http
 from herbie.v2._base import HerbieModel
-from herbie.v2._sources import GribSource
-
+from herbie.v2._hosts import NOMADS, mirrors
+from herbie.v2._sources import Source
+from herbie.v2._typing import Common, DateLike, StepLike
 
 # ---------------------------------------------------------------------------
 # Storm lookup helper (shared by HAFSA and HAFSB)
@@ -28,19 +28,13 @@ class _StormLookup:
 
     @functools.cached_property
     def id_to_name(self) -> dict[str, str]:
-        try:
-            url = "https://nomads.ncep.noaa.gov/pub/data/nccf/com/hafs/prod/inphfsa/"
-            text = requests.get(url, timeout=8).text
-            storms: dict[str, str] = {}
-            for msg in set(re.findall(r"message\d+", text)):
-                parts = re.split(
-                    r"\s+", requests.get(url + msg, timeout=5).text, maxsplit=3
-                )
-                if len(parts) >= 3:
-                    storms[parts[1].lower()] = parts[2].lower()
-            return storms
-        except Exception:
-            return {}
+        url = f"{NOMADS}/hafs/prod/inphfsa/"
+        storms: dict[str, str] = {}
+        for message in set(re.findall(r"message\d+", _http.get_text(url))):
+            parts = _http.get_text(url + message).split(maxsplit=3)
+            if len(parts) >= 3:
+                storms[parts[1].lower()] = parts[2].lower()
+        return storms
 
     @functools.cached_property
     def name_to_id(self) -> dict[str, str]:
@@ -91,9 +85,14 @@ class HAFSA(HerbieModel):
     MODEL_NAME = "HAFSA"
     MODEL_DESCRIPTION = "Hurricane Analysis and Forecast System — A"
     MODEL_WEBSITES = {
-        "WPO": "https://wpo.noaa.gov/the-hurricane-analysis-and-forecast-system-hafs/",
+        "NCEP products": "https://www.nco.ncep.noaa.gov/pmb/products/hafs/",
+        "AWS Open Data": "https://registry.opendata.aws/noaa-nws-hafs/",
         "HFIP": "https://hfip.org/hafs",
+        "About the model": "https://wpo.noaa.gov/the-hurricane-analysis-and-forecast-system-hafs/",
     }
+
+    CYCLES = range(0, 24, 6)
+    STEPS = range(0, 127, 3)
 
     PARAMS = {
         "storm": {
@@ -121,6 +120,20 @@ class HAFSA(HerbieModel):
         },
     }
 
+    def __init__(
+        self,
+        date: DateLike,
+        step: StepLike = None,
+        *,
+        product: Literal[
+            "storm.atm", "storm.sat", "parent.atm", "parent.sat", "parent.swath", "ww3"
+        ]
+        | None = None,
+        storm: str | None = None,
+        **common: Unpack[Common],
+    ) -> None:
+        super().__init__(date, step, product=product, storm=storm, **common)
+
     _FLAVOR = "a"
 
     def _resolve_storm(self, storm: str | None) -> str:
@@ -142,24 +155,14 @@ class HAFSA(HerbieModel):
             return resolved
         return storm.lower()
 
-    def _build_sources(self) -> dict:
-        d = self.date
-        step = self.step
-        product = self.params.get("product", "storm.atm")
+    def _build_sources(self) -> Mapping[str, Source]:
+        d, system = self.date, f"hfs{self._FLAVOR}"
         storm = self._resolve_storm(self.params.get("storm"))
-        flavor = self._FLAVOR
-
-        path = (
-            f"hfs{flavor}.{d:%Y%m%d/%H}/"
-            f"{storm}.{d:%Y%m%d%H}.hfs{flavor}.{product}.f{step:03d}.grb2"
+        name = f"{storm}.{d:%Y%m%d%H}.{system}.{self.params['product']}"
+        return mirrors(
+            f"{system}.{d:%Y%m%d/%H}/{name}.f{self.step:03d}.grb2",
+            {"nomads": f"{NOMADS}/hafs/prod"},
         )
-        idx = [".idx"]
-        return {
-            "nomads": GribSource(
-                f"https://nomads.ncep.noaa.gov/pub/data/nccf/com/hafs/prod/{path}",
-                idx,
-            ),
-        }
 
 
 class HAFSB(HAFSA):
@@ -219,8 +222,12 @@ class HIRESW(HerbieModel):
     MODEL_NAME = "HIRESW"
     MODEL_DESCRIPTION = "NOAA High-Resolution Window Forecast System"
     MODEL_WEBSITES = {
-        "NOMADS": "https://www.nco.ncep.noaa.gov/pmb/products/hiresw/",
+        "NCEP products": "https://www.nco.ncep.noaa.gov/pmb/products/hiresw/",
+        "Service change notice": "https://www.weather.gov/media/notification/pdf_2026/scn26-48_RRFS_and_REFS_Implementation.pdf",
     }
+
+    CYCLES = (0, 12)
+    STEPS = range(49)
 
     PARAMS = {
         "product": {
@@ -248,22 +255,28 @@ class HIRESW(HerbieModel):
         },
     }
 
-    def _build_sources(self) -> dict:
-        d = self.date
-        step = self.step
-        product = self.params["product"]
-        domain = self.params["domain"]
-        member = self.params["member"]
-
-        member_sfx = "mem2" if member == 2 else ""
-        path = (
-            f"hiresw.{d:%Y%m%d}/"
-            f"hiresw.t{d:%H}z.{product}.f{step:02d}.{domain}{member_sfx}.grib2"
+    def __init__(
+        self,
+        date: DateLike,
+        step: StepLike = None,
+        *,
+        product: Literal["arw_2p5km", "fv3_2p5km", "arw_5km", "fv3_5km"] | None = None,
+        domain: Literal[
+            "conus", "ak", "hi", "guam", "pr", "alaska", "hawaii", "puertorico"
+        ]
+        | None = None,
+        member: int | None = None,
+        **common: Unpack[Common],
+    ) -> None:
+        super().__init__(
+            date, step, product=product, domain=domain, member=member, **common
         )
-        idx = [".idx"]
-        return {
-            "nomads": GribSource(
-                f"https://nomads.ncep.noaa.gov/pub/data/nccf/com/hiresw/prod/{path}",
-                idx,
-            ),
-        }
+
+    def _build_sources(self) -> Mapping[str, Source]:
+        d, product = self.date, self.params["product"]
+        domain = self.params["domain"] + ("mem2" if self.params["member"] == 2 else "")
+        return mirrors(
+            f"hiresw.{d:%Y%m%d}/"
+            f"hiresw.t{d:%H}z.{product}.f{self.step:02d}.{domain}.grib2",
+            {"nomads": f"{NOMADS}/hiresw/prod"},
+        )

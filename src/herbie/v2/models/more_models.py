@@ -2,11 +2,14 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from datetime import datetime
+from typing import Literal, Unpack
 
 from herbie.v2._base import HerbieModel
-from herbie.v2._sources import GribSource
-
+from herbie.v2._hosts import NOMADS, aws, mirrors
+from herbie.v2._sources import Source
+from herbie.v2._typing import Common, DateLike, StepLike
 
 # ---------------------------------------------------------------------------
 # NBM QMD
@@ -30,11 +33,15 @@ class NBMQMD(HerbieModel):
     MODEL_NAME = "NBMQMD"
     MODEL_DESCRIPTION = "NOAA National Blend of Models — QMD"
     MODEL_WEBSITES = {
-        "NOMADS": "https://www.nco.ncep.noaa.gov/pmb/products/blend/",
-        "AWS": "https://registry.opendata.aws/noaa-nbm/",
+        "NCEP products": "https://www.nco.ncep.noaa.gov/pmb/products/blend/",
+        "NOAA MDL": "https://vlab.noaa.gov/web/mdl/nbm",
+        "AWS Open Data": "https://registry.opendata.aws/noaa-nbm/",
     }
 
     FIRST_STEP = 1
+
+    CYCLES = range(0, 24, 6)
+    STEPS = range(1, 277)
 
     PARAMS = {
         "product": {
@@ -43,20 +50,26 @@ class NBMQMD(HerbieModel):
         },
     }
 
-    def _build_sources(self) -> dict:
-        d = self.date
-        step = self.step
-        product = self.params["product"]
-        path = f"blend.{d:%Y%m%d/%H}/qmd/blend.t{d:%H}z.qmd.f{step:03d}.{product}.grib2"
-        idx = [".idx"]
-        return {
-            "nomads": GribSource(
-                f"https://nomads.ncep.noaa.gov/pub/data/nccf/com/blend/prod/{path}", idx
-            ),
-            "aws": GribSource(
-                f"https://noaa-nbm-grib2-pds.s3.amazonaws.com/{path}", idx
-            ),
-        }
+    def __init__(
+        self,
+        date: DateLike,
+        step: StepLike = None,
+        *,
+        product: Literal["co", "ak", "hi", "gu", "pr"] | None = None,
+        **common: Unpack[Common],
+    ) -> None:
+        super().__init__(date, step, product=product, **common)
+
+    def _build_sources(self) -> Mapping[str, Source]:
+        d, product = self.date, self.params["product"]
+        name = f"blend.t{d:%H}z.qmd.f{self.step:03d}.{product}.grib2"
+        return mirrors(
+            f"blend.{d:%Y%m%d/%H}/qmd/{name}",
+            {
+                "nomads": f"{NOMADS}/blend/prod",
+                "aws": aws("noaa-nbm-grib2-pds"),
+            },
+        )
 
 
 # ---------------------------------------------------------------------------
@@ -75,8 +88,8 @@ class HREF(HerbieModel):
     date : str or datetime
         Model initialization datetime (UTC).
         Runs at 00/12Z (CONUS + Hawaii) and 06/18Z (CONUS + Alaska + PR).
-    step : int, default 0
-        Forecast lead time in hours (0–48).
+    step : int, default 1
+        Forecast lead time in hours (1–48).
     product : str, default 'mean'
         Ensemble product:
 
@@ -98,8 +111,13 @@ class HREF(HerbieModel):
     MODEL_NAME = "HREF"
     MODEL_DESCRIPTION = "NOAA High-Resolution Ensemble Forecast"
     MODEL_WEBSITES = {
-        "NOMADS": "https://www.nco.ncep.noaa.gov/pmb/products/href/",
+        "Replaced by REFS": "https://www.weather.gov/media/notification/pdf_2026/scn26-48_RRFS_and_REFS_Implementation.pdf",
     }
+
+    CYCLES = range(0, 24, 6)
+    FIRST_STEP = 1
+    STEPS = range(1, 49)
+    REPLACED_BY = "REFS"
 
     PARAMS = {
         "product": {
@@ -122,18 +140,26 @@ class HREF(HerbieModel):
         },
     }
 
-    def _build_sources(self) -> dict:
+    def __init__(
+        self,
+        date: DateLike,
+        step: StepLike = None,
+        *,
+        product: Literal["mean", "pmmn", "lpmm", "avrg", "sprd", "prob", "eas"]
+        | None = None,
+        domain: Literal["conus", "ak", "hi", "pr", "alaska", "hawaii", "puertorico"]
+        | None = None,
+        **common: Unpack[Common],
+    ) -> None:
+        super().__init__(date, step, product=product, domain=domain, **common)
+
+    def _build_sources(self) -> Mapping[str, Source]:
         d = self.date
-        step = self.step
-        product = self.params["product"]
-        domain = self.params["domain"]
-        path = f"href.{d:%Y%m%d}/ensprod/href.t{d:%H}z.{domain}.{product}.f{step:02d}.grib2"
-        idx = [".idx"]
-        return {
-            "nomads": GribSource(
-                f"https://nomads.ncep.noaa.gov/pub/data/nccf/com/href/prod/{path}", idx
-            ),
-        }
+        name = f"{self.params['domain']}.{self.params['product']}.f{self.step:02d}"
+        return mirrors(
+            f"href.{d:%Y%m%d}/ensprod/href.t{d:%H}z.{name}.grib2",
+            {"nomads": f"{NOMADS}/href/prod"},
+        )
 
 
 # ---------------------------------------------------------------------------
@@ -157,6 +183,14 @@ class CFS(HerbieModel):
 
     member : int, default 1
         Ensemble member (1–4).
+    kind : {'pgbf', 'flxf', 'ocnh', 'ocnf', 'ipvf'}, default 'pgbf'
+        Kind of file, for ``'6_hourly'`` and ``'monthly_means'``.
+    variable : str, default 'tmp2m'
+        Name of the variable, for ``'time_series'``.
+    month : int, default 1
+        For ``'monthly_means'``: 1 is the month of the run, 2 the next one.
+    hour : {0, 6, 12, 18}, optional
+        For ``'monthly_means'``: the mean at this hour only.
 
     References
     ----------
@@ -167,9 +201,14 @@ class CFS(HerbieModel):
     MODEL_NAME = "CFS"
     MODEL_DESCRIPTION = "NOAA Climate Forecast System"
     MODEL_WEBSITES = {
-        "NOMADS": "https://www.nco.ncep.noaa.gov/pmb/products/cfs/",
-        "AWS": "https://registry.opendata.aws/noaa-cfs/",
+        "NCEP products": "https://www.nco.ncep.noaa.gov/pmb/products/cfs/",
+        "About the model": "https://cfs.ncep.noaa.gov/",
+        "AWS Open Data": "https://registry.opendata.aws/noaa-cfs/",
+        "NCEI": "https://www.ncei.noaa.gov/products/weather-climate-models/climate-forecast-system",
     }
+
+    CYCLES = range(0, 24, 6)
+    FIRST_RUN = datetime(2018, 10, 31)
 
     PARAMS = {
         "product": {
@@ -196,54 +235,61 @@ class CFS(HerbieModel):
                 "ipvf": "3D isentropic-level fields, 1°",
             },
         },
+        "variable": {"default": "tmp2m"},
+        "month": {"default": 1, "valid": range(1, 11)},
+        "hour": {"default": None, "valid": [0, 6, 12, 18]},
     }
 
-    def _build_sources(self) -> dict:
-        d = self.date
-        step = self.step
-        product = self.params["product"]
-        member = self.params["member"]
-        kind = self.params.get("kind", "pgbf")
+    def __init__(
+        self,
+        date: DateLike,
+        step: StepLike = None,
+        *,
+        product: Literal["time_series", "6_hourly", "monthly_means"] | None = None,
+        member: int | None = None,
+        kind: Literal["flxf", "pgbf", "ocnh", "ocnf", "ipvf"] | None = None,
+        variable: str | None = None,
+        month: int | None = None,
+        hour: int | None = None,
+        **common: Unpack[Common],
+    ) -> None:
+        super().__init__(
+            date,
+            step,
+            product=product,
+            member=member,
+            kind=kind,
+            variable=variable,
+            month=month,
+            hour=hour,
+            **common,
+        )
 
-        idx = [".idx"]
-
+    def _build_sources(self) -> Mapping[str, Source]:
+        d, kind = self.date, self.params["kind"]
+        product, member = self.params["product"], f"{self.params['member']:02d}"
         if product == "time_series":
-            variable = self.params.get("variable", "tmp2m")
-            post = (
-                f"cfs.{d:%Y%m%d/%H}/time_grib_{member:02d}/"
-                f"{variable}.{member:02d}.{d:%Y%m%d%H}.daily.grb2"
-            )
+            variable = self.params["variable"]
+            name = f"time_grib_{member}/{variable}.{member}.{d:%Y%m%d%H}.daily.grb2"
         elif product == "6_hourly":
-            valid = self.valid_date
-            post = (
-                f"cfs.{d:%Y%m%d/%H}/6hrly_grib_{member:02d}/"
-                f"{kind}{valid:%Y%m%d%H}.{member:02d}.{d:%Y%m%d%H}.grb2"
-            )
-        else:  # monthly_means
-            import calendar
-            from datetime import timedelta
-
-            month_offset = self.params.get("month", 1)
-            # approximate: advance ~30 days per month
-            valid_month = d + timedelta(days=30 * month_offset - 1)
+            valid = f"{self.valid_date:%Y%m%d%H}"
+            name = f"6hrly_grib_{member}/{kind}{valid}.{member}.{d:%Y%m%d%H}.grb2"
+        else:
+            months = d.year * 12 + d.month - 1 + self.params["month"] - 1
+            month = f"{months // 12}{months % 12 + 1:02d}"
             hour = self.params.get("hour")
-            if hour is None:
-                post = (
-                    f"cfs.{d:%Y%m%d/%H}/monthly_grib_{member:02d}/"
-                    f"{kind}.{member:02d}.{d:%Y%m%d%H}.{valid_month:%Y%m}.avrg.grib.grb2"
-                )
-            else:
-                post = (
-                    f"cfs.{d:%Y%m%d/%H}/monthly_grib_{member:02d}/"
-                    f"{kind}.{member:02d}.{d:%Y%m%d%H}.{valid_month:%Y%m}.avrg.grib.{hour:02d}Z.grb2"
-                )
-
-        return {
-            "aws": GribSource(f"https://noaa-cfs-pds.s3.amazonaws.com/{post}", idx),
-            "nomads": GribSource(
-                f"https://nomads.ncep.noaa.gov/pub/data/nccf/com/cfs/prod/{post}", idx
-            ),
-        }
+            end = "" if hour is None else f".{hour:02d}Z"
+            name = (
+                f"monthly_grib_{member}/{kind}.{member}.{d:%Y%m%d%H}.{month}."
+                f"avrg.grib{end}.grb2"
+            )
+        return mirrors(
+            f"cfs.{d:%Y%m%d/%H}/{name}",
+            {
+                "aws": aws("noaa-cfs-pds"),
+                "nomads": f"{NOMADS}/cfs/prod",
+            },
+        )
 
 
 # ---------------------------------------------------------------------------
@@ -274,8 +320,12 @@ class AIGFS(HerbieModel):
     MODEL_NAME = "AIGFS"
     MODEL_DESCRIPTION = "NOAA AI Global Forecast System"
     MODEL_WEBSITES = {
-        "NOMADS": "https://www.nco.ncep.noaa.gov/pmb/products/aigfs/",
+        "NCEP products": "https://www.nco.ncep.noaa.gov/pmb/products/aigfs/",
+        "Announcement": "https://www.noaa.gov/news-release/noaa-deploys-new-generation-of-ai-driven-global-weather-models",
     }
+
+    CYCLES = range(0, 24, 6)
+    STEPS = range(0, 385, 6)
 
     PARAMS = {
         "product": {
@@ -285,20 +335,23 @@ class AIGFS(HerbieModel):
         },
     }
 
-    def _build_sources(self) -> dict:
+    def __init__(
+        self,
+        date: DateLike,
+        step: StepLike = None,
+        *,
+        product: Literal["sfc", "pres", "surface", "pressure"] | None = None,
+        **common: Unpack[Common],
+    ) -> None:
+        super().__init__(date, step, product=product, **common)
+
+    def _build_sources(self) -> Mapping[str, Source]:
         d = self.date
-        step = self.step
-        product = self.params["product"]
-        path = (
-            f"aigfs.{d:%Y%m%d/%H}/model/atmos/grib2/"
-            f"aigfs.t{d:%H}z.{product}.f{step:03d}.grib2"
+        name = f"aigfs.t{d:%H}z.{self.params['product']}.f{self.step:03d}.grib2"
+        return mirrors(
+            f"aigfs.{d:%Y%m%d/%H}/model/atmos/grib2/{name}",
+            {"nomads": f"{NOMADS}/aigfs/prod"},
         )
-        idx = [".idx"]
-        return {
-            "nomads": GribSource(
-                f"https://nomads.ncep.noaa.gov/pub/data/nccf/com/aigfs/prod/{path}", idx
-            ),
-        }
 
 
 # ---------------------------------------------------------------------------
@@ -333,9 +386,12 @@ class AIGEFS(HerbieModel):
     MODEL_NAME = "AIGEFS"
     MODEL_DESCRIPTION = "NOAA AI Global Ensemble Forecast System"
     MODEL_WEBSITES = {
-        "NOMADS": "https://www.nco.ncep.noaa.gov/pmb/products/aigefs/",
+        "NCEP products": "https://www.nco.ncep.noaa.gov/pmb/products/aigefs/",
         "Announcement": "https://www.noaa.gov/news-release/noaa-deploys-new-generation-of-ai-driven-global-weather-models",
     }
+
+    CYCLES = range(0, 24, 6)
+    STEPS = range(0, 385, 6)
 
     PARAMS = {
         "product": {
@@ -351,25 +407,29 @@ class AIGEFS(HerbieModel):
         },
     }
 
-    def _build_sources(self) -> dict:
-        d = self.date
-        product = self.params["product"]
-        member = self.params["member"]
+    def __init__(
+        self,
+        date: DateLike,
+        step: StepLike = None,
+        *,
+        product: Literal["sfc", "pres", "surface", "pressure"] | None = None,
+        member: int | Literal["avg", "spr", "control", "mean", "spread"] | None = None,
+        **common: Unpack[Common],
+    ) -> None:
+        super().__init__(date, step, product=product, member=member, **common)
+
+    def _build_sources(self) -> Mapping[str, Source]:
+        d, product, member = self.date, self.params["product"], self.params["member"]
         if isinstance(member, int):
-            path = (
-                f"aigefs.{d:%Y%m%d/%H}/mem{member:03d}/model/atmos/grib2/"
-                f"aigefs.t{d:%H}z.{product}.f{self.step:03d}.grib2"
-            )
+            folder = f"mem{member:03d}/model"
         else:
-            path = (
-                f"aigefs.{d:%Y%m%d/%H}/ensstat/products/atmos/grib2/"
-                f"aigefs.t{d:%H}z.{product}.{member}.f{self.step:03d}.grib2"
-            )
-        return {
-            "nomads": GribSource(
-                f"https://nomads.ncep.noaa.gov/pub/data/nccf/com/aigefs/prod/{path}"
-            ),
-        }
+            folder = "ensstat/products"
+            product = f"{product}.{member}"
+        name = f"aigefs.t{d:%H}z.{product}.f{self.step:03d}.grib2"
+        return mirrors(
+            f"aigefs.{d:%Y%m%d/%H}/{folder}/atmos/grib2/{name}",
+            {"nomads": f"{NOMADS}/aigefs/prod"},
+        )
 
 
 # ---------------------------------------------------------------------------
@@ -401,8 +461,12 @@ class HGEFS(HerbieModel):
     MODEL_NAME = "HGEFS"
     MODEL_DESCRIPTION = "NOAA Hybrid Global Ensemble Forecast System"
     MODEL_WEBSITES = {
-        "NOMADS": "https://www.nco.ncep.noaa.gov/pmb/products/hgefs/",
+        "NCEP products": "https://www.nco.ncep.noaa.gov/pmb/products/hgefs/",
+        "Announcement": "https://www.noaa.gov/news-release/noaa-deploys-new-generation-of-ai-driven-global-weather-models",
     }
+
+    CYCLES = range(0, 24, 6)
+    STEPS = range(0, 385, 6)
 
     PARAMS = {
         "product": {
@@ -417,18 +481,21 @@ class HGEFS(HerbieModel):
         },
     }
 
-    def _build_sources(self) -> dict:
-        d = self.date
-        step = self.step
-        product = self.params["product"]
-        member = self.params["member"]
-        path = (
-            f"hgefs.{d:%Y%m%d/%H}/ensstat/products/atmos/grib2/"
-            f"hgefs.t{d:%H}z.{product}.{member}.f{step:03d}.grib2"
+    def __init__(
+        self,
+        date: DateLike,
+        step: StepLike = None,
+        *,
+        product: Literal["pres", "sfc", "pressure", "surface"] | None = None,
+        member: Literal["spr", "avg"] | None = None,
+        **common: Unpack[Common],
+    ) -> None:
+        super().__init__(date, step, product=product, member=member, **common)
+
+    def _build_sources(self) -> Mapping[str, Source]:
+        d, product, member = self.date, self.params["product"], self.params["member"]
+        name = f"hgefs.t{d:%H}z.{product}.{member}.f{self.step:03d}.grib2"
+        return mirrors(
+            f"hgefs.{d:%Y%m%d/%H}/ensstat/products/atmos/grib2/{name}",
+            {"nomads": f"{NOMADS}/hgefs/prod"},
         )
-        idx = [".idx"]
-        return {
-            "nomads": GribSource(
-                f"https://nomads.ncep.noaa.gov/pub/data/nccf/com/hgefs/prod/{path}", idx
-            ),
-        }

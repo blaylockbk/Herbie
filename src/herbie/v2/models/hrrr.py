@@ -2,10 +2,18 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping, Sequence
 from datetime import datetime
+from typing import TYPE_CHECKING, Literal, Unpack
 
 from herbie.v2._base import HerbieModel
-from herbie.v2._sources import GribSource, ZarrCatalogEntry
+from herbie.v2._hosts import NOMADS, aws, azure, google, mirrors
+from herbie.v2._sources import Source, ZarrCatalogEntry
+from herbie.v2._times import parse_date
+from herbie.v2._typing import Common, DateLike, StepLike
+
+if TYPE_CHECKING:
+    import xarray as xr
 
 # ---------------------------------------------------------------------------
 # Utah hrrrzarr store factory (per-variable, per-date access pattern)
@@ -18,7 +26,7 @@ def _utah_store(
     variable: str = "TMP",
     level: str = "surface",
     **_,
-) -> "xr.Dataset":
+) -> xr.Dataset:
     """
     Open one variable from the Utah/MesoWest HRRR Zarr PDS bucket.
 
@@ -39,13 +47,14 @@ def _utah_store(
     level
         Level type: ``'surface'``, ``'pressure'``, ``'hybrid'``, etc.
     """
-    import s3fs
+    import s3fs  # ty: ignore[import-not-found]
     import xarray as xr
-    import pandas as pd
 
     if date is None:
-        raise ValueError("source='utah' requires date= (e.g. date='2021-01-01 00:00').")
-    dt = pd.Timestamp(date)
+        raise ValueError(
+            "source='mesowest' needs date=, for example date='2021-01-01 00:00'."
+        )
+    dt = parse_date(date)
     product_str = "anl" if product == "analysis" else "fcst"
     root = (
         f"hrrrzarr/sfc/{dt:%Y%m%d}/"
@@ -78,7 +87,7 @@ class HRRR(HerbieModel):
         Model initialization datetime (UTC).
     step : int or str, default 0
         Forecast lead time in hours (``0``–``18`` or ``0``–``48``).
-        Pandas-style timedelta strings (``"6h"``) are also accepted.
+        Text such as ``"6h"`` or ``"1 day"`` is also accepted.
     product : {'sfc', 'prs', 'nat', 'subh'}, default 'sfc'
         Output product type:
 
@@ -113,17 +122,21 @@ class HRRR(HerbieModel):
     ----------
     * https://rapidrefresh.noaa.gov/hrrr/
     * https://www.nco.ncep.noaa.gov/pmb/products/hrrr/
-    * https://registry.opendata.aws/noaa-hrrr/
+    * https://registry.opendata.aws/noaa-hrrr-pds/
     """
 
     MODEL_NAME = "HRRR"
     MODEL_DESCRIPTION = "High-Resolution Rapid Refresh — CONUS"
     MODEL_WEBSITES = {
-        "GSL": "https://rapidrefresh.noaa.gov/hrrr/",
-        "NOMADS": "https://www.nco.ncep.noaa.gov/pmb/products/hrrr/",
-        "AWS": "https://registry.opendata.aws/noaa-hrrr/",
-        "Utah": "http://hrrr.chpc.utah.edu/",
+        "NCEP products": "https://www.nco.ncep.noaa.gov/pmb/products/hrrr/",
+        "NOAA GSL": "https://rapidrefresh.noaa.gov/hrrr/",
+        "AWS Open Data": "https://registry.opendata.aws/noaa-hrrr-pds/",
+        "Utah archive": "https://mesowest.utah.edu/html/hrrr/",
+        "Zarr forecast": "https://dynamical.org/catalog/noaa-hrrr-forecast-48-hour/",
+        "Zarr analysis": "https://dynamical.org/catalog/noaa-hrrr-analysis/",
     }
+
+    FIRST_RUN = datetime(2014, 7, 30)
 
     PARAMS = {
         "product": {
@@ -144,7 +157,24 @@ class HRRR(HerbieModel):
         },
     }
 
-    ZARR_SOURCES: ClassVar[dict] = {
+    def __init__(
+        self,
+        date: DateLike,
+        step: StepLike = None,
+        *,
+        product: Literal[
+            "sfc", "prs", "nat", "subh", "surface", "pressure", "native", "subhourly"
+        ]
+        | None = None,
+        **common: Unpack[Common],
+    ) -> None:
+        super().__init__(date, step, product=product, **common)
+
+    def _steps(self) -> Sequence[int]:
+        long = self.date.hour % 6 == 0 and self.params["product"] != "subh"
+        return range(49 if long else 19)
+
+    ZARR_SOURCES = {
         # ── dynamical.org ──────────────────────────────────────────────────
         # Continuous rolling archives. No date/step needed; slice with .sel().
         # Requires: xarray>=2025.1.2, zarr>=3.0.8
@@ -192,34 +222,26 @@ class HRRR(HerbieModel):
         ),
     }
 
-    def _build_sources(self) -> dict:
-        d = self.date
-        step = self.step
-        product = self.params["product"]
-
-        path = f"hrrr.{d:%Y%m%d}/conus/hrrr.t{d:%H}z.wrf{product}f{step:02d}.grib2"
-        path_pando = (
-            f"hrrr/{product}/{d:%Y%m%d}/hrrr.t{d:%H}z.wrf{product}f{step:02d}.grib2"
-        )
-
-        idx = [".idx"]
+    def _build_sources(self) -> Mapping[str, Source]:
+        d, product = self.date, self.params["product"]
+        name = f"hrrr.t{d:%H}z.wrf{product}f{self.step:02d}.grib2"
+        pando = f"hrrr/{product}/{d:%Y%m%d}/{name}"
         return {
-            "aws": GribSource(
-                f"https://noaa-hrrr-bdp-pds.s3.amazonaws.com/{path}", idx
+            **mirrors(
+                f"hrrr.{d:%Y%m%d}/conus/{name}",
+                {
+                    "aws": aws("noaa-hrrr-bdp-pds"),
+                    "google": google("high-resolution-rapid-refresh"),
+                    "nomads": f"{NOMADS}/hrrr/prod",
+                    "azure": azure("noaahrrr", "hrrr"),
+                },
             ),
-            "google": GribSource(
-                f"https://storage.googleapis.com/high-resolution-rapid-refresh/{path}",
-                idx,
-            ),
-            "nomads": GribSource(
-                f"https://nomads.ncep.noaa.gov/pub/data/nccf/com/hrrr/prod/{path}", idx
-            ),
-            "azure": GribSource(
-                f"https://noaahrrr.blob.core.windows.net/hrrr/{path}", idx
-            ),
-            "pando": GribSource(f"https://pando-rgw01.chpc.utah.edu/{path_pando}", idx),
-            "pando2": GribSource(
-                f"https://pando-rgw02.chpc.utah.edu/{path_pando}", idx
+            **mirrors(
+                pando,
+                {
+                    "pando": "https://pando-rgw01.chpc.utah.edu",
+                    "pando2": "https://pando-rgw02.chpc.utah.edu",
+                },
             ),
         }
 
@@ -229,15 +251,16 @@ class HRRRAK(HerbieModel):
     High-Resolution Rapid Refresh — Alaska (HRRR-AK).
 
     The Alaska domain version of the HRRR, running at 3-km resolution
-    over Alaska and surrounding waters.  Initialized every 6 hours
-    (00, 06, 12, 18 UTC) with forecasts to 48 h.
+    over Alaska and surrounding waters.  Initialized every 3 hours;
+    forecasts extend to 48 h for the 00, 06, 12, and 18 UTC cycles and to 18 h
+    for the others.
 
     Parameters
     ----------
     date : str or datetime
         Model initialization datetime (UTC).
     step : int or str, default 0
-        Forecast lead time in hours (0–48).
+        Forecast lead time in hours (0–48, or 0–18).
     product : {'sfc', 'prs', 'nat', 'subh'}, default 'prs'
         Output product type (same options as HRRR).
     priority : list of str, optional
@@ -251,8 +274,13 @@ class HRRRAK(HerbieModel):
     MODEL_NAME = "HRRRAK"
     MODEL_DESCRIPTION = "High-Resolution Rapid Refresh — Alaska"
     MODEL_WEBSITES = {
-        "NOMADS": "https://www.nco.ncep.noaa.gov/pmb/products/hrrr/",
+        "NCEP products": "https://www.nco.ncep.noaa.gov/pmb/products/hrrr/",
+        "NOAA GSL": "https://rapidrefresh.noaa.gov/hrrr/",
+        "AWS Open Data": "https://registry.opendata.aws/noaa-hrrr-pds/",
+        "Utah archive": "https://mesowest.utah.edu/html/hrrr/",
     }
+
+    CYCLES = range(0, 24, 3)
 
     PARAMS = {
         "product": {
@@ -267,30 +295,38 @@ class HRRRAK(HerbieModel):
         },
     }
 
-    def _build_sources(self) -> dict:
-        d = self.date
-        step = self.step
-        product = self.params["product"]
+    def __init__(
+        self,
+        date: DateLike,
+        step: StepLike = None,
+        *,
+        product: Literal[
+            "sfc", "prs", "nat", "subh", "surface", "pressure", "native", "subhourly"
+        ]
+        | None = None,
+        **common: Unpack[Common],
+    ) -> None:
+        super().__init__(date, step, product=product, **common)
 
-        path = f"hrrr.{d:%Y%m%d}/alaska/hrrr.t{d:%H}z.wrf{product}f{step:02d}.ak.grib2"
-        path_pando = (
-            f"hrrr/{product}/{d:%Y%m%d}/hrrr.t{d:%H}z.wrf{product}f{step:02d}.ak.grib2"
-        )
+    def _steps(self) -> Sequence[int]:
+        long = self.date.hour % 6 == 0 and self.params["product"] != "subh"
+        return range(49 if long else 19)
 
-        idx = [".idx"]
+    def _build_sources(self) -> Mapping[str, Source]:
+        d, product = self.date, self.params["product"]
+        name = f"hrrr.t{d:%H}z.wrf{product}f{self.step:02d}.ak.grib2"
         return {
-            "nomads": GribSource(
-                f"https://nomads.ncep.noaa.gov/pub/data/nccf/com/hrrr/prod/{path}", idx
+            **mirrors(
+                f"hrrr.{d:%Y%m%d}/alaska/{name}",
+                {
+                    "nomads": f"{NOMADS}/hrrr/prod",
+                    "aws": aws("noaa-hrrr-bdp-pds"),
+                    "google": google("high-resolution-rapid-refresh"),
+                    "azure": azure("noaahrrr", "hrrr"),
+                },
             ),
-            "aws": GribSource(
-                f"https://noaa-hrrr-bdp-pds.s3.amazonaws.com/{path}", idx
+            **mirrors(
+                f"hrrr/{product}/{d:%Y%m%d}/{name}",
+                {"pando": "https://pando-rgw01.chpc.utah.edu"},
             ),
-            "google": GribSource(
-                f"https://storage.googleapis.com/high-resolution-rapid-refresh/{path}",
-                idx,
-            ),
-            "azure": GribSource(
-                f"https://noaahrrr.blob.core.windows.net/hrrr/{path}", idx
-            ),
-            "pando": GribSource(f"https://pando-rgw01.chpc.utah.edu/{path_pando}", idx),
         }

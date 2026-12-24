@@ -1,6 +1,5 @@
 """
-Rapid Refresh Forecast System (RRFS) and
-RRFS Ensemble Forecast System (REFS) Model Templates.
+Rapid Refresh Forecast System (RRFS) and its ensemble (REFS).
 
 RRFS and REFS replace NAM, HREF, SREF, and HiresW effective August 31, 2026
 (1200 UTC). Pre-implementation data on NOMADS starting ~June 9, 2026.
@@ -17,10 +16,16 @@ References
 * https://www.weather.gov/media/notification/pdf_2026/scn26-48_RRFS_and_REFS_Implementation.pdf
 """
 
+from __future__ import annotations
+
+from collections.abc import Mapping, Sequence
 from datetime import datetime
+from typing import Literal, Unpack
 
 from herbie.v2._base import HerbieModel
-from herbie.v2._sources import GribSource
+from herbie.v2._hosts import NOMADS, aws, azure, google, mirrors
+from herbie.v2._sources import Source
+from herbie.v2._typing import Common, DateLike, StepLike
 
 # Operational implementation date: 1200 UTC August 31, 2026.
 # Pre-implementation files live under .../para/; operational RRFS files use
@@ -42,8 +47,9 @@ class RRFS(HerbieModel):
     Rapid Refresh Forecast System (RRFS) — Deterministic.
 
     3 km resolution for CONUS and Alaska; 2.5 km for Hawaii and Puerto Rico.
-    Runs every hour; extended to 84 h for 00/06/12/18 UTC cycles and to 18 h
-    for all other hourly cycles.
+    Runs every 3 hours, to 84 h for the 00/06/12/18 UTC cycles and to 18 h for
+    the others. Sub-hourly output (``'subh'``) is made every hour, for 1–18 h.
+    North America (``'na'``) and the ensemble only run at 00/06/12/18 UTC.
 
     Replaces NAM and HiresW (except Guam) effective August 31, 2026.
 
@@ -53,7 +59,6 @@ class RRFS(HerbieModel):
         Model initialization datetime (UTC).
     step : int, default 0
         Forecast lead time in hours.
-        Max 84 h for 00/06/12/18z cycles; max 18 h for all other cycles.
     product : {'prslev', 'prslevnomads', '2dfld', '2dfldnomads', 'subh'}, default 'prslev'
         Output product type. The ``*nomads`` products are ensemble products.
     domain : {'conus', 'ak', 'hi', 'pr', 'na'}, default 'conus'
@@ -69,10 +74,13 @@ class RRFS(HerbieModel):
     MODEL_NAME = "RRFS"
     MODEL_DESCRIPTION = "Rapid Refresh Forecast System"
     MODEL_WEBSITES = {
-        "NCEP": "https://www.nco.ncep.noaa.gov/pmb/products/rrfs/",
-        "NOAA GSL": "https://rapidrefresh.noaa.gov/hrrr/",
-        "scn": "https://www.weather.gov/media/notification/pdf_2026/scn26-48_RRFS_and_REFS_Implementation.pdf",
+        "NCEP products": "https://www.nco.ncep.noaa.gov/pmb/products/rrfs/",
+        "AWS Open Data": "https://registry.opendata.aws/noaa-rrfs-ops/",
+        "NOAA GSL": "https://rapidrefresh.noaa.gov/RAP/",
+        "Service change notice": "https://www.weather.gov/media/notification/pdf_2026/scn26-48_RRFS_and_REFS_Implementation.pdf",
     }
+
+    FIRST_RUN = datetime(2026, 8, 12)
 
     PARAMS = {
         "product": {
@@ -111,58 +119,81 @@ class RRFS(HerbieModel):
                 "na": "North America — 13 km",
             },
         },
-        "step": {
-            "default": 0,
-            "valid": range(0, 85),
-        },
         "member": {
             "default": None,
         },
     }
 
-    INDEX_SUFFIX = [".idx", ".grib2.idx"]
+    def __init__(
+        self,
+        date: DateLike,
+        step: StepLike = None,
+        *,
+        product: Literal[
+            "prslev",
+            "prslevnomads",
+            "2dfld",
+            "2dfldnomads",
+            "subh",
+            "prs",
+            "pressure",
+            "sfc",
+            "surface",
+            "2d",
+            "subhourly",
+        ]
+        | None = None,
+        domain: Literal[
+            "conus",
+            "ak",
+            "hi",
+            "pr",
+            "na",
+            "alaska",
+            "hawaii",
+            "puerto_rico",
+            "puerto rico",
+        ]
+        | None = None,
+        member: int | None = None,
+        **common: Unpack[Common],
+    ) -> None:
+        super().__init__(
+            date, step, product=product, domain=domain, member=member, **common
+        )
 
-    def _build_sources(self) -> dict:
-        d = self.date
-        step = self.params["step"]
-        product = self.params["product"]
-        domain = self.params["domain"]
+    def _cycles(self) -> Sequence[int]:
+        if self.params["domain"] == "na" or "member" in self.params:
+            return range(0, 24, 6)
+        return range(0, 24, 1 if self.params["product"] == "subh" else 3)
+
+    def _steps(self) -> Sequence[int]:
+        if self.params["product"] == "subh":
+            return range(1, 19)
+        return range(85 if self.date.hour % 6 == 0 else 19)
+
+    def _build_sources(self) -> Mapping[str, Source]:
+        d, step = self.date, self.step
+        product, domain = self.params["product"], self.params["domain"]
         member = self.params.get("member")
 
-        res = _DOMAIN_RESOLUTION[domain]
-
-        # Sub-hourly data is published as the 2D product with an extra suffix.
-        extra_subh = ""
+        grid = _DOMAIN_RESOLUTION[domain]
         if product == "subh":
-            product = "2dfld"
-            extra_subh = ".subh"
+            # Sub-hourly data is the 2D product with an extra suffix.
+            product, grid = "2dfld", f"{grid}.subh"
+        folder, name = f"rrfs.{d:%Y%m%d/%H}", f"rrfs.t{d:%H}z"
+        if member is not None:
+            folder = f"rrfsens.{d:%Y%m%d/%H}/m{member:03d}"
+            name += f".m{member:03d}"
 
-        dirpath = f"rrfs.{d:%Y%m%d}/{d:%H}"
-        stage = "prod" if d >= _RRFS_IMPL_DATE else "para"
-        if stage == "prod":
-            aws_base = "https://noaa-rrfs-ops-pds.s3.amazonaws.com"
-            nomads_base = "https://nomads.ncep.noaa.gov/pub/data/nccf/com/rrfs/v1.0"
-        else:
-            aws_base = "https://noaa-rrfs-pds.s3.amazonaws.com"
-            nomads_base = "https://nomads.ncep.noaa.gov/pub/data/nccf/com/rrfs/para"
-
-        if member is None:
-            fname = (
-                f"rrfs.t{d:%H}z.{product}.{res}{extra_subh}.f{step:03d}.{domain}.grib2"
-            )
-            path = f"{dirpath}/{fname}"
-        else:
-            member_dir = f"m{member:03d}"
-            fname = (
-                f"rrfs.t{d:%H}z.{member_dir}.{product}.{res}{extra_subh}."
-                f"f{step:03d}.{domain}.grib2"
-            )
-            path = f"rrfsens.{d:%Y%m%d}/{d:%H}/{member_dir}/{fname}"
-
-        return {
-            "aws": GribSource(f"{aws_base}/{path}"),
-            "nomads": GribSource(f"{nomads_base}/{path}"),
-        }
+        operational = d >= _RRFS_IMPL_DATE
+        return mirrors(
+            f"{folder}/{name}.{product}.{grid}.f{step:03d}.{domain}.grib2",
+            {
+                "aws": aws("noaa-rrfs-ops-pds" if operational else "noaa-rrfs-pds"),
+                "nomads": f"{NOMADS}/rrfs/{'v1.0' if operational else 'para'}",
+            },
+        )
 
 
 class RRFSFireWx(HerbieModel):
@@ -188,11 +219,16 @@ class RRFSFireWx(HerbieModel):
     distinct from the main ``rrfs.YYYYMMDD/CC/`` layout.
     """
 
-    MODEL_NAME = "RRFS_FIREWX"
+    MODEL_NAME = "RRFSFireWx"
     MODEL_DESCRIPTION = "Rapid Refresh Forecast System — Fire Weather"
     MODEL_WEBSITES = {
-        "ncep": "https://www.nco.ncep.noaa.gov/pmb/products/rrfs/",
+        "NCEP products": "https://www.nco.ncep.noaa.gov/pmb/products/rrfs/",
+        "AWS Open Data": "https://registry.opendata.aws/noaa-rrfs-ops/",
+        "Service change notice": "https://www.weather.gov/media/notification/pdf_2026/scn26-48_RRFS_and_REFS_Implementation.pdf",
     }
+
+    CYCLES = range(0, 24, 6)
+    STEPS = range(37)
 
     PARAMS = {
         "product": {
@@ -210,40 +246,32 @@ class RRFSFireWx(HerbieModel):
                 "2dfld": "2D surface and diagnostic fields — 1.5 km",
             },
         },
-        "step": {
-            "default": 0,
-            "valid": range(0, 85),
-        },
     }
 
-    INDEX_SUFFIX = [".idx", ".grib2.idx"]
+    def __init__(
+        self,
+        date: DateLike,
+        step: StepLike = None,
+        *,
+        product: Literal["prslev", "2dfld", "prs", "pressure", "sfc", "surface", "2d"]
+        | None = None,
+        **common: Unpack[Common],
+    ) -> None:
+        super().__init__(date, step, product=product, **common)
 
-    def _build_sources(self) -> dict:
-        d = self.date
-        step = self.params["step"]
-        product = self.params["product"]
-
-        # firewx.YYYYMMDD/CC/rrfs.tCCz.{product}.1p5km.fFFF.firewx_lcc.grib2
-        fname = f"rrfs.t{d:%H}z.{product}.1p5km.f{step:03d}.firewx_lcc.grib2"
-
+    def _build_sources(self) -> Mapping[str, Source]:
+        d, product = self.date, self.params["product"]
         stage = "prod" if d >= _RRFS_IMPL_DATE else "para"
-        dirpath = f"firewx.{d:%Y%m%d}/{d:%H}"
-        path = f"{dirpath}/{fname}"
-
-        idx = [".idx"]
-        nomads_base = f"https://nomads.ncep.noaa.gov/pub/data/nccf/com/rrfs/{stage}"
-
-        return {
-            "nomads": GribSource(f"{nomads_base}/{path}", idx),
-            "aws": GribSource(f"https://noaa-rrfs-pds.s3.amazonaws.com/{path}", idx),
-            "google": GribSource(
-                f"https://storage.googleapis.com/rapid-refresh-forecast-system/{path}",
-                idx,
-            ),
-            "azure": GribSource(
-                f"https://noaarrfs.blob.core.windows.net/rrfs/{path}", idx
-            ),
-        }
+        name = f"rrfs.t{d:%H}z.{product}.1p5km.f{self.step:03d}.firewx_lcc.grib2"
+        return mirrors(
+            f"firewx.{d:%Y%m%d/%H}/{name}",
+            {
+                "nomads": f"{NOMADS}/rrfs/{stage}",
+                "aws": aws("noaa-rrfs-pds"),
+                "google": google("rapid-refresh-forecast-system"),
+                "azure": azure("noaarrfs", "rrfs"),
+            },
+        )
 
 
 class REFS(HerbieModel):
@@ -275,10 +303,14 @@ class REFS(HerbieModel):
     MODEL_NAME = "REFS"
     MODEL_DESCRIPTION = "RRFS Ensemble Forecast System"
     MODEL_WEBSITES = {
-        "ncep": "https://www.nco.ncep.noaa.gov/pmb/products/refs/",
-        "NOAA GSL": "https://rapidrefresh.noaa.gov/hrrr/",
-        "scn": "https://www.weather.gov/media/notification/pdf_2026/scn26-48_RRFS_and_REFS_Implementation.pdf",
+        "NCEP products": "https://www.nco.ncep.noaa.gov/pmb/products/refs/",
+        "AWS Open Data": "https://registry.opendata.aws/noaa-rrfs-ops/",
+        "Service change notice": "https://www.weather.gov/media/notification/pdf_2026/scn26-48_RRFS_and_REFS_Implementation.pdf",
     }
+
+    CYCLES = range(0, 24, 6)
+    STEPS = range(1, 61)
+    FIRST_RUN = datetime(2026, 8, 12)
 
     PARAMS = {
         "product": {
@@ -318,13 +350,36 @@ class REFS(HerbieModel):
                 "pr": "Puerto Rico",
             },
         },
-        "step": {
-            "default": 1,
-            "valid": range(0, 61),
-        },
     }
 
-    INDEX_SUFFIX = [".idx", ".grib2.idx"]
+    def __init__(
+        self,
+        date: DateLike,
+        step: StepLike = None,
+        *,
+        product: Literal[
+            "mean",
+            "sprd",
+            "pmmn",
+            "lpmm",
+            "avrg",
+            "prob",
+            "eas",
+            "ffri",
+            "average",
+            "spread",
+            "prob_matched",
+            "local_prob_matched",
+            "flash_flood",
+        ]
+        | None = None,
+        domain: Literal[
+            "conus", "ak", "hi", "pr", "alaska", "hawaii", "puerto_rico", "puertorico"
+        ]
+        | None = None,
+        **common: Unpack[Common],
+    ) -> None:
+        super().__init__(date, step, product=product, domain=domain, **common)
 
     FIRST_STEP = 1
 
@@ -338,33 +393,17 @@ class REFS(HerbieModel):
                 f"got domain='{self.params.get('domain')}'."
             )
 
-    def _build_sources(self) -> dict:
+    def _build_sources(self) -> Mapping[str, Source]:
         d = self.date
-        step = self.params["step"]
-        product = self.params["product"]
-        domain = self.params["domain"]
-
-        # refs.YYYYMMDD/CC/ensprod/refs.tCCz.{type}.fFF.{dom}.grib2
-        # Note: REFS uses 2-digit step (fFF), unlike RRFS deterministic (fFFF).
-        fname = f"refs.t{d:%H}z.{product}.f{step:02d}.{domain}.grib2"
-
-        stage = "prod" if d >= _RRFS_IMPL_DATE else "para"
-        aws_bucket = "noaa-rrfs-ops-pds" if stage == "prod" else "noaa-rrfs-pds"
-        # REFS lives under refs/ not rrfs/ on NOMADS.
-        dirpath = f"refs.{d:%Y%m%d}/{d:%H}/ensprod"
-        path = f"{dirpath}/{fname}"
-
-        idx = [".idx"]
-        nomads_base = f"https://nomads.ncep.noaa.gov/pub/data/nccf/com/refs/{stage}"
-
-        return {
-            "nomads": GribSource(f"{nomads_base}/{path}", idx),
-            "aws": GribSource(f"https://{aws_bucket}.s3.amazonaws.com/{path}", idx),
-            "google": GribSource(
-                f"https://storage.googleapis.com/rapid-refresh-forecast-system/{path}",
-                idx,
-            ),
-            "azure": GribSource(
-                f"https://noaarrfs.blob.core.windows.net/rrfs/{path}", idx
-            ),
-        }
+        operational = d >= _RRFS_IMPL_DATE
+        # Unlike RRFS, the lead time has two digits.
+        name = f"{self.params['product']}.f{self.step:02d}.{self.params['domain']}"
+        return mirrors(
+            f"refs.{d:%Y%m%d/%H}/ensprod/refs.t{d:%H}z.{name}.grib2",
+            {
+                "nomads": f"{NOMADS}/refs/{'prod' if operational else 'para'}",
+                "aws": aws("noaa-rrfs-ops-pds" if operational else "noaa-rrfs-pds"),
+                "google": google("rapid-refresh-forecast-system"),
+                "azure": azure("noaarrfs", "rrfs"),
+            },
+        )

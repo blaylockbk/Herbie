@@ -158,6 +158,10 @@ extend-select = [
 [tool.ruff.lint.pydocstyle]
 convention = "numpy"
 
+[tool.ruff.lint.per-file-ignores]
+# HerbieModel declares these attributes as ClassVar, once for all templates.
+"src/herbie/v2/models/*" = ["RUF012"]
+
 [tool.pytest.ini_options]
 minversion = "2.0"
 addopts = "-rsfEX -p pytester --strict-markers --verbosity=3 --cov=src/herbie -m 'not live'"

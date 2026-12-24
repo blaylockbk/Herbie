@@ -138,7 +138,8 @@ def test_settings_files_and_environment(tmp_path, monkeypatch):
         "2026-12-22T12",
         "2026122212",
         "20261222T1200",
-        "Dec 22, 2026 12:00",
+        "2026/12/22 12:00",
+        "2026-12-22T06:00-06:00",
         datetime(2026, 12, 22, 12),
         pd.Timestamp("2026-12-22 12:00"),
         np.datetime64("2026-12-22T12"),
@@ -152,7 +153,7 @@ def test_date_formats(date):
     assert model.valid_date == datetime(2026, 12, 22, 18)
 
 
-@pytest.mark.parametrize("date", [pd.NaT, "", "tomorrowish"])
+@pytest.mark.parametrize("date", [pd.NaT, "", "tomorrowish", "12/22/2026", 5])
 def test_things_that_are_not_dates(date):
     """A missing or unreadable date is an error."""
     with pytest.raises(ValueError):
