@@ -1117,7 +1117,9 @@ class Herbie:
 
                 start_byte = subset_group.start_byte.min()
 
-                end_byte = subset_group.end_byte.max()
+                # The last message in the file has no end byte (NaN). Keep the
+                # NaN so the range runs to the end of the file.
+                end_byte = subset_group.end_byte.max(skipna=False)
 
                 if end_byte - start_byte < 0:
                     if verbose:
