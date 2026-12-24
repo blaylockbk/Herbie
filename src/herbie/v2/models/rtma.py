@@ -5,7 +5,7 @@ from __future__ import annotations
 from herbie.v2._base import HerbieModel
 from herbie.v2._sources import GribSource
 
-_IDX = [".grb2.idx", ".idx", ".grib.idx"]
+_IDX = [".idx"]
 
 
 class RTMA(HerbieModel):

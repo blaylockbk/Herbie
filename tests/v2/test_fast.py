@@ -9,8 +9,6 @@ import pytest
 
 from herbie.v2 import FastHerbie
 
-phase1 = pytest.mark.xfail(reason="fixed in phase 1 (correct core)")
-
 
 @pytest.fixture
 def bulk(fake):
@@ -44,7 +42,6 @@ def test_partition_by_variable(bulk):
     assert all(p.read_bytes().count(b"GRIB") == 2 for p in paths)
 
 
-@phase1
 def test_a_missing_run_is_always_reported(bulk):
     """Data that could not be found is never dropped silently."""
     dates = ["2026-12-22 12:00", "2026-12-23 00:00"]
@@ -54,7 +51,6 @@ def test_a_missing_run_is_always_reported(bulk):
         bulk(dates).inventory("TMP", errors="raise", verbose=False)
 
 
-@phase1
 def test_label_does_not_reuse_a_file_from_another_search(bulk):
     """Different searches under one label give different files."""
     fast = bulk(label="mine")
@@ -64,7 +60,6 @@ def test_label_does_not_reuse_a_file_from_another_search(bulk):
     assert tmp.name.startswith("mine")
 
 
-@phase1
 def test_xarray_keeps_files_that_already_existed(bulk):
     """Only files created by the call itself may be deleted."""
     fast = bulk()
@@ -74,7 +69,6 @@ def test_xarray_keeps_files_that_already_existed(bulk):
     assert path.exists()
 
 
-@phase1
 def test_xarray_never_deletes_a_file_the_user_named(bulk, tmp_path):
     """``dest=`` is a request to keep the file."""
     dest = tmp_path / "keep.grib2"
@@ -83,7 +77,6 @@ def test_xarray_never_deletes_a_file_the_user_named(bulk, tmp_path):
     assert dest.exists()
 
 
-@phase1
 def test_xarray_passes_the_engine_on(bulk):
     """``engine`` works in bulk just as it does for one file."""
     with patch("herbie.v2._xarray.load_xarray") as load:
@@ -91,7 +84,6 @@ def test_xarray_passes_the_engine_on(bulk):
     assert load.call_args.kwargs["engine"] == "gribberish"
 
 
-@phase1
 def test_partition_names_keep_minutes():
     """Runs 15 minutes apart must not share a file name."""
     names = {

@@ -1,67 +1,121 @@
-"""
-Download engine for Herbie v2.
+"""Download engine for Herbie v2.
 
-Handles both full-file downloads and byte-range subset downloads.
-Uses ThreadPoolExecutor for parallel subset fetching and Rich for
-progress display.
-
-Public API
-----------
-download_file(url, dest, *, verbose)
-    Download a complete remote file.
-
-download_groups(df, dest, *, max_workers, verbose)
-    Download a set of byte-range groups (subset download) in parallel
-    and concatenate them into a single output file.
+There is one way to write a file: work out which byte ranges it is made of,
+fetch them in parallel straight into their place in a temporary ``.part``
+file, check the result, and only then give it its final name. A file with the
+final name is therefore always complete.
 """
 
 from __future__ import annotations
 
-import tempfile
-from concurrent.futures import ThreadPoolExecutor, as_completed
-from datetime import datetime
+import os
+import time
+import uuid
+from collections.abc import Sequence
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass
 from pathlib import Path
-from threading import Lock
+from threading import Event
 
 import polars as pl
-import requests
 from rich.console import Console
 from rich.progress import (
     BarColumn,
     DownloadColumn,
     Progress,
     SpinnerColumn,
-    TaskProgressColumn,
     TextColumn,
     TimeRemainingColumn,
     TransferSpeedColumn,
 )
 
+from herbie.v2 import _http
+from herbie.v2._errors import DownloadError, SourceUnavailableError
+
 console = Console()
+
+CHUNK = 256 * 1024
+"""Bytes read at a time."""
+PIECE = 16 * 1024 * 1024
+"""Longer ranges are split so that several threads can share them."""
+
+
+@dataclass(frozen=True)
+class ByteRange:
+    """Part of a remote or local file. ``end`` is inclusive; None means the end."""
+
+    source: str
+    start: int = 0
+    end: int | None = None
+
+    @property
+    def length(self) -> int:
+        """Number of bytes; only valid once ``end`` is known."""
+        assert self.end is not None
+        return self.end - self.start + 1
 
 
 # ---------------------------------------------------------------------------
-# Full-file download
+# Public functions
 # ---------------------------------------------------------------------------
 
 
 def download_file(
-    url: str,
-    dest: Path,
-    *,
-    chunk_size: int = 8192,
-    verbose: bool = True,
+    url: str, dest: Path, *, max_workers: int = 5, verbose: bool = True
 ) -> Path:
-    """Stream a complete file from *url* to *dest*."""
-    response = requests.get(url, stream=True, timeout=60)
-    response.raise_for_status()
-    total = int(response.headers.get("content-length", 0))
+    """Download a complete remote file to *dest*."""
+    info = _http.check(url)
+    if info.size and info.ranges:
+        whole = ByteRange(url, 0, info.size - 1)
+        return _write([whole], dest, max_workers=max_workers, verbose=verbose)
+    return _stream(url, dest, verbose=verbose)
 
+
+def download_groups(
+    groups: pl.DataFrame, dest: Path, *, max_workers: int = 5, verbose: bool = True
+) -> Path:
+    """
+    Download byte ranges in parallel and join them, in order, into *dest*.
+
+    Parameters
+    ----------
+    groups
+        DataFrame from ``create_download_groups()`` with the columns
+        ``source``, ``start_byte`` and ``end_byte``.
+    dest
+        Output file path.
+    max_workers
+        Maximum simultaneous requests.
+    verbose
+        Show a progress bar.
+    """
+    ranges = [
+        ByteRange(source, start, end)
+        for source, start, end in groups.select(
+            "source", "start_byte", "end_byte"
+        ).iter_rows()
+    ]
+    if not ranges:
+        raise ValueError("There is nothing to download.")
+    return _write(
+        ranges, dest, max_workers=max_workers, verbose=verbose, check_grib=True
+    )
+
+
+# ---------------------------------------------------------------------------
+# Writing a file
+# ---------------------------------------------------------------------------
+
+
+def _part_path(dest: Path) -> Path:
     dest.parent.mkdir(parents=True, exist_ok=True)
+    return dest.with_name(f"{dest.name}.{uuid.uuid4().hex[:8]}.part")
 
-    with Progress(
+
+def _progress(*, verbose: bool) -> Progress:
+    return Progress(
         SpinnerColumn(),
-        TextColumn("[progress.description]{task.description}"),
+        TextColumn("[cyan]{task.description}"),
         BarColumn(),
         DownloadColumn(),
         TransferSpeedColumn(),
@@ -69,217 +123,221 @@ def download_file(
         console=console,
         transient=True,
         disable=not verbose,
-    ) as progress:
-        task = progress.add_task(f"[cyan]Downloading {dest.name}", total=total or None)
-
-        with open(dest, "wb") as fh:
-            for chunk in response.iter_content(chunk_size=chunk_size):
-                fh.write(chunk)
-                progress.update(task, advance=len(chunk))
-
-    return dest
+    )
 
 
-# ---------------------------------------------------------------------------
-# Byte-range fetch helpers
-# ---------------------------------------------------------------------------
-
-
-def _fetch_local_range(
-    path: Path,
-    start: int,
-    end: int | None,
-    tmp: Path,
-    chunk_size: int = 65536,
-) -> Path:
-    with open(path, "rb") as src, open(tmp, "wb") as dst:
-        src.seek(start)
-        remaining = (end - start + 1) if end is not None else None
-        while True:
-            read_size = (
-                min(chunk_size, remaining) if remaining is not None else chunk_size
-            )
-            data = src.read(read_size)
-            if not data:
-                break
-            dst.write(data)
-            if remaining is not None:
-                remaining -= len(data)
-                if remaining <= 0:
-                    break
-    return tmp
-
-
-def _fetch_remote_range(
-    url: str,
-    start: int,
-    end: int | None,
-    tmp: Path,
-    chunk_size: int = 65536,
-) -> Path:
-    end_str = str(end) if end is not None else ""
-    headers = {"Range": f"bytes={start}-{end_str}"}
-    resp = requests.get(url, headers=headers, stream=True, timeout=60)
-    resp.raise_for_status()
-
-    if resp.status_code != 206:
-        content_length = resp.headers.get("Content-Length", "unknown")
-        resp.close()
-        raise RuntimeError(
-            f"Range request not honored: server returned HTTP {resp.status_code} "
-            f"(Content-Length: {content_length}). The server or a network proxy "
-            "may be ignoring the Range header. Download the full file first, "
-            "then subset locally."
-        )
-
-    with open(tmp, "wb") as fh:
-        for chunk in resp.iter_content(chunk_size=chunk_size):
-            fh.write(chunk)
-    return tmp
-
-
-def _fetch_group(
-    source: str,
-    start: int,
-    end: int | None,
-    group_id: int,
-    tmp_dir: Path,
-    progress: Progress,
-    lock: Lock,
-) -> tuple[int, Path]:
-    """Fetch one byte-range group. Called from a thread pool."""
-    tmp = tmp_dir / f"group_{group_id:06d}.part"
-    total = (end - start + 1) if end is not None else None
-
-    with lock:
-        task = progress.add_task(f"[yellow]group {group_id:04d}", total=total)
-
-    try:
-        is_local = not source.startswith(("http://", "https://"))
-        if is_local:
-            _fetch_local_range(Path(source), start, end, tmp)
-        else:
-            _fetch_remote_range(source, start, end, tmp)
-
-        with lock:
-            progress.update(task, completed=total or 0)
-            progress.remove_task(task)
-
-        return group_id, tmp
-
-    except Exception:
-        with lock:
-            try:
-                progress.remove_task(task)
-            except Exception:
-                pass
-        raise
-
-
-# ---------------------------------------------------------------------------
-# Subset download (parallel)
-# ---------------------------------------------------------------------------
-
-
-def download_groups(
-    df: pl.DataFrame,
-    dest: Path,
-    *,
-    max_workers: int = 5,
-    verbose: bool = True,
-) -> Path:
-    """
-    Download byte-range groups in parallel and concatenate into *dest*.
-
-    Parameters
-    ----------
-    df
-        DataFrame from ``create_download_groups()``.  Must have columns:
-        ``source``, ``start_byte``, ``end_byte``, ``download_group``.
-    dest
-        Output file path.
-    max_workers
-        Maximum concurrent download threads.
-    verbose
-        Show progress bars.
-    """
-    timer = datetime.now()
-    dest.parent.mkdir(parents=True, exist_ok=True)
-
-    tasks = [
-        {
-            "source": row["source"],
-            "start": int(row["start_byte"]),
-            "end": int(row["end_byte"]) if row["end_byte"] is not None else None,
-            "group_id": int(row["download_group"]),
-        }
-        for row in df.iter_rows(named=True)
-    ]
-
-    if not tasks:
-        raise ValueError("No download groups to process.")
-
-    results: dict[int, Path] = {}
-    lock = Lock()
-
-    with tempfile.TemporaryDirectory() as tmp_dir:
-        tmp_path = Path(tmp_dir)
-
-        with Progress(
-            SpinnerColumn(),
-            TextColumn("[progress.description]{task.description}"),
-            BarColumn(),
-            TaskProgressColumn(),
-            DownloadColumn(),
-            TransferSpeedColumn(),
-            TimeRemainingColumn(),
-            console=console,
-            refresh_per_second=10,
-            transient=True,
-            disable=not verbose,
-        ) as progress:
-            overall = progress.add_task("[bold cyan]Overall", total=len(tasks))
-
-            with ThreadPoolExecutor(max_workers=max_workers) as pool:
-                futures = {
-                    pool.submit(
-                        _fetch_group,
-                        t["source"],
-                        t["start"],
-                        t["end"],
-                        t["group_id"],
-                        tmp_path,
-                        progress,
-                        lock,
-                    ): t["group_id"]
-                    for t in tasks
-                }
-
-                for future in as_completed(futures):
-                    group_id, tmp_file = future.result()  # raises on error
-                    results[group_id] = tmp_file
-                    progress.update(overall, advance=1)
-
-        # Concatenate in order
-        with Progress(
-            SpinnerColumn(),
-            TextColumn("[progress.description]{task.description}"),
-            BarColumn(),
-            TaskProgressColumn(),
-            console=console,
-            transient=True,
-            disable=not verbose,
-        ) as progress:
-            task = progress.add_task("[cyan]Writing output", total=len(results))
-            with open(dest, "wb") as out:
-                for gid in sorted(results):
-                    out.write(results[gid].read_bytes())
-                    progress.update(task, advance=1)
-
-    elapsed = (datetime.now() - timer).total_seconds()
+def _finished(dest: Path, started: float, *, verbose: bool) -> Path:
     if verbose:
         console.print(
-            f"[bold green]✓ Done[/bold green] ({elapsed:.1f}s) → [yellow]{dest}[/yellow]"
+            f"[bold green]✓ Done[/bold green] ({time.monotonic() - started:.1f}s) "
+            f"→ [yellow]{dest}[/yellow]"
+        )
+    return dest
+
+
+def _write(
+    ranges: Sequence[ByteRange],
+    dest: Path,
+    *,
+    max_workers: int,
+    verbose: bool,
+    check_grib: bool = False,
+) -> Path:
+    """Fetch *ranges* in parallel into *dest*, one after the other."""
+    started = time.monotonic()
+    part = _part_path(dest)
+    stop = Event()
+    try:
+        with ThreadPoolExecutor(max_workers=max_workers) as pool:
+            ranges = list(pool.map(_with_end, ranges))
+
+            offsets: list[int] = []
+            total = 0
+            for item in ranges:
+                offsets.append(total)
+                total += item.length
+            with part.open("wb") as file:
+                file.truncate(total)
+
+            with _progress(verbose=verbose) as progress:
+                task = progress.add_task(dest.name, total=total)
+                futures = [
+                    pool.submit(_fetch, piece, part, at, progress, task, stop)
+                    for item, offset in zip(ranges, offsets, strict=True)
+                    for piece, at in _split(item, offset)
+                ]
+                try:
+                    for future in futures:
+                        future.result()
+                except BaseException:
+                    stop.set()
+                    pool.shutdown(cancel_futures=True)
+                    raise
+
+        if check_grib:
+            for item, offset in zip(ranges, offsets, strict=True):
+                _check_messages(part, offset, item)
+        os.replace(part, dest)
+    finally:
+        part.unlink(missing_ok=True)
+    return _finished(dest, started, verbose=verbose)
+
+
+def _stream(url: str, dest: Path, *, verbose: bool) -> Path:
+    """Download a file from a server without partial downloads."""
+    started = time.monotonic()
+    part = _part_path(dest)
+    problem = ""
+    try:
+        for attempt in range(_http.ATTEMPTS):
+            with (
+                _http.open_url(url) as response,
+                part.open("wb") as file,
+                _progress(verbose=verbose) as progress,
+            ):
+                _http.raise_for_status(response, url)
+                expected = int(response.headers.get("Content-Length", 0)) or None
+                task = progress.add_task(dest.name, total=expected)
+                try:
+                    for chunk in response.iter_content(CHUNK):
+                        file.write(chunk)
+                        progress.advance(task, len(chunk))
+                except _http.RETRY_ERRORS as error:
+                    problem = type(error).__name__
+                else:
+                    if expected in (None, file.tell()):
+                        break
+                    problem = f"got {file.tell():,} of {expected:,} bytes"
+            _http.pause(attempt)
+        else:
+            raise SourceUnavailableError(
+                f"Connection lost ({problem}) while reading {url}"
+            )
+        os.replace(part, dest)
+    finally:
+        part.unlink(missing_ok=True)
+    return _finished(dest, started, verbose=verbose)
+
+
+# ---------------------------------------------------------------------------
+# Fetching one range
+# ---------------------------------------------------------------------------
+
+
+def _with_end(item: ByteRange) -> ByteRange:
+    """Fill in the end of a range that runs to the end of its file."""
+    if item.end is not None:
+        return item
+    if not _http.is_remote(item.source):
+        size: int | None = Path(item.source).stat().st_size
+    else:
+        size = _http.check(item.source).size
+        if size is None:
+            # Some servers only say how long a file is when sending part of it.
+            with _http.open_url(item.source, byte_range=(0, 0)) as response:
+                _http.raise_for_status(response, item.source)
+                total = response.headers.get("Content-Range", "").rpartition("/")[2]
+                size = int(total) if total.isdigit() else None
+    if size is None or size <= item.start:
+        raise DownloadError(f"The size of {item.source} does not match its index.")
+    return ByteRange(item.source, item.start, size - 1)
+
+
+def _split(item: ByteRange, offset: int) -> list[tuple[ByteRange, int]]:
+    """Cut a long range into pieces, each with its place in the output."""
+    assert item.end is not None
+    return [
+        (
+            ByteRange(item.source, start, min(start + PIECE - 1, item.end)),
+            offset + start - item.start,
+        )
+        for start in range(item.start, item.end + 1, PIECE)
+    ]
+
+
+def _fetch(
+    item: ByteRange, part: Path, offset: int, progress: Progress, task, stop: Event
+) -> None:
+    """Copy one range into *part* at *offset*, continuing after a lost connection."""
+    assert item.end is not None
+    with part.open("r+b") as out:
+        out.seek(offset)
+
+        if not _http.is_remote(item.source):
+            with Path(item.source).open("rb") as src:
+                src.seek(item.start)
+                left = item.length
+                while left and (chunk := src.read(min(CHUNK, left))):
+                    out.write(chunk)
+                    progress.advance(task, len(chunk))
+                    left -= len(chunk)
+            if left:
+                raise DownloadError(f"{item.source} is shorter than its index says.")
+            return
+
+        done, problem = 0, ""
+        for attempt in range(_http.ATTEMPTS):
+            if stop.is_set():
+                return
+            wanted = (item.start + done, item.end)
+            with _http.open_url(item.source, byte_range=wanted) as response:
+                _http.raise_for_status(response, item.source)
+                if response.status_code != 206:
+                    raise DownloadError(
+                        f"Range request ignored: {_http.host_of(item.source)}, or a "
+                        "proxy in between, sent the whole file instead of the part "
+                        "that was asked for. Download the full file with "
+                        "H.download() and subset it locally."
+                    )
+                try:
+                    for chunk in response.iter_content(CHUNK):
+                        if stop.is_set():
+                            return
+                        chunk = chunk[: item.length - done]
+                        out.write(chunk)
+                        done += len(chunk)
+                        progress.advance(task, len(chunk))
+                except _http.RETRY_ERRORS as error:
+                    problem = type(error).__name__
+                else:
+                    problem = f"got {done:,} of {item.length:,} bytes"
+            if done == item.length:
+                return
+            _http.pause(attempt)
+    raise SourceUnavailableError(
+        f"Connection lost ({problem}) while reading {item.source}"
+    )
+
+
+def _check_messages(part: Path, offset: int, item: ByteRange) -> None:
+    """Check that a downloaded range really holds whole GRIB messages."""
+
+    def problem(what: str) -> DownloadError:
+        return DownloadError(
+            f"Bytes {item.start}-{item.end} of {item.source} are not complete GRIB "
+            f"messages ({what}). The index probably belongs to another version of "
+            "the file; try another source."
         )
 
-    return dest
+    end = offset + item.length
+    position = offset
+    with part.open("rb") as file:
+        while position < end:
+            file.seek(position)
+            header = file.read(16)
+            if header[:4] != b"GRIB":
+                if position == offset:
+                    raise problem("no GRIB marker at the start")
+                return  # padding or a bulletin header between messages
+            if header[7] == 2:
+                length = int.from_bytes(header[8:16], "big")
+            else:
+                length = int.from_bytes(header[4:7], "big")
+                if length & 0x800000:
+                    return  # a very large GRIB1 message; its length is encoded
+            if length < 16 or position + length > end:
+                raise problem("cut off")
+            file.seek(position + length - 4)
+            if file.read(4) != b"7777":
+                raise problem("no end marker")
+            position += length

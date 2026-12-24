@@ -4,9 +4,10 @@ from __future__ import annotations
 
 import pytest
 
+from herbie.v2 import DataNotFoundError, FastHerbie, HerbieModel
+from herbie.v2._sources import DirectorySource
 from tests.v2.conftest import fake_message
 
-phase1 = pytest.mark.xfail(reason="fixed in phase 1 (correct core)")
 MAIN = "/main/fake.2026122212.f06.grib2"
 BACKUP = "/backup/fake.2026122212.f06.grib2"
 
@@ -30,7 +31,6 @@ def test_second_download_uses_the_local_file(fake, server, ncep_file):
     assert not server.requests
 
 
-@phase1
 def test_ecmwf_index_replaces_the_extension(fake, ecmwf_file):
     """``x.grib2`` has the index ``x.index``, and ranges are exact."""
     model = fake.ecmwf()
@@ -46,14 +46,12 @@ def test_falls_back_to_the_next_source(fake, server):
     assert MAIN in server.count("HEAD")
 
 
-@phase1
 def test_a_dropped_connection_is_retried(fake, server, ncep_file):
     """A connection that dies halfway is tried again."""
     server.faults[MAIN] = ["drop", "drop"]
     assert fake.ncep().download().read_bytes() == ncep_file
 
 
-@phase1
 def test_a_failed_download_leaves_nothing_behind(fake, server, ncep_file):
     """A partial file must never look like a finished one."""
     model = fake.ncep()
@@ -75,7 +73,6 @@ def test_a_server_ignoring_ranges_is_reported(fake, server, ncep_file):
     assert not [p for p in fake.save_dir.rglob("*") if p.is_file()]
 
 
-@phase1
 def test_an_unreachable_server_is_not_reported_as_missing(fake, server, ncep_file):
     """HTTP 503 means "could not check", which differs from "not found"."""
     server.faults[MAIN] = ["503"] * 20
@@ -84,7 +81,6 @@ def test_an_unreachable_server_is_not_reported_as_missing(fake, server, ncep_fil
         fake.ncep().download()
 
 
-@phase1
 def test_a_range_that_is_not_grib_is_rejected(fake, server, ncep_file):
     """An index that disagrees with its file is caught."""
     index = server.files[MAIN + ".idx"].decode().replace("1:0:", "1:3:", 1)
@@ -93,7 +89,6 @@ def test_a_range_that_is_not_grib_is_rejected(fake, server, ncep_file):
         fake.ncep().download("TMP:2 m")
 
 
-@phase1
 def test_index_is_built_locally_when_none_is_published(fake, server, tmp_path):
     """A downloaded file without an index can still be searched."""
     eccodes = pytest.importorskip("eccodes")
@@ -102,3 +97,112 @@ def test_index_is_built_locally_when_none_is_published(fake, server, tmp_path):
     eccodes.codes_release(handle)
     fake.ncep().download()
     assert fake.ncep().inventory().height == 1
+
+
+def test_progress_survives_a_lost_connection(fake, server, ncep_file, monkeypatch):
+    """A retry asks only for the bytes that are still missing."""
+    monkeypatch.setattr("herbie.v2._download.CHUNK", 10)
+    model = fake.ncep()
+    model.inventory()
+    server.faults[MAIN] = ["drop"]
+    server.requests.clear()
+    assert model.download("TMP:2 m").read_bytes() == fake_message(1, 201)
+    ranges = [r for method, _, r in server.requests if method == "GET"]
+    assert ranges[0] == "bytes=0-200"
+    assert ranges[1] != ranges[0]
+    assert ranges[1].endswith("-200")
+
+
+def test_long_ranges_are_split_and_reassembled(fake, ncep_file, monkeypatch):
+    """Pieces fetched by different threads end up in the right place."""
+    monkeypatch.setattr("herbie.v2._download.PIECE", 37)
+    assert fake.ncep().download().read_bytes() == ncep_file
+
+
+def test_missing_everywhere_is_not_found(fake):
+    """404 from every source means the data does not exist."""
+    with pytest.raises(DataNotFoundError, match="main, backup"):
+        fake.ncep().download()
+    assert not fake.ncep()
+
+
+def test_data_published_later_is_found(fake):
+    """An object that found nothing looks again the next time."""
+    model = fake.ncep()
+    assert not model
+    fake.add_ncep(MAIN)
+    assert model
+
+
+def test_local_copy_is_used_for_subsets(fake, server, ncep_file):
+    """After a full download no more data is fetched."""
+    model = fake.ncep()
+    model.download()
+    server.requests.clear()
+    assert model.download("TMP:2 m").read_bytes() == fake_message(1, 201)
+    assert MAIN not in server.count("GET")
+
+
+def test_a_chosen_source_is_used(fake, server, ncep_file):
+    """``source=`` decides where the data comes from."""
+    fake.add_ncep(BACKUP)
+    fake.ncep().download("TMP:2 m", source="backup")
+    assert BACKUP in server.count("GET")
+    assert MAIN not in server.count("GET")
+
+
+def test_overwrite_downloads_again(fake, server, ncep_file):
+    """``overwrite=True`` replaces an existing file."""
+    path = fake.ncep().download()
+    path.write_bytes(b"old")
+    assert fake.ncep().download().read_bytes() == b"old"
+    assert fake.ncep().download(overwrite=True).read_bytes() == ncep_file
+
+
+def test_one_file_per_field_models(fake, server):
+    """A folder of one-field files behaves like a single file."""
+    names = ["TMP_AGL-2m", "RH_AGL-2m", "TMP_ISBL_0500"]
+    for i, name in enumerate(names):
+        server.files[f"/dir/{name}.grib2"] = fake_message(i, 100 + i)
+    links = "".join(f'<a href="{n}.grib2">{n}.grib2</a>' for n in names)
+    server.files["/dir/"] = links.encode()
+
+    class Folder(HerbieModel):
+        """Model with a folder as its source."""
+
+        MODEL_NAME = "FOLDER"
+
+        def _build_sources(self):
+            pattern = r"(?P<filename>(?P<variable>[A-Z]+)_(?P<level>[\w-]+)\.grib2)"
+            return {"main": DirectorySource(server.url + "/dir/", pattern)}
+
+    model = Folder("2026-12-22", save_dir=fake.save_dir, verbose=False)
+    assert model.inventory()["variable"].to_list() == ["TMP", "RH", "TMP"]
+    assert model.download("TMP").read_bytes() == fake_message(0, 100) + fake_message(
+        2, 102
+    )
+    assert model.download().read_bytes().count(b"GRIB") == 3
+    bulk = FastHerbie(
+        ["2026-12-22", "2026-12-23"],
+        model=Folder,
+        save_dir=fake.save_dir,
+        verbose=False,
+    )
+    assert bulk.download(":RH:", verbose=False).read_bytes().count(b"GRIB") == 1
+
+
+def test_showing_an_object_never_uses_the_network(fake, server, ncep_file, capsys):
+    """Printing or displaying is free, before and after checking sources."""
+    model = fake.ncep()
+    for known in (False, True):
+        if known:
+            model.resolve("all")
+        server.requests.clear()
+        repr(model)
+        model.status()
+        model._repr_html_()
+        model.__rich__()
+        assert not server.requests
+    assert "main" in capsys.readouterr().out
+    assert model.grib_source == "main"
+    assert model.idx.endswith(".grib2.idx")

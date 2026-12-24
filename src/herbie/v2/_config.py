@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import os
 import tomllib
+import warnings
 from copy import deepcopy
 from pathlib import Path
 
@@ -28,9 +29,10 @@ def _load_toml(path: Path) -> dict:
     if not path.is_file():
         return {}
     try:
-        with open(path, "rb") as f:
+        with path.open("rb") as f:
             return tomllib.load(f)
-    except Exception:
+    except (OSError, tomllib.TOMLDecodeError) as error:
+        warnings.warn(f"Ignoring the settings in {path}: {error}", stacklevel=2)
         return {}
 
 

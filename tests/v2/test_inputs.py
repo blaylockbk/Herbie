@@ -4,15 +4,14 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta
 
+import numpy as np
+import pandas as pd
 import polars as pl
 import pytest
 
 from herbie.v2 import HRRR, NBM
 
-phase1 = pytest.mark.xfail(reason="fixed in phase 1 (correct core)")
 
-
-@phase1
 @pytest.mark.parametrize("name", ["fxx", "prodct", "resolutoin"])
 def test_unknown_arguments_are_rejected(name):
     """A misspelled argument is an error, not silently ignored."""
@@ -20,20 +19,17 @@ def test_unknown_arguments_are_rejected(name):
         HRRR("2026-12-22", **{name: 6})
 
 
-@phase1
 def test_bad_priority_names_the_valid_sources():
     """An unknown source name lists the ones that exist."""
     with pytest.raises(ValueError, match="aws"):
         HRRR("2026-12-22", priority=["nowhere"])
 
 
-@phase1
 def test_priority_accepts_a_single_name():
     """``priority="aws"`` means one source, not four letters."""
     assert list(HRRR("2026-12-22", priority="aws").SOURCES) == ["aws"]
 
 
-@phase1
 def test_time_zones_are_converted_to_utc():
     """06:00 at UTC-6 is the 12 UTC run."""
     assert HRRR("2026-12-22T06:00-06:00").date == datetime(2026, 12, 22, 12)
@@ -45,20 +41,18 @@ def test_time_zones_are_converted_to_utc():
 )
 def test_step_formats(step, hours):
     """Lead time may be a number, text or a timedelta."""
-    if step == "6":
-        pytest.xfail("bare digits as text: fixed in phase 1")
     assert HRRR("2026-12-22", step=step).step == hours
 
 
-@phase1
-@pytest.mark.parametrize("step", ["30min", 1.5, -1, timedelta(minutes=90)])
+@pytest.mark.parametrize(
+    "step", ["30min", 1.5, -1, timedelta(minutes=90), np.nan, pd.NaT]
+)
 def test_impossible_steps_are_rejected(step):
     """Fractional and negative lead times raise instead of rounding."""
     with pytest.raises(ValueError, match="step"):
         HRRR("2026-12-22", step=step)
 
 
-@phase1
 def test_nbm_reports_the_step_it_downloads():
     """NBM has no step 0; the object must say which file it uses."""
     with pytest.warns(UserWarning, match="step=0"):
@@ -67,7 +61,6 @@ def test_nbm_reports_the_step_it_downloads():
     assert ".f001." in model.SOURCES["aws"].url
 
 
-@phase1
 def test_cache_names_are_stable_for_expression_lists():
     """The same filters give the same file name every time."""
 
@@ -80,7 +73,6 @@ def test_cache_names_are_stable_for_expression_lists():
     assert name() == name()
 
 
-@phase1
 def test_local_path_does_not_depend_on_priority():
     """Changing the source must not hide a file downloaded earlier."""
     first = HRRR("2026-12-22", priority=["aws"])
@@ -88,7 +80,6 @@ def test_local_path_does_not_depend_on_priority():
     assert first.local_path == other.local_path
 
 
-@phase1
 def test_config_priority_and_overwrite_are_used(monkeypatch):
     """Settings in herbie.toml apply when the argument is not given."""
     from herbie.v2 import _config
@@ -99,3 +90,31 @@ def test_config_priority_and_overwrite_are_used(monkeypatch):
     assert list(model.SOURCES) == ["google", "aws"]
     assert model.overwrite is True
     assert HRRR("2026-12-22", overwrite=False).overwrite is False
+
+
+@pytest.mark.parametrize(
+    "date",
+    [
+        "2026-12-22 12:00",
+        "2026-12-22T12",
+        "2026122212",
+        "20261222T1200",
+        "Dec 22, 2026 12:00",
+        datetime(2026, 12, 22, 12),
+        pd.Timestamp("2026-12-22 12:00"),
+        np.datetime64("2026-12-22T12"),
+    ],
+)
+def test_date_formats(date):
+    """Dates may come from text, datetime, pandas or numpy."""
+    model = HRRR(date, step=np.int64(6))
+    assert model.date == datetime(2026, 12, 22, 12)
+    assert type(model.date) is datetime
+    assert model.valid_date == datetime(2026, 12, 22, 18)
+
+
+@pytest.mark.parametrize("date", [pd.NaT, "", "tomorrowish"])
+def test_things_that_are_not_dates(date):
+    """A missing or unreadable date is an error."""
+    with pytest.raises(ValueError):
+        HRRR(date)

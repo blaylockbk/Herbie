@@ -45,7 +45,6 @@ def test_gfs_wave_names(product, name):
     assert GFSWave(RUN, step=6, product=product).SOURCES["aws"].url.endswith(name)
 
 
-@phase4
 def test_hgefs_index_name():
     """The index is the GRIB name plus ``.idx``, with one ``.grib2``."""
     source = next(iter(HGEFS(RUN, step=6).SOURCES.values()))

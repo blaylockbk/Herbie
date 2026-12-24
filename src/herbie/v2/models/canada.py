@@ -78,7 +78,6 @@ class HRDPS(HerbieModel):
         "Datamart": "https://eccc-msc.github.io/open-data/msc-data/nwp_hrdps/",
         "Data": "https://dd.weather.gc.ca/model_hrdps/",
     }
-    SOURCE_TYPE = "directory"
 
     PARAMS = {
         "product": {
@@ -145,7 +144,6 @@ class RDPS(HerbieModel):
     MODEL_WEBSITES = {
         "Datamart": "https://eccc-msc.github.io/open-data/msc-data/nwp_rdps/",
     }
-    SOURCE_TYPE = "directory"
 
     PARAMS = {}
 
@@ -194,7 +192,6 @@ class GDPS(HerbieModel):
     MODEL_WEBSITES = {
         "Datamart": "https://eccc-msc.github.io/open-data/msc-data/nwp_gdps/",
     }
-    SOURCE_TYPE = "directory"
 
     PARAMS = {}
 

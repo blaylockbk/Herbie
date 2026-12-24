@@ -34,6 +34,8 @@ class NBMQMD(HerbieModel):
         "AWS": "https://registry.opendata.aws/noaa-nbm/",
     }
 
+    FIRST_STEP = 1
+
     PARAMS = {
         "product": {
             "default": "co",
@@ -43,10 +45,10 @@ class NBMQMD(HerbieModel):
 
     def _build_sources(self) -> dict:
         d = self.date
-        step = max(self.step, 1)
+        step = self.step
         product = self.params["product"]
         path = f"blend.{d:%Y%m%d/%H}/qmd/blend.t{d:%H}z.qmd.f{step:03d}.{product}.grib2"
-        idx = [".idx", ".grib2.idx"]
+        idx = [".idx"]
         return {
             "nomads": GribSource(
                 f"https://nomads.ncep.noaa.gov/pub/data/nccf/com/blend/prod/{path}", idx
@@ -126,7 +128,7 @@ class HREF(HerbieModel):
         product = self.params["product"]
         domain = self.params["domain"]
         path = f"href.{d:%Y%m%d}/ensprod/href.t{d:%H}z.{domain}.{product}.f{step:02d}.grib2"
-        idx = [".grib2.idx", ".idx"]
+        idx = [".idx"]
         return {
             "nomads": GribSource(
                 f"https://nomads.ncep.noaa.gov/pub/data/nccf/com/href/prod/{path}", idx
@@ -203,7 +205,7 @@ class CFS(HerbieModel):
         member = self.params["member"]
         kind = self.params.get("kind", "pgbf")
 
-        idx = [".grb2.idx", ".idx"]
+        idx = [".idx"]
 
         if product == "time_series":
             variable = self.params.get("variable", "tmp2m")
@@ -291,7 +293,7 @@ class AIGFS(HerbieModel):
             f"aigfs.{d:%Y%m%d/%H}/model/atmos/grib2/"
             f"aigfs.t{d:%H}z.{product}.f{step:03d}.grib2"
         )
-        idx = [".grib2.idx", ".idx"]
+        idx = [".idx"]
         return {
             "nomads": GribSource(
                 f"https://nomads.ncep.noaa.gov/pub/data/nccf/com/aigfs/prod/{path}", idx
@@ -353,7 +355,7 @@ class HGEFS(HerbieModel):
             f"hgefs.{d:%Y%m%d/%H}/ensstat/products/atmos/grib2/"
             f"hgefs.t{d:%H}z.{product}.{member}.f{step:03d}.grib2"
         )
-        idx = [".grib2.idx"]
+        idx = [".idx"]
         return {
             "nomads": GribSource(
                 f"https://nomads.ncep.noaa.gov/pub/data/nccf/com/hgefs/prod/{path}", idx

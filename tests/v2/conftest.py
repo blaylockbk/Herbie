@@ -77,7 +77,8 @@ def server() -> Iterator[FakeServer]:
             byte_range = self.headers.get("Range")
             state.requests.append((self.command, self.path, byte_range))
             queue = state.faults.get(path, [])
-            fault = queue.pop(0) if queue else None
+            # Numbers also answer a HEAD request; the others need a body.
+            fault = queue.pop(0) if queue and (queue[0].isdigit() or not head) else None
 
             if fault and fault.isdigit():
                 self._send(int(fault), b"", head=head)
@@ -221,6 +222,12 @@ class FakeData:
 
     def _defaults(self, kwargs: dict) -> dict:
         return {"save_dir": self.save_dir, "verbose": False} | kwargs
+
+
+@pytest.fixture(autouse=True)
+def _no_waiting(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Retry immediately, so failure tests are quick."""
+    monkeypatch.setattr("herbie.v2._http.BACKOFF", 0)
 
 
 @pytest.fixture

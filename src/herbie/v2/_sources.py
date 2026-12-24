@@ -15,9 +15,8 @@ GribSource
     and ECMWF open-data).
 
 EccodesGribSource
-    Like GribSource but the index file uses the eccodes JSON-lines
-    format rather than wgrib2 colon-separated format.  Used for ECMWF
-    IFS/AIFS.
+    A GribSource preset for ECMWF IFS/AIFS, whose index uses JSON lines
+    instead of the wgrib2 format and replaces the file extension.
 
 ZarrSource
     A Zarr store accessible via a URL (``s3://``, ``gs://``, ``https://``).
@@ -40,6 +39,8 @@ from typing import Literal
 # GRIB2 sources
 # ---------------------------------------------------------------------------
 
+IndexStyle = Literal["wgrib2", "eccodes"]
+
 
 @dataclass
 class GribSource:
@@ -48,23 +49,40 @@ class GribSource:
     url: str
     """Full URL to the GRIB2 file."""
 
-    index_suffixes: list[str] = field(default_factory=lambda: [".idx", ".grib2.idx"])
-    """Suffixes to try when looking for the companion index file.
-    Each suffix is *appended* to ``url`` in order.  The first one that
-    exists is used.
+    index_suffixes: list[str] = field(default_factory=lambda: [".idx"])
+    """
+    Endings of the index file name, tried in order. An empty list means that
+    no index is published.
     """
 
-    index_style: Literal["wgrib2", "eccodes"] = "wgrib2"
-    """Format of the index file produced by ``wgrib2 -s`` or eccodes."""
+    index_style: IndexStyle = "wgrib2"
+    """Format of the index: ``wgrib2 -s`` output or ECMWF's JSON lines."""
+
+    index_replaces_extension: bool = False
+    """
+    How an index name is made from the GRIB name.
+
+    False: ``x.grib2`` has the index ``x.grib2.idx`` (NOAA).
+    True: ``x.grib2`` has the index ``x.index`` (ECMWF).
+    """
+
+    @property
+    def index_urls(self) -> list[str]:
+        """Full URLs where the index may be, in the order they are tried."""
+        stem = self.url
+        if self.index_replaces_extension:
+            folder, _, name = self.url.rpartition("/")
+            stem = f"{folder}/{name.rpartition('.')[0] or name}"
+        return [stem + suffix for suffix in self.index_suffixes]
 
 
 @dataclass
-class EccodesGribSource:
-    """A remote GRIB2 file whose index was created with ecCodes (ECMWF)."""
+class EccodesGribSource(GribSource):
+    """A GRIB2 file published by ECMWF, with a JSON-lines ``.index``."""
 
-    url: str
     index_suffixes: list[str] = field(default_factory=lambda: [".index"])
-    index_style: Literal["wgrib2", "eccodes"] = "eccodes"
+    index_style: IndexStyle = "eccodes"
+    index_replaces_extension: bool = True
 
 
 # ---------------------------------------------------------------------------
@@ -190,5 +208,5 @@ class DirectorySource:
 # Type alias
 # ---------------------------------------------------------------------------
 
-Source = GribSource | EccodesGribSource | ZarrSource | DirectorySource
+Source = GribSource | ZarrSource | DirectorySource
 ZarrCatalog = dict[tuple[str, str], ZarrCatalogEntry]

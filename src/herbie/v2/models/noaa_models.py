@@ -82,7 +82,7 @@ class NAM(HerbieModel):
         step = self.step
         product = self.params["product"]
         path = f"nam.{d:%Y%m%d}/nam.t{d:%H}z.{product}{step:02d}.tm00.grib2"
-        idx = [".idx", ".grib2.idx"]
+        idx = [".idx"]
         return {
             "aws": GribSource(f"https://noaa-nam-pds.s3.amazonaws.com/{path}", idx),
             "nomads": GribSource(
@@ -132,6 +132,8 @@ class NBM(HerbieModel):
         "NWS": "https://www.weather.gov/mdl/nbm_home",
     }
 
+    FIRST_STEP = 1
+
     PARAMS = {
         "product": {
             "default": "co",
@@ -148,13 +150,12 @@ class NBM(HerbieModel):
 
     def _build_sources(self) -> dict:
         d = self.date
-        # step=0 is not provided by NBM; silently floor to 1
-        step = max(self.step, 1)
+        step = self.step
         product = self.params["product"]
         path = (
             f"blend.{d:%Y%m%d/%H}/core/blend.t{d:%H}z.core.f{step:03d}.{product}.grib2"
         )
-        idx = [".idx", ".grib2.idx"]
+        idx = [".idx"]
         return {
             "nomads": GribSource(
                 f"https://nomads.ncep.noaa.gov/pub/data/nccf/com/blend/prod/{path}", idx
@@ -252,7 +253,7 @@ class GEFS(HerbieModel):
                 member_str = "avg"
 
         filedir = f"gefs.{d:%Y%m%d/%H}"
-        idx = [".idx", ".grib2.idx"]
+        idx = [".idx"]
 
         if d < datetime(2018, 7, 27):
             filepaths = {

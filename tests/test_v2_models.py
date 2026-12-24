@@ -2,11 +2,9 @@
 
 from datetime import datetime
 from io import StringIO
-from unittest.mock import Mock, patch
 
 import pytest
 
-from herbie.v2._download import _fetch_remote_range
 from herbie.v2._inventory import create_download_groups, read_index
 from herbie.v2.models.ecmwf import IFS
 from herbie.v2.models.gfs import GDAS, GFS
@@ -96,23 +94,6 @@ def test_ifs_maps_short_cutoff_products_after_stream_change(product, filename):
 
     assert f"/{product}/" not in model.SOURCES["aws"].url
     assert filename in model.SOURCES["aws"].url
-
-
-def test_subset_download_rejects_servers_that_ignore_range(tmp_path):
-    """Refuse a full-file response to a subset Range request."""
-    response = Mock()
-    response.status_code = 200
-    response.headers = {"Content-Length": "999999"}
-
-    with (
-        patch("herbie.v2._download.requests.get", return_value=response),
-        pytest.raises(RuntimeError, match="Range request not honored"),
-    ):
-        _fetch_remote_range(
-            "https://example.test/data.grib2", 0, 100, tmp_path / "part"
-        )
-
-    response.close.assert_called_once()
 
 
 def test_wgrib2_inventory_parsing_and_grouping():

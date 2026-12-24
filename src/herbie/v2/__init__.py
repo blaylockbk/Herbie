@@ -40,6 +40,12 @@ if _missing:
 
 import herbie.v2.models as _models_pkg
 from herbie.v2._base import HerbieModel
+from herbie.v2._errors import (
+    DataNotFoundError,
+    DownloadError,
+    HerbieError,
+    SourceUnavailableError,
+)
 from herbie.v2._namespace import Herbie
 from herbie.v2.fast import FastHerbie
 
@@ -146,4 +152,13 @@ except Exception:
 # Public API
 # ---------------------------------------------------------------------------
 
-__all__ = ["Herbie", "HerbieModel", "FastHerbie"] + list(_registered.keys())
+__all__ = [
+    "DataNotFoundError",
+    "DownloadError",
+    "FastHerbie",
+    "Herbie",
+    "HerbieError",
+    "HerbieModel",
+    "SourceUnavailableError",
+    *_registered,
+]

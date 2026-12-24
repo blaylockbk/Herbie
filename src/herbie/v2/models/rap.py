@@ -81,7 +81,7 @@ class RAP(HerbieModel):
         product = self.params["product"]
 
         path = f"rap.{d:%Y%m%d}/rap.t{d:%H}z.{product}f{step:02d}.grib2"
-        idx = [".idx", ".grib2.idx"]
+        idx = [".idx"]
         return {
             "aws": GribSource(f"https://noaa-rap-pds.s3.amazonaws.com/{path}", idx),
             "nomads": GribSource(
@@ -136,7 +136,7 @@ class RAPHistorical(HerbieModel):
         base = (
             f"https://www.ncei.noaa.gov/data/rapid-refresh/access/historical/{product}"
         )
-        idx = [".inv", ".grb2.inv", ".grb.inv"]
+        idx = [".inv"]
         return {
             "rap_130": GribSource(
                 f"{base}/{d:%Y%m/%Y%m%d}/rap_130_{d:%Y%m%d_%H%M}_{step:03d}.grb2", idx

@@ -1,446 +1,514 @@
 """
-Inventory (index file) parsing for Herbie v2.
+Inventory (index file) parsing, searching and grouping for Herbie v2.
 
-Supported formats
------------------
-wgrib2      ``<msg>:<byte>:<ref_time>:<var>:<level>:<step>[:…]``
-eccodes     Newline-delimited JSON (ECMWF open data)
-directory   HTML directory listing  (Canadian MSC / Navy)
+An inventory is a Polars DataFrame with one row per field. These columns are
+the same for every model:
 
-Public API
-----------
-read_index(source, style, *, source_url, ...) → pl.DataFrame
-create_download_groups(df) → pl.DataFrame
-generate_index(grib_path) → str | None
-generate_index_file(grib_path, overwrite) → Path | None
+==================  ========  ==================================================
+Column              Type      Meaning
+==================  ========  ==================================================
+``grib_message``    Int64     Number of the GRIB message in the file, from 1
+``submessage``      Int64     Only present if messages hold several fields
+``start_byte``      Int64     First byte of the message
+``end_byte``        Int64     Last byte, inclusive; null means the end of the file
+``reference_time``  Datetime  Model run (UTC)
+``source``          String    URL or path of the GRIB file
+==================  ========  ==================================================
+
+The others depend on who made the index:
+
+wgrib2 (NOAA)
+    ``variable``, ``level``, ``forecast_time`` and sometimes ``field_0``,
+    ``field_1``... such as probability thresholds. All are text.
+eccodes (ECMWF)
+    ``param``, ``levelist``, ``levtype``, ``number``, ``domain``, ``expver``,
+    ``class``, ``type``, ``stream`` (text) and ``forecast_time`` (Duration).
+directory (one file per field)
+    Whatever the file names tell, such as ``variable`` and ``level``.
 """
 
 from __future__ import annotations
 
+import functools
+import hashlib
+import json
 import logging
 import re
 import subprocess
+from collections.abc import Callable, Sequence
 from io import StringIO
 from pathlib import Path
 from shutil import which
-from collections.abc import Callable
+from threading import Lock
+from typing import Literal
 
 import polars as pl
-import requests
 
-_WGRIB2 = which("wgrib2")
-_FRONT_COLS = ["grib_message", "start_byte", "end_byte", "reference_time", "source"]
-_WGRIB2_FIXED = [
-    "grib_message",
-    "start_byte",
-    "reference_time",
-    "variable",
-    "level",
-    "forecast_time",
-]
+from herbie.v2 import _http
+from herbie.v2._sources import IndexStyle
+
 log = logging.getLogger(__name__)
 
+Search = str | pl.Expr | Sequence[str | pl.Expr]
+"""A regular expression, a Polars filter, or several that must all match."""
+
+_WGRIB2 = which("wgrib2")
+_FRONT_COLS = [
+    "grib_message",
+    "submessage",
+    "start_byte",
+    "end_byte",
+    "reference_time",
+    "source",
+]
+_WGRIB2_TEXT = ["variable", "level", "forecast_time"]
+_ECCODES_TEXT = [
+    "param",
+    "levelist",
+    "levtype",
+    "number",
+    "domain",
+    "expver",
+    "class",
+    "type",
+    "stream",
+]
+"""Columns searched for ECMWF, in the same order as Herbie v1."""
+
 
 # ---------------------------------------------------------------------------
-# Helpers
+# Reading an index
 # ---------------------------------------------------------------------------
 
 
-def _fetch_raw(source) -> str:
+def _fetch_raw(source: str | Path | StringIO) -> str:
     if isinstance(source, StringIO):
         return source.getvalue()
-    s = str(source)
-    if not s.startswith("http"):
-        return Path(source).read_text()
-    resp = requests.get(s, timeout=30)
-    resp.raise_for_status()
-    return resp.text
+    if _http.is_remote(str(source)):
+        return _http.get_text(str(source))
+    return Path(source).read_text(encoding="utf-8")
 
 
-def _reorder(df: pl.DataFrame) -> pl.DataFrame:
+def _tidy(df: pl.DataFrame) -> pl.DataFrame:
+    """Put the common columns first and drop the others if they are empty."""
     front = [c for c in _FRONT_COLS if c in df.columns]
-    rest = [c for c in df.columns if c not in front]
+    rest = [c for c in df.columns if c not in front and df[c].null_count() < df.height]
     return df.select(front + rest)
 
 
-def _drop_empty_cols(df: pl.DataFrame) -> pl.DataFrame:
-    """Remove columns that are entirely null or entirely empty strings."""
-    keep = []
-    for c in df.columns:
-        if c in _FRONT_COLS:
-            keep.append(c)
-            continue
-        col = df[c]
-        all_null = col.null_count() == df.height
-        all_empty = col.dtype == pl.String and (col.is_null() | (col == "")).all()
-        if not all_null and not all_empty:
-            keep.append(c)
-    return df.select(keep)
-
-
-# ---------------------------------------------------------------------------
-# wgrib2 parser
-# ---------------------------------------------------------------------------
-
-
 def _read_wgrib2(raw: str, source_url: str) -> pl.DataFrame:
-    rows: list[list[str]] = []
-    for line in raw.strip().splitlines():
-        parts = line.rstrip(":").split(":")
-        if len(parts) >= 3:
-            rows.append(parts)
-
+    """Parse ``<message>[.<sub>]:<byte>:d=<time>:<variable>:<level>:<step>:...``."""
+    rows = [line.split(":") for line in raw.splitlines() if line.count(":") >= 2]
     if not rows:
-        raise ValueError("wgrib2 index is empty or unparseable.")
+        raise ValueError("The index is empty or is not a wgrib2 index.")
 
-    n_fixed = len(_WGRIB2_FIXED)
-    max_cols = max(len(r) for r in rows)
-    extra = (
-        [f"field_{i}" for i in range(max_cols - n_fixed)] if max_cols > n_fixed else []
-    )
-    col_names = (_WGRIB2_FIXED + extra)[:max_cols]
-    rows_padded = [r + [""] * (max_cols - len(r)) for r in rows]
+    names = ["number", "start_byte", "time", *_WGRIB2_TEXT]
+    width = max(len(names), *(len(row) for row in rows))
+    names += [f"field_{i}" for i in range(width - len(names))]
+    columns = zip(*(row + [""] * (width - len(row)) for row in rows), strict=True)
+    df = pl.DataFrame(dict(zip(names, columns, strict=True)))
 
-    raw_df = pl.DataFrame(
-        {col: [r[i] for r in rows_padded] for i, col in enumerate(col_names)}
-    )
-
-    start_i64 = raw_df["start_byte"].cast(pl.Int64)
-
-    df = raw_df.with_columns(
-        pl.col("grib_message").cast(pl.Int64),
-        start_i64.alias("start_byte"),
-        (start_i64.shift(-1) - 1).alias("end_byte"),
-        pl.col("reference_time")
+    text = [c for c in names if c not in ("number", "start_byte", "time")]
+    df = df.with_columns(
+        pl.col("number").str.extract(r"^(\d+)").cast(pl.Int64).alias("grib_message"),
+        pl.col("number").str.extract(r"\.(\d+)$").cast(pl.Int64).alias("submessage"),
+        pl.col("start_byte").cast(pl.Int64),
+        pl.col("time")
         .str.strip_chars()
         .str.pad_end(14, "0")
         .str.to_datetime("d=%Y%m%d%H%M", strict=False)
         .alias("reference_time"),
+        pl.col(text).replace("", None),
         pl.lit(source_url).alias("source"),
     )
+    if df["submessage"].null_count() == df.height:
+        df = df.drop("submessage")
 
-    return _reorder(_drop_empty_cols(df))
-
-
-# ---------------------------------------------------------------------------
-# ecCodes parser
-# ---------------------------------------------------------------------------
+    # Fields in one message share its first byte, so the message ends where the
+    # next *different* first byte begins.
+    starts = df.select(pl.col("start_byte").unique().sort())
+    ends = starts.with_columns((pl.col("start_byte").shift(-1) - 1).alias("end_byte"))
+    df = df.join(ends, on="start_byte", how="left", maintain_order="left")
+    return _tidy(df.drop("number", "time"))
 
 
 def _read_eccodes(raw: str, source_url: str) -> pl.DataFrame:
-    import json
-
-    records = [json.loads(l) for l in raw.strip().splitlines() if l.strip()]
+    """Parse ECMWF's index, which has one JSON object per line."""
+    records = [json.loads(line) for line in raw.splitlines() if line.strip()]
     if not records:
-        raise ValueError("ecCodes index is empty or unparseable.")
+        raise ValueError("The index is empty.")
 
-    df = pl.DataFrame(records)
+    # Read every row before choosing columns: surface fields have no levelist,
+    # so a level may first appear hundreds of rows into the file.
+    df = pl.DataFrame(records, infer_schema_length=None)
+    text = [c for c in df.columns if not c.startswith("_")]
+    df = df.with_columns(pl.col(text).cast(pl.String))
+    first = [c for c in _ECCODES_TEXT if c in text]
+    others = [c for c in text if c not in {*first, "date", "time", "step"}]
 
-    df = (
-        df.with_row_index(name="grib_message", offset=1)
-        .with_columns(
-            start_byte=pl.col("_offset").cast(pl.Int64),
-            end_byte=(pl.col("_offset") + pl.col("_length")).cast(pl.Int64),
-            reference_time=pl.concat_str(
-                [pl.col("date"), pl.col("time"), pl.lit("00")]
-            ).str.to_datetime("%Y%m%d%H%M%S", strict=False),
-            forecast_time=pl.duration(
-                hours=pl.col("step").cast(pl.Int64, strict=False)
-            ),
-            source=pl.lit(source_url),
+    if df["_offset"].n_unique() < df.height:
+        number = pl.col("_offset").rank("dense").cast(pl.Int64)
+        sub = pl.int_range(1, pl.len() + 1).over("_offset").cast(pl.Int64)
+        numbers = [number.alias("grib_message"), sub.alias("submessage")]
+    else:
+        numbers = [pl.int_range(1, pl.len() + 1, dtype=pl.Int64).alias("grib_message")]
+
+    return _tidy(
+        df.select(
+            *numbers,
+            pl.col("_offset").cast(pl.Int64).alias("start_byte"),
+            (pl.col("_offset") + pl.col("_length") - 1)
+            .cast(pl.Int64)
+            .alias("end_byte"),
+            (pl.col("date") + pl.col("time").str.zfill(4))
+            .str.to_datetime("%Y%m%d%H%M", strict=False)
+            .alias("reference_time"),
+            pl.lit(source_url).alias("source"),
+            *first,
+            *others,
+            # A field over a period, such as "0-24", ends at its last hour.
+            pl.duration(
+                hours=pl.col("step")
+                .str.extract(r"(\d+)\D*$")
+                .cast(pl.Int64, strict=False)
+            ).alias("forecast_time"),
         )
-        .drop(["_offset", "_length", "date", "time", "step"])
     )
-
-    df = df[[c for c in df.columns if df[c].null_count() < df.height]]
-    return _reorder(df)
-
-
-# ---------------------------------------------------------------------------
-# Directory listing parser
-# ---------------------------------------------------------------------------
 
 
 def _read_directory(
     url: str,
     pattern: str,
-    parse_metadata: Callable | None,
+    parse_metadata: Callable[[str], dict] | None,
 ) -> pl.DataFrame:
-    try:
-        resp = requests.get(url, timeout=15)
-        resp.raise_for_status()
-    except requests.RequestException as exc:
-        raise RuntimeError(
-            f"Could not fetch directory listing from {url}: {exc}"
-        ) from exc
-
-    regex = re.compile(pattern)
-    rows: list[dict] = []
-
-    for match in regex.finditer(resp.text):
-        meta: dict = match.groupdict()
-        fname = meta.pop("filename", match.group(0))
+    """Turn a web page listing one-field files into an inventory."""
+    rows: dict[str, dict] = {}
+    for match in re.finditer(pattern, _http.get_text(url)):
+        meta = match.groupdict()
+        name = meta.pop("filename", None) or match.group(0)
         if parse_metadata:
-            meta.update(parse_metadata(fname))
-        meta["filename"] = fname
-        meta["url"] = url.rstrip("/") + "/" + fname
-        meta["source"] = url
-        rows.append(meta)
-
-    return pl.DataFrame(rows) if rows else pl.DataFrame()
-
-
-# ---------------------------------------------------------------------------
-# Local index generation  (wgrib2 or eccodes fallback)
-# ---------------------------------------------------------------------------
-
-
-def _generate_wgrib2_idx(grib_path: Path, idx_path: Path) -> "Path | None":
-    """Run ``wgrib2 -s`` and write the output to *idx_path*."""
-    if not _WGRIB2:
-        return None
-    result = subprocess.run(
-        [_WGRIB2, "-s", str(grib_path)],
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
+            meta.update(parse_metadata(name))
+        # A listing normally names each file twice: in the link and as text.
+        rows[name] = {
+            "start_byte": 0,
+            "end_byte": None,
+            "source": url.rstrip("/") + "/" + name,
+            **meta,
+            "filename": name,
+        }
+    if not rows:
+        return pl.DataFrame()
+    df = pl.DataFrame(
+        list(rows.values()),
+        infer_schema_length=None,
+        schema_overrides={"start_byte": pl.Int64, "end_byte": pl.Int64},
     )
-    if result.returncode != 0:
-        raise RuntimeError(
-            "wgrib2 failed (code {}):{}{}".format(
-                result.returncode, "\n", result.stderr
-            )
-        )
-    idx_path.write_text(result.stdout)
-    return idx_path
-
-
-def _generate_eccodes_idx(grib_path: Path, idx_path: Path) -> "Path | None":
-    """
-    Iterate GRIB messages with the ``eccodes`` Python library and write a
-    wgrib2-compatible ``.idx`` text file.
-
-    The output uses eccodes ``shortName`` for the variable column, which is
-    consistent with ecCodes key conventions and ideal for IFS/ECMWF files.
-    The resulting file is parseable by ``read_index(..., style='wgrib2')``.
-    """
-    try:
-        import eccodes
-    except ImportError:
-        raise ImportError(
-            "The eccodes Python package is required for index_fallback_method='eccodes'. "
-            "Install it with: pip install eccodes  (or via cfgrib)"
-        ) from None
-
-    lines: list[str] = []
-    with open(grib_path, "rb") as fh:
-        msg_num = 0
-        while True:
-            h = eccodes.codes_grib_new_from_file(fh)
-            if h is None:
-                break
-            msg_num += 1
-            try:
-
-                def _get(key, default="", _h=h):  # noqa: E306  (default captures h by value)
-                    try:
-                        return eccodes.codes_get(_h, key)
-                    except eccodes.CodesInternalError:
-                        return default
-
-                offset = _get("offset", 0)
-                date_str = str(_get("dataDate", ""))
-                time_str = str(int(_get("dataTime", 0))).zfill(4)
-                ref_time = "d={}{}".format(date_str, time_str)
-                short_name = _get("shortName", "UNKNOWN")
-                type_level = _get("typeOfLevel", "unknown")
-                level = _get("level", 0)
-                step = str(_get("stepRange", "anl"))
-                lines.append(
-                    "{}:{}:{}:{}:{}:{}:{}:".format(
-                        msg_num, offset, ref_time, short_name, type_level, level, step
-                    )
-                )
-            finally:
-                eccodes.codes_release(h)
-
-    idx_path.write_text("\n".join(lines) + "\n")
-    return idx_path
-
-
-def generate_local_index(
-    grib_path,
-    method: str = "auto",
-    overwrite: bool = False,
-) -> "Path | None":
-    """
-    Generate a local ``.idx`` index file alongside *grib_path*.
-
-    Writes ``<grib_path>.idx`` and returns its path.  If the file already
-    exists and *overwrite* is ``False``, returns the existing path immediately
-    without invoking the backend.
-
-    Parameters
-    ----------
-    grib_path
-        Path to the local GRIB2 file.
-    method
-        ``"auto"``    — use wgrib2 if it is on ``PATH``, otherwise eccodes.
-        ``"wgrib2"``  — require wgrib2; raises ``RuntimeError`` if not found.
-        ``"eccodes"`` — use the ``eccodes`` Python library.
-    overwrite
-        Re-generate even if ``<grib_path>.idx`` already exists.
-
-    Returns
-    -------
-    Path | None
-        Path to the written ``.idx`` file, or ``None`` on failure.
-    """
-    grib_path = Path(grib_path)
-    idx_path = Path(str(grib_path) + ".idx")
-
-    if idx_path.exists() and not overwrite:
-        return idx_path
-
-    resolved = method
-    if method == "auto":
-        resolved = "wgrib2" if _WGRIB2 else "eccodes"
-    elif method == "wgrib2" and not _WGRIB2:
-        raise RuntimeError(
-            "index_fallback_method='wgrib2' requested but wgrib2 is not on PATH."
-        )
-
-    log.debug("Generating local index for %s via %s", grib_path.name, resolved)
-
-    if resolved == "wgrib2":
-        return _generate_wgrib2_idx(grib_path, idx_path)
-    if resolved == "eccodes":
-        return _generate_eccodes_idx(grib_path, idx_path)
-    raise ValueError(
-        "Unknown index_fallback_method {!r}. Use 'auto', 'wgrib2', or 'eccodes'.".format(
-            method
-        )
-    )
-
-
-# ---------------------------------------------------------------------------
-# Backward-compatible wrappers  (pre-v2 API)
-# ---------------------------------------------------------------------------
-
-
-def generate_index(grib_path) -> "str | None":
-    """Run ``wgrib2 -s`` on a local file; return the text, or ``None``."""
-    if not _WGRIB2:
-        return None
-    result = subprocess.run(
-        [_WGRIB2, "-s", str(grib_path)],
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-    )
-    if result.returncode != 0:
-        raise RuntimeError(
-            "wgrib2 failed (code {}):{}{}".format(
-                result.returncode, "\n", result.stderr
-            )
-        )
-    return result.stdout
-
-
-def generate_index_file(grib_path, overwrite: bool = False) -> "Path | None":
-    """Write ``<grib_path>.idx`` via wgrib2; return its path or ``None``.
-
-    .. deprecated::
-        Use :func:`generate_local_index` with ``method='wgrib2'`` instead.
-    """
-    return generate_local_index(grib_path, method="wgrib2", overwrite=overwrite)
-
-
-# ---------------------------------------------------------------------------
-# Public API
-# ---------------------------------------------------------------------------
+    return _tidy(df.with_columns(pl.lit(1, pl.Int64).alias("grib_message")))
 
 
 def read_index(
-    source,
-    style: str = "wgrib2",
+    source: str | Path | StringIO,
+    style: IndexStyle | Literal["directory", "auto"] = "auto",
     *,
     source_url: str = "",
     directory_pattern: str = "",
-    parse_metadata: Callable | None = None,
+    parse_metadata: Callable[[str], dict] | None = None,
 ) -> pl.DataFrame:
     """
-    Read a GRIB2 index and return a tidy Polars DataFrame.
+    Read an index and return a tidy Polars DataFrame.
 
     Parameters
     ----------
     source
         URL, local path, StringIO, or directory URL.
     style
-        ``'wgrib2'``, ``'eccodes'``, ``'directory'``, or ``'auto'``.
+        ``'wgrib2'``, ``'eccodes'``, ``'directory'``, or ``'auto'`` to tell
+        the first two apart by their content.
     source_url
-        URL/path of the associated GRIB2 data file (stored in ``source`` column).
+        URL or path of the GRIB file (stored in the ``source`` column).
     directory_pattern
-        Regex pattern (``style='directory'`` only).
+        Regular expression for file names (``style='directory'`` only).
     parse_metadata
         Optional ``(filename) → dict`` callable (``style='directory'`` only).
     """
     if style == "directory":
         return _read_directory(str(source), directory_pattern, parse_metadata)
-
     raw = _fetch_raw(source)
-    url = source_url or str(source)
-
-    if style == "wgrib2":
-        return _read_wgrib2(raw, url)
-    if style == "eccodes":
-        return _read_eccodes(raw, url)
     if style == "auto":
-        try:
-            return _read_wgrib2(raw, url)
-        except Exception:
-            return _read_eccodes(raw, url)
+        style = "eccodes" if raw.lstrip().startswith("{") else "wgrib2"
+    if style == "wgrib2":
+        return _read_wgrib2(raw, source_url or str(source))
+    if style == "eccodes":
+        return _read_eccodes(raw, source_url or str(source))
     raise ValueError(
-        f"Unknown style {style!r}. Use 'wgrib2', 'eccodes', 'directory', or 'auto'."
+        f"Unknown style {style!r}. Use 'wgrib2', 'eccodes', 'directory' or 'auto'."
     )
+
+
+# ---------------------------------------------------------------------------
+# Searching
+# ---------------------------------------------------------------------------
+
+
+def style_of(df: pl.DataFrame) -> Literal["wgrib2", "eccodes", "directory"]:
+    """Return which kind of index an inventory came from."""
+    if "param" in df.columns:
+        return "eccodes"
+    return "directory" if "filename" in df.columns else "wgrib2"
+
+
+def search_text(df: pl.DataFrame) -> pl.Expr:
+    """
+    Return the text that search strings are matched against.
+
+    It is the same as in Herbie v1: the descriptive columns joined by ``:``,
+    with one at each end, for example ``:TMP:2 m above ground:6 hour fcst:``.
+    Columns without a value are left out, so ECMWF's 2 m temperature reads
+    ``:2t:sfc:g:0001:od:fc:oper:``.
+    """
+    if style_of(df) == "eccodes":
+        columns = [c for c in _ECCODES_TEXT if c in df.columns]
+    else:
+        skip = {*_FRONT_COLS, "model_init_time"}
+        columns = [c for c in df.columns if c not in skip]
+    joined = pl.concat_str(
+        [pl.col(c).cast(pl.String) for c in columns],
+        separator=":",
+        ignore_nulls=True,
+    )
+    return pl.lit(":") + joined + pl.lit(":")
+
+
+def _as_list(search: Search | None) -> list[str | pl.Expr]:
+    if search is None:
+        return []
+    items = [search] if isinstance(search, (str, pl.Expr)) else list(search)
+    for item in items:
+        if not isinstance(item, (str, pl.Expr)):
+            raise TypeError(
+                "search must be a string, a Polars expression, or a list of them, "
+                f"not {type(item).__name__}."
+            )
+    return items
+
+
+def filter_inventory(df: pl.DataFrame, search: Search | None) -> pl.DataFrame:
+    """Return the rows that match every part of *search*."""
+    items = _as_list(search)
+    if not items or df.is_empty():
+        return df
+    conditions = [
+        search_text(df).str.contains(item) if isinstance(item, str) else item
+        for item in items
+    ]
+    return df.filter(functools.reduce(lambda a, b: a & b, conditions))
+
+
+def search_key(search: Search) -> str:
+    """Return a short text that is always the same for the same search."""
+    if isinstance(search, str):
+        content = search.encode()
+    else:
+        # The printed form of an expression can be shortened, which would let
+        # two different filters share a file, so use its complete form.
+        content = b"\0".join(
+            item.encode() if isinstance(item, str) else item.meta.serialize()
+            for item in _as_list(search)
+        )
+    return hashlib.blake2b(content, digest_size=4).hexdigest()
+
+
+def count_extra_fields(df: pl.DataFrame, selected: pl.DataFrame) -> int:
+    """
+    Count fields that will be downloaded although they were not selected.
+
+    Several fields can be packed in one GRIB message (often U and V wind), and
+    a message can only be downloaded whole.
+    """
+    if "submessage" not in df.columns or selected.is_empty():
+        return 0
+    together = df.join(
+        selected.select("source", "grib_message").unique(),
+        on=["source", "grib_message"],
+        how="semi",
+    )
+    return together.height - selected.height
+
+
+# ---------------------------------------------------------------------------
+# Byte ranges
+# ---------------------------------------------------------------------------
 
 
 def create_download_groups(df: pl.DataFrame) -> pl.DataFrame:
     """
-    Collapse consecutive GRIB messages into byte-range download groups.
+    Join selected messages that touch each other into single byte ranges.
 
-    Consecutive messages (grib_message numbers differing by 1) sharing
-    the same ``source`` are merged into a single range request.
+    Works for one or many source files. Files keep the order in which they
+    first appear in *df*; ranges within a file are sorted.
+
+    Returns
+    -------
+    pl.DataFrame
+        Columns ``download_group``, ``source``, ``start_byte``, ``end_byte``.
     """
+    schema = {
+        "download_group": pl.Int64,
+        "source": pl.String,
+        "start_byte": pl.Int64,
+        "end_byte": pl.Int64,
+    }
     if df.is_empty():
-        return df
+        return pl.DataFrame(schema=schema)
 
-    result = (
-        df.sort("grib_message")
-        .with_columns(
-            download_group=(
-                (pl.col("grib_message").diff().fill_null(1) != 1)
-                .cum_sum()
-                .cast(pl.Int32)
-            ),
+    ranges = (
+        df.select("source", "start_byte", "end_byte")
+        .with_row_index("order")
+        .with_columns(pl.col("order").min().over("source"))
+        .unique()
+        .sort("order", "start_byte")
+    )
+    touches_previous = (pl.col("source") == pl.col("source").shift()) & (
+        pl.col("start_byte") == pl.col("end_byte").shift() + 1
+    )
+    groups = (
+        ranges.with_columns(
+            (~touches_previous.fill_null(False))
+            .cum_sum()
+            .cast(pl.Int64)
+            .alias("download_group")
         )
-        .group_by("source", "download_group", maintain_order=True)
+        .group_by("download_group", maintain_order=True)
         .agg(
-            pl.col("start_byte").min(),
-            pl.when(pl.col("end_byte").is_null().any())
-            .then(pl.lit(None))
-            .otherwise(pl.col("end_byte").max())
-            .alias("end_byte"),
-            pl.col("*").exclude("source", "download_group", "start_byte", "end_byte"),
+            pl.col("source").first(),
+            pl.col("start_byte").first(),
+            pl.col("end_byte").last(),
         )
-        .sort("download_group")
     )
+    log.debug("Joined %d messages into %d ranges", df.height, groups.height)
+    return groups
 
-    total = (result["end_byte"] - result["start_byte"]).sum()
-    log.debug(
-        "Grouped %d messages → %d groups (%s bytes)",
-        len(df),
-        len(result),
-        f"{total:,}" if total else "unknown",
+
+# ---------------------------------------------------------------------------
+# Making an index for a local file
+# ---------------------------------------------------------------------------
+
+_multi_field_lock = Lock()
+
+
+def _wgrib2_index(grib_path: Path) -> str:
+    assert _WGRIB2 is not None
+    result = subprocess.run(
+        [_WGRIB2, "-s", str(grib_path)],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        check=False,
     )
-    return result
+    if result.returncode != 0:
+        raise RuntimeError(f"wgrib2 failed ({result.returncode}):\n{result.stderr}")
+    return result.stdout
+
+
+def _message_length(file, offset: int) -> int:
+    """Read the length of the GRIB message that starts at *offset*."""
+    file.seek(offset)
+    header = file.read(16)
+    if header[7] == 2:
+        return int.from_bytes(header[8:16], "big")
+    return int.from_bytes(header[4:7], "big")
+
+
+def _eccodes_index(grib_path: Path) -> str:
+    """List a file with ecCodes, in the same format as ECMWF's index files."""
+    try:
+        import eccodes
+    except ImportError:
+        raise ImportError(
+            "Making an index needs wgrib2 or the eccodes package. "
+            "Install it with: pip install 'herbie-data[cfgrib]'"
+        ) from None
+
+    def get(handle, key: str) -> str | None:
+        try:
+            value = str(eccodes.codes_get(handle, key))
+        except eccodes.CodesInternalError:
+            return None
+        return None if value in ("unknown", "undef", "MISSING") else value
+
+    lines: list[str] = []
+    # Reading several fields per message is a global switch in ecCodes, so only
+    # one thread may use it, and it is put back afterwards.
+    with _multi_field_lock, grib_path.open("rb") as file, grib_path.open("rb") as raw:
+        eccodes.codes_grib_multi_support_on()
+        try:
+            while (handle := eccodes.codes_grib_new_from_file(file)) is not None:
+                try:
+                    level_type = get(handle, "typeOfLevel")
+                    offset = int(eccodes.codes_get(handle, "offset", int))
+                    record = {
+                        "domain": get(handle, "domain"),
+                        "date": get(handle, "dataDate"),
+                        "time": (get(handle, "dataTime") or "0").zfill(4),
+                        "expver": get(handle, "expver"),
+                        "class": get(handle, "class"),
+                        "type": get(handle, "type"),
+                        "stream": get(handle, "stream"),
+                        "step": get(handle, "stepRange"),
+                        "levelist": get(handle, "levelist"),
+                        "levtype": get(handle, "levtype") or level_type,
+                        "number": get(handle, "number"),
+                        "param": get(handle, "shortName") or get(handle, "paramId"),
+                        "typeOfLevel": level_type,
+                        "level": get(handle, "level"),
+                    }
+                    record = {k: v for k, v in record.items() if v is not None}
+                    span = {"_offset": offset, "_length": _message_length(raw, offset)}
+                    lines.append(json.dumps(record | span))
+                finally:
+                    eccodes.codes_release(handle)
+        except eccodes.CodesInternalError as error:
+            raise RuntimeError(f"ecCodes could not read {grib_path}: {error}") from None
+        finally:
+            eccodes.codes_grib_multi_support_off()
+    return "\n".join(lines) + "\n"
+
+
+def generate_local_index(
+    grib_path: str | Path,
+    method: Literal["auto", "wgrib2", "eccodes"] = "auto",
+    *,
+    overwrite: bool = False,
+) -> Path:
+    """
+    Write an index next to a local GRIB file and return its path.
+
+    Parameters
+    ----------
+    grib_path
+        Path to the local GRIB file.
+    method
+        ``"wgrib2"`` writes ``<file>.idx``; ``"eccodes"`` writes
+        ``<file>.index`` with ECMWF's names for variables and levels.
+        ``"auto"`` uses wgrib2 if it is installed, otherwise eccodes.
+    overwrite
+        Make the index again even if it exists.
+    """
+    grib_path = Path(grib_path)
+    if method == "auto":
+        method = "wgrib2" if _WGRIB2 else "eccodes"
+    if method not in ("wgrib2", "eccodes"):
+        raise ValueError(
+            f"Unknown index method {method!r}. Use 'auto', 'wgrib2' or 'eccodes'."
+        )
+
+    suffix = ".idx" if method == "wgrib2" else ".index"
+    path = grib_path.with_name(grib_path.name + suffix)
+    if path.exists() and not overwrite:
+        return path
+    if method == "wgrib2" and not _WGRIB2:
+        raise RuntimeError("index_fallback_method='wgrib2' but wgrib2 is not on PATH.")
+
+    make = _wgrib2_index if method == "wgrib2" else _eccodes_index
+    path.write_text(make(grib_path), encoding="utf-8", newline="\n")
+    return path

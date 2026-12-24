@@ -153,7 +153,7 @@ class HAFSA(HerbieModel):
             f"hfs{flavor}.{d:%Y%m%d/%H}/"
             f"{storm}.{d:%Y%m%d%H}.hfs{flavor}.{product}.f{step:03d}.grb2"
         )
-        idx = [".grb2.idx", ".idx"]
+        idx = [".idx"]
         return {
             "nomads": GribSource(
                 f"https://nomads.ncep.noaa.gov/pub/data/nccf/com/hafs/prod/{path}",
@@ -260,7 +260,7 @@ class HIRESW(HerbieModel):
             f"hiresw.{d:%Y%m%d}/"
             f"hiresw.t{d:%H}z.{product}.f{step:02d}.{domain}{member_sfx}.grib2"
         )
-        idx = [".idx", ".grib2.idx"]
+        idx = [".idx"]
         return {
             "nomads": GribSource(
                 f"https://nomads.ncep.noaa.gov/pub/data/nccf/com/hiresw/prod/{path}",

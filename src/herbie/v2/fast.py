@@ -1,741 +1,468 @@
 """
-FastHerbie — bulk inventory aggregation and parallel multi-source download.
+FastHerbie — many runs and lead times at once, and build-your-own GRIB files.
 
-Design
-------
-FastHerbie constructs a collection of HerbieModel objects (one per
-date × step combination) and exposes a unified pipeline:
+FastHerbie makes one model object per date and lead time, then treats them as
+a single collection:
 
-1. **Aggregate** — fetch all index files in parallel and concatenate
-   their rows into a single Polars DataFrame.  Every row carries the
-   full remote URL (``source`` column) and the byte-range
-   (``start_byte`` / ``end_byte``) needed to fetch that one GRIB
-   message from its file.
+1. **Inventory** — all index files are read at the same time and joined into
+   one DataFrame. Each row knows its file and its byte range.
+2. **Filter** — with a search string, Polars expressions, or both.
+3. **Download** — the byte ranges are fetched in parallel, across all files,
+   and joined into one GRIB file. GRIB messages stand on their own, so the
+   result is a normal file for wgrib2, cfgrib and others.
+4. **Partition** — or into one file per variable, run, lead time, or any other
+   column of the inventory.
 
-2. **Filter** — apply a search string or Polars expression to the
-   combined inventory, exactly as ``HerbieModel.inventory(search)``
-   does for a single file.
-
-3. **Download** — issue all matching byte-range requests concurrently
-   across every source URL and concatenate the results into one GRIB2
-   output file.  Because GRIB2 messages are self-contained, the
-   concatenated file is valid and readable by wgrib2 / cfgrib.
-
-4. **Partition** — optionally split the output by any column(s) in the
-   combined inventory so each unique combination of values is written
-   to its own file.  Partitions are downloaded in the same parallel
-   pass; only the output routing differs.
-
-Usage
------
->>> from herbie.v2 import HRRR
->>> from herbie.v2.fast import FastHerbie
+Examples
+--------
 >>> import pandas as pd
->>>
->>> fh = FastHerbie(
+>>> from herbie.v2 import HRRR, FastHerbie
+>>> FH = FastHerbie(
 ...     pd.date_range("2024-06-01", periods=24, freq="1h"),
 ...     model=HRRR,
 ...     step=[0, 1, 3, 6],
 ...     product="sfc",
-...     label="hrrr_conus_sfc_june2024",
+...     label="june_storm",
 ... )
->>>
->>> # Inspect the combined inventory (fetches all index files in parallel)
->>> fh.inventory("TMP:2 m above ground")
->>>
->>> # Download all matching messages into one file
->>> path = fh.download("TMP:2 m above ground")
->>> # → hrrr_conus_sfc_june2024.grib2
->>>
->>> # One file per model-init hour (label used as stem)
->>> paths = fh.download("TMP:2 m above ground", partition_by="model_init_time")
->>> # → hrrr_conus_sfc_june2024__model_init_time=20240601T00Z.grib2  …
->>>
->>> # One file per (date, step) pair
->>> paths = fh.download("TMP:2 m above ground", partition_by=["model_init_time", "step"])
->>> # → hrrr_conus_sfc_june2024__model_init_time=20240601T00Z__step=6.grib2  …
->>>
->>> # Open the combined data directly as xarray
->>> ds = fh.xarray("TMP:2 m above ground")
+>>> FH.inventory("TMP:2 m above ground")
+>>> FH.download("TMP:2 m above ground")
+>>> FH.download("TMP|RH", partition_by=["variable", "model_init_time"])
+>>> FH.xarray("TMP:2 m above ground")
 """
 
 from __future__ import annotations
 
 import hashlib
-import logging
-from collections.abc import Iterable
-from concurrent.futures import ThreadPoolExecutor, as_completed
+import re
+import warnings
+from collections.abc import Iterable, Iterator, Sequence
+from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timedelta
 from pathlib import Path
-from threading import Lock
+from typing import TYPE_CHECKING, Any, Literal
 
 import polars as pl
 from rich.console import Console
-from rich.progress import (
-    BarColumn,
-    Progress,
-    SpinnerColumn,
-    TaskProgressColumn,
-    TextColumn,
-    TimeRemainingColumn,
-    TransferSpeedColumn,
-)
+from rich.progress import track
 
 from herbie.v2._base import HerbieModel
+from herbie.v2._errors import DataNotFoundError, HerbieError
+from herbie.v2._inventory import (
+    Search,
+    create_download_groups,
+    generate_local_index,
+    search_key,
+)
+
+if TYPE_CHECKING:
+    import xarray as xr
 
 console = Console()
-log = logging.getLogger(__name__)
 
-
-# ---------------------------------------------------------------------------
-# Multi-source download-group builder
-# ---------------------------------------------------------------------------
-
-
-def _create_multi_source_groups(df: pl.DataFrame) -> pl.DataFrame:
-    """
-    Collapse consecutive GRIB messages from the same source URL into
-    contiguous byte-range download groups.
-
-    Unlike ``_inventory.create_download_groups``, which assumes a single
-    source file and sorts only by ``grib_message``, this function handles
-    DataFrames that span *multiple* source URLs (i.e. many different GRIB
-    files).
-
-    A new group is opened whenever:
-    • the ``source`` URL changes, **or**
-    • the ``grib_message`` sequence number is non-consecutive within a source.
-
-    Parameters
-    ----------
-    df
-        Combined inventory DataFrame.  Must have columns
-        ``source``, ``grib_message``, ``start_byte``, ``end_byte``.
-
-    Returns
-    -------
-    pl.DataFrame
-        One row per download group, sorted by ``download_group``.
-    """
-    if df.is_empty():
-        return pl.DataFrame(
-            schema={
-                "source": pl.String,
-                "start_byte": pl.Int64,
-                "end_byte": pl.Int64,
-                "download_group": pl.Int32,
-            }
-        )
-
-    return (
-        # Sort so messages from the same source are contiguous and ordered
-        df.sort(["source", "grib_message"])
-        .with_columns(
-            # A group boundary occurs when the source changes OR the
-            # message number jumps (non-consecutive within a source).
-            download_group=(
-                (
-                    # Source changed from the previous row  (fill_null(True)
-                    # makes the very first row start a new group)
-                    (pl.col("source") != pl.col("source").shift(1)).fill_null(True)
-                    # Message number is not exactly one more than the previous
-                    | (pl.col("grib_message").diff().fill_null(1) != 1)
-                )
-                .cast(pl.Int32)
-                .cum_sum()
-            )
-        )
-        # Merge consecutive messages in the same group into one byte range
-        .group_by(["source", "download_group"], maintain_order=True)
-        .agg(
-            pl.col("start_byte").min(),
-            # If *any* message in the group has a null end_byte (i.e. it is the
-            # last message in its source file and the file size is unknown),
-            # request to end-of-file by setting end_byte = null for the group.
-            pl.when(pl.col("end_byte").is_null().any())
-            .then(pl.lit(None))
-            .otherwise(pl.col("end_byte").max())
-            .alias("end_byte"),
-        )
-        .sort("download_group")
-    )
-
-
-# ---------------------------------------------------------------------------
-# Index sidecar helper
-# ---------------------------------------------------------------------------
-
-
-def _maybe_index(grib_path: Path, method: str, verbose: bool = True) -> None:
-    """Generate a ``.idx`` sidecar for a freshly written custom GRIB file."""
-    from herbie.v2._inventory import generate_local_index
-
-    try:
-        idx = generate_local_index(grib_path, method=method, overwrite=False)
-        if idx and verbose:
-            console.print(f"[dim]  index → {idx.name}[/dim]")
-    except Exception as exc:
-        if verbose:
-            console.print(f"[yellow]  ⚠  index generation skipped: {exc}[/yellow]")
-
-
-# ---------------------------------------------------------------------------
-# FastHerbie
-# ---------------------------------------------------------------------------
+OnError = Literal["warn", "raise"]
 
 
 class FastHerbie:
     """
-    Create and operate on a collection of HerbieModel objects.
-
-    FastHerbie constructs one HerbieModel per ``(date, step)`` pair, then
-    provides a single interface to aggregate their inventories and
-    download matching GRIB messages in parallel — across *all* source
-    files simultaneously — into one or more output files.
+    A collection of model files, one for each date and lead time.
 
     Parameters
     ----------
     dates
-        Iterable of date-like values (strings, datetimes, pd.Timestamps).
-        ``pd.date_range(...)`` works perfectly.
+        Model runs; ``pd.date_range(...)`` works well. A single date is fine.
     model
-        A ``HerbieModel`` *subclass* (not an instance).  E.g. ``HRRR``, ``GFS``.
+        A model class such as ``HRRR`` or ``GFS`` (not an object).
     step
-        Forecast lead time(s) in hours.  Either a single ``int``/``str`` or
-        an iterable of ints.  The cross-product of ``dates`` × ``step`` is
-        used when multiple values are provided.
+        One lead time or several. Every date is combined with every step.
     label
-        Optional human-readable stem for output filenames
-        (e.g. ``"hrrr_2m_temp_june2024"``).  Files are written as
-        ``<label>.grib2`` for single-file downloads, or
-        ``<label>__<partition_key>.grib2`` for partitioned downloads.
-        When ``None`` (default), a name is auto-generated from the model
-        name and a content hash.  Note: if ``label`` is set and
-        ``overwrite=False``, repeated calls with different search strings
-        resolve to the same filename — the existing file is returned
-        without re-downloading.
+        A name to start output file names with. A short code that depends on
+        the search and the source files is always added, so that different
+        requests never share a file.
     index_fallback_method
-        How to generate a local ``.idx`` sidecar after writing each output
-        file.  ``"auto"`` (default) uses wgrib2 if it is on ``PATH``,
-        otherwise falls back to the ``eccodes`` Python library.
-        ``"wgrib2"`` and ``"eccodes"`` force a specific backend.
+        How to make an index for each file written: ``"auto"`` (wgrib2 if
+        installed, otherwise ecCodes), ``"wgrib2"`` or ``"eccodes"``.
     **kwargs
-        Forwarded to the model constructor (``product``, ``priority``,
-        ``save_dir``, ``overwrite``, etc.).
+        Passed to the model: ``product``, ``priority``, ``save_dir``...
 
     Attributes
     ----------
     objects : list[HerbieModel]
-        The constructed model objects (one per date × step combination).
-
-    Examples
-    --------
-    >>> fh = FastHerbie(
-    ...     pd.date_range("2024-01-01", periods=6, freq="1h"),
-    ...     model=HRRR,
-    ...     step=[0, 3, 6],
-    ...     product="sfc",
-    ...     label="hrrr_test",
-    ... )
-    >>> len(fh)          # 6 dates × 3 step values = 18
-    18
-    >>> fh.inventory("TMP:2 m above ground")
-    >>> fh.download("TMP:2 m above ground")
-    >>> # → hrrr_test.grib2
-    >>> fh.download("TMP:2 m above ground", partition_by="step")
-    >>> # → hrrr_test__step=0.grib2,  hrrr_test__step=3.grib2, …
+        The model objects.
     """
 
     def __init__(
         self,
-        dates: Iterable,
+        dates: Iterable[Any] | str | datetime,
         *,
         model: type[HerbieModel],
-        step: int | str | Iterable = 0,
+        step: int | str | timedelta | Iterable[Any] | None = None,
         label: str | None = None,
-        index_fallback_method: str = "auto",
-        **kwargs,
-    ):
+        index_fallback_method: Literal["auto", "wgrib2", "eccodes"] = "auto",
+        **kwargs: Any,
+    ) -> None:
         if not (isinstance(model, type) and issubclass(model, HerbieModel)):
             raise TypeError(
-                f"'model' must be a HerbieModel subclass (e.g. HRRR), "
-                f"not an instance or unrelated type.  Got {type(model)!r}."
+                "model must be a model class such as HRRR, not an object: "
+                f"got {model!r}."
             )
-
         self.model_cls = model
         self.label = label
         self.index_fallback_method = index_fallback_method
 
-        dates_list = list(dates)
-        step_list: list = [step] if isinstance(step, (int, str)) else list(step)
-
-        # Build (date, step) cross-product — construction is fast (no network I/O)
+        runs = [dates] if isinstance(dates, (str, datetime)) else list(dates)
+        one = step is None or isinstance(step, (int, str, timedelta))
+        steps = [step] if one else list(step)
         self.objects: list[HerbieModel] = [
-            model(date=d, step=f, **kwargs) for d in dates_list for f in step_list
+            model(run, lead, **kwargs) for run in runs for lead in steps
         ]
-
-    # ── Dunder ────────────────────────────────────────────────────────────
+        if not self.objects:
+            raise ValueError("FastHerbie needs at least one date and one step.")
 
     def __len__(self) -> int:
+        """Return the number of model files."""
         return len(self.objects)
 
-    def __iter__(self):
+    def __iter__(self) -> Iterator[HerbieModel]:
+        """Go through the model objects."""
         return iter(self.objects)
 
     def __repr__(self) -> str:
-        n = len(self.objects)
-        label_part = f", label={self.label!r}" if self.label else ""
-        return (
-            f"FastHerbie({self.model_cls.MODEL_NAME}, "
-            f"{n} object{'s' if n != 1 else ''}{label_part})"
-        )
+        """Return a short description."""
+        label = f", label={self.label!r}" if self.label else ""
+        return f"FastHerbie({self.model_cls.MODEL_NAME}, {len(self)} files{label})"
 
-    # ── Combined inventory ─────────────────────────────────────────────────
+    # ── Inventory ──────────────────────────────────────────────────────────
 
     def inventory(
         self,
-        search: str | pl.Expr | list[pl.Expr] | None = None,
+        search: Search | None = None,
         *,
+        errors: OnError = "warn",
         max_workers: int = 20,
         verbose: bool = True,
     ) -> pl.DataFrame:
         """
-        Fetch all index files in parallel and return a combined inventory.
+        Read all index files in parallel and return them as one DataFrame.
 
-        Each row in the result represents one GRIB message and includes:
-
-        * ``source``          — full remote URL of the GRIB2 file
-        * ``start_byte``      — byte offset of the message in that file
-        * ``end_byte``        — last byte of the message (``null`` for the
-          last message in each file, which signals "read to EOF")
-        * ``model_init_time`` — model initialization datetime
-        * ``step``            — forecast lead time in hours
-        * All variable/level/forecast columns from the index file
-
-        The ``source`` + ``start_byte`` / ``end_byte`` triple is everything
-        ``download()`` needs to issue a targeted HTTP Range request.
+        Besides the columns of a single inventory it has ``model_init_time``
+        and ``step``. Rows are in the order of the dates and steps.
 
         Parameters
         ----------
         search
-            Filter applied to each object's inventory before concatenation.
-            Accepts the same forms as ``HerbieModel.inventory(search)``:
-            a regex string, a ``pl.Expr``, or a ``list[pl.Expr]``.
+            Same as for a single model object: a search string, a Polars
+            expression, or a list of them.
+        errors
+            What to do if a file cannot be read. ``"warn"`` leaves it out and
+            always says so; ``"raise"`` stops.
         max_workers
-            Number of parallel threads for fetching index files.
+            Maximum simultaneous requests.
         verbose
-            Show a progress bar while fetching.
-
-        Returns
-        -------
-        pl.DataFrame
-            Combined inventory; empty if nothing matched or all fetches failed.
+            Show a progress bar.
         """
-        frames: list[pl.DataFrame] = []
-        errors: list[tuple[HerbieModel, Exception]] = []
-        lock = Lock()
 
-        def _fetch_one(obj: HerbieModel) -> pl.DataFrame | None:
+        def read(model: HerbieModel) -> pl.DataFrame | HerbieError:
             try:
-                df = obj.inventory(search)
-                if df.is_empty():
-                    return None
-                return df.with_columns(
-                    pl.lit(obj.date).cast(pl.Datetime).alias("model_init_time"),
-                    pl.lit(obj.step).cast(pl.Int32).alias("step"),
+                df = model._index_df
+            except HerbieError as error:
+                return error
+            # Set the notices aside; they would be repeated for every file.
+            was_verbose, model.verbose = model.verbose, False
+            try:
+                df = model.inventory(search)
+            finally:
+                model.verbose = was_verbose
+            return df.with_columns(
+                pl.lit(model.date, pl.Datetime("us")).alias("model_init_time"),
+                pl.lit(model.step, pl.Int32).alias("step"),
+            )
+
+        with ThreadPoolExecutor(max_workers=max_workers) as pool:
+            results = list(
+                track(
+                    pool.map(read, self.objects),
+                    description=f"[cyan]Reading {self.model_cls.MODEL_NAME} indexes",
+                    total=len(self),
+                    console=console,
+                    transient=True,
+                    disable=not verbose,
                 )
-            except Exception as exc:
-                with lock:
-                    errors.append((obj, exc))
-                return None
-
-        with Progress(
-            SpinnerColumn(),
-            TextColumn("[progress.description]{task.description}"),
-            BarColumn(),
-            TaskProgressColumn(),
-            console=console,
-            transient=True,
-            disable=not verbose,
-        ) as progress:
-            task = progress.add_task(
-                f"[cyan]Fetching {self.model_cls.MODEL_NAME} "
-                f"inventories ({len(self.objects)} objects)",
-                total=len(self.objects),
             )
-            with ThreadPoolExecutor(max_workers=max_workers) as pool:
-                future_to_obj = {
-                    pool.submit(_fetch_one, obj): obj for obj in self.objects
-                }
-                for future in as_completed(future_to_obj):
-                    result = future.result()
-                    if result is not None:
-                        with lock:
-                            frames.append(result)
-                    progress.update(task, advance=1)
 
-        if errors and verbose:
-            console.print(
-                f"[yellow]⚠  {len(errors)} inventory fetch(es) failed[/yellow]"
+        frames: list[pl.DataFrame] = []
+        failed: list[tuple[HerbieModel, HerbieError]] = []
+        empty: list[HerbieModel] = []
+        for model, result in zip(self.objects, results, strict=True):
+            if isinstance(result, HerbieError):
+                failed.append((model, result))
+            elif result.is_empty():
+                empty.append(model)
+            else:
+                frames.append(result)
+
+        if failed:
+            text = _summary(
+                f"{len(failed)} of {len(self)} files could not be read",
+                [f"{model!r}: {str(e).splitlines()[0]}" for model, e in failed],
             )
-            for obj, exc in errors[:5]:
-                console.print(f"   {obj!r}: [red]{exc}[/red]")
-            if len(errors) > 5:
-                console.print(f"   … and {len(errors) - 5} more")
+            if errors == "raise":
+                raise type(failed[0][1])(text) from failed[0][1]
+            warnings.warn(text, UserWarning, stacklevel=2)
+        if empty and frames:
+            warnings.warn(
+                _summary(
+                    f"{len(empty)} of {len(self)} files have no field that matches "
+                    f"search={search!r}",
+                    [repr(model) for model in empty],
+                ),
+                UserWarning,
+                stacklevel=2,
+            )
+        return pl.concat(frames, how="diagonal_relaxed") if frames else pl.DataFrame()
 
-        if not frames:
-            return pl.DataFrame()
-
-        return pl.concat(frames, how="diagonal")
-
-    # ── Download ──────────────────────────────────────────────────────────
+    # ── Download ───────────────────────────────────────────────────────────
 
     def download(
         self,
-        search: str | pl.Expr | list[pl.Expr] | None = None,
+        search: Search | None = None,
         *,
         dest: Path | str | None = None,
         dest_dir: Path | str | None = None,
-        partition_by: str | list[str] | None = None,
+        partition_by: str | Sequence[str] | None = None,
+        errors: OnError = "warn",
         max_workers: int = 10,
         inventory_workers: int = 20,
         overwrite: bool = False,
         verbose: bool = True,
     ) -> Path | list[Path]:
         """
-        Download matching GRIB messages from all source files in parallel.
-
-        **How it works**
-
-        1. All index files are fetched concurrently (``inventory_workers``
-           threads) to build the combined inventory DataFrame.
-        2. ``search`` is applied to filter down to the messages of interest.
-        3. Consecutive messages from the same source URL are merged into
-           contiguous byte-range groups.
-        4. All range requests are dispatched concurrently
-           (``max_workers`` threads).
-        5. Downloaded fragments are concatenated in deterministic order
-           into the output file(s).
-
-        Output filenames are derived from the ``label`` set at construction
-        time (if any), or auto-generated from the model name and a content
-        hash.  Partition keys are appended with ``__`` as a separator:
-        ``<stem>__<col>=<val>[__<col>=<val>…].grib2``.
+        Download matching fields from every file into one or more GRIB files.
 
         Parameters
         ----------
         search
-            Inventory filter.  ``None`` downloads every message — use with
-            care on large collections.
+            Same as for :meth:`inventory`. None downloads everything, which can
+            be very large.
         dest
-            Explicit output path for the *single-file* (non-partitioned)
-            case.  Ignored when ``partition_by`` is given.
+            Output file. Not possible together with ``partition_by``.
         dest_dir
-            Directory for output file(s).  Defaults to the first object's
-            ``save_dir``.
+            Folder for output files. Default: the ``save_dir`` of the model.
         partition_by
-            Column name(s) by which to split output into separate files.
-            Each unique combination of values gets its own GRIB2 file.
-
-            Useful values:
-
-            - ``"model_init_time"``        — one file per model run
-            - ``"step"``                   — one file per forecast hour
-            - ``["model_init_time","step"]``— one file per (run, step) pair
-            - ``"variable"``               — one file per GRIB variable
-
-        max_workers
-            Concurrent download threads for byte-range fetches.
-        inventory_workers
-            Concurrent threads for fetching index files.
+            Column, or columns, of the inventory. Each combination of values
+            gets its own file. Useful ones are ``"variable"``, ``"level"``,
+            ``"model_init_time"`` and ``"step"``.
+        errors
+            Same as for :meth:`inventory`.
+        max_workers, inventory_workers
+            Maximum simultaneous requests for data and for index files.
         overwrite
-            Re-download files that already exist locally.
+            Download again files that are already here.
         verbose
-            Show progress information.
+            Show progress.
 
         Returns
         -------
-        Path
-            When ``partition_by`` is ``None``: path of the single output.
-        list[Path]
-            When ``partition_by`` is set: one path per partition.
+        Path or list[Path]
+            A list if ``partition_by`` is given.
         """
-        from herbie.v2._download import download_groups as _download_groups
-
-        # ── Resolve output directory ───────────────────────────────────────
-        base_dir = Path(
-            dest_dir
-            if dest_dir is not None
-            else (self.objects[0].save_dir if self.objects else ".")
-        ).expanduser()
-        base_dir.mkdir(parents=True, exist_ok=True)
-
-        # ── Build combined inventory ───────────────────────────────────────
-        if verbose:
-            console.print(
-                f"[bold]FastHerbie[/bold] {self.model_cls.MODEL_NAME} — "
-                f"building combined inventory for {len(self.objects)} object(s)"
-            )
-
-        df = self.inventory(search, max_workers=inventory_workers, verbose=verbose)
-
-        if df.is_empty():
-            raise ValueError(
-                f"No GRIB messages matched search={search!r} across "
-                f"{len(self.objects)} {self.model_cls.MODEL_NAME} object(s).\n"
-                "Call .inventory() without a search filter to see available fields."
-            )
-
-        n_messages = len(df)
-
-        # ── Normalise partition_by ─────────────────────────────────────────
-        if isinstance(partition_by, str):
-            partition_by = [partition_by]
-
-        if partition_by is not None:
-            missing = [c for c in partition_by if c not in df.columns]
-            if missing:
-                raise ValueError(
-                    f"Partition column(s) {missing} not found in the inventory.\n"
-                    f"Available columns: {df.columns}"
-                )
-
-        # ── Single-file download ───────────────────────────────────────────
-        if partition_by is None:
-            out_path = (
-                Path(dest)
-                if dest is not None
-                else base_dir / self._auto_filename(df, search)
-            )
-            if out_path.exists() and not overwrite:
-                if verbose:
-                    console.print(f"[dim]Already exists → {out_path}[/dim]")
-                return out_path
-
-            groups = _create_multi_source_groups(df)
-            if verbose:
-                n_srcs = df["source"].n_unique()
-                console.print(
-                    f"[bold]Downloading[/bold] {n_messages:,} messages "
-                    f"from {n_srcs} source file(s) "
-                    f"→ {len(groups)} range requests "
-                    f"→ [yellow]{out_path.name}[/yellow]"
-                )
-            out = _download_groups(
-                groups, out_path, max_workers=max_workers, verbose=verbose
-            )
-            _maybe_index(out, self.index_fallback_method, verbose)
-            return out
-
-        # ── Partitioned download ───────────────────────────────────────────
-        stem = self._auto_stem(df, search)
-        partitions: list[tuple[tuple, pl.DataFrame]] = []
-        for part_df in df.partition_by(partition_by, maintain_order=True):
-            key_vals = tuple(part_df[0, col] for col in partition_by)
-            partitions.append((key_vals, part_df))
-
-        if verbose:
-            console.print(
-                f"[bold]FastHerbie[/bold] {self.model_cls.MODEL_NAME} — "
-                f"downloading {n_messages:,} messages into "
-                f"{len(partitions)} partition(s) "
-                f"(by: {', '.join(partition_by)})"
-            )
-
-        results: list[Path] = []
-        for key_vals, part_df in partitions:
-            fname = self._partition_filename(stem, key_vals, partition_by)
-            out_path = base_dir / fname
-
-            if out_path.exists() and not overwrite:
-                if verbose:
-                    console.print(f"[dim]Already exists → {fname}[/dim]")
-                results.append(out_path)
-                continue
-
-            groups = _create_multi_source_groups(part_df)
-            n_part = len(part_df)
-            key_label = "  ".join(
-                f"[cyan]{k}[/cyan]=[green]{_fmt_key(v)}[/green]"
-                for k, v in zip(partition_by, key_vals)
-            )
-            if verbose:
-                console.print(
-                    f"  {key_label}  "
-                    f"({n_part:,} msg, {len(groups)} requests) "
-                    f"→ [yellow]{fname}[/yellow]"
-                )
-            out = _download_groups(
-                groups, out_path, max_workers=max_workers, verbose=verbose
-            )
-            _maybe_index(out, self.index_fallback_method, verbose)
-            results.append(out)
-
-        return results
-
-    # ── xarray ────────────────────────────────────────────────────────────
-
-    def xarray(
-        self,
-        search: str | pl.Expr | list[pl.Expr] | None = None,
-        *,
-        dest: Path | str | None = None,
-        dest_dir: Path | str | None = None,
-        partition_by: str | list[str] | None = None,
-        max_workers: int = 10,
-        inventory_workers: int = 20,
-        overwrite: bool = False,
-        remove_grib: bool = True,
-        verbose: bool = True,
-    ):
-        """
-        Download matching GRIB messages and open as ``xarray.Dataset``(s).
-
-        Delegates to ``download()`` for the GRIB acquisition step, then
-        opens each output file with cfgrib.
-
-        Parameters
-        ----------
-        search, dest, dest_dir, partition_by, max_workers, inventory_workers,
-        overwrite, verbose
-            Same as ``download()``.
-        remove_grib
-            If ``True``, delete the downloaded GRIB file(s) after loading
-            into memory (saves disk space when working with subsets).
-
-        Returns
-        -------
-        xr.Dataset
-            When ``partition_by`` is ``None`` and cfgrib produces a single
-            hypercube.
-        list[xr.Dataset]
-            When ``partition_by`` is set, or when cfgrib produces multiple
-            hypercubes.  ``xr.concat`` along ``"time"`` is attempted before
-            falling back to a raw list.
-        """
-        import xarray as xr
-        from herbie.v2._xarray import load_xarray
-
-        paths = self.download(
+        written = self._download(
             search,
             dest=dest,
             dest_dir=dest_dir,
             partition_by=partition_by,
+            errors=errors,
             max_workers=max_workers,
             inventory_workers=inventory_workers,
             overwrite=overwrite,
             verbose=verbose,
         )
+        paths = [path for path, _ in written]
+        return paths[0] if partition_by is None else paths
 
-        single_file = isinstance(paths, Path)
-        path_list: list[Path] = [paths] if single_file else list(paths)
+    def _download(
+        self,
+        search: Search | None,
+        *,
+        dest: Path | str | None,
+        dest_dir: Path | str | None,
+        partition_by: str | Sequence[str] | None,
+        errors: OnError,
+        max_workers: int,
+        inventory_workers: int,
+        overwrite: bool,
+        verbose: bool,
+    ) -> list[tuple[Path, bool]]:
+        """Return ``(path, True if this call made the file)`` for each output."""
+        from herbie.v2._download import download_groups
 
-        datasets = []
-        for path in path_list:
-            try:
-                ds = load_xarray(path)
-                if remove_grib:
-                    if isinstance(ds, list):
-                        ds = [d.load() for d in ds]
-                        for d in ds:
-                            d.close()
-                    else:
-                        ds = ds.load()
-                        ds.close()
-                    path.unlink(missing_ok=True)
-                datasets.append(ds)
-            except Exception as exc:
+        if dest is not None and partition_by is not None:
+            raise ValueError("Use dest_dir, not dest, together with partition_by.")
+
+        df = self.inventory(
+            search, errors=errors, max_workers=inventory_workers, verbose=verbose
+        )
+        if df.is_empty():
+            raise DataNotFoundError(
+                f"No fields matched search={search!r} in {len(self)} "
+                f"{self.model_cls.MODEL_NAME} files. Use .inventory() without a "
+                "search to see what is available."
+            )
+
+        folder = Path(dest_dir or self.objects[0].save_dir).expanduser()
+        stem = self._stem(df, search)
+        outputs: list[tuple[Path, pl.DataFrame]]
+        if partition_by is None:
+            path = Path(dest).expanduser() if dest else folder / f"{stem}.grib2"
+            outputs = [(path, df)]
+        else:
+            columns = (
+                [partition_by] if isinstance(partition_by, str) else list(partition_by)
+            )
+            missing = [c for c in columns if c not in df.columns]
+            if missing:
+                raise ValueError(
+                    f"No column {missing} in the inventory. Available: {df.columns}"
+                )
+            outputs = [
+                (folder / self._partition_filename(stem, part.row(0), columns), rows)
+                for rows in df.partition_by(columns, maintain_order=True)
+                for part in [rows.select(columns)]
+            ]
+            names = [path for path, _ in outputs]
+            if len(set(names)) < len(names):
+                raise ValueError(
+                    f"Values of {columns} are too similar to make file names from."
+                )
+
+        written: list[tuple[Path, bool]] = []
+        for path, rows in outputs:
+            if path.is_file() and not overwrite:
                 if verbose:
-                    console.print(
-                        f"[yellow]⚠  xarray failed for {path.name}: {exc}[/yellow]"
-                    )
-                datasets.append(None)
+                    console.print(f"[dim]Already exists → {path}[/dim]")
+                written.append((path, False))
+                continue
+            groups = create_download_groups(rows)
+            if verbose:
+                console.print(
+                    f"[bold]Downloading[/bold] {rows.height:,} fields from "
+                    f"{rows['source'].n_unique():,} files in {groups.height:,} ranges "
+                    f"→ [yellow]{path.name}[/yellow]"
+                )
+            download_groups(groups, path, max_workers=max_workers, verbose=verbose)
+            self._add_index(path, verbose=verbose)
+            written.append((path, True))
+        return written
 
-        if single_file:
-            return datasets[0]
-
-        valid = [d for d in datasets if d is not None]
-        if not valid:
-            return datasets
-
-        flat: list[xr.Dataset] = []
-        for item in valid:
-            if isinstance(item, xr.DataTree):
-                flat.extend(item.leaves)
-            elif isinstance(item, list):
-                flat.extend(item)
-            else:
-                flat.append(item)
-
+    def _add_index(self, path: Path, *, verbose: bool) -> None:
+        """Write an index next to a new file. The file is fine without one."""
         try:
-            return xr.concat(flat, dim="time")
-        except Exception:
-            return flat
+            generate_local_index(path, self.index_fallback_method, overwrite=True)
+        except (ImportError, OSError, RuntimeError) as error:
+            if verbose:
+                console.print(f"[dim]No index was made for {path.name}: {error}[/dim]")
 
-    # ── Private helpers ───────────────────────────────────────────────────
+    # ── xarray ─────────────────────────────────────────────────────────────
 
-    def _auto_stem(self, df: pl.DataFrame, search: str | pl.Expr | list | None) -> str:
+    def xarray(
+        self,
+        search: Search | None = None,
+        *,
+        engine: Literal["cfgrib", "gribberish"] = "cfgrib",
+        backend_kwargs: dict[str, Any] | None = None,
+        dest: Path | str | None = None,
+        dest_dir: Path | str | None = None,
+        partition_by: str | Sequence[str] | None = None,
+        errors: OnError = "warn",
+        max_workers: int = 10,
+        inventory_workers: int = 20,
+        overwrite: bool = False,
+        remove_grib: bool = True,
+        verbose: bool = True,
+    ) -> xr.Dataset | xr.DataTree | list[xr.Dataset | xr.DataTree]:
         """
-        Return the base filename stem (no extension) for this collection.
+        Download matching fields and open them with xarray.
 
-        Uses ``self.label`` when set; otherwise generates a stable name from
-        the model name, object count, and a short hash of the search
-        expression and source URLs.
+        Parameters
+        ----------
+        engine, backend_kwargs
+            Same as for a single model object.
+        remove_grib
+            Delete files made by this call once they are in memory. Files that
+            were already here, and files placed with ``dest`` or ``dest_dir``,
+            are always kept.
+        search, dest, dest_dir, partition_by, errors, max_workers, \
+inventory_workers, overwrite, verbose
+            Same as for :meth:`download`.
+
+        Returns
+        -------
+        Dataset, DataTree, or a list of them
+            A list, with one item per file, if ``partition_by`` is given.
         """
-        if self.label is not None:
-            return self.label
-        model = self.model_cls.MODEL_NAME
-        n = len(self.objects)
-        sources_str = "|".join(sorted(df["source"].unique().to_list()))
-        key = f"{search!r}|{sources_str}"
-        h = hashlib.blake2b(key.encode(), digest_size=6).hexdigest()
-        return f"{model}__bulk_n{n}__{h}"
+        from herbie.v2 import _xarray
 
-    def _auto_filename(
-        self, df: pl.DataFrame, search: str | pl.Expr | list | None
-    ) -> str:
-        """Single-file output name: ``<stem>.grib2``."""
-        return self._auto_stem(df, search) + ".grib2"
+        written = self._download(
+            search,
+            dest=dest,
+            dest_dir=dest_dir,
+            partition_by=partition_by,
+            errors=errors,
+            max_workers=max_workers,
+            inventory_workers=inventory_workers,
+            overwrite=overwrite,
+            verbose=verbose,
+        )
+        keep = not remove_grib or dest is not None or dest_dir is not None
+
+        opened = []
+        for path, created in written:
+            ds = _xarray.load_xarray(path, engine=engine, backend_kwargs=backend_kwargs)
+            if created and not keep:
+                ds = ds.load()
+                ds.close()
+                for file in (path, *(path.with_name(path.name + s) for s in _INDEXES)):
+                    file.unlink(missing_ok=True)
+            opened.append(ds)
+        return opened[0] if partition_by is None else opened
+
+    # ── File names ─────────────────────────────────────────────────────────
+
+    def _stem(self, df: pl.DataFrame, search: Search | None) -> str:
+        """Return a file name that is unique to the search and the source files."""
+        sources = "|".join(df["source"].unique().sort())
+        key = ("" if search is None else search_key(search)) + "|" + sources
+        code = hashlib.blake2b(key.encode(), digest_size=6).hexdigest()
+        start = self.label or f"{self.model_cls.MODEL_NAME}__bulk_n{len(self)}"
+        return f"{start}__{code}"
 
     @staticmethod
-    def _partition_filename(stem: str, key_vals: tuple, columns: list[str]) -> str:
-        """
-        Build a safe filename from the stem and partition key.
-
-        Example::
-
-            stem     = "hrrr_2m_temp"
-            columns  = ["model_init_time", "step"]
-            key_vals = (datetime(2024, 6, 1, 12), 6)
-            → "hrrr_2m_temp__model_init_time=20240601T12Z__step=6.grib2"
-        """
-        parts = []
-        for col, val in zip(columns, key_vals):
-            val_str = _fmt_key(val)
-            val_str = (
-                val_str.replace(":", "")
-                .replace("/", "-")
-                .replace("\\", "-")
-                .replace(" ", "_")
-            )
-            parts.append(f"{col}={val_str}")
-        return stem + "__" + "__".join(parts) + ".grib2"
+    def _partition_filename(stem: str, values: Sequence, columns: Sequence[str]) -> str:
+        """Return a name such as ``storm__a1b2__variable=TMP__step=6.grib2``."""
+        parts = [
+            f"{column}={_name_part(value)}"
+            for column, value in zip(columns, values, strict=True)
+        ]
+        return "__".join([stem, *parts]) + ".grib2"
 
 
-# ---------------------------------------------------------------------------
-# Formatting helpers
-# ---------------------------------------------------------------------------
+_INDEXES = (".idx", ".index")
 
 
-def _fmt_key(val) -> str:
-    """Format a partition-key value as a compact, human-readable string."""
-    if hasattr(val, "strftime"):
-        return val.strftime("%Y%m%dT%HZ")
-    type_str = type(val).__name__.lower()
-    if "datetime" in type_str or "timestamp" in type_str:
-        try:
-            import pandas as pd
+def _name_part(value: object) -> str:
+    """Return a value as text that is safe in a file name on every system."""
+    if value is None:
+        return "none"
+    if isinstance(value, datetime):
+        return f"{value:%Y%m%dT%H%MZ}"
+    if isinstance(value, timedelta):
+        return f"{value / timedelta(hours=1):g}h"
+    text = str(value).replace(">", "gt").replace("<", "lt")
+    return re.sub(r"[^\w.+=-]+", "_", text).strip("_")
 
-            return pd.Timestamp(val).strftime("%Y%m%dT%HZ")
-        except Exception:
-            pass
-    return str(val)
+
+def _summary(title: str, lines: list[str], limit: int = 5) -> str:
+    """Return a title followed by the first few lines."""
+    shown = [f"  {line}" for line in lines[:limit]]
+    if len(lines) > limit:
+        shown.append(f"  … and {len(lines) - limit} more")
+    return "\n".join([f"{title}:", *shown])

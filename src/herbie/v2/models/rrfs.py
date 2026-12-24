@@ -17,8 +17,7 @@ References
 * https://www.weather.gov/media/notification/pdf_2026/scn26-48_RRFS_and_REFS_Implementation.pdf
 """
 
-import warnings
-from datetime import datetime, timedelta
+from datetime import datetime
 
 from herbie.v2._base import HerbieModel
 from herbie.v2._sources import GribSource
@@ -165,10 +164,6 @@ class RRFS(HerbieModel):
             "nomads": GribSource(f"{nomads_base}/{path}"),
         }
 
-    def get_remote_urls(self) -> dict[str, str]:
-        """Return remote URLs as a plain dict (required by HerbieModel ABC)."""
-        return {k: v.url for k, v in self._build_sources().items()}
-
 
 class RRFSFireWx(HerbieModel):
     """
@@ -235,7 +230,7 @@ class RRFSFireWx(HerbieModel):
         dirpath = f"firewx.{d:%Y%m%d}/{d:%H}"
         path = f"{dirpath}/{fname}"
 
-        idx = [".idx", ".grib2.idx"]
+        idx = [".idx"]
         nomads_base = f"https://nomads.ncep.noaa.gov/pub/data/nccf/com/rrfs/{stage}"
 
         return {
@@ -249,10 +244,6 @@ class RRFSFireWx(HerbieModel):
                 f"https://noaarrfs.blob.core.windows.net/rrfs/{path}", idx
             ),
         }
-
-    def get_remote_urls(self) -> dict[str, str]:
-        """Return remote URLs as a plain dict (required by HerbieModel ABC)."""
-        return {k: v.url for k, v in self._build_sources().items()}
 
 
 class REFS(HerbieModel):
@@ -335,26 +326,9 @@ class REFS(HerbieModel):
 
     INDEX_SUFFIX = [".idx", ".grib2.idx"]
 
-    def __init__(
-        self,
-        date: str | datetime,
-        step: int | str | timedelta = 1,
-        **kwargs,
-    ):
-        super().__init__(date, step=step, **kwargs)
+    FIRST_STEP = 1
 
     def _validate_params(self) -> None:
-        """Validate REFS-specific options and preserve its f000 fallback."""
-        super()._validate_params()
-        if self.params.get("step") == 0:
-            warnings.warn(
-                "REFS does not include step=0, using step=1 instead.",
-                UserWarning,
-                stacklevel=2,
-            )
-            self.params["step"] = 1
-            self.step = 1
-            self.valid_date = self.date + timedelta(hours=1)
         if (
             self.params.get("product") == "ffri"
             and self.params.get("domain") != "conus"
@@ -380,7 +354,7 @@ class REFS(HerbieModel):
         dirpath = f"refs.{d:%Y%m%d}/{d:%H}/ensprod"
         path = f"{dirpath}/{fname}"
 
-        idx = [".idx", ".grib2.idx"]
+        idx = [".idx"]
         nomads_base = f"https://nomads.ncep.noaa.gov/pub/data/nccf/com/refs/{stage}"
 
         return {
@@ -394,7 +368,3 @@ class REFS(HerbieModel):
                 f"https://noaarrfs.blob.core.windows.net/rrfs/{path}", idx
             ),
         }
-
-    def get_remote_urls(self) -> dict[str, str]:
-        """Return remote URLs as a plain dict (required by HerbieModel ABC)."""
-        return {k: v.url for k, v in self._build_sources().items()}

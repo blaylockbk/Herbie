@@ -202,7 +202,7 @@ class HRRR(HerbieModel):
             f"hrrr/{product}/{d:%Y%m%d}/hrrr.t{d:%H}z.wrf{product}f{step:02d}.grib2"
         )
 
-        idx = [".idx", ".grib2.idx"]
+        idx = [".idx"]
         return {
             "aws": GribSource(
                 f"https://noaa-hrrr-bdp-pds.s3.amazonaws.com/{path}", idx
@@ -277,7 +277,7 @@ class HRRRAK(HerbieModel):
             f"hrrr/{product}/{d:%Y%m%d}/hrrr.t{d:%H}z.wrf{product}f{step:02d}.ak.grib2"
         )
 
-        idx = [".idx", ".grib2.idx"]
+        idx = [".idx"]
         return {
             "nomads": GribSource(
                 f"https://nomads.ncep.noaa.gov/pub/data/nccf/com/hrrr/prod/{path}", idx
