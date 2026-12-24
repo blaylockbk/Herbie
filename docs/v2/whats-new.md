@@ -18,23 +18,87 @@ Herbie v2 introduces:
 - improved **Jupyter notebook display**
 - support for **Zarr model sources**
 - more flexible **inventory filtering**
+- templates for **61 models**, checked against the real servers every night
 
+
+# Performance
+
+## Downloads
+
+The same fields, from the same server (HRRR on AWS), with v1 and v2:
+
+```{image} ../_static/benchmarks/downloads-light.svg
+:class: only-light
+:alt: Bar chart of the download times of v1 and v2; the numbers are in the table below
+```
+
+```{image} ../_static/benchmarks/downloads-dark.svg
+:class: only-dark
+:alt: Bar chart of the download times of v1 and v2; the numbers are in the table below
+```
+
+| Task | Size | v1 | v2 | Speed-up |
+|---|--:|--:|--:|--:|
+| One field: 2 m temperature | 1 MB | 1.7 s | 0.95 s | 1.8× |
+| 117 fields: temperature and wind on all pressure levels | 69 MB | 70 s | 12 s | 6.1× |
+| A whole file: HRRR surface fields | 140 MB | 45 s | 33 s | 1.4× |
+| A day: 2 m temperature of 24 runs | 30 MB | 9.1 s | 5.0 s | 1.8× |
+| The index files of 24 runs, as one table | small text files | 8.1 s | 0.48 s | 16.9× |
+
+v2 gains most when there are many pieces to fetch: it asks for several at a time over connections that stay open, while v1 fetches the parts of a file one after the other. For a whole file the internet connection sets the limit, so the gain is smaller. Your numbers will differ.
+
+## Import time
+
+```{image} ../_static/benchmarks/import-light.svg
+:class: only-light
+:alt: Bar chart of import times: v1 0.62 s, v2 0.75 s, v2 alone 0.32 s
+```
+
+```{image} ../_static/benchmarks/import-dark.svg
+:class: only-dark
+:alt: Bar chart of import times: v1 0.62 s, v2 0.75 s, v2 alone 0.32 s
+```
+
+`from herbie.v2 import HRRR` takes 0.75 s, a little longer than `from herbie import Herbie` in v1 (0.62 s), because importing any part of Herbie still loads the whole v1 API first. The v2 API alone would need 0.32 s.
+
+## How this was measured
+
+On 2026-12-24, with Python 3.13.18 on Windows and a home internet connection. Each measurement ran in a new Python process with an empty download folder, v1 and v2 took turns, and both had to return the same number of GRIB messages. Shown are the medians of 3 (117 fields, whole file), 9 (other downloads) and 10 (imports) repeats. To measure on your own computer, get the source code and run:
+
+```bash
+uv run python scripts/benchmark_v1_v2.py
+```
+
+# Supported Models
+
+Herbie v2 has a class for each of these 61 models. `herbie models` lists them in a terminal, and `herbie models gefs` shows every option of one model.
+
+*Runs* are the dates that can be downloaded. NOMADS and the MSC Datamart delete files after a few days; the cloud archives keep them.
+
+```{include} model_table.inc
+```
 
 # Major Changes
 
 ## New Dependencies
 
-Herbie v2 uses additional core dependencies:
+Herbie v2 needs two more packages:
 
 - **Polars** — used instead of Pandas for inventory tables and data manipulation.
   Polars provides better performance and a cleaner expression-based API.
 
 - **Rich** — used to provide improved terminal output, including formatted tables and progress bars.
 
-Polars and Rich are included in a standard installation. The Zarr stack
-remains an optional feature; install it with `pip install herbie-data[zarr]`.
-The optional gribberish xarray engine can be installed with
-`pip install "herbie-data[gribberish]"` (Python 3.12+).
+They are not part of a plain `pip install herbie-data`, which keeps the v1 API and its dependencies as they were. Choose what you need:
+
+| Install | Adds |
+|---|---|
+| `pip install "herbie-data[v2]"` | the v2 API and the new command line |
+| `pip install "herbie-data[v2,cfgrib]"` | xarray with cfgrib |
+| `pip install "herbie-data[v2,gribberish]"` | xarray with gribberish (Python 3.12+) |
+| `pip install "herbie-data[v2,zarr]"` | Zarr stores |
+
+`herbie show-versions` in a terminal, or `herbie.show_versions()` in Python, lists every package with its version, grouped by these extras, and the command that installs what is missing. Please include it when you report a problem.
 
 ---
 
@@ -84,9 +148,18 @@ Herbie now supports a **configuration file** for controlling settings such as:
 - preferred data sources
 - other runtime options
 
-This allows users to customize Herbie behavior without modifying code.
+Write them in `herbie.toml` in the folder you work in, in `~/.config/herbie/herbie.toml` for all your work, or under `[tool.herbie]` in `pyproject.toml`. A section named after a model holds defaults for that model:
 
-Config files are written to `herbie.toml` file in your active directory, or maybe included in the `pyproject.toml` file
+```toml
+save_dir = "~/weather"
+priority = ["aws", "google"]
+
+[gfs]
+product = "pgrb2.0p50"
+step = 12
+```
+
+Arguments given in code always win.
 
 ---
 
@@ -94,9 +167,10 @@ Config files are written to `herbie.toml` file in your active directory, or mayb
 
 The `fxx` parameter has been renamed to **`step`**.
 
-`step` represents the forecast lead time and may be specified as either:
+`step` represents the forecast lead time and may be specified as:
 
-- an integer number of hours
+- a whole number of hours
+- text, such as `"6h"` or `"1 day"`
 - a `timedelta` object
 
 ### Example
