@@ -142,7 +142,7 @@ exclude = [
 ]
 
 [tool.hatch.build.targets.wheel]
-packages = ["src/herbie"]
+packages = ["src/herbie", "src/_herbie_cli"]
 
 
 [tool.ruff]
@@ -176,4 +176,4 @@ markers = [
 herbie-data = { workspace = true }
 
 [project.scripts]
-herbie = "herbie.cli:main"
+herbie = "_herbie_cli:main"

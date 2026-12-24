@@ -91,7 +91,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v6
-      - run: uv run --only-group dev --no-install-project ruff format --check src/herbie/v2 tests/v2
-      - run: uv run --only-group dev --no-install-project ruff check src/herbie/v2 tests/v2
+      - run: uv run --only-group dev --no-install-project ruff format --check src/herbie/v2 src/_herbie_cli tests/v2
+      - run: uv run --only-group dev --no-install-project ruff check src/herbie/v2 src/_herbie_cli tests/v2
       - run: uv sync --extra extras --extra v2 --extra gribberish
-      - run: uv run --no-sync ty check src/herbie/v2
+      - run: uv run --no-sync ty check src/herbie/v2 src/_herbie_cli

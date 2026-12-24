@@ -283,6 +283,11 @@ class GEFS(HerbieModel):
             "default": 0,
             "valid": list(range(31)) + ["avg", "spr"],
             "aliases": {"control": 0, "mean": "avg", "spread": "spr"},
+            "descriptions": {
+                0: "Control run",
+                "avg": "Ensemble mean",
+                "spr": "Ensemble spread",
+            },
         },
     }
 

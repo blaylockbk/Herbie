@@ -5,6 +5,7 @@ work there, and ``herbie.v2`` has to say what to install.
 """
 
 import importlib.util
+import subprocess
 import sys
 
 for name in ("polars", "rich"):
@@ -22,4 +23,15 @@ except ImportError as error:
 else:
     sys.exit("herbie.v2 imported without polars and rich")
 
-print("OK: v1 works and herbie.v2 explains what to install")
+command = subprocess.run(
+    [sys.executable, "-m", "_herbie_cli", "data", "--help"],
+    capture_output=True,
+    text=True,
+    check=False,
+)
+if command.returncode or "--fxx" not in command.stdout:
+    sys.exit(f"The v1 command line tool does not start: {command.stderr}")
+if "herbie-data[v2]" not in command.stderr:
+    sys.exit("The command line tool does not mention the [v2] extra")
+
+print("OK: v1 works, and herbie.v2 and the command explain what to install")

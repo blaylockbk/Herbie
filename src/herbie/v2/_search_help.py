@@ -79,8 +79,8 @@ def search_help(style: str = "wgrib2") -> str:
 
 def print_search_help(style: str = "wgrib2") -> None:
     """Print search help using Rich markup."""
-    from rich.console import Console
     from rich.panel import Panel
 
-    console = Console()
+    from herbie.v2._console import console
+
     console.print(Panel(search_help(style), border_style="dim cyan"))

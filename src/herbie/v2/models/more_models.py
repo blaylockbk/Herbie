@@ -403,7 +403,11 @@ class AIGEFS(HerbieModel):
             "default": 0,
             "valid": [*range(31), "avg", "spr"],
             "aliases": {"control": 0, "mean": "avg", "spread": "spr"},
-            "descriptions": {"avg": "Ensemble mean", "spr": "Ensemble spread"},
+            "descriptions": {
+                0: "Control run",
+                "avg": "Ensemble mean",
+                "spr": "Ensemble spread",
+            },
         },
     }
 

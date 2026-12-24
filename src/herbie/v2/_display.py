@@ -9,17 +9,15 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from rich import box
-from rich.console import Console
 from rich.panel import Panel
 from rich.table import Table
 from rich.text import Text
 
+from herbie.v2._console import console
 from herbie.v2._sources import DirectorySource, GribSource, ZarrSource
 
 if TYPE_CHECKING:
     from herbie.v2._base import HerbieModel
-
-console = Console()
 
 
 def _fmt_size(n: float | None) -> str:

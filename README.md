@@ -213,7 +213,7 @@ ds = H.xarray(":500 mb")  # All 500 mb level data
 
 ### Command Line Interface
 
-Herbie also has a command line interface (CLI) so you can use Herbie right in your terminal.
+Herbie also has a command line interface (CLI) so you can use Herbie right in your terminal. The current command needs the `v2` extra (`pip install 'herbie-data[v2]'`); without it, an older version of the command starts.
 
 ```bash
 # Get the URL for a HRRR surface file from today at 12Z
@@ -226,7 +226,7 @@ herbie download -m gfs --product 0p25 -d 2023-03-15T00:00 -f 24 --subset ":TMP:8
 herbie inventory -m rap -d 2023031512 -f 0
 
 # Download multiple forecast hours for a date range
-herbie download -m hrrr -d 2023-03-15T00:00 2023-03-15T06:00 -f 1 3 6 --subset ":UGRD:10 m:"
+herbie download -m hrrr -d 2023-03-15T00:00 2023-03-15T06:00 -f 1 3 6 --subset ":UGRD:10 m"
 
 # Specify custom source priority (check only Google)
 herbie data -m hrrr -d 2023-03-15 -f 0 -p google

@@ -46,10 +46,10 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal
 
 import polars as pl
-from rich.console import Console
 from rich.progress import track
 
 from herbie.v2._base import HerbieModel
+from herbie.v2._console import console
 from herbie.v2._errors import DataNotFoundError, HerbieError
 from herbie.v2._inventory import (
     Search,
@@ -63,7 +63,6 @@ from herbie.v2._typing import DateLike, StepLike
 if TYPE_CHECKING:
     import xarray as xr
 
-console = Console()
 
 OnError = Literal["warn", "raise"]
 

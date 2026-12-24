@@ -18,7 +18,6 @@ from pathlib import Path
 from threading import Event
 
 import polars as pl
-from rich.console import Console
 from rich.progress import (
     BarColumn,
     DownloadColumn,
@@ -30,9 +29,8 @@ from rich.progress import (
 )
 
 from herbie.v2 import _http
+from herbie.v2._console import console
 from herbie.v2._errors import DownloadError, SourceUnavailableError
-
-console = Console()
 
 CHUNK = 256 * 1024
 """Bytes read at a time."""

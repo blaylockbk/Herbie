@@ -37,11 +37,11 @@ from urllib.parse import urlparse
 
 import polars as pl
 from rich import box
-from rich.console import Console
 from rich.table import Table
 
 from herbie.v2 import _http
 from herbie.v2._config import settings_for
+from herbie.v2._console import console
 from herbie.v2._errors import DataNotFoundError, SourceUnavailableError
 from herbie.v2._inventory import (
     Search,
@@ -70,7 +70,6 @@ if TYPE_CHECKING:
     import xarray as xr
     from rich.panel import Panel
 
-console = Console()
 
 _NOT_CHECKED = _http.Check("unknown", detail="not checked")
 
