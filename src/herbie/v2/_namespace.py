@@ -31,9 +31,13 @@ class Herbie:
         AIGEFS,
         AIGFS,
         CFS,
+        CMCE,
+        FENS,
+        GALWEM,
         GDAS,
         GDPS,
         GEFS,
+        GEFS_BC,
         GFS,
         HAFSA,
         HAFSB,
@@ -44,6 +48,7 @@ class Herbie:
         HRRR,
         HRRRAK,
         IFS,
+        NAEFS,
         NAM,
         NAVGEM,
         NAVGEM_GODAE,
@@ -55,8 +60,15 @@ class Herbie:
         RRFS,
         RTMA,
         RTMA_AK,
+        RTMA_RU,
         URMA,
+        CORe,
+        FourCastNetGFS,
+        GDASWave,
+        GEFSReforecast,
+        GEFSWaveReforecast,
         GFSWave,
+        GraphCastGFS,
         RAPHistorical,
         RRFSFireWx,
     )
@@ -71,9 +83,10 @@ class Herbie:
         )
 
     def __class_getitem__(cls, name: str) -> type[HerbieModel]:
-        """Return a model by name, in any letter case."""
+        """Return a model by name, in any letter case and with or without ``_``."""
+        plain = name.lower().replace("_", "")
         for known in cls.available_models():
-            if known.lower() == name.lower():
+            if known.lower().replace("_", "") == plain:
                 return getattr(cls, known)
         raise KeyError(
             f"No model is named {name!r}. Available: {', '.join(cls.available_models())}"

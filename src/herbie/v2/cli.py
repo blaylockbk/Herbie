@@ -55,8 +55,12 @@ Examples:
 # v1 names that are written differently in v2, or are an option there.
 OLD_NAMES: dict[str, tuple[str, dict[str, str]]] = {
     "ecmwf": ("IFS", {}),
+    "graphcast": ("GraphCastGFS", {}),
     "navgemnomads": ("NAVGEM", {}),
     "rapncei": ("RAPHistorical", {}),
+    "rtmagu": ("RTMA", {"domain": "guam"}),
+    "rtmahi": ("RTMA", {"domain": "hawaii"}),
+    "rtmapr": ("RTMA", {"domain": "puertorico"}),
     "urmaak": ("URMA", {"domain": "alaska"}),
     "urmahi": ("URMA", {"domain": "hawaii"}),
     "urmapr": ("URMA", {"domain": "puertorico"}),

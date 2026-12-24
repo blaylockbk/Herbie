@@ -42,6 +42,7 @@ def test_every_template_is_listed():
 def test_models_can_be_looked_up_in_any_letter_case():
     """``Herbie["hrrr"]`` works, and a wrong name lists the right ones."""
     assert Herbie["hrrr"] is Herbie.HRRR
+    assert Herbie["gfs_wave"] is Herbie.GFSWave
     with pytest.raises(KeyError, match="HRRR"):
         Herbie["hrr"]
 

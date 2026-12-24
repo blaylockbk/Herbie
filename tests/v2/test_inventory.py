@@ -82,6 +82,18 @@ def test_submessages_share_one_byte_range():
     assert pair["end_byte"][0] == following - 1
 
 
+def test_parameters_given_by_number_are_named():
+    """The Navy's index has numbers; those of the centre itself stay numbers."""
+    own = "var discipline=0 center=58 local_table=1 parmcat=1 parm=225"
+    raw = (
+        "1:0:d=2026122300:var discipline=0 master_table=34 parmcat=0 parm=0:10 mb:6\n"
+        f"2:100:d=2026122300:{own}:surface:6 hour fcst:\n"
+        "3:200:d=2026122300:var discipline=0 master_table=2 parmcat=7 parm=206:sfc:6\n"
+    )
+    names = read_index(StringIO(raw), source_url="x")["variable"].to_list()
+    assert names == ["TMP", own, raw.splitlines()[2].split(":")[3]]
+
+
 def test_requesting_one_submessage_fetches_the_message_once():
     """Sub-messages collapse to a single range, never an empty one."""
     df = load("rap_awp130pgrb_f06.idx").filter(pl.col("grib_message") == 12)

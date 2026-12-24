@@ -16,8 +16,8 @@ A model subclass must define ``MODEL_NAME``, ``MODEL_DESCRIPTION``, ``PARAMS``
 and ``_build_sources()``, and should have an ``__init__`` that names its options
 so that editors can suggest them. It may define ``MODEL_WEBSITES`` (links shown
 in notebooks), ``ZARR_SOURCES``, ``_validate_params()``, and what is known about
-its schedule: ``CYCLES``, ``STEPS``, ``FIRST_RUN``, ``LAST_RUN`` and
-``REPLACED_BY``. The schedule explains why a file was not found; it never stops
+its schedule: ``CYCLES``, ``MINUTES``, ``STEPS``, ``FIRST_RUN``, ``LAST_RUN``
+and ``REPLACED_BY``. The schedule explains why a file was not found; it never stops
 anyone from trying, so an outdated value does no harm.
 """
 
@@ -140,6 +140,8 @@ class HerbieModel(ABC):
     """First lead time the model ever has."""
     CYCLES: ClassVar[Sequence[int]] = range(24)
     """Hours of the day (UTC) at which the model runs."""
+    MINUTES: ClassVar[Sequence[int]] = (0,)
+    """Minutes of these hours at which it runs."""
     STEPS: ClassVar[Sequence[int] | None] = None
     """Lead times it has, if they are always the same; see also ``_steps()``."""
     FIRST_RUN: ClassVar[datetime | None] = None
@@ -229,6 +231,26 @@ class HerbieModel(ABC):
         return list(self._cycles())
 
     @property
+    def minutes(self) -> list[int]:
+        """Minutes of these hours at which the model makes this product."""
+        return list(self._minutes())
+
+    @property
+    def run_times(self) -> str:
+        """When the model runs, in words."""
+        minutes = " and ".join(f":{minute:02d}" for minute in self.minutes)
+        if len(self.cycles) == 24:
+            if self.minutes == [0]:
+                return "every hour"
+            if self.minutes == [0, 15, 30, 45]:
+                return "every 15 minutes"
+            return f"every hour at {minutes}"
+        if self.minutes == [0]:
+            return "at " + ", ".join(f"{hour:02d}" for hour in self.cycles) + " UTC"
+        times = [f"{h:02d}:{m:02d}" for h in self.cycles for m in self.minutes]
+        return "at " + ", ".join(times) + " UTC"
+
+    @property
     def steps(self) -> list[int] | None:
         """Lead times this run normally has, or None if that is not known."""
         steps = self._steps()
@@ -237,6 +259,10 @@ class HerbieModel(ABC):
     def _cycles(self) -> Sequence[int]:
         """Override this if the run hours depend on the product."""
         return self.CYCLES
+
+    def _minutes(self) -> Sequence[int]:
+        """Override this if the run minutes depend on the product."""
+        return self.MINUTES
 
     def _steps(self) -> Sequence[int] | None:
         """Override this if the lead times depend on the run or the product."""
@@ -249,10 +275,8 @@ class HerbieModel(ABC):
         reasons = []
         if run > now:
             reasons.append(f"The run {run:%Y-%m-%d %H:%M} UTC is in the future.")
-        if run.hour not in self.cycles or run.minute:
-            hours = ", ".join(f"{hour:02d}" for hour in self.cycles)
-            when = "every hour" if len(self.cycles) == 24 else f"at {hours} UTC"
-            reasons.append(f"{name} runs {when}, not at {run:%H:%M}.")
+        if run.hour not in self.cycles or run.minute not in self.minutes:
+            reasons.append(f"{name} runs {self.run_times}, not at {run:%H:%M}.")
         if steps is not None and self.step not in steps:
             reasons.append(
                 f"This {name} run normally has steps {spans(steps)}, not {self.step}."
@@ -296,14 +320,22 @@ class HerbieModel(ABC):
         >>> H = GFS.latest(step=24, product="pgrb2.0p50")
         """
         now = datetime.now(UTC).replace(tzinfo=None)
-        run = now.replace(minute=0, second=0, microsecond=0)
+        hour = now.replace(minute=0, second=0, microsecond=0)
         oldest = now - parse_duration(look_back)
+        hours = (now - oldest) // timedelta(hours=1) + 1
+        runs = (
+            hour - timedelta(hours=back) + timedelta(minutes=minute)
+            for back in range(hours + 1)
+            for minute in sorted(cls.MINUTES, reverse=True)
+        )
         unsure: list[str] = []
-        while run >= oldest:
+        for run in runs:
+            if not oldest <= run <= now:
+                continue
             model = cls(run, step, **options)
-            run -= timedelta(hours=1)
+            wrong_time = run.hour not in model.cycles or run.minute not in model.minutes
             wrong_step = model.steps is not None and model.step not in model.steps
-            if model.date.hour not in model.cycles or wrong_step:
+            if wrong_time or wrong_step:
                 continue
             if model:
                 if unsure:
@@ -566,7 +598,8 @@ class HerbieModel(ABC):
         ``priority``.
         """
         main = next(iter(self._all_sources.values()))
-        path = self.save_dir / urlparse(main.url).path.strip("/")
+        # Windows does not allow a colon, which a few archives have in their names.
+        path = self.save_dir / urlparse(main.url).path.strip("/").replace(":", "-")
         if isinstance(main, DirectorySource):
             # The source is a folder of one-field files, joined into one file.
             path /= f"{self.MODEL_NAME}.{self.date:%Y%m%d%H}.f{self.step:03d}.grib2"

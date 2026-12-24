@@ -269,8 +269,7 @@ def _common_options(model: HerbieModel) -> tuple[OptionView, ...]:
 
 
 def _schedule(model: HerbieModel) -> tuple[tuple[str, str], ...]:
-    hours = ", ".join(f"{hour:02d}" for hour in model.cycles)
-    rows = [("Runs", "every hour" if len(model.cycles) == 24 else f"{hours} UTC")]
+    rows = [("Runs", model.run_times.removeprefix("at "))]
     if model.steps == [0]:
         rows.append(("Lead times", "none, this is an analysis"))
     elif model.steps:

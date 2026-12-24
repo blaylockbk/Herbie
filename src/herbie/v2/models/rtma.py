@@ -14,10 +14,9 @@ from herbie.v2._typing import Common, DateLike, StepLike
 
 class RTMA(HerbieModel):
     """
-    CONUS Real-Time Mesoscale Analysis (RTMA).
+    Real-Time Mesoscale Analysis (RTMA).
 
-    High-resolution (2.5-km) hourly analysis of surface conditions
-    over the CONUS.
+    High-resolution hourly analysis of surface conditions over the US.
 
     Parameters
     ----------
@@ -29,11 +28,19 @@ class RTMA(HerbieModel):
         ``'anl'``  2D variational analysis.
         ``'err'``  Analysis forecast error.
         ``'ges'``  First-guess (short forecast).
-        ``'pcp'``  Precipitation field.
-        ``'rqi'``  Radar quality index, for the precipitation.
+        ``'pcp'``  Precipitation field; only CONUS.
+        ``'rqi'``  Radar quality index, for the precipitation; only CONUS.
 
         Aliases: ``analysis→anl``, ``error→err``, ``forecast→ges``,
         ``guess→ges``, ``precipitation→pcp``.
+    domain : str, default 'conus'
+        Analysis domain: ``'conus'``, ``'alaska'``, ``'hawaii'``, ``'guam'``
+        or ``'puertorico'``.
+
+    See Also
+    --------
+    RTMA_RU : The same for CONUS, every 15 minutes.
+    URMA : The same, six hours later, with more observations.
 
     References
     ----------
@@ -42,7 +49,7 @@ class RTMA(HerbieModel):
     """
 
     MODEL_NAME = "RTMA"
-    MODEL_DESCRIPTION = "CONUS Real-Time Mesoscale Analysis"
+    MODEL_DESCRIPTION = "Real-Time Mesoscale Analysis"
     MODEL_WEBSITES = {
         "NCEP products": "https://www.nco.ncep.noaa.gov/pmb/products/rtma/",
         "NCEP model page": "https://www.emc.ncep.noaa.gov/emc/pages/numerical_forecast_systems/rtma.php",
@@ -67,8 +74,19 @@ class RTMA(HerbieModel):
                 "anl": "2D variational analysis",
                 "err": "Analysis forecast error",
                 "ges": "First-guess (short forecast)",
-                "pcp": "Precipitation field",
-                "rqi": "Radar quality index, for the precipitation",
+                "pcp": "Precipitation field; only CONUS",
+                "rqi": "Radar quality index, for the precipitation; only CONUS",
+            },
+        },
+        "domain": {
+            "default": "conus",
+            "valid": ["conus", "alaska", "hawaii", "guam", "puertorico"],
+            "descriptions": {
+                "conus": "Continental US (2.5 km)",
+                "alaska": "Alaska (3 km)",
+                "hawaii": "Hawaii (2.5 km)",
+                "guam": "Guam (2.5 km)",
+                "puertorico": "Puerto Rico (1.25 km)",
             },
         },
     }
@@ -91,18 +109,104 @@ class RTMA(HerbieModel):
             "precipitation",
         ]
         | None = None,
+        domain: Literal["conus", "alaska", "hawaii", "guam", "puertorico"]
+        | None = None,
+        **common: Unpack[Common],
+    ) -> None:
+        super().__init__(date, step, product=product, domain=domain, **common)
+
+    _PREFIX = {
+        "conus": "rtma2p5",
+        "alaska": "akrtma",
+        "hawaii": "hirtma",
+        "guam": "gurtma",
+        "puertorico": "prrtma",
+    }
+
+    def _validate_params(self) -> None:
+        product, domain = self.params["product"], self.params["domain"]
+        if product in ("pcp", "rqi") and domain != "conus":
+            raise ValueError(
+                f"RTMA product={product!r} is not available for {domain!r}, "
+                "only for domain='conus'."
+            )
+
+    def _build_sources(self) -> Mapping[str, Source]:
+        d, product = self.date, self.params["product"]
+        domain = self.params["domain"]
+        prefix = self._PREFIX[domain]
+        ending = {"conus": ".grb2_wexp", "alaska": "_3p0.grb2"}.get(domain, ".grb2")
+        name = {
+            "pcp": f"rtma2p5.{d:%Y%m%d%H}.pcp.184.grb2",
+            "rqi": f"rqirtma.{d:%Y%m%d%H}.grb2",
+        }.get(product, f"{prefix}.t{d:%H}z.2dvar{product}_ndfd{ending}")
+        return mirrors(
+            f"{prefix}.{d:%Y%m%d}/{name}",
+            {
+                "aws": aws("noaa-rtma-pds"),
+                "nomads": f"{NOMADS}/rtma/prod",
+            },
+        )
+
+
+class RTMA_RU(HerbieModel):
+    """
+    Rapidly updated Real-Time Mesoscale Analysis (RTMA-RU).
+
+    Analysis of surface conditions over the CONUS every 15 minutes.
+
+    Parameters
+    ----------
+    date : str or datetime
+        Analysis valid datetime (UTC), on a quarter of an hour.
+    product : {'anl', 'ges'}, default 'anl'
+        Analysis, or the first guess it started from.
+
+    Examples
+    --------
+    >>> H = RTMA_RU("2026-12-22 12:15")
+    >>> RTMA_RU.latest()
+
+    References
+    ----------
+    * https://www.nco.ncep.noaa.gov/pmb/products/rtma/
+    * https://registry.opendata.aws/noaa-rtma/
+    """
+
+    MODEL_NAME = "RTMA_RU"
+    MODEL_DESCRIPTION = "Real-Time Mesoscale Analysis every 15 minutes"
+    MODEL_WEBSITES = RTMA.MODEL_WEBSITES
+
+    MINUTES = (0, 15, 30, 45)
+    STEPS = [0]
+    FIRST_RUN = datetime(2017, 12, 13)
+
+    PARAMS = {
+        "product": {
+            "default": "anl",
+            "valid": ["anl", "ges"],
+            "aliases": {"analysis": "anl", "forecast": "ges", "guess": "ges"},
+            "descriptions": {
+                "anl": "2D variational analysis",
+                "ges": "First guess (short forecast)",
+            },
+        },
+    }
+
+    def __init__(
+        self,
+        date: DateLike,
+        step: StepLike = None,
+        *,
+        product: Literal["anl", "ges", "analysis", "forecast", "guess"] | None = None,
         **common: Unpack[Common],
     ) -> None:
         super().__init__(date, step, product=product, **common)
 
     def _build_sources(self) -> Mapping[str, Source]:
         d, product = self.date, self.params["product"]
-        name = {
-            "pcp": f"rtma2p5.{d:%Y%m%d%H}.pcp.184.grb2",
-            "rqi": f"rqirtma.{d:%Y%m%d%H}.grb2",
-        }.get(product, f"rtma2p5.t{d:%H}z.2dvar{product}_ndfd.grb2_wexp")
         return mirrors(
-            f"rtma2p5.{d:%Y%m%d}/{name}",
+            f"rtma2p5_ru.{d:%Y%m%d}/rtma2p5_ru.t{d:%H%M}z.2dvar{product}_ndfd.grb2",
             {
                 "aws": aws("noaa-rtma-pds"),
                 "nomads": f"{NOMADS}/rtma/prod",
@@ -111,7 +215,7 @@ class RTMA(HerbieModel):
 
 
 class RTMA_AK(HerbieModel):
-    """Alaska Real-Time Mesoscale Analysis."""
+    """Alaska Real-Time Mesoscale Analysis, the same as ``RTMA(domain="alaska")``."""
 
     MODEL_NAME = "RTMA_AK"
     MODEL_DESCRIPTION = "Alaska Real-Time Mesoscale Analysis"

@@ -10,8 +10,12 @@ from herbie.v2 import (
     AIFS,
     AIGEFS,
     CFS,
+    CMCE,
+    FENS,
+    GALWEM,
     GDPS,
     GEFS,
+    GEFS_BC,
     GFS,
     HAFSA,
     HAFSB,
@@ -19,14 +23,22 @@ from herbie.v2 import (
     HIRESW,
     HRDPS,
     IFS,
+    NAEFS,
     NAM,
     NAVGEM,
     NBM,
     RDPS,
     RRFS,
     RTMA,
+    RTMA_RU,
     URMA,
+    CORe,
+    FourCastNetGFS,
+    GDASWave,
+    GEFSReforecast,
+    GEFSWaveReforecast,
     GFSWave,
+    GraphCastGFS,
     RAPHistorical,
 )
 
@@ -217,6 +229,87 @@ def test_hgefs_index_name():
             AIFS(RUN, product="enfo-ep"),
             "/aifs-ens/0p25/enfo/20261222120000-240h-enfo-ep.grib2",
         ),
+        (
+            GDASWave(RUN, step=6, product="arctic"),
+            "/gdas.20261222/12/wave/gridded/gdaswave.t12z.arctic.9km.f006.grib2",
+        ),
+        (
+            GEFSReforecast("2017-08-23", variable="apcp_sfc", days="10-35", member=10),
+            "/reforecast/2017/2017082300/p10/Days:10-35/apcp_sfc_2017082300_p10.grib2",
+        ),
+        (
+            GraphCastGFS("2024-06-15"),
+            "/00/forecasts_13_levels/graphcastgfs.t00z.pgrb2.0p25.f006",
+        ),
+        (
+            FourCastNetGFS("2026-02-01"),
+            "/fcngfs.20260201/00/fcngfs.t00z.pgrb2.0p25.f000",
+        ),
+        (
+            NAEFS(RUN, member="10pt"),
+            "/naefs.20261222/12/pgrb2ap5_bc/naefs_ge10pt.t12z.pgrb2a.0p50_bcf003",
+        ),
+        (
+            NAEFS(RUN, member="mean", grid="conus"),
+            "/12/ndgd_gb2/naefs.t12z.geavg.f003.conus_ext_2p5.grib2",
+        ),
+        (
+            NAEFS(RUN, product="efi"),
+            "/pgrb2ap5_an/naefs_geefi.t12z.pgrb2a.0p50_bcf003",
+        ),
+        (
+            GEFS_BC(RUN, step=6, member=7),
+            "/gefs.20261222/12/pgrb2ap5_bc/gep07.t12z.pgrb2a.0p50_bcf006",
+        ),
+        (
+            GEFS_BC(RUN, product="pqpf_24h", grid="conus"),
+            "/ndgd_prcp_gb2/gepqpf.t12z.ndgd2p5_conus.24hf024.gb2",
+        ),
+        (
+            GEFS_BC(RUN, product="qpf_06h"),
+            "/prcp_bc_gb2/geprcp.t12z.pgrb2a.0p50.bc_06hf006",
+        ),
+        (
+            CMCE(RUN, step=6),
+            "/cmce.20261222/12/pgrb2ap5/cmc_gec00.t12z.pgrb2a.0p50.f006",
+        ),
+        (
+            CMCE(RUN, step=6, product="bc", member=3),
+            "/2026122212_CMC_naefsbc_hr_latlon0p5x0p5_P006_003.grib2",
+        ),
+        (
+            FENS(RUN, step=6, member=3),
+            "/pgrb2ap5/ENSEMBLE.halfDegree.MET.fcst_et003.006.2026122212",
+        ),
+        (
+            FENS(RUN, step=6, grid="1p00"),
+            "/pgrb2a/ENSEMBLE.MET.fcst_et000.006.2026122212",
+        ),
+        (GALWEM(RUN, step=6), "/557ww.20261222/GLOBAL.grib2.2026122212.0006"),
+        (
+            CORe("2026-12-22 03:00"),
+            "/core.20261222/00/post/nceppost/core.t03z.pgb.ensmean.anl.grib2",
+        ),
+        (
+            CORe("2026-12-22", product="flx", member=12),
+            "/core.20261221/18/post/flx/core.t00z.flx.mem012.grib2",
+        ),
+        (
+            CORe("2026-12-22 06:00", product="spgb", member="stats"),
+            "/core.20261222/00/post/spost_stats/core.t06z.spgb.ensstats.grib2",
+        ),
+        (
+            RTMA(RUN, domain="puertorico"),
+            "/prrtma.20261222/prrtma.t12z.2dvaranl_ndfd.grb2",
+        ),
+        (
+            RTMA(RUN, domain="alaska"),
+            "/akrtma.20261222/akrtma.t12z.2dvaranl_ndfd_3p0.grb2",
+        ),
+        (
+            RTMA_RU("2026-12-22 12:15"),
+            "/rtma2p5_ru.20261222/rtma2p5_ru.t1215z.2dvaranl_ndfd.grb2",
+        ),
         (GDPS(RUN, step=6), "/20261222/WXO-DD/model_gdps/15km/12/006/"),
         (RDPS(RUN, step=6), "/20261222/WXO-DD/model_rdps/10km/12/006/"),
         (HRDPS(RUN, step=6), "/WXO-DD/model_hrdps/continental/2.5km/12/006/"),
@@ -287,3 +380,37 @@ def test_files_without_an_index_say_what_to_do(tmp_path):
     model = NAVGEM(RUN, save_dir=tmp_path)
     assert "No index is published" in model._repr_html_()
     assert "H.contents()" in model._repr_html_()
+
+
+def test_reforecast_files_can_be_saved_and_indexed(tmp_path):
+    """Windows allows no colon in a name, and the wave index replaces ``.grib2``."""
+    model = GEFSReforecast("2017-08-22", save_dir=tmp_path)
+    assert "Days:1-10" in model.SOURCES["aws"].url
+    assert ":" not in str(model.local_path.relative_to(tmp_path))
+    source = GEFSWaveReforecast("2010-01-05 03:00").SOURCES["aws"]
+    assert source.index_urls == [source.url.replace(".grib2", ".idx")]
+
+
+@pytest.mark.parametrize(
+    ("model", "options", "reason"),
+    [
+        (NAEFS, {"product": "an", "grid": "conus"}, "regional grids"),
+        (GEFS_BC, {"grid": "alaska"}, "only has statistics"),
+        (GEFS_BC, {"product": "an", "member": "spr"}, "no member='spr'"),
+        (GEFS_BC, {"product": "qpf_06h", "grid": "alaska"}, "no grid='alaska'"),
+        (CMCE, {"product": "bc", "member": "avg"}, "only 0–20"),
+        (CORe, {"member": 4}, "product='spgb'"),
+        (RTMA, {"product": "pcp", "domain": "guam"}, "only for domain='conus'"),
+    ],
+)
+def test_combinations_that_do_not_exist(model, options, reason):
+    """They are refused at once, with what does exist."""
+    with pytest.raises(ValueError, match=reason):
+        model(RUN, **options)
+
+
+def test_reforecasts_go_further_on_wednesdays():
+    """A missing file is explained by the day of the week."""
+    tuesday = GEFSReforecast("2017-08-22", days="10-35", member=7)
+    assert len(tuesday._reasons()) == 2
+    assert not GEFSReforecast("2017-08-23", days="10-35", member=7)._reasons()

@@ -612,14 +612,47 @@ class GFSWave(HerbieModel):
     ) -> None:
         super().__init__(date, step, product=product, **common)
 
+    _SYSTEM = "gfs"
+
     def _build_sources(self) -> Mapping[str, Source]:
         d = self.date
-        name = f"gfswave.t{d:%H}z.{self.params['product']}.f{self.step:03d}.grib2"
+        name = (
+            f"{self._SYSTEM}wave.t{d:%H}z.{self.params['product']}."
+            f"f{self.step:03d}.grib2"
+        )
         return mirrors(
-            f"gfs.{d:%Y%m%d/%H}/wave/gridded/{name}",
+            f"{self._SYSTEM}.{d:%Y%m%d/%H}/wave/gridded/{name}",
             {
                 "aws": aws("noaa-gfs-bdp-pds"),
                 "nomads": f"{NOMADS}/gfs/prod",
                 "ftpprd": f"{FTPPRD}/gfs/prod",
             },
         )
+
+
+class GDASWave(GFSWave):
+    """
+    Waves of the Global Data Assimilation System (GDAS).
+
+    Like ``GFSWave``, but made later, with more observations, and only nine
+    hours of forecast.
+
+    Parameters
+    ----------
+    date : str or datetime
+        Model initialization datetime (UTC); 00, 06, 12 or 18 UTC.
+    step : int, default 0
+        Forecast lead time in hours (0–9).
+    product : str, default ``'global.0p16'``
+        Domain and grid, the same as for ``GFSWave``.
+
+    References
+    ----------
+    * https://www.nco.ncep.noaa.gov/pmb/products/wave/
+    * https://polar.ncep.noaa.gov/waves/
+    """
+
+    MODEL_NAME = "GDASWave"
+    MODEL_DESCRIPTION = "Global wave analysis of GDAS"
+    STEPS = range(10)
+    _SYSTEM = "gdas"

@@ -127,6 +127,10 @@ def _read_wgrib2(raw: str, source_url: str) -> pl.DataFrame:
     )
     if df["submessage"].null_count() == df.height:
         df = df.drop("submessage")
+    unnamed = df["variable"].drop_nulls().unique()
+    df = df.with_columns(
+        pl.col("variable").replace({text: _named(text) for text in unnamed})
+    )
 
     # Fields in one message share its first byte, so the message ends where the
     # next *different* first byte begins.
@@ -134,6 +138,25 @@ def _read_wgrib2(raw: str, source_url: str) -> pl.DataFrame:
     ends = starts.with_columns((pl.col("start_byte").shift(-1) - 1).alias("end_byte"))
     df = df.join(ends, on="start_byte", how="left", maintain_order="left")
     return _tidy(df.drop("number", "time"))
+
+
+_INTERNATIONAL = re.compile(
+    r"var discipline=(\d+) master_table=\d+ parmcat=(\d+) parm=(\d+)"
+)
+
+
+def _named(variable: str) -> str:
+    """
+    Name a parameter that wgrib2 only gave by its numbers.
+
+    It does so for all parameters if a centre, such as the US Navy, wrote a table
+    version that wgrib2 does not know. Numbers below 192 mean the same in every
+    version; the others belong to the centre and are left as they are.
+    """
+    match = _INTERNATIONAL.fullmatch(variable)
+    if match is None or int(match[3]) >= 192:
+        return variable
+    return _abbreviations().get("-".join(match.groups()), variable)
 
 
 def _read_eccodes(raw: str, source_url: str) -> pl.DataFrame:

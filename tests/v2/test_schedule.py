@@ -12,6 +12,7 @@ from herbie.v2 import (
     HRRR,
     NAM,
     RTMA,
+    RTMA_RU,
     URMA,
     DataNotFoundError,
     SourceUnavailableError,
@@ -128,6 +129,17 @@ def test_latest_only_asks_runs_that_have_the_step(servers):
     """Only four HRRR runs a day reach 48 hours."""
     servers.answer = lambda url: "found"
     assert HRRR.latest(step=48).date.hour % 6 == 0
+
+
+def test_models_that_run_every_quarter_of_an_hour(servers):
+    """Other minutes than :00 are found, and a wrong minute is explained."""
+    servers.answer = lambda url: "found"
+    model = RTMA_RU.latest(verbose=False)
+    assert timedelta(0) <= _now() - model.date < timedelta(minutes=16)
+    assert not RTMA_RU("2026-12-22 12:45")._reasons()
+    [reason] = RTMA_RU("2026-12-22 12:40")._reasons()
+    assert "every 15 minutes, not at 12:40" in reason
+    assert "every hour, not at 12:15" in HRRR("2026-12-22 12:15")._reasons()[0]
 
 
 def test_latest_reports_servers_that_did_not_answer(servers):

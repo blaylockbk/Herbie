@@ -179,12 +179,10 @@ def test_models_that_only_v1_has(monkeypatch, capsys):
     """The command is passed on, in a form that v1 understands."""
     seen = []
     monkeypatch.setattr("herbie.cli.main", lambda: seen.append(sys.argv[1:]))
-    line = ["data", "-m", "gefs_reforecast", "-d", "2019122200", "--step", "6"]
+    line = ["data", "-m", "geps", "-d", "2019122200", "--step", "6"]
     monkeypatch.setattr(sys, "argv", ["herbie", *line])
     assert cli.main() == 0
-    assert seen == [
-        ["data", "-m", "gefs_reforecast", "-d", "2019-12-22T00:00", "--fxx", "6"]
-    ]
+    assert seen == [["data", "-m", "geps", "-d", "2019-12-22T00:00", "--fxx", "6"]]
     assert "only in Herbie v1" in capsys.readouterr().err
 
 
