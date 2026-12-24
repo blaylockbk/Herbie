@@ -19,7 +19,12 @@ from importlib.util import find_spec
 def main() -> None:
     """Run the newest command line tool that can work here."""
     with contextlib.redirect_stdout(sys.stderr):
-        import herbie  # noqa: F401
+        import herbie
+
+    # Most useful when something is missing, so it must not need anything.
+    if sys.argv[1:] in (["show-versions"], ["--show-versions"], ["--show_versions"]):
+        herbie.show_versions()
+        return
 
     if all(find_spec(name) for name in ("polars", "rich")):
         from herbie.v2.cli import main as run

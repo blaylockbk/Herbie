@@ -127,9 +127,10 @@ def _parser() -> argparse.ArgumentParser:
     )
     parser.add_argument("-v", "--version", action="store_true", help="show the version")
     parser.add_argument(
+        "--show-versions",
         "--show_versions",
         action="store_true",
-        help="show the versions of Herbie and the packages it uses",
+        help=argparse.SUPPRESS,
     )
     commands = parser.add_subparsers(dest="command", metavar="COMMAND")
 
@@ -176,6 +177,8 @@ def _parser() -> argparse.ArgumentParser:
     add("status", "Check every source and show which has the file", _status, shared)
     models = add("models", "List the models, or the options of one model", _models)
     models.add_argument("name", nargs="?", help="model name")
+    text = "Show the versions of Herbie and the packages it can use"
+    add("show-versions", text, _show_versions)
     commands.add_parser("plot", help="not available yet").set_defaults(run=_plot)
     return parser
 
@@ -391,6 +394,13 @@ def _shorten(values: Sequence[Any]) -> list[Any]:
     return [numbers[0], f"{numbers[1]}–{numbers[-1]}", *rest]
 
 
+def _show_versions(args: argparse.Namespace) -> int:
+    from herbie.show_versions import show_versions
+
+    show_versions()
+    return 0
+
+
 def _plot(args: argparse.Namespace) -> int:
     raise _UsageError("plotting is not available yet; contributions are welcome")
 
@@ -446,10 +456,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         print(version("herbie-data"))
         return 0
     if args.show_versions:
-        from herbie.show_versions import show_versions
-
-        show_versions()
-        return 0
+        return _show_versions(args)
     if args.command is None:
         parser.print_help()
         return 1

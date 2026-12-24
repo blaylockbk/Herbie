@@ -198,6 +198,21 @@ def test_entry_point_without_the_extra(monkeypatch, capsys):
     assert "herbie-data[v2]" in capsys.readouterr().err
 
 
+@pytest.mark.parametrize(
+    "spelling", ["show-versions", "--show-versions", "--show_versions"]
+)
+@pytest.mark.parametrize("v2", [True, False])
+def test_show_versions(monkeypatch, capsys, spelling, v2):
+    """It works in every spelling, and without the [v2] extra."""
+    monkeypatch.setattr(sys, "argv", ["herbie", spelling])
+    if v2:
+        assert cli.main() == 0
+    else:
+        monkeypatch.setattr(_herbie_cli, "find_spec", lambda name: None)
+        _herbie_cli.main()
+    assert "---- OPTIONAL [v2]" in capsys.readouterr().out
+
+
 def test_notices_from_the_package_stay_out_of_the_output(tmp_path):
     """The boxes that v1 prints when it is imported do not break a pipe."""
     result = subprocess.run(
