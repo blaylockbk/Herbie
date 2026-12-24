@@ -222,7 +222,7 @@ Herbie now includes tools for checking data availability across sources.
 
 The notebook view of an object also has every option of the model, with its value, all the values it can have, and what they mean. In a terminal, `H.status()` and `herbie models rrfs` show the same.
 
-A few files, such as those of NAVGEM, are published without an index. Then nothing is known about their contents until you run `H.download()`; after that, `H.contents()` and searches work as usual.
+Some files, such as those of NAVGEM and STOFS, are published without an index. Herbie then reads only the start of each field in the remote file, which takes a few seconds, so `H.contents()`, searches and subset downloads work for them as well.
 
 ## Display Source Status
 

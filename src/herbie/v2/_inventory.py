@@ -23,27 +23,32 @@ wgrib2 (NOAA)
 eccodes (ECMWF)
     ``param``, ``levelist``, ``levtype``, ``number``, ``domain``, ``expver``,
     ``class``, ``type``, ``stream`` (text) and ``forecast_time`` (Duration).
+eccodes, for files without an index
+    The same, and ``variable`` and ``level`` as wgrib2 would write them.
 directory (one file per field)
     Whatever the file names tell, such as ``variable`` and ``level``.
 """
 
 from __future__ import annotations
 
+import functools
 import hashlib
 import json
 import logging
 import re
 import subprocess
 from collections.abc import Callable, Sequence
+from importlib.resources import files
 from io import StringIO
 from pathlib import Path
 from shutil import which
 from threading import Lock
-from typing import Literal
+from typing import Any, Literal
 
 import polars as pl
 
 from herbie.v2 import _http, _search_map
+from herbie.v2._headers import read_headers
 from herbie.v2._sources import IndexStyle
 
 log = logging.getLogger(__name__)
@@ -165,11 +170,13 @@ def _read_eccodes(raw: str, source_url: str) -> pl.DataFrame:
             pl.lit(source_url).alias("source"),
             *first,
             *others,
-            # A field over a period, such as "0-24", ends at its last hour.
+            # A field over a period, such as "0-24", ends at its last hour. Steps
+            # like "15m" are only in indexes made with ecCodes.
             pl.duration(
-                hours=pl.col("step")
+                minutes=pl.col("step")
                 .str.extract(r"(\d+)\D*$")
                 .cast(pl.Int64, strict=False)
+                * pl.when(pl.col("step").str.ends_with("m")).then(1).otherwise(60)
             ).alias("forecast_time"),
         )
     )
@@ -450,8 +457,7 @@ def _message_length(file, offset: int) -> int:
     return int.from_bytes(header[4:7], "big")
 
 
-def _eccodes_index(grib_path: Path) -> str:
-    """List a file with ecCodes, in the same format as ECMWF's index files."""
+def _import_eccodes() -> Any:
     try:
         import eccodes
     except ImportError:
@@ -459,14 +465,129 @@ def _eccodes_index(grib_path: Path) -> str:
             "Making an index needs wgrib2 or the eccodes package. "
             "Install it with: pip install 'herbie-data[cfgrib]'"
         ) from None
+    return eccodes
 
-    def get(handle, key: str) -> str | None:
+
+@functools.cache
+def _abbreviations() -> dict[str, str]:
+    """Return NCEP's ``{"discipline-category-number": abbreviation}``."""
+    text = files("herbie.v2").joinpath("_variables.tsv").read_text(encoding="utf-8")
+    rows = (line.split("\t") for line in text.splitlines())
+    return {row[1]: row[2] for row in rows if row[0] == "number"}
+
+
+def _describe(eccodes: Any, handle: int) -> dict[str, str]:
+    """Return what ecCodes knows about a field, named as in ECMWF's index."""
+
+    def get(key: str) -> str | None:
         try:
             value = str(eccodes.codes_get(handle, key))
         except eccodes.CodesInternalError:
             return None
         return None if value in ("unknown", "undef", "MISSING") else value
 
+    level_type = get("typeOfLevel")
+    param, name, units = get("shortName"), get("name"), get("units")
+    keys = ("discipline", "parameterCategory", "parameterNumber")
+    number = "-".join(get(key) or "" for key in keys)
+    variable = _abbreviations().get(number)
+    if param is None:
+        # Many of NCEP's own variables have no name in ecCodes.
+        param = variable or number
+        name = units = None
+    record = {
+        "domain": get("domain"),
+        "date": get("dataDate"),
+        "time": (get("dataTime") or "0").zfill(4),
+        "expver": get("expver"),
+        "class": get("class"),
+        "type": get("type"),
+        "stream": get("stream"),
+        "step": get("stepRange"),
+        "levelist": get("levelist"),
+        "levtype": get("levtype") or level_type,
+        "number": get("number"),
+        "param": param,
+        "variable": variable,
+        "level": _level_text(get, level_type),
+        "typeOfLevel": level_type,
+        "percentile": get("percentileValue"),
+        "threshold": _threshold(get),
+        "name": name,
+        "units": units,
+    }
+    return {key: value for key, value in record.items() if value is not None}
+
+
+_LEVELS = {
+    "isobaricInhPa": "{} mb",
+    "isobaricInPa": "{} Pa",
+    "heightAboveGround": "{} m above ground",
+    "heightAboveSea": "{} m above mean sea level",
+    "depthBelowSea": "{} m below sea level",
+    "depthBelowLand": "{} m below ground",
+    "hybrid": "{} hybrid level",
+    "sigma": "{} sigma level",
+    "theta": "{} K isentropic level",
+    "meanSea": "mean sea level",
+    "nominalTop": "top of atmosphere",
+    "isothermZero": "0C isotherm",
+    "atmosphere": "entire atmosphere",
+    "atmosphereSingleLayer": "entire atmosphere (considered as a single layer)",
+    "heightAboveGroundLayer": "{}-{} m above ground",
+    "pressureFromGroundLayer": "{}-{} mb above ground",
+    "isobaricLayer": "{}-{} mb",
+    "depthBelowLandLayer": "{}-{} m below ground",
+}
+"""How wgrib2 writes the levels of ecCodes."""
+
+
+def _level_text(get: Callable[[str], str | None], kind: str | None) -> str | None:
+    """Return the level as in a wgrib2 index, such as ``2 m above ground``."""
+    if kind is None:
+        return None
+    if kind.endswith("Layer") and kind in _LEVELS:
+        return _LEVELS[kind].format(get("topLevel"), get("bottomLevel"))
+    if kind in _LEVELS:
+        return _LEVELS[kind].format(get("level"))
+    words = re.sub(r"(?<=[a-z])(?=[A-Z])", " ", kind).lower()
+    value = get("level")
+    return words if value in (None, "0") else f"{words} {value}"
+
+
+_MISSING = {-127, 255, 2**31 - 1, 1 - 2**31, 2**32 - 1}
+"""Numbers that mean "no value" in GRIB2, in one byte or four."""
+
+
+def _threshold(get: Callable[[str], str | None]) -> str | None:
+    """Return the condition of a probability, for example ``> 0.0254``."""
+    kind = get("probabilityType")
+    if kind is None or not kind.isdigit():
+        return None
+
+    def limit(which: str) -> str | None:
+        value = get(f"scaledValueOf{which}Limit")
+        factor = int(get(f"scaleFactorOf{which}Limit") or 0)
+        if value is None or int(value) in _MISSING:
+            return None
+        return f"{int(value) / 10 ** (0 if factor in _MISSING else factor):g}"
+
+    lower, upper = limit("Lower"), limit("Upper")
+    if lower and upper and kind == "2":
+        return f"{lower} to {upper}"
+    # Tables: 0 below lower, 1 above upper, 3 above lower, 4 below upper.
+    sign, value = {
+        "0": ("<", lower),
+        "1": (">", upper),
+        "3": (">", lower),
+        "4": ("<", upper),
+    }.get(kind, ("", None))
+    return f"{sign} {value}" if value else None
+
+
+def _eccodes_index(grib_path: Path) -> str:
+    """List a file with ecCodes, in the same format as ECMWF's index files."""
+    eccodes = _import_eccodes()
     lines: list[str] = []
     # Reading several fields per message is a global switch in ecCodes, so only
     # one thread may use it, and it is put back afterwards.
@@ -475,27 +596,9 @@ def _eccodes_index(grib_path: Path) -> str:
         try:
             while (handle := eccodes.codes_grib_new_from_file(file)) is not None:
                 try:
-                    level_type = get(handle, "typeOfLevel")
                     offset = int(eccodes.codes_get(handle, "offset", int))
-                    record = {
-                        "domain": get(handle, "domain"),
-                        "date": get(handle, "dataDate"),
-                        "time": (get(handle, "dataTime") or "0").zfill(4),
-                        "expver": get(handle, "expver"),
-                        "class": get(handle, "class"),
-                        "type": get(handle, "type"),
-                        "stream": get(handle, "stream"),
-                        "step": get(handle, "stepRange"),
-                        "levelist": get(handle, "levelist"),
-                        "levtype": get(handle, "levtype") or level_type,
-                        "number": get(handle, "number"),
-                        "param": get(handle, "shortName") or get(handle, "paramId"),
-                        "typeOfLevel": level_type,
-                        "level": get(handle, "level"),
-                    }
-                    record = {k: v for k, v in record.items() if v is not None}
                     span = {"_offset": offset, "_length": _message_length(raw, offset)}
-                    lines.append(json.dumps(record | span))
+                    lines.append(json.dumps(_describe(eccodes, handle) | span))
                 finally:
                     eccodes.codes_release(handle)
         except eccodes.CodesInternalError as error:
@@ -503,6 +606,24 @@ def _eccodes_index(grib_path: Path) -> str:
         finally:
             eccodes.codes_grib_multi_support_off()
     return "\n".join(lines) + "\n"
+
+
+def read_remote_headers(
+    url: str, size: int, *, progress: Callable[[int, float], None] | None = None
+) -> pl.DataFrame:
+    """Return the inventory of a remote file that has no index."""
+    eccodes = _import_eccodes()
+    lines: list[str] = []
+    fields = read_headers(url, size, progress=progress)
+    with _multi_field_lock:
+        for offset, length, header in fields:
+            handle = eccodes.codes_new_from_message(header)
+            try:
+                span = {"_offset": offset, "_length": length}
+                lines.append(json.dumps(_describe(eccodes, handle) | span))
+            finally:
+                eccodes.codes_release(handle)
+    return _read_eccodes("\n".join(lines), url)
 
 
 def generate_local_index(

@@ -99,7 +99,7 @@ def _centres(df: pl.DataFrame) -> list[str]:
     # AIFS has other units than IFS for precipitation and clouds.
     if "model" in df.columns and df["model"].str.starts_with("aifs").any():
         return ["aifs", "ecmwf"]
-    return ["ecmwf"]
+    return ["ecmwf", "ncep", "wgrib2"] if "typeOfLevel" in df.columns else ["ecmwf"]
 
 
 # ---------------------------------------------------------------------------
@@ -110,6 +110,8 @@ def _centres(df: pl.DataFrame) -> list[str]:
 def _level(df: pl.DataFrame) -> pl.Expr:
     """Return the level of each field as readable text."""
     style = style_of(df)
+    if "typeOfLevel" in df.columns:
+        return pl.col("level")  # Made with ecCodes, which says more than ECMWF's.
     if style == "eccodes":
         kind = pl.col("levtype")
         value = pl.col("levelist") if "levelist" in df.columns else pl.lit("")
@@ -226,6 +228,8 @@ def _summarize(df: pl.DataFrame) -> pl.DataFrame:
     details = [
         c for c in df.columns if _WGRIB2_DETAILS.fullmatch(c) and df[c].n_unique() > 1
     ]
+    if style == "eccodes":
+        details = [c for c in ("percentile", "threshold") if c in df.columns]
     if "number" in df.columns and df["number"].n_unique() > 1:
         details = ["number"]
 
@@ -242,6 +246,8 @@ def _summarize(df: pl.DataFrame) -> pl.DataFrame:
 
         periods = unique(times) if times in df.columns else []
         name, units = name_of(str(variable), centres)
+        if not name and "name" in df.columns:
+            name, units = part["name"][0] or "", part["units"][0] or ""
         if details == ["number"]:
             members = sorted(int(n) for n in unique("number"))
             notes = [f"members {members[0]}–{members[-1]}"] if members else []

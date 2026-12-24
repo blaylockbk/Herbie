@@ -51,6 +51,7 @@ from herbie.v2._inventory import (
     generate_local_index,
     has_wrong_ranges,
     read_index,
+    read_remote_headers,
     search_key,
     style_of,
 )
@@ -789,18 +790,52 @@ class HerbieModel(ABC):
             self._index = ("generated", str(made))
             return read_index(made, source_url=local_grib)
 
-        if not self._has_index:
+        # The index of a new file appears later than the file, and some files
+        # never have one. The fields can also be found in the file itself.
+        problem = ""
+        if grib := self._find_grib():
+            try:
+                df = self._read_headers(grib[1])
+            except (DataNotFoundError, SourceUnavailableError, ValueError) as error:
+                problem = f" Its fields could not be listed: {error}"
+            except ImportError as error:
+                problem = f" {error}"
+            else:
+                self._index = ("headers", grib[1])
+                return df
+
+        if not self._has_index and grib:
             raise DataNotFoundError(
-                f"No index is published for {self.MODEL_NAME} files, so the fields "
-                "of this one are not known yet. Download the whole file with "
-                "H.download(); an index is then made from it."
+                f"No index is published for {self.MODEL_NAME} files.{problem} "
+                "Download the whole file with H.download(); an index is then made "
+                "from it."
             )
+        if not self._has_index:
+            raise self._not_found("GRIB file", [s.url for s in self.SOURCES.values()])
         error = self._not_found("index", tried)
-        error.add_note(
-            "If the file exists without an index, download it with H.download(); "
-            "an index is then made from the local file."
-        )
+        if grib:
+            error.add_note(
+                f"The file exists without an index.{problem} Download it with "
+                "H.download(); an index is then made from the local file."
+            )
         raise error
+
+    def _read_headers(self, url: str) -> pl.DataFrame:
+        """List the fields of a remote file without an index."""
+        size = self._known(url).size
+        if size is None:
+            raise DataNotFoundError("The server does not tell the size of the file.")
+        if not self.verbose:
+            return read_remote_headers(url, size)
+        text = f"[dim]No index is published; reading the headers in {self!r}"
+        with console.status(text) as status:
+            return read_remote_headers(
+                url,
+                size,
+                progress=lambda count, part: status.update(
+                    f"{text}: {count} messages, {part:.0%}"
+                ),
+            )
 
     def _has_local_file(self) -> bool:
         return self.local_path.is_file() and not self.overwrite

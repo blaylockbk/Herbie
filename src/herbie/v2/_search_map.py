@@ -173,6 +173,9 @@ def _as_noaa(df: pl.DataFrame) -> Iterator[tuple[int, str, str]]:
         if number := item.get("number"):
             ending += f"ENS=+{number}:"
 
+        if item.get("typeOfLevel") and item.get("variable"):
+            # Made with ecCodes from a file without an index, often one of NOAA.
+            yield row, f":{item['variable']}:{item['level']}:{ending}", ""
         if item.get("levtype") == "pl":
             if param in PRESSURE_LEVEL:
                 yield row, f":{PRESSURE_LEVEL[param]}:{level} mb:{ending}", ""

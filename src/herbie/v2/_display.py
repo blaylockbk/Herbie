@@ -350,8 +350,8 @@ def _code(
         return (
             first,
             ('H.resolve("all").status()', "see which sources have it"),
+            ("H.contents()", "list what is in it; takes a little longer here"),
             ("H.download()", "download the whole file"),
-            ("H.contents()", "then list what is in it"),
         )
     return (
         first,

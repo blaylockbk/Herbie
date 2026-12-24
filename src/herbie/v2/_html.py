@@ -238,8 +238,9 @@ def model_html(model: HerbieModel) -> str:
             "Run <code>H.contents()</code> to list the variables. "
             "It only reads the small index file."
             if item.has_index
-            else "No index is published for this file. Run "
-            "<code>H.download()</code> first, then <code>H.contents()</code>."
+            else "No index is published for this file. "
+            "<code>H.contents()</code> lists the variables by reading the start of "
+            "each field, which takes a little longer."
         )
         if item.state != "missing":
             contents = _tag("p", f"<b>Contents</b> {how}")

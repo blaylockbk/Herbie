@@ -26,7 +26,6 @@ from herbie.v2 import (
     RRFS,
     RTMA,
     URMA,
-    DataNotFoundError,
     GFSWave,
     RAPHistorical,
 )
@@ -284,8 +283,7 @@ def test_cfs_ocean_files():
 
 
 def test_files_without_an_index_say_what_to_do(tmp_path):
-    """NAVGEM can only be listed after it is downloaded."""
+    """The notebook view does not promise an index that is not there."""
     model = NAVGEM(RUN, save_dir=tmp_path)
-    with pytest.raises(DataNotFoundError, match=r"H\.download\(\)"):
-        model.contents()
     assert "No index is published" in model._repr_html_()
+    assert "H.contents()" in model._repr_html_()

@@ -84,6 +84,11 @@ _limits: dict[str, _HostLimit] = {}
 _limits_lock = Lock()
 
 
+def is_slow(url: str) -> bool:
+    """Return True if the server limits how many requests one may send."""
+    return _SLOW_HOSTS.get(host_of(url), _DEFAULT_LIMIT)[1] is not None
+
+
 def _limit_for(host: str) -> _HostLimit:
     with _limits_lock:
         if host not in _limits:
