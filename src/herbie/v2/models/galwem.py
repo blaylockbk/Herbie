@@ -33,7 +33,6 @@ class GALWEM(HerbieModel):
     MODEL_NAME = "GALWEM"
     MODEL_DESCRIPTION = "US Air Force global model (557th Weather Wing)"
     MODEL_WEBSITES = {
-        "557th Weather Wing": "https://www.557weatherwing.af.mil/",
         "Files": "https://nomads.ncep.noaa.gov/pub/data/nccf/com/557ww/prod/",
     }
 

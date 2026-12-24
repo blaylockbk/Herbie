@@ -23,12 +23,11 @@ from herbie.v2._display import file_state, view
 from herbie.v2._errors import DataNotFoundError
 from herbie.v2._inventory import filter_inventory, read_index
 from herbie.v2._typing import Common
-from tests.v2.conftest import FIXTURES
+from tests.v2.conftest import FIXTURES, STORM
 
 INDEXES = sorted(path.name for path in FIXTURES.glob("*.id*x")) + sorted(
     path.name for path in FIXTURES.glob("*.index")
 )
-STORM = {"HAFSA": {"storm": "13l"}, "HAFSB": {"storm": "13l"}}
 
 
 class Page(HTMLParser):

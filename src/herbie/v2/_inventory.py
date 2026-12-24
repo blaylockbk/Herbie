@@ -526,7 +526,7 @@ def _describe(eccodes: Any, handle: int) -> dict[str, str]:
         "class": get("class"),
         "type": get("type"),
         "stream": get("stream"),
-        "step": get("stepRange"),
+        "step": _step_text(get),
         "levelist": get("levelist"),
         "levtype": get("levtype") or level_type,
         "number": get("number"),
@@ -540,6 +540,17 @@ def _describe(eccodes: Any, handle: int) -> dict[str, str]:
         "units": units,
     }
     return {key: value for key, value in record.items() if value is not None}
+
+
+def _step_text(get: Callable[[str], str | None]) -> str | None:
+    """Return the lead time, such as ``6`` or ``0-6``."""
+    first, length = int(get("forecastTime") or 0), get("lengthOfTimeRange")
+    if first >= -(2**30):
+        return get("stepRange")
+    # A day that began before the run. GRIB marks a negative number with its
+    # first bit, which ecCodes reads as part of the number.
+    first = -(first + 2**31)
+    return f"{first}-{first + int(length)}" if length else f"{first}"
 
 
 _LEVELS = {

@@ -9,6 +9,7 @@ from herbie.v2 import DataNotFoundError, SourceUnavailableError, _headers
 from herbie.v2._inventory import (
     _eccodes_index,
     _read_eccodes,
+    _step_text,
     _threshold,
     read_remote_headers,
 )
@@ -177,3 +178,13 @@ def test_thresholds(kind, lower, upper, text):
         values[f"scaleFactorOf{name}Limit"] = missing if factor is None else str(factor)
         values[f"scaledValueOf{name}Limit"] = missing if value is None else str(value)
     assert _threshold(values.get) == text
+
+
+@pytest.mark.parametrize(
+    ("first", "length", "text"),
+    [("6", None, "from ecCodes"), ("-2147483647", "23", "-1-22")],
+)
+def test_periods_that_began_before_the_run(first, length, text):
+    """The first day of an air quality forecast starts at -1 h, not in 1958."""
+    values = {"forecastTime": first, "lengthOfTimeRange": length}
+    assert _step_text((values | {"stepRange": "from ecCodes"}).get) == text

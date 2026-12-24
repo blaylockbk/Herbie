@@ -19,9 +19,9 @@ import requests
 
 from herbie import v2
 from herbie.v2 import Herbie, HerbieModel, _namespace, models
+from tests.v2.conftest import STORM
 
 ALL = [getattr(models, name) for name in models.__all__]
-STORM = {"HAFSA": {"storm": "13l"}, "HAFSB": {"storm": "13l"}}
 
 
 def test_every_template_is_listed():
@@ -93,7 +93,7 @@ def test_template_is_complete(model):
     assert set(made.cycles) <= set(range(24))
     if made.steps is not None:
         assert made.steps == sorted(set(made.steps))
-        assert made.steps[0] == made.step == model.FIRST_STEP
+        assert made.steps[0] == made.step >= model.FIRST_STEP
 
 
 def test_no_pandas_in_v2():

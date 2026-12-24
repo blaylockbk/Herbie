@@ -340,14 +340,14 @@ class CMCE(HerbieModel):
     References
     ----------
     * https://www.nco.ncep.noaa.gov/pmb/products/naefs/
-    * https://eccc-msc.github.io/open-data/msc-data/nwp_geps/readme_geps_en/
+    * https://eccc-msc.github.io/open-data/en/msc-data/nwp_geps/readme_geps/
     """
 
     MODEL_NAME = "CMCE"
     MODEL_DESCRIPTION = "Canadian global ensemble, as used in NAEFS"
     MODEL_WEBSITES = {
         "NCEP products": "https://www.nco.ncep.noaa.gov/pmb/products/naefs/",
-        "Canadian model page": "https://eccc-msc.github.io/open-data/msc-data/nwp_geps/readme_geps_en/",
+        "Canadian model page": "https://eccc-msc.github.io/open-data/en/msc-data/nwp_geps/readme_geps/",
     }
 
     CYCLES = (0, 12)
@@ -437,7 +437,6 @@ class FENS(HerbieModel):
     MODEL_DESCRIPTION = "US Navy global ensemble (FNMOC)"
     MODEL_WEBSITES = {
         "NCEP products": "https://www.nco.ncep.noaa.gov/pmb/products/naefs/",
-        "FNMOC": "https://www.fnmoc.navy.mil/",
     }
 
     CYCLES = (0, 12)

@@ -10,12 +10,14 @@ from typing import Literal, Unpack
 
 from herbie.v2 import _http
 from herbie.v2._base import HerbieModel
+from herbie.v2._errors import DataNotFoundError, SourceUnavailableError
 from herbie.v2._hosts import NOMADS, aws, mirrors
 from herbie.v2._sources import Source
+from herbie.v2._times import parse_date
 from herbie.v2._typing import Common, DateLike, StepLike
 
 # ---------------------------------------------------------------------------
-# Storm lookup helper (shared by HAFSA and HAFSB)
+# Storm lookup helpers
 # ---------------------------------------------------------------------------
 
 
@@ -38,6 +40,24 @@ class _StormLookup:
 
 
 _STORMS = _StormLookup()
+
+
+def _list_storms(folders: Sequence[str], pattern: str) -> list[str]:
+    """Return what *pattern* finds in the first folder listing that has any."""
+    problem = None
+    for folder in folders:
+        try:
+            text = _http.get_text(folder)
+        except DataNotFoundError:
+            continue
+        except SourceUnavailableError as error:
+            problem = error
+            continue
+        if found := re.findall(pattern, text):
+            return found
+    if problem:
+        raise problem
+    return []
 
 
 # ---------------------------------------------------------------------------
@@ -63,6 +83,7 @@ class HAFSA(HerbieModel):
         Atlantic, ``e`` and ``c`` for the eastern and central Pacific, ``w``
         for the western Pacific). The ATCF storm ID (``'ep142026'``) works as
         well, and so does the name of a storm that is active now.
+        ``HAFSA.storms(date)`` lists the storms of a run.
     product : str, default 'storm.atm'
         Output domain and field type:
 
@@ -134,12 +155,36 @@ class HAFSA(HerbieModel):
 
     _FLAVOR = "a"
 
+    @classmethod
+    def storms(cls, date: DateLike) -> list[str]:
+        """
+        List the storms of a run, as values for ``storm``.
+
+        Examples
+        --------
+        >>> HAFSA.storms("2026-09-15")
+        ['14e', ...]
+        """
+        d, system = parse_date(date), f"hfs{cls._FLAVOR}"
+        found = _list_storms(
+            [
+                (
+                    f"{aws('noaa-nws-hafs-pds')}/?list-type=2&delimiter=."
+                    f"&prefix={system}/{d:%Y%m%d/%H}/"
+                ),
+                f"{NOMADS}/hafs/prod/{system}.{d:%Y%m%d/%H}/",
+            ],
+            r"[>/\"](\d\d[a-z])\.",
+        )
+        return sorted(set(found))
+
     def _resolve_storm(self, storm: str | None) -> str:
         if storm is None:
             raise ValueError(
                 f"{self.MODEL_NAME} requires a 'storm' parameter: its number and "
                 "basin (storm='14e'), its ATCF ID (storm='ep142026'), or the name "
-                "of a storm that is active now."
+                "of a storm that is active now. "
+                f"{self.MODEL_NAME}.storms('{self.date:%Y-%m-%d %H:%M}') lists them."
             )
         # Name → ID lookup (only if the value looks like a pure name)
         if storm.isalpha():
@@ -226,3 +271,141 @@ class HAFSB(HAFSA):
         **common: Unpack[Common],
     ) -> None:
         super(HAFSA, self).__init__(date, step, product=product, storm=storm, **common)
+
+
+# ---------------------------------------------------------------------------
+# HWRF
+# ---------------------------------------------------------------------------
+
+
+class HWRF(HerbieModel):
+    """
+    Hurricane Weather Research and Forecasting system (HWRF).
+
+    The model before HAFS, still run for some storms. Only on NOMADS, for the
+    last two days.
+
+    Parameters
+    ----------
+    date : str or datetime
+        Model initialization datetime (UTC).
+    step : int, default 0
+        Forecast lead time in hours (0–126 every 3; every 6 for ``'sat'``).
+    storm : str
+        Name, number and basin of the storm, as in the file names:
+        ``'zita08p'``. Only the name (``'zita'``) or only the number and basin
+        (``'08p'``) works too, but then Herbie asks the server for the other.
+        ``HWRF.storms(date)`` lists the storms of a run.
+    product : {'prs', 'sat', 'swath'}, default 'prs'
+        ``'prs'``    Pressure levels and surface.
+        ``'sat'``    Simulated satellite images.
+        ``'swath'``  Strongest wind and total rain; one file per run.
+    domain : {'core', 'storm', 'synoptic', 'global'}, default 'storm'
+        Area and grid. Not used for ``'swath'``.
+
+    Examples
+    --------
+    >>> HWRF.storms("2026-12-23")
+    ['zita08p']
+    >>> H = HWRF("2026-12-23", step=6, storm="zita08p", domain="core")
+
+    References
+    ----------
+    * https://www.nco.ncep.noaa.gov/pmb/products/hur/
+    """
+
+    MODEL_NAME = "HWRF"
+    MODEL_DESCRIPTION = "Hurricane Weather Research and Forecasting system"
+    MODEL_WEBSITES = {
+        "NCEP products": "https://www.nco.ncep.noaa.gov/pmb/products/hur/",
+        "NCEP model page": "https://www.emc.ncep.noaa.gov/emc/pages/numerical_forecast_systems/hwrf.php",
+    }
+
+    CYCLES = range(0, 24, 6)
+
+    PARAMS = {
+        "storm": {
+            "help": 'Name, number and basin of the storm, such as "zita08p"; required',
+            "default": None,
+        },
+        "product": {
+            "default": "prs",
+            "valid": ["prs", "sat", "swath"],
+            "descriptions": {
+                "prs": "Pressure levels and surface",
+                "sat": "Simulated satellite images",
+                "swath": "Strongest wind and total rain; one file per run",
+            },
+        },
+        "domain": {
+            "help": "Area and grid; not used for product swath",
+            "default": "storm",
+            "valid": ["core", "storm", "synoptic", "global"],
+            "descriptions": {
+                "core": "Around the centre of the storm, 0.015°",
+                "storm": "The storm, 0.015°",
+                "synoptic": "The surroundings, 0.125°",
+                "global": "Global, 0.25°",
+            },
+        },
+    }
+
+    def __init__(
+        self,
+        date: DateLike,
+        step: StepLike = None,
+        *,
+        storm: str | None = None,
+        product: Literal["prs", "sat", "swath"] | None = None,
+        domain: Literal["core", "storm", "synoptic", "global"] | None = None,
+        **common: Unpack[Common],
+    ) -> None:
+        super().__init__(
+            date, step, storm=storm, product=product, domain=domain, **common
+        )
+
+    @classmethod
+    def storms(cls, date: DateLike) -> list[str]:
+        """List the storms of a run, as values for ``storm``."""
+        d = parse_date(date)
+        folder = f"{NOMADS}/hwrf/prod/hwrf.{d:%Y%m%d/%H}/"
+        return sorted(set(_list_storms([folder], r'"([a-z]+\d\d[a-z])\.\d{10}\.')))
+
+    def _resolve_storm(self, storm: str | None) -> str:
+        when = f"{self.date:%Y-%m-%d %H:%M}"
+        if storm is None:
+            raise ValueError(
+                "HWRF requires a 'storm' parameter: its name, number and basin "
+                f"(storm='zita08p'). HWRF.storms('{when}') lists them."
+            )
+        storm = storm.lower()
+        if re.fullmatch(r"[a-z]+\d\d[a-z]", storm):
+            return storm
+        known = self.storms(self.date)
+        for full in known:
+            if storm in (full[:-3], full[-3:]):
+                return full
+        raise ValueError(
+            f"HWRF has no storm {storm!r} in the run of {when}. "
+            f"Available: {', '.join(known) or 'none'}."
+        )
+
+    def _steps(self) -> Sequence[int] | None:
+        return {"prs": range(0, 127, 3), "sat": range(0, 127, 6)}.get(
+            self.params["product"]
+        )
+
+    def _build_sources(self) -> Mapping[str, Source]:
+        d, product = self.date, self.params["product"]
+        name = f"{self._resolve_storm(self.params.get('storm'))}.{d:%Y%m%d%H}"
+        if product == "swath":
+            name += ".swath.grb2"
+        else:
+            grid = {
+                "core": "core.0p015",
+                "storm": "storm.0p015",
+                "synoptic": "synoptic.0p125",
+                "global": "global.0p25",
+            }[self.params["domain"]]
+            name += f".hwrf{product}.{grid}.f{self.step:03d}.grb2"
+        return mirrors(f"hwrf.{d:%Y%m%d/%H}/{name}", {"nomads": f"{NOMADS}/hwrf/prod"})

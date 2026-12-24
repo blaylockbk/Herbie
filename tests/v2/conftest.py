@@ -26,6 +26,14 @@ from herbie.v2._sources import EccodesGribSource, GribSource
 
 FIXTURES = Path(__file__).parent / "fixtures"
 
+# Arguments that some models cannot do without.
+STORM = {
+    "HAFSA": {"storm": "13l"},
+    "HAFSB": {"storm": "13l"},
+    "HWRF": {"storm": "zita08p"},
+    "NWPS": {"office": "box"},
+}
+
 
 def fake_message(number: int, size: int = 200) -> bytes:
     """Return bytes with a valid GRIB2 envelope (start, length and end marker)."""

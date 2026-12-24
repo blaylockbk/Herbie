@@ -9,30 +9,45 @@ import pytest
 from herbie.v2 import (
     AIFS,
     AIGEFS,
+    AQM,
     CFS,
     CMCE,
+    DAFS,
+    ETSS,
     FENS,
     GALWEM,
     GDPS,
     GEFS,
     GEFS_BC,
     GFS,
+    GLWU,
     HAFSA,
     HAFSB,
     HGEFS,
     HIRESW,
     HRDPS,
+    HWRF,
     IFS,
+    LAMP,
     NAEFS,
     NAM,
     NAVGEM,
     NBM,
+    NLDAS,
+    NWPS,
+    PETSS,
     RDPS,
     RRFS,
     RTMA,
     RTMA_RU,
+    RTOFS,
+    STOFS2D,
+    STOFS3D,
     URMA,
+    UVI,
     CORe,
+    Dust,
+    FENSWave,
     FourCastNetGFS,
     GDASWave,
     GEFSReforecast,
@@ -40,6 +55,8 @@ from herbie.v2 import (
     GFSWave,
     GraphCastGFS,
     RAPHistorical,
+    Smoke,
+    SPCPost,
 )
 
 RUN = "2026-12-22 12:00"
@@ -313,6 +330,108 @@ def test_hgefs_index_name():
         (GDPS(RUN, step=6), "/20261222/WXO-DD/model_gdps/15km/12/006/"),
         (RDPS(RUN, step=6), "/20261222/WXO-DD/model_rdps/10km/12/006/"),
         (HRDPS(RUN, step=6), "/WXO-DD/model_hrdps/continental/2.5km/12/006/"),
+        (
+            HWRF(RUN, step=6, storm="zita08p"),
+            "/hwrf.20261222/12/zita08p.2026122212.hwrfprs.storm.0p015.f006.grb2",
+        ),
+        (
+            HWRF(RUN, storm="zita08p", product="swath"),
+            "/hwrf.20261222/12/zita08p.2026122212.swath.grb2",
+        ),
+        (
+            AQM(RUN, bias_corrected=True, product="max_8hr_o3"),
+            "/AQMv7/CS/20261222/12/aqm.t12z.max_8hr_o3_bc.20261222.227.grib2",
+        ),
+        (
+            AQM("2020-06-15 06:00"),
+            "/AQMv5/CS/20200615/06/aqm.t06z.ave_1hr_o3.20200615.227.grib2",
+        ),
+        (
+            Smoke("2021-07-15 06:00"),
+            "/HYSPLIT_Smoke/CS/20210715/06/hsp.t06z.ave_1hr_SfcSmoke.20210715.227.grib2",
+        ),
+        (
+            Smoke("2026-12-20 03:00", domain="alaska", product="column"),
+            "/RAP_Smoke/AK/20261220/03/rap.t03z.1hr_ColSmoke.20261220.198.grib2",
+        ),
+        (
+            Dust(RUN),
+            "/HYSPLIT_Dust/CS/20261222/12/hsp.t12z.ave_1hr_SfcDust.20261222.227.grib2",
+        ),
+        (
+            LAMP("2026-12-22 12:30", step=3),
+            "/glmp.20261222/glmp.t1230z.hourly.f003.co.grib2",
+        ),
+        (
+            LAMP("2026-12-22 12:15", step=2, product="subh", minute=45),
+            "/glmp.20261222/glmp.t1215z.subh.f0245.co.grib2",
+        ),
+        (
+            LAMP("2026-12-22 12:30", product="ltg_prb"),
+            "/lmp.20261222/lmp.t1230z.1h_ltg_prb.2p5km.grib2",
+        ),
+        (
+            DAFS(RUN, step=3, product="ifi", domain="alaska"),
+            "/dafs.20261222/dafs.t12z.ifi.3km.ak.f003.grib2",
+        ),
+        (
+            SPCPost(RUN),
+            "/spc_post.20261222/grefs/spc_post.t12z.grefs_12.4hr.f004.grib2",
+        ),
+        (
+            SPCPost(RUN, product="gefsmlp_tor_std"),
+            "/gefs_mlp/spc_post.t12z.gefsmlp_tor_std.f048.grib2",
+        ),
+        (
+            NLDAS("2026-12-20 17:00", product="vic.STRM"),
+            "/nldas.20261220/vic.t12z.STRM.grbf17",
+        ),
+        (
+            NLDAS("2026-12-20 17:00", product="force-a"),
+            "/nldas.20261220/nldas.t12z.force-a.grb2f17",
+        ),
+        (UVI(RUN), "/uvi.20261222/uv.t12z.grbf01.grib2"),
+        (
+            UVI(RUN, product="uv.noontime"),
+            "/uvi.20261222/uv.noontime.t12z.d1.grib2",
+        ),
+        (GLWU(RUN), "/glwu.20261222/glwu.grlc_2p5km.t12z.grib2"),
+        (
+            NWPS(RUN, office="box"),
+            "/er.20261222/box/12/CG1/nwps.t12z.cg1.box.grib2",
+        ),
+        (
+            FENSWave(RUN, step=6),
+            "/fens_wave.20261222/12/ENSEMBLE.halfDegree.OCN.fcst_et000.006.2026122212",
+        ),
+        (
+            RTOFS("2026-12-22", region="guam"),
+            "/rtofs.20261222/rtofs_glo.t00z.f024_guam_std.grb2",
+        ),
+        (
+            RTOFS("2026-12-22", product="nowcast"),
+            "/rtofs.20261222/rtofs_glo.t00z.n024_west_atl_std.grb2",
+        ),
+        (
+            STOFS2D(RUN, step=2),
+            "/stofs_2d_glo.20261222/stofs_2d_glo.t12z.conus.east.f002.grib2",
+        ),
+        (
+            STOFS2D("2021-06-15 12:00"),
+            "/estofs.20210615/estofs.t12z.conus.east.f000.grib2",
+        ),
+        (
+            STOFS3D(RUN, step=2, region="guam"),
+            "/stofs_3d_pac.20261222/stofs_3d_pac.t12z.guam.f002.grib2",
+        ),
+        (
+            ETSS(RUN, product="tide", grid="conus_625m"),
+            "/etss.20261222/etss.t12z.tide.con625m.grib2",
+        ),
+        (
+            PETSS(RUN, statistic="e90", grid="alaska"),
+            "/petss.20261222/petss.t12z.stormtide_e90_1hr_inc_dat.ala3km.grib2",
+        ),
     ],
     ids=lambda value: getattr(value, "MODEL_NAME", ""),
 )
@@ -401,6 +520,12 @@ def test_reforecast_files_can_be_saved_and_indexed(tmp_path):
         (CMCE, {"product": "bc", "member": "avg"}, "only 0–20"),
         (CORe, {"member": 4}, "product='spgb'"),
         (RTMA, {"product": "pcp", "domain": "guam"}, "only for domain='conus'"),
+        (AQM, {"domain": "hawaii", "bias_corrected": True}, "only available for"),
+        (LAMP, {"domain": "alaska", "product": "ltg_prb"}, "not available for"),
+        (LAMP, {"minute": 15}, "only for product='subh'"),
+        (DAFS, {"domain": "alaska"}, "only has product='ifi'"),
+        (ETSS, {"product": "tide"}, "no grid='conus'"),
+        (NWPS, {}, "requires the forecast office"),
     ],
 )
 def test_combinations_that_do_not_exist(model, options, reason):
@@ -414,3 +539,18 @@ def test_reforecasts_go_further_on_wednesdays():
     tuesday = GEFSReforecast("2017-08-22", days="10-35", member=7)
     assert len(tuesday._reasons()) == 2
     assert not GEFSReforecast("2017-08-23", days="10-35", member=7)._reasons()
+
+
+def test_minutes_of_a_lead_time_count_for_the_valid_time():
+    """LAMP has files for every 15 minutes of the first hours."""
+    H = LAMP("2026-12-22 12:15", step=2, product="subh", minute=45)
+    assert f"{H.valid_date:%H:%M}" == "15:00"
+
+
+def test_offered_storms_are_those_with_files(monkeypatch):
+    """``HWRF`` takes the number or name of a storm of that run."""
+    monkeypatch.setattr(HWRF, "storms", classmethod(lambda cls, date: ["zita08p"]))
+    for storm in ("08p", "Zita", "ZITA08P"):
+        assert "/zita08p." in HWRF(RUN, storm=storm).SOURCES["nomads"].url
+    with pytest.raises(ValueError, match="Available: zita08p"):
+        _ = HWRF(RUN, storm="09p").SOURCES
