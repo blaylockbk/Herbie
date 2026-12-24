@@ -206,3 +206,11 @@ def test_showing_an_object_never_uses_the_network(fake, server, ncep_file, capsy
     assert "main" in capsys.readouterr().out
     assert model.grib_source == "main"
     assert model.idx.endswith(".grib2.idx")
+
+
+def test_a_busy_server_is_asked_again(fake, server, ncep_file):
+    """AWS answers 503 "slow down" now and then; that is not a failure."""
+    server.faults[MAIN + ".idx"] = ["503", "503", "503"]
+    server.faults[MAIN] = ["503", "503"]
+    model = fake.ncep(priority="main")
+    assert model.download("TMP:2 m").read_bytes() == fake_message(1, 201)

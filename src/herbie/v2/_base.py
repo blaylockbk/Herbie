@@ -50,6 +50,7 @@ from herbie.v2._inventory import (
     search_key,
     style_of,
 )
+from herbie.v2._search_map import Translation, suggest
 from herbie.v2._sources import (
     DirectorySource,
     GribSource,
@@ -644,7 +645,9 @@ class HerbieModel(ABC):
                     return df
         raise self._not_found("files", [folder.url for folder in folders])
 
-    def inventory(self, search: Search | None = None) -> pl.DataFrame:
+    def inventory(
+        self, search: Search | None = None, *, translate: bool = True
+    ) -> pl.DataFrame:
         """
         Return the fields in the file as a Polars DataFrame.
 
@@ -670,15 +673,46 @@ class HerbieModel(ABC):
                 Several of either kind; a field must match all of them::
 
                     ["TMP|RH", pl.col("level").str.ends_with("mb")]
+        translate
+            If a search string matches nothing, try it with the names used by
+            the other centre, so ``"TMP:2 m above ground"`` also works for
+            ECMWF and ``":2t:"`` for NOAA models. A notice says when this
+            happens. Polars filters are never translated.
         """
         df = self._index_df
-        found = filter_inventory(df, search)
+        found, translations = filter_inventory(df, search, translate=translate)
+        self._report(translations)
         if found.is_empty() and not df.is_empty() and self.verbose:
-            from herbie.v2._search_help import print_search_help
-
             console.print(f"[yellow]⚠ No fields matched search={search!r}[/yellow]")
-            print_search_help(style_of(df))
+            hints = self._hints(search)
+            for hint in hints:
+                console.print(f"  {hint}", markup=False)
+            if not hints:
+                from herbie.v2._search_help import print_search_help
+
+                print_search_help(style_of(df))
         return found
+
+    def _report(self, translations: list[Translation]) -> None:
+        """Tell the user which other names were used for a search."""
+        for item in translations:
+            if self.verbose:
+                names = ", ".join(item.names[:6]) + (" …" if item.names[6:] else "")
+                console.print(f"[dim]Search translated to[/dim] {names}")
+            for note in item.notes:
+                # Different units can spoil results, so say so even if quiet.
+                warnings.warn(f"{self.MODEL_NAME}: {note}.", UserWarning, stacklevel=3)
+
+    def _hints(self, search: Search | None) -> list[str]:
+        items = [search] if isinstance(search, str) else search
+        if items is None or isinstance(items, pl.Expr):
+            return []
+        return [
+            hint
+            for item in items
+            if isinstance(item, str)
+            for hint in suggest(self._index_df, item)
+        ]
 
     # ── Download ───────────────────────────────────────────────────────────
 
@@ -690,6 +724,7 @@ class HerbieModel(ABC):
         max_workers: int = 5,
         overwrite: bool | None = None,
         verbose: bool | None = None,
+        translate: bool = True,
     ) -> Path:
         """
         Download the file, or only the fields that match *search*.
@@ -704,6 +739,8 @@ class HerbieModel(ABC):
             Maximum simultaneous requests.
         overwrite, verbose
             Override the settings of this object.
+        translate
+            Same as for :meth:`inventory`.
 
         Returns
         -------
@@ -741,11 +778,13 @@ class HerbieModel(ABC):
             self._forget()
             return dest
 
-        df = self.inventory(search)
+        df, translations = filter_inventory(self._index_df, search, translate=translate)
+        self._report(translations)
         if df.is_empty():
             raise DataNotFoundError(
                 f"No fields matched search={search!r} in {self!r}. "
-                "Use H.inventory() to see what is available."
+                + "".join(f"{hint}. " for hint in self._hints(search))
+                + "Use H.inventory() to see what is available."
             )
         if source is not None and one_file:
             df = df.with_columns(pl.lit(self.SOURCES[source].url).alias("source"))
@@ -797,6 +836,7 @@ class HerbieModel(ABC):
         backend_kwargs: dict[str, Any] | None = None,
         remove_grib: bool = True,
         overwrite: bool = False,
+        translate: bool = True,
         **download_kwargs: Any,
     ) -> xr.Dataset | xr.DataTree:
         """
@@ -817,6 +857,8 @@ class HerbieModel(ABC):
             that were already here, are always kept.
         overwrite
             Download again even if the file is already here.
+        translate
+            Same as for :meth:`inventory`.
         **download_kwargs
             Passed to :meth:`download`.
         """
@@ -834,7 +876,9 @@ class HerbieModel(ABC):
         local = self._subset_path(search)
         existed = local.is_file()
         if overwrite or not existed:
-            self.download(search, overwrite=overwrite, **download_kwargs)
+            self.download(
+                search, overwrite=overwrite, translate=translate, **download_kwargs
+            )
         ds = _xarray.load_xarray(local, engine=engine, backend_kwargs=backend_kwargs)
 
         if remove_grib and search is not None and not existed:

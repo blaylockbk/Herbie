@@ -7,6 +7,7 @@ temporary failures, respects per-server limits and signs Azure URLs.
 from __future__ import annotations
 
 import logging
+import random
 import time
 from collections.abc import Generator
 from contextlib import contextmanager
@@ -23,7 +24,10 @@ from herbie.v2._errors import DataNotFoundError, SourceUnavailableError
 
 log = logging.getLogger(__name__)
 
-ATTEMPTS = 4
+ATTEMPTS = 6
+"""Tries per request. AWS's copy of ECMWF data often answers "slow down"."""
+CHECK_ATTEMPTS = 4
+"""Tries when only asking whether a file exists."""
 BACKOFF = 0.5
 """Seconds before the first retry; doubles for each one after that."""
 TIMEOUT = (10, 60)
@@ -117,7 +121,8 @@ def is_remote(source: str) -> bool:
 
 def pause(attempt: int, response: requests.Response | None = None) -> None:
     """Wait before retry number *attempt* (0 is the first retry)."""
-    delay = BACKOFF * 2**attempt
+    # The random part keeps many threads from retrying at the same moment.
+    delay = BACKOFF * 2**attempt * random.uniform(0.5, 1)
     if response is not None:
         asked = response.headers.get("Retry-After", "")
         if asked.isdigit():
@@ -167,6 +172,8 @@ def open_url(
             except RETRY_ERRORS as error:
                 # The original message can contain a signed URL.
                 problem = type(error).__name__
+                if isinstance(error, requests.ConnectTimeout):
+                    attempt += 3  # a dead server; each try costs 10 seconds
             else:
                 rejected = response.status_code in (401, 403, 409)
                 if rejected and not renewed and _azure.container_of(url):
@@ -210,7 +217,7 @@ class Check:
 def check(url: str) -> Check:
     """Find out whether *url* exists, without downloading it."""
     try:
-        with open_url(url, method="HEAD", attempts=2) as response:
+        with open_url(url, method="HEAD", attempts=CHECK_ATTEMPTS) as response:
             status = response.status_code
             if status == 200:
                 size = response.headers.get("Content-Length")

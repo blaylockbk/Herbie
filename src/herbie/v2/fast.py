@@ -50,6 +50,7 @@ from herbie.v2._errors import DataNotFoundError, HerbieError
 from herbie.v2._inventory import (
     Search,
     create_download_groups,
+    filter_inventory,
     generate_local_index,
     search_key,
 )
@@ -138,6 +139,7 @@ class FastHerbie:
         search: Search | None = None,
         *,
         errors: OnError = "warn",
+        translate: bool = True,
         max_workers: int = 20,
         verbose: bool = True,
     ) -> pl.DataFrame:
@@ -155,24 +157,25 @@ class FastHerbie:
         errors
             What to do if a file cannot be read. ``"warn"`` leaves it out and
             always says so; ``"raise"`` stops.
+        translate
+            Same as for a single model object.
         max_workers
             Maximum simultaneous requests.
         verbose
             Show a progress bar.
         """
+        notices: dict[str, None] = {}
 
         def read(model: HerbieModel) -> pl.DataFrame | HerbieError:
             try:
                 df = model._index_df
             except HerbieError as error:
                 return error
-            # Set the notices aside; they would be repeated for every file.
-            was_verbose, model.verbose = model.verbose, False
-            try:
-                df = model.inventory(search)
-            finally:
-                model.verbose = was_verbose
-            return df.with_columns(
+            found, translations = filter_inventory(df, search, translate=translate)
+            for item in translations:
+                # Said once below instead of once for every file.
+                notices.update(dict.fromkeys(item.notes))
+            return found.with_columns(
                 pl.lit(model.date, pl.Datetime("us")).alias("model_init_time"),
                 pl.lit(model.step, pl.Int32).alias("step"),
             )
@@ -187,6 +190,11 @@ class FastHerbie:
                     transient=True,
                     disable=not verbose,
                 )
+            )
+
+        for note in notices:
+            warnings.warn(
+                f"{self.model_cls.MODEL_NAME}: {note}.", UserWarning, stacklevel=2
             )
 
         frames: list[pl.DataFrame] = []
@@ -230,6 +238,7 @@ class FastHerbie:
         dest_dir: Path | str | None = None,
         partition_by: str | Sequence[str] | None = None,
         errors: OnError = "warn",
+        translate: bool = True,
         max_workers: int = 10,
         inventory_workers: int = 20,
         overwrite: bool = False,
@@ -251,7 +260,7 @@ class FastHerbie:
             Column, or columns, of the inventory. Each combination of values
             gets its own file. Useful ones are ``"variable"``, ``"level"``,
             ``"model_init_time"`` and ``"step"``.
-        errors
+        errors, translate
             Same as for :meth:`inventory`.
         max_workers, inventory_workers
             Maximum simultaneous requests for data and for index files.
@@ -271,6 +280,7 @@ class FastHerbie:
             dest_dir=dest_dir,
             partition_by=partition_by,
             errors=errors,
+            translate=translate,
             max_workers=max_workers,
             inventory_workers=inventory_workers,
             overwrite=overwrite,
@@ -287,6 +297,7 @@ class FastHerbie:
         dest_dir: Path | str | None,
         partition_by: str | Sequence[str] | None,
         errors: OnError,
+        translate: bool,
         max_workers: int,
         inventory_workers: int,
         overwrite: bool,
@@ -299,7 +310,11 @@ class FastHerbie:
             raise ValueError("Use dest_dir, not dest, together with partition_by.")
 
         df = self.inventory(
-            search, errors=errors, max_workers=inventory_workers, verbose=verbose
+            search,
+            errors=errors,
+            translate=translate,
+            max_workers=inventory_workers,
+            verbose=verbose,
         )
         if df.is_empty():
             raise DataNotFoundError(
@@ -373,6 +388,7 @@ class FastHerbie:
         dest_dir: Path | str | None = None,
         partition_by: str | Sequence[str] | None = None,
         errors: OnError = "warn",
+        translate: bool = True,
         max_workers: int = 10,
         inventory_workers: int = 20,
         overwrite: bool = False,
@@ -390,7 +406,7 @@ class FastHerbie:
             Delete files made by this call once they are in memory. Files that
             were already here, and files placed with ``dest`` or ``dest_dir``,
             are always kept.
-        search, dest, dest_dir, partition_by, errors, max_workers, \
+        search, dest, dest_dir, partition_by, errors, translate, max_workers, \
 inventory_workers, overwrite, verbose
             Same as for :meth:`download`.
 
@@ -407,6 +423,7 @@ inventory_workers, overwrite, verbose
             dest_dir=dest_dir,
             partition_by=partition_by,
             errors=errors,
+            translate=translate,
             max_workers=max_workers,
             inventory_workers=inventory_workers,
             overwrite=overwrite,

@@ -33,16 +33,17 @@ concatenation of the variable, level, and forecast-time columns.
 _ECCODES_HELP = """\
 [bold cyan]Search tips (ecCodes index style — ECMWF)[/bold cyan]
 
-The search string is matched against the ``param``, ``levtype``,
-``levelist``, and ``type`` columns.
+The search string is a regular expression matched against
+[bold]:param:levelist:levtype:number:…:[/bold]  Surface fields have no levelist.
 
 [bold]Common patterns[/bold]
-  "t"              → temperature (all levels)
-  "t:pl"           → temperature on pressure levels
-  "u:pl:500"       → u-wind at 500 hPa
-  ":sfc:"          → all surface fields
-  "2t"             → 2-m temperature
-  "tp"             → total precipitation
+  ":2t:"                   → 2-m temperature
+  ":10[uv]:"               → 10-m wind
+  ":t:500:pl"              → temperature at 500 hPa
+  ":[uv]:850:"             → wind at 850 hPa
+  ":sfc:"                  → all surface fields
+  ":tp:"                   → total precipitation
+  "TMP:2 m above ground"   → NOAA names are translated
 
 [bold]Polars expression alternative[/bold]
   import polars as pl

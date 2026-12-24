@@ -29,7 +29,6 @@ directory (one file per field)
 
 from __future__ import annotations
 
-import functools
 import hashlib
 import json
 import logging
@@ -44,7 +43,7 @@ from typing import Literal
 
 import polars as pl
 
-from herbie.v2 import _http
+from herbie.v2 import _http, _search_map
 from herbie.v2._sources import IndexStyle
 
 log = logging.getLogger(__name__)
@@ -292,16 +291,35 @@ def _as_list(search: Search | None) -> list[str | pl.Expr]:
     return items
 
 
-def filter_inventory(df: pl.DataFrame, search: Search | None) -> pl.DataFrame:
-    """Return the rows that match every part of *search*."""
+def filter_inventory(
+    df: pl.DataFrame, search: Search | None, *, translate: bool = True
+) -> tuple[pl.DataFrame, list[_search_map.Translation]]:
+    """
+    Return the rows that match every part of *search*.
+
+    Expressions are applied exactly as written. A string that matches nothing
+    is tried again with the names used by the other centre, NOAA or ECMWF; the
+    second result says for which strings that was needed.
+    """
     items = _as_list(search)
     if not items or df.is_empty():
-        return df
-    conditions = [
-        search_text(df).str.contains(item) if isinstance(item, str) else item
-        for item in items
-    ]
-    return df.filter(functools.reduce(lambda a, b: a & b, conditions))
+        return df, []
+
+    translations: list[_search_map.Translation] = []
+    keep = pl.lit(True)
+    text = df.select(search_text(df).alias("text"))["text"]
+    for item in items:
+        if isinstance(item, pl.Expr):
+            keep &= item
+            continue
+        matches = text.str.contains(item)
+        if translate and not matches.any():
+            translation = _search_map.translate(df, item)
+            if translation is not None:
+                translations.append(translation)
+                matches = pl.Series(range(df.height)).is_in(translation.rows)
+        keep &= pl.lit(matches)
+    return df.filter(keep), translations
 
 
 def search_key(search: Search) -> str:
