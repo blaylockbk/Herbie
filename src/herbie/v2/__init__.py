@@ -73,7 +73,7 @@ from herbie.v2.models.rap import RAP, RAPHistorical
 from herbie.v2.models.rtma import RTMA, RTMA_AK, URMA
 
 # NOAA ensemble / specialty
-from herbie.v2.models.more_models import AIGFS, CFS, HGEFS, HREF, NBMQMD
+from herbie.v2.models.more_models import AIGEFS, AIGFS, CFS, HGEFS, HREF, NBMQMD
 
 # Hurricane
 from herbie.v2.models.hurricane import (

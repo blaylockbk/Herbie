@@ -302,6 +302,77 @@ class AIGFS(HerbieModel):
 
 
 # ---------------------------------------------------------------------------
+# AIGEFS  (AI Global Ensemble Forecast System)
+# ---------------------------------------------------------------------------
+
+
+class AIGEFS(HerbieModel):
+    """
+    NOAA AI Global Ensemble Forecast System (AIGEFS).
+
+    Machine-learning global ensemble at 0.25° resolution, with 31 members.
+
+    Parameters
+    ----------
+    date : str or datetime
+        Model initialization datetime (UTC).
+    step : int, default 0
+        Forecast lead time in hours (0–384).
+    product : {'sfc', 'pres'}, default 'sfc'
+        Surface or pressure-level fields.
+    member : int or str, default 0
+        Ensemble member. ``0`` is the control run, ``1``–``30`` are the
+        perturbed members, ``'avg'`` is the mean and ``'spr'`` the spread.
+
+    References
+    ----------
+    * https://www.nco.ncep.noaa.gov/pmb/products/aigefs/
+    * https://www.noaa.gov/news-release/noaa-deploys-new-generation-of-ai-driven-global-weather-models
+    """
+
+    MODEL_NAME = "AIGEFS"
+    MODEL_DESCRIPTION = "NOAA AI Global Ensemble Forecast System"
+    MODEL_WEBSITES = {
+        "NOMADS": "https://www.nco.ncep.noaa.gov/pmb/products/aigefs/",
+        "Announcement": "https://www.noaa.gov/news-release/noaa-deploys-new-generation-of-ai-driven-global-weather-models",
+    }
+
+    PARAMS = {
+        "product": {
+            "default": "sfc",
+            "valid": ["sfc", "pres"],
+            "aliases": {"surface": "sfc", "pressure": "pres"},
+        },
+        "member": {
+            "default": 0,
+            "valid": [*range(31), "avg", "spr"],
+            "aliases": {"control": 0, "mean": "avg", "spread": "spr"},
+            "descriptions": {"avg": "Ensemble mean", "spr": "Ensemble spread"},
+        },
+    }
+
+    def _build_sources(self) -> dict:
+        d = self.date
+        product = self.params["product"]
+        member = self.params["member"]
+        if isinstance(member, int):
+            path = (
+                f"aigefs.{d:%Y%m%d/%H}/mem{member:03d}/model/atmos/grib2/"
+                f"aigefs.t{d:%H}z.{product}.f{self.step:03d}.grib2"
+            )
+        else:
+            path = (
+                f"aigefs.{d:%Y%m%d/%H}/ensstat/products/atmos/grib2/"
+                f"aigefs.t{d:%H}z.{product}.{member}.f{self.step:03d}.grib2"
+            )
+        return {
+            "nomads": GribSource(
+                f"https://nomads.ncep.noaa.gov/pub/data/nccf/com/aigefs/prod/{path}"
+            ),
+        }
+
+
+# ---------------------------------------------------------------------------
 # HGEFS  (Hybrid Global Ensemble Forecast System)
 # ---------------------------------------------------------------------------
 

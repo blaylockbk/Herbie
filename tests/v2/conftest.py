@@ -225,6 +225,17 @@ class FakeData:
 
 
 @pytest.fixture(autouse=True)
+def settings(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> dict:
+    """Use the built-in settings, whatever the developer has configured."""
+    from herbie.v2 import _config
+
+    monkeypatch.setattr(
+        _config, "CONFIG", _config._DEFAULTS | {"save_dir": str(tmp_path / "default")}
+    )
+    return _config.CONFIG
+
+
+@pytest.fixture(autouse=True)
 def _no_waiting(monkeypatch: pytest.MonkeyPatch) -> None:
     """Retry immediately, so failure tests are quick."""
     monkeypatch.setattr("herbie.v2._http.BACKOFF", 0)

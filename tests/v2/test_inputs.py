@@ -9,7 +9,8 @@ import pandas as pd
 import polars as pl
 import pytest
 
-from herbie.v2 import HRRR, NBM
+from herbie.v2 import GFS, HRRR, NBM
+from herbie.v2._config import load_config
 
 
 @pytest.mark.parametrize("name", ["fxx", "prodct", "resolutoin"])
@@ -80,16 +81,54 @@ def test_local_path_does_not_depend_on_priority():
     assert first.local_path == other.local_path
 
 
-def test_config_priority_and_overwrite_are_used(monkeypatch):
-    """Settings in herbie.toml apply when the argument is not given."""
-    from herbie.v2 import _config
-
-    monkeypatch.setitem(_config.CONFIG, "priority", ["google", "aws", "elsewhere"])
-    monkeypatch.setitem(_config.CONFIG, "overwrite", True)
+def test_general_settings_are_used(settings):
+    """Settings apply when the argument is not given."""
+    settings |= {"priority": ["google", "aws", "elsewhere"], "overwrite": True}
     model = HRRR("2026-12-22")
     assert list(model.SOURCES) == ["google", "aws"]
     assert model.overwrite is True
     assert HRRR("2026-12-22", overwrite=False).overwrite is False
+
+
+def test_a_model_can_have_its_own_settings(settings):
+    """A [gfs] section changes GFS only, and arguments still win."""
+    settings["GFS"] = {"product": "pgrb2.0p50", "step": 12, "save_dir": "elsewhere"}
+    settings["default"] = {"product": "prs"}
+    model = GFS("2026-12-22")
+    assert (model.params["product"], model.step) == ("pgrb2.0p50", 12)
+    assert model.save_dir.name == "elsewhere"
+    assert GFS("2026-12-22", step=0, product="pgrb2.1p00").step == 0
+    assert HRRR("2026-12-22").params["product"] == "prs"
+    assert HRRR("2026-12-22").step == 0
+
+
+def test_an_impossible_setting_is_reported_and_ignored(settings):
+    """A mistake in the file must not go unnoticed or block the model."""
+    settings["gfs"] = {"product": "nonsense"}
+    with pytest.warns(UserWarning, match="nonsense"):
+        model = GFS("2026-12-22")
+    assert model.params["product"] == GFS.PARAMS["product"]["default"]
+
+
+def test_settings_files_and_environment(tmp_path, monkeypatch):
+    """Later places win, and the environment variable wins over all."""
+    home = tmp_path / "home"
+    home.mkdir()
+    (home / "herbie.toml").write_text('save_dir = "a"\noverwrite = true\n')
+    (tmp_path / "pyproject.toml").write_text('[tool.herbie]\nsave_dir = "b"\n')
+    monkeypatch.setenv("HERBIE_CONFIG_PATH", str(home))
+    monkeypatch.delenv("HERBIE_SAVE_DIR", raising=False)
+    monkeypatch.chdir(tmp_path)
+    assert load_config()["save_dir"] == "b"
+    (tmp_path / "herbie.toml").write_text('save_dir = "c"\n[gfs]\nsave_dir = "d"\n')
+    config = load_config()
+    assert (config["save_dir"], config["overwrite"]) == ("c", True)
+    monkeypatch.setenv("HERBIE_SAVE_DIR", "e")
+    assert load_config()["save_dir"] == "e"
+    assert load_config()["gfs"] == {}
+    (tmp_path / "herbie.toml").write_text("not toml [")
+    with pytest.warns(UserWarning, match="Ignoring the settings"):
+        load_config()
 
 
 @pytest.mark.parametrize(

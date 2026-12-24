@@ -187,7 +187,10 @@ class AIFS(HerbieModel):
         Forecast stream:
 
         ``'oper'``  Deterministic high-resolution forecast.
-        ``'enfo'``  50-member ensemble forecast.
+        ``'enfo'``  Ensemble forecast.
+    member : {'pf', 'cf'}, default 'pf'
+        Only for the ensemble: the file with the 50 perturbed members, or the
+        control run.
 
     References
     ----------
@@ -208,20 +211,40 @@ class AIFS(HerbieModel):
             "valid": ["oper", "enfo"],
             "descriptions": {
                 "oper": "Deterministic high-resolution forecast",
-                "enfo": "50-member ensemble forecast",
+                "enfo": "Ensemble forecast",
+            },
+        },
+        "member": {
+            "default": None,
+            "valid": ["pf", "cf"],
+            "aliases": {"perturbed": "pf", "control": "cf"},
+            "descriptions": {
+                "pf": "The 50 perturbed members",
+                "cf": "The control run",
             },
         },
     }
+
+    def _validate_params(self) -> None:
+        if self.params["product"] == "enfo":
+            self.params.setdefault("member", "pf")
+        elif "member" in self.params:
+            raise ValueError("AIFS member= is only possible with product='enfo'.")
 
     def _build_sources(self) -> dict:
         d = self.date
         step = self.step
         product = self.params["product"]
 
-        product_suffix = "pf" if product == "enfo" else "fc"
+        product_suffix = self.params.get("member", "fc")
 
         # Layout history
-        if d >= datetime(2025, 2, 25, 6):
+        if product == "enfo":
+            post_root = (
+                f"{d:%Y%m%d/%Hz}/aifs-ens/0p25/{product}"
+                f"/{d:%Y%m%d%H%M%S}-{step}h-{product}-{product_suffix}.grib2"
+            )
+        elif d >= datetime(2025, 2, 25, 6):
             # Operational phase (current)
             post_root = (
                 f"{d:%Y%m%d/%Hz}/aifs-single/0p25/{product}"
@@ -231,11 +254,6 @@ class AIFS(HerbieModel):
             # Pre-operational
             post_root = (
                 f"{d:%Y%m%d/%Hz}/aifs-single/0p25/experimental/{product}"
-                f"/{d:%Y%m%d%H%M%S}-{step}h-{product}-{product_suffix}.grib2"
-            )
-        elif product == "enfo":
-            post_root = (
-                f"{d:%Y%m%d/%Hz}/aifs-ens/0p25/{product}"
                 f"/{d:%Y%m%d%H%M%S}-{step}h-{product}-{product_suffix}.grib2"
             )
         else:

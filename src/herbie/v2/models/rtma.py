@@ -117,8 +117,15 @@ class URMA(HerbieModel):
     ----------
     date : str or datetime
         Analysis valid datetime (UTC).
-    product : {'anl', 'err', 'ges'}, default 'anl'
-        Product type (same as RTMA, minus precipitation).
+    product : str, default 'anl'
+        ``'anl'``, ``'err'`` or ``'ges'``, as for RTMA. For CONUS also:
+
+        ``'pcp_01h'``, ``'pcp_06h'``  1-hour and 6-hour precipitation.
+        ``'minRH'``  Minimum relative humidity (08 UTC run only).
+        ``'maxRH'``  Maximum relative humidity (20 UTC run only).
+    pcp_type : {'wexp', 'mask'}, default 'wexp'
+        Precipitation on the expanded domain, or masked. Only used for the
+        precipitation products.
     domain : {'conus', 'alaska', 'hawaii', 'puertorico'}, default 'conus'
         Analysis domain.
 
@@ -148,12 +155,29 @@ class URMA(HerbieModel):
         },
         "product": {
             "default": "anl",
-            "valid": ["anl", "err", "ges"],
+            "valid": ["anl", "err", "ges", "pcp_01h", "pcp_06h", "minRH", "maxRH"],
             "aliases": {
                 "analysis": "anl",
                 "error": "err",
                 "forecast": "ges",
                 "guess": "ges",
+            },
+            "descriptions": {
+                "anl": "2D variational analysis",
+                "err": "Analysis forecast error",
+                "ges": "First guess (short forecast)",
+                "pcp_01h": "1-hour precipitation; CONUS only",
+                "pcp_06h": "6-hour precipitation; CONUS only",
+                "minRH": "Minimum relative humidity; CONUS, 08 UTC only",
+                "maxRH": "Maximum relative humidity; CONUS, 20 UTC only",
+            },
+        },
+        "pcp_type": {
+            "default": "wexp",
+            "valid": ["wexp", "mask"],
+            "descriptions": {
+                "wexp": "Expanded domain",
+                "mask": "Masked",
             },
         },
     }
@@ -167,9 +191,23 @@ class URMA(HerbieModel):
     _SUFFIX = {
         "conus": "_ndfd.grb2_wexp",
         "alaska": "_ndfd_3p0.grb2",
-        "hawaii": "_ndfd_2p5.grb2",
+        "hawaii": "_ndfd.grb2",
         "puertorico": "_ndfd.grb2",
     }
+
+    def _validate_params(self) -> None:
+        product, domain = self.params["product"], self.params["domain"]
+        if product not in ("anl", "err", "ges") and domain != "conus":
+            raise ValueError(
+                f"URMA product={product!r} is only available for domain='conus', "
+                f"not {domain!r}."
+            )
+        hour = {"minRH": 8, "maxRH": 20}.get(product, self.date.hour)
+        if self.date.hour != hour:
+            raise ValueError(
+                f"URMA product={product!r} is only made at {hour:02d} UTC, "
+                f"not {self.date:%H} UTC."
+            )
 
     def _build_sources(self) -> dict:
         d = self.date
@@ -178,7 +216,13 @@ class URMA(HerbieModel):
 
         prefix = self._PREFIX[domain]
         suffix = self._SUFFIX[domain]
-        filename = f"{prefix}.t{d:%H}z.2dvar{product}{suffix}"
+        if product in ("anl", "err", "ges"):
+            filename = f"{prefix}.t{d:%H}z.2dvar{product}{suffix}"
+        elif product in ("minRH", "maxRH"):
+            filename = f"{prefix}.t{d:%H}z.{product}{suffix}"
+        else:
+            pcp_type = self.params["pcp_type"]
+            filename = f"{prefix}.{d:%Y%m%d%H}.{product}.{pcp_type}.grb2"
         path = f"{prefix}.{d:%Y%m%d}/{filename}"
 
         return {

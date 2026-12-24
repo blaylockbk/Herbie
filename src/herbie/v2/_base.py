@@ -38,7 +38,7 @@ from rich.console import Console
 from rich.table import Table
 
 from herbie.v2 import _http
-from herbie.v2._config import CONFIG
+from herbie.v2._config import settings_for
 from herbie.v2._errors import DataNotFoundError, SourceUnavailableError
 from herbie.v2._inventory import (
     Search,
@@ -188,7 +188,14 @@ class HerbieModel(ABC):
         verbose: bool = True,
         **kwargs: Any,
     ) -> None:
+        if product is not None:
+            kwargs["product"] = product
+        self._reject_unknown(kwargs)
+        settings = self._settings(kwargs)
+
         self.date = _parse_date(date)
+        if step is None:
+            step = settings.get("step")
         self.step = self.FIRST_STEP if step is None else _parse_step(step)
         if self.step < self.FIRST_STEP:
             warnings.warn(
@@ -198,21 +205,18 @@ class HerbieModel(ABC):
                 stacklevel=2,
             )
             self.step = self.FIRST_STEP
-        self.save_dir = Path(save_dir or CONFIG["save_dir"]).expanduser()
-        self.overwrite = bool(CONFIG["overwrite"]) if overwrite is None else overwrite
+        self.save_dir = Path(save_dir or settings["save_dir"]).expanduser()
+        self.overwrite = bool(settings["overwrite"] if overwrite is None else overwrite)
         self.verbose = verbose
-        self.index_fallback_method = CONFIG["index_fallback_method"]
+        self.index_fallback_method = settings["index_fallback_method"]
 
-        if product is not None:
-            kwargs["product"] = product
-        self._reject_unknown(kwargs)
         if "step" in self.PARAMS:
             kwargs["step"] = self.step
         self.params = self._resolve_params(kwargs)
         self._validate_params()
 
         self._all_sources: dict[str, Source] = self._build_sources()
-        self.priority = self._check_priority(priority)
+        self.priority = self._check_priority(priority, settings["priority"])
         self.SOURCES: dict[str, Source] = {
             name: self._all_sources[name] for name in self.priority
         }
@@ -248,6 +252,25 @@ class HerbieModel(ABC):
             f"Options: {', '.join(known)}."
         )
 
+    def _settings(self, kwargs: dict[str, Any]) -> dict[str, Any]:
+        """Return the settings, and add those for the model's options to *kwargs*."""
+        general, own = settings_for(type(self).__name__, self.MODEL_NAME)
+        for name, value in (general | own).items():
+            cfg = self.PARAMS.get(name)
+            if cfg is None or name in kwargs or name == "step":
+                continue
+            valid = cfg.get("valid")
+            if valid is None or cfg.get("aliases", {}).get(value, value) in valid:
+                kwargs[name] = value
+            elif name in own:
+                warnings.warn(
+                    f"Ignoring the setting {name}={value!r} for {self.MODEL_NAME} in "
+                    f"herbie.toml. Must be one of {list(valid)}.",
+                    UserWarning,
+                    stacklevel=3,
+                )
+        return general | own
+
     def _resolve_params(self, kwargs: dict[str, Any]) -> dict[str, Any]:
         """Fill in defaults, replace aliases and check every value."""
         resolved: dict[str, Any] = {}
@@ -272,13 +295,14 @@ class HerbieModel(ABC):
     def _validate_params(self) -> None:
         """Check combinations of options. Models override this."""
 
-    def _check_priority(self, priority: str | list[str] | None) -> list[str]:
+    def _check_priority(
+        self, priority: str | list[str] | None, setting: str | list[str] | None
+    ) -> list[str]:
         available = list(self._all_sources)
         if priority is None:
             # The setting applies to every model, and not all of them are on
             # every server, so names that do not apply are skipped.
-            setting = CONFIG["priority"] or []
-            setting = [setting] if isinstance(setting, str) else setting
+            setting = [setting] if isinstance(setting, str) else setting or []
             return [name for name in setting if name in available] or available
         names = [priority] if isinstance(priority, str) else list(priority)
         unknown = [name for name in names if name not in available]

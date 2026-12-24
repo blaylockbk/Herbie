@@ -147,4 +147,8 @@ class RAPHistorical(HerbieModel):
             "ruc_252": GribSource(
                 f"{base}/{d:%Y%m/%Y%m%d}/ruc2_252_{d:%Y%m%d_%H%M}_{step:03d}.grb", idx
             ),
+            "ruc_anl_252": GribSource(
+                f"{base}/{d:%Y%m/%Y%m%d}/ruc2anl_252_{d:%Y%m%d_%H%M}_{step:03d}.grb",
+                idx,
+            ),
         }
