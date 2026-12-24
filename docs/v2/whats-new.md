@@ -24,18 +24,17 @@ Herbie v2 introduces:
 
 ## New Dependencies
 
-Herbie now uses two additional core dependencies:
+Herbie v2 uses additional core dependencies:
 
 - **Polars** — used instead of Pandas for inventory tables and data manipulation.
   Polars provides better performance and a cleaner expression-based API.
 
 - **Rich** — used to provide improved terminal output, including formatted tables and progress bars.
 
-Additional packages are needed for zarr support:
-
-```bash
-pip install herbie[zarr]
-```
+Polars and Rich are included in a standard installation. The Zarr stack
+remains an optional feature; install it with `pip install herbie-data[zarr]`.
+The optional gribberish xarray engine can be installed with
+`pip install "herbie-data[gribberish]"` (Python 3.12+).
 
 ---
 

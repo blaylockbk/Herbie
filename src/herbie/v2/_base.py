@@ -40,7 +40,7 @@ from abc import ABC, abstractmethod
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime, timedelta
 from pathlib import Path
-from typing import ClassVar
+from typing import ClassVar, Literal
 from urllib.parse import urlparse
 
 import polars as pl
@@ -155,7 +155,11 @@ class HerbieModel(ABC):
         # product is a convenience alias; merge with **kwargs
         if product is not None:
             kwargs["product"] = product
-        self.params = self._resolve_params(kwargs)
+        model_kwargs = dict(kwargs)
+        if "step" in self.PARAMS:
+            model_kwargs["step"] = self.step
+        self.params = self._resolve_params(model_kwargs)
+        self._validate_params()
 
         # Build source map (string construction only — fast, no network)
         self.SOURCES: dict[str, Source] = self._build_sources()
@@ -231,6 +235,9 @@ class HerbieModel(ABC):
                 )
 
         return resolved
+
+    def _validate_params(self) -> None:
+        """Validate model-specific parameter combinations after resolution."""
 
     # ── Source ordering ────────────────────────────────────────────────────
 
@@ -871,23 +878,30 @@ class HerbieModel(ABC):
         self,
         search: str | pl.Expr | list[pl.Expr] | None = None,
         *,
+        engine: Literal["cfgrib", "gribberish"] = "cfgrib",
         backend_kwargs: dict | None = None,
         remove_grib: bool = True,
         overwrite: bool = False,
         **download_kwargs,
     ):
         """
-        Open data as an ``xarray.Dataset``.
+        Open data as an xarray Dataset or DataTree.
 
         Downloads the file (or subset) if not already present locally,
-        then opens it with cfgrib.
+        then opens it with the selected GRIB engine. ``cfgrib`` is the
+        default; ``gribberish`` returns an xarray DataTree and requires
+        ``pip install 'herbie-data[gribberish]'``.
 
         Parameters
         ----------
         search
             Same as ``inventory(search)``.
+        engine
+            GRIB decoder to use: ``'cfgrib'`` (default) or ``'gribberish'``.
+            Zarr sources are opened with xarray's Zarr backend regardless.
         backend_kwargs
-            Forwarded to ``cfgrib.open_datasets``.
+            Forwarded to the selected engine. For gribberish, these are
+            passed to ``xarray.open_datatree``.
         remove_grib
             If True, delete the temporary subset file after loading into
             memory.  Ignored for full files (they are never removed).
@@ -895,6 +909,11 @@ class HerbieModel(ABC):
             Re-download even if the file already exists locally.
         """
         import xarray as xr
+
+        if engine not in ("cfgrib", "gribberish"):
+            raise ValueError(
+                f"Unknown xarray engine {engine!r}. Choose 'cfgrib' or 'gribberish'."
+            )
 
         if self.SOURCE_TYPE == "zarr":
             from herbie.v2._xarray import open_zarr
@@ -918,7 +937,7 @@ class HerbieModel(ABC):
         if not local.exists() or overwrite:
             self.download(search, overwrite=overwrite, **download_kwargs)
 
-        ds = load_xarray(local, backend_kwargs=backend_kwargs)
+        ds = load_xarray(local, engine=engine, backend_kwargs=backend_kwargs)
 
         if remove_grib:
             if isinstance(ds, xr.DataTree):

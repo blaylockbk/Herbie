@@ -120,6 +120,8 @@ class IFS(HerbieModel):
         d = self.date
         step = self.step
         product = self.params["product"]
+        if d >= datetime(2026, 5, 12):
+            product = {"scda": "oper", "scwv": "wave"}.get(product, product)
 
         resolution = self.params.get("resolution")
         if resolution is None:

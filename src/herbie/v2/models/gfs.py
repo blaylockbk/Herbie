@@ -2,11 +2,11 @@
 
 from __future__ import annotations
 
+from datetime import datetime
 from typing import ClassVar
 
 from herbie.v2._base import HerbieModel
 from herbie.v2._sources import GribSource, ZarrCatalogEntry
-
 
 # ---------------------------------------------------------------------------
 # GFS  –  Main Deterministic Forecast
@@ -274,9 +274,11 @@ class GFS(HerbieModel):
         step = self.step
         product = self.params["product"]
 
-        # All GFS atmospheric output lives under gfs.YYYYMMDD/HH/atmos/
+        # The directory gained an ``atmos/`` segment with GFS v16.0.
+        atmos = "/atmos" if d >= datetime(2021, 3, 23) else ""
+
         def _atmos(host):
-            return f"{host}/gfs.{d:%Y%m%d}/{d:%H}/atmos"
+            return f"{host}/gfs.{d:%Y%m%d}/{d:%H}{atmos}"
 
         aws = _atmos("https://noaa-gfs-bdp-pds.s3.amazonaws.com")
         nomads = _atmos("https://nomads.ncep.noaa.gov/pub/data/nccf/com/gfs/prod")
@@ -405,9 +407,11 @@ class GDAS(HerbieModel):
         step = self.step
         product = self.params["product"]
 
-        # GDAS lives in the same buckets as GFS but under gdas.YYYYMMDD/ prefix
+        # GDAS also gained an ``atmos/`` segment with GFS v16.0.
+        atmos = "/atmos" if d >= datetime(2021, 3, 23) else ""
+
         def _atmos(host):
-            return f"{host}/gdas.{d:%Y%m%d}/{d:%H}/atmos"
+            return f"{host}/gdas.{d:%Y%m%d}/{d:%H}{atmos}"
 
         aws = _atmos("https://noaa-gfs-bdp-pds.s3.amazonaws.com")
         nomads = _atmos("https://nomads.ncep.noaa.gov/pub/data/nccf/com/gfs/prod")

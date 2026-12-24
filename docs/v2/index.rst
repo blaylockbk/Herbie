@@ -16,13 +16,13 @@ v2 (Preview)
 
         .. code-block:: bash
 
-            uv add herbie-data[v2,zarr]
+            uv add herbie-data
 
     .. tab-item:: pip
 
         .. code-block:: bash
 
-            pip install herbie-data[v2,zarr]
+            pip install herbie-data
 
     .. tab-item:: mamba
 
@@ -35,6 +35,8 @@ v2 (Preview)
         .. code-block:: bash
 
             conda install -c conda-forge herbie-data
+
+Zarr support is optional. Install it with ``pip install herbie-data[zarr]`` or ``uv add herbie-data[zarr]``.
 
 For optional features, if you are on Linux, make sure wgrib2 is installed and in your path. You can install wgrib2 from conda-forge with mamba/conda, or really easy with pixi
 
@@ -49,6 +51,18 @@ For optional features, if you are on Linux, make sure wgrib2 is installed and in
    H = HRRR("2025-01-01", step=6, product="sfc")
    H.inventory("TMP:2 m above ground")
    ds = H.xarray("TMP:2 m above ground")
+
+By default, ``H.xarray()`` uses **cfgrib**. To use the optional
+**gribberish** decoder, which opens GRIB files as an xarray ``DataTree``,
+install the extra (requires Python 3.12 or newer):
+
+.. code-block:: bash
+
+   pip install "herbie-data[gribberish]"
+
+.. code-block:: python
+
+   ds = H.xarray("TMP:2 m above ground", engine="gribberish")
 
 .. toctree::
    :maxdepth: 1

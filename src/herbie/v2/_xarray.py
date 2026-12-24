@@ -8,14 +8,15 @@ Dispatches on source type:
 
 Public API
 ----------
-load_xarray(local_file, *, backend_kwargs) → xr.Dataset | list[xr.Dataset]
+load_xarray(local_file, *, engine, backend_kwargs) → xr.Dataset | xr.DataTree
 open_zarr(source) → xr.Dataset
 """
 
 from __future__ import annotations
 
+from importlib.util import find_spec
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Literal
 
 import xarray as xr
 
@@ -109,14 +110,35 @@ def _make_datatree(datasets: list[xr.Dataset]) -> xr.DataTree:
 def load_xarray(
     local_file: Path,
     *,
+    engine: Literal["cfgrib", "gribberish"] = "cfgrib",
     backend_kwargs: dict | None = None,
 ) -> xr.Dataset | xr.DataTree:
     """
-    Open a local GRIB2 file (or subset file) with cfgrib.
+    Open a local GRIB file (or subset file) with an xarray backend.
 
-    Returns a single ``xr.Dataset`` when cfgrib produces one hypercube,
-    or a list when multiple are produced (e.g. HRRR subhourly).
+    ``cfgrib`` returns a Dataset for one hypercube or a DataTree for multiple
+    hypercubes. ``gribberish`` always opens the file as a DataTree.
+
+    ``backend_kwargs`` are passed to ``cfgrib.open_datasets`` for the
+    cfgrib engine and to ``xarray.open_datatree`` for gribberish.
     """
+    if engine == "gribberish":
+        if find_spec("gribberish") is None:
+            raise ImportError(
+                "The gribberish engine is optional. Install it with "
+                "`pip install 'herbie-data[gribberish]'` (requires Python 3.12+)."
+            )
+        return xr.open_datatree(
+            local_file,
+            engine="gribberish",
+            **(backend_kwargs or {}),
+        )
+
+    if engine != "cfgrib":
+        raise ValueError(
+            f"Unknown xarray engine {engine!r}. Choose 'cfgrib' or 'gribberish'."
+        )
+
     import cfgrib
 
     bk = dict(backend_kwargs or {})

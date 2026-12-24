@@ -35,8 +35,11 @@ dependencies = [
     "eccodeslib>=2.44.1.8; sys_platform != 'win32'",
     "numpy>=1.26.4",
     "pandas>=2.2.3",
+    "polars>=2.2.0",
+    "pyarrow>=23.0.0",
     "pyproj>=3.7.0",
     "requests>=2.23.3",
+    "rich[jupyter]>=14.3.3",
     "xarray>=2025.1.1",
 ]
 dynamic = ["version"]
@@ -101,20 +104,17 @@ pygrib = ["pygrib>=2.1.8"]
 extras = [
     "herbie-data[plot,metpy,scikit-learn]", # Didn't include pygrib on purpose
 ]
-v2 = [
-    "polars>=2.1.0",
-    "pyarrow>=23.0.0",
-    "rich[jupyter]>=14.3.3",
-    "herbie-data[zarr]"
-]
+# v2 is included in a standard installation; keep this empty alias for
+# compatibility with existing ``herbie-data[v2]`` installs.
+v2 = []
 zarr = [
     "aiohttp>=3.13.5",
     "dask>=2026.3.0",
     "fsspec>=2026.3.0",
-    "requests>=2.32.5",
     "s3fs>=2026.3.0",
     "zarr>=3.1.6",
 ]
+gribberish = ["gribberish[xarray]>=1.13.0; python_version >= '3.12'"]
 
 [tool.hatch]
 

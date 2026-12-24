@@ -23,6 +23,7 @@ from datetime import datetime
 from pathlib import Path
 from threading import Lock
 
+import polars as pl
 import requests
 from rich.console import Console
 from rich.progress import (
@@ -35,8 +36,6 @@ from rich.progress import (
     TimeRemainingColumn,
     TransferSpeedColumn,
 )
-
-import polars as pl
 
 console = Console()
 
@@ -123,10 +122,14 @@ def _fetch_remote_range(
     resp = requests.get(url, headers=headers, stream=True, timeout=60)
     resp.raise_for_status()
 
-    if resp.status_code not in (200, 206):
+    if resp.status_code != 206:
+        content_length = resp.headers.get("Content-Length", "unknown")
+        resp.close()
         raise RuntimeError(
-            f"Server returned HTTP {resp.status_code}; range requests may not be supported. "
-            "Try downloading the full file first: H.download()"
+            f"Range request not honored: server returned HTTP {resp.status_code} "
+            f"(Content-Length: {content_length}). The server or a network proxy "
+            "may be ignoring the Range header. Download the full file first, "
+            "then subset locally."
         )
 
     with open(tmp, "wb") as fh:

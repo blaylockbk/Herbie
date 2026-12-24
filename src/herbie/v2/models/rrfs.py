@@ -17,14 +17,15 @@ References
 * https://www.weather.gov/media/notification/pdf_2026/scn26-48_RRFS_and_REFS_Implementation.pdf
 """
 
-from datetime import datetime
+import warnings
+from datetime import datetime, timedelta
 
 from herbie.v2._base import HerbieModel
 from herbie.v2._sources import GribSource
 
 # Operational implementation date: 1200 UTC August 31, 2026.
-# Files before this date live under .../rrfs/para/ (or refs/para/);
-# files on or after live under .../rrfs/prod/ (or refs/prod/).
+# Pre-implementation files live under .../para/; operational RRFS files use
+# the versioned v1.0 path, while FireWx and REFS use .../prod/.
 _RRFS_IMPL_DATE = datetime(2026, 8, 31, 12)
 
 # Resolution string keyed by domain (used in filenames).
@@ -138,14 +139,19 @@ class RRFS(HerbieModel):
             extra_subh = ".subh"
 
         dirpath = f"rrfs.{d:%Y%m%d}/{d:%H}"
-        if member is None:
-            fname = (
-                f"rrfs.t{d:%H}z.{product}.{res}{extra_subh}."
-                f"f{step:03d}.{domain}.grib2"
-            )
-            path = f"{dirpath}/{fname}"
+        stage = "prod" if d >= _RRFS_IMPL_DATE else "para"
+        if stage == "prod":
             aws_base = "https://noaa-rrfs-ops-pds.s3.amazonaws.com"
             nomads_base = "https://nomads.ncep.noaa.gov/pub/data/nccf/com/rrfs/v1.0"
+        else:
+            aws_base = "https://noaa-rrfs-pds.s3.amazonaws.com"
+            nomads_base = "https://nomads.ncep.noaa.gov/pub/data/nccf/com/rrfs/para"
+
+        if member is None:
+            fname = (
+                f"rrfs.t{d:%H}z.{product}.{res}{extra_subh}.f{step:03d}.{domain}.grib2"
+            )
+            path = f"{dirpath}/{fname}"
         else:
             member_dir = f"m{member:03d}"
             fname = (
@@ -153,8 +159,6 @@ class RRFS(HerbieModel):
                 f"f{step:03d}.{domain}.grib2"
             )
             path = f"rrfsens.{d:%Y%m%d}/{d:%H}/{member_dir}/{fname}"
-            aws_base = "https://noaa-rrfs-ops-pds.s3.amazonaws.com"
-            nomads_base = "https://nomads.ncep.noaa.gov/pub/data/nccf/com/rrfs/v1.0"
 
         return {
             "aws": GribSource(f"{aws_base}/{path}"),
@@ -324,16 +328,33 @@ class REFS(HerbieModel):
             },
         },
         "step": {
-            "default": 0,
+            "default": 1,
             "valid": range(0, 61),
         },
     }
 
     INDEX_SUFFIX = [".idx", ".grib2.idx"]
 
+    def __init__(
+        self,
+        date: str | datetime,
+        step: int | str | timedelta = 1,
+        **kwargs,
+    ):
+        super().__init__(date, step=step, **kwargs)
+
     def _validate_params(self) -> None:
-        """Extended validation: ffri is only available for the conus domain."""
+        """Validate REFS-specific options and preserve its f000 fallback."""
         super()._validate_params()
+        if self.params.get("step") == 0:
+            warnings.warn(
+                "REFS does not include step=0, using step=1 instead.",
+                UserWarning,
+                stacklevel=2,
+            )
+            self.params["step"] = 1
+            self.step = 1
+            self.valid_date = self.date + timedelta(hours=1)
         if (
             self.params.get("product") == "ffri"
             and self.params.get("domain") != "conus"
@@ -354,6 +375,7 @@ class REFS(HerbieModel):
         fname = f"refs.t{d:%H}z.{product}.f{step:02d}.{domain}.grib2"
 
         stage = "prod" if d >= _RRFS_IMPL_DATE else "para"
+        aws_bucket = "noaa-rrfs-ops-pds" if stage == "prod" else "noaa-rrfs-pds"
         # REFS lives under refs/ not rrfs/ on NOMADS.
         dirpath = f"refs.{d:%Y%m%d}/{d:%H}/ensprod"
         path = f"{dirpath}/{fname}"
@@ -363,7 +385,7 @@ class REFS(HerbieModel):
 
         return {
             "nomads": GribSource(f"{nomads_base}/{path}", idx),
-            "aws": GribSource(f"https://noaa-rrfs-pds.s3.amazonaws.com/{path}", idx),
+            "aws": GribSource(f"https://{aws_bucket}.s3.amazonaws.com/{path}", idx),
             "google": GribSource(
                 f"https://storage.googleapis.com/rapid-refresh-forecast-system/{path}",
                 idx,
