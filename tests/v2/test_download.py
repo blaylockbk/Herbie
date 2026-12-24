@@ -191,6 +191,18 @@ def test_one_file_per_field_models(fake, server):
     assert bulk.download(":RH:", verbose=False).read_bytes().count(b"GRIB") == 1
 
 
+def test_the_inventory_is_kept_after_downloading_the_file(fake, server, ncep_file):
+    """A subset is then cut from the local file, at the same byte ranges."""
+    model = fake.ncep()
+    model.inventory()
+    path = model.download()
+    server.requests.clear()
+    subset = model.download(":RH:")
+    assert not server.requests
+    assert subset.read_bytes() in path.read_bytes()
+    assert set(model.inventory()["source"]) == {str(path)}
+
+
 def test_showing_an_object_never_uses_the_network(fake, server, ncep_file, capsys):
     """Printing or displaying is free, before and after checking sources."""
     model = fake.ncep()

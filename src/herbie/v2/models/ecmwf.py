@@ -187,6 +187,7 @@ class IFS(HerbieModel):
                 resolution = "0p25"
             else:
                 resolution = "0p1"
+            self.params["resolution"] = resolution
 
         level_type = self.params["level_type"]
         if product in ("wave", "waef", "scwv"):

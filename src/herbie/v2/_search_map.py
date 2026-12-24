@@ -25,11 +25,12 @@ _ATMOSPHERE = (
     "entire atmosphere",
 )
 _ACCUMULATED = (
-    "ECMWF totals count from the start of the run and rain is in metres; NOAA "
-    "totals cover the period named in the inventory and rain is in mm (kg m-2)"
+    "ECMWF totals count from the start of the run, and IFS gives them in metres "
+    "(AIFS in kg m-2); NOAA totals cover the period named in the inventory and are "
+    "in kg m-2, which is the same as mm"
 )
 _RADIATION = "ECMWF gives the energy since the start of the run (J m-2); NOAA gives a flux (W m-2)"
-_CLOUD = "cloud cover may be a fraction (0-1) or a percentage; check the units"
+_CLOUD = "IFS gives cloud cover as a fraction (0-1); AIFS and NOAA give a percentage"
 
 
 @dataclass(frozen=True)

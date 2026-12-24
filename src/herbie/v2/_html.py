@@ -1,0 +1,305 @@
+"""
+Notebook views of Herbie objects.
+
+These are plain HTML and CSS. There is no JavaScript, which notebooks that are
+not trusted would block, and there are no element ids, which would clash when an
+object is shown twice. Colours come from the notebook, so light and dark themes
+both work. Without the style sheet the pages are still readable.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Iterable, Sequence
+from html import escape
+from typing import TYPE_CHECKING
+
+from herbie.v2._contents import format_size, plural
+from herbie.v2._display import (
+    SYMBOLS,
+    WORDS,
+    CollectionView,
+    ModelView,
+    OptionView,
+    State,
+    collection_view,
+    view,
+)
+
+if TYPE_CHECKING:
+    from herbie.v2._base import HerbieModel
+    from herbie.v2._contents import Contents
+    from herbie.v2.fast import FastHerbie
+
+_LINE = "rgba(128,128,128,.35)"
+_CSS = f"""
+.herbie {{max-width: 960px; padding: 10px 14px; border: 1px solid {_LINE};
+  border-radius: 6px; line-height: 1.45; font-family: system-ui, sans-serif;
+  font-size: 13px}}
+.herbie p {{margin: 2px 0}}
+.herbie .hb-title {{font-size: 1.25em}}
+.herbie .hb-soft {{opacity: .72}}
+.herbie .hb-status {{margin: 8px 0; padding: 3px 10px; border-left: 4px solid #888}}
+.herbie .hb-saved, .herbie .hb-found {{border-color: #2e9e4f}}
+.herbie .hb-missing {{border-color: #d64545}}
+.herbie .hb-unsure {{border-color: #c98a00}}
+.herbie details {{margin: 6px 0; padding: 0; border: 0; background: none}}
+.herbie summary {{cursor: pointer; padding: 2px 0}}
+.herbie .hb-scroll {{max-height: 24em; overflow: auto; border: 1px solid {_LINE}}}
+.herbie table {{border-collapse: collapse; margin: 0; font-size: 1em;
+  table-layout: auto}}
+.herbie .hb-scroll > table {{width: 100%}}
+.herbie table th, .herbie table td {{text-align: left; vertical-align: top;
+  padding: 3px 10px 3px 6px; border: 0; border-bottom: 1px solid {_LINE};
+  white-space: normal; max-width: none}}
+.herbie table .hb-num {{text-align: right; white-space: nowrap}}
+.herbie table .hb-mark {{text-align: center; padding: 1px 5px}}
+.herbie table .hb-key {{white-space: nowrap}}
+.herbie .hb-scroll th code {{display: inline-block; max-width: 12em;
+  white-space: normal; overflow-wrap: anywhere}}
+.herbie code {{font-size: .95em; padding: 0; background: none; color: inherit}}
+.herbie pre {{margin: 4px 0; padding: 8px 10px; border: 1px solid {_LINE};
+  border-radius: 4px; background: none; color: inherit; overflow: auto}}
+"""
+
+
+def _tag(name: str, content: str, css: str = "") -> str:
+    attribute = f' class="{css}"' if css else ""
+    return f"<{name}{attribute}>{content}</{name}>"
+
+
+def _page(*parts: str) -> str:
+    return f'<div class="herbie"><style>{_CSS}</style>{"".join(parts)}</div>'
+
+
+def _fold(title: str, content: str, *, is_open: bool = False) -> str:
+    start = "<details open>" if is_open else "<details>"
+    return f"{start}<summary>{title}</summary>{content}</details>"
+
+
+def _link(text: str, url: str) -> str:
+    """Return a link, or only the text if the address is not on the web."""
+    if not url.startswith(("https://", "http://")):
+        return escape(text)
+    return f'<a href="{escape(url)}" target="_blank" rel="noopener">{escape(text)}</a>'
+
+
+def _table(headings: Sequence[str], rows: Iterable[Sequence[str]]) -> str:
+    """Return a table. The cells must be HTML; the first names the row."""
+    right = {i for i, h in enumerate(headings) if h in ("Size", "Fields")}
+    css = {True: "hb-num", False: ""}
+    head = "".join(
+        f'<th scope="col" class="{css[i in right]}">{escape(h)}</th>'
+        for i, h in enumerate(headings)
+    )
+    body = "".join(
+        "<tr>"
+        + "".join(
+            f'<th scope="row" class="hb-key">{cell}</th>'
+            if i == 0
+            else _tag("td", cell, css[i in right])
+            for i, cell in enumerate(row)
+        )
+        + "</tr>"
+        for row in rows
+    )
+    return f"<table><thead><tr>{head}</tr></thead><tbody>{body}</tbody></table>"
+
+
+def _contents_table(contents: Contents) -> str:
+    headings = contents.columns()
+    rows = [
+        [
+            _tag("code", escape(row[heading]))
+            if heading == "Variable"
+            else escape(row[heading])
+            for heading in headings
+        ]
+        for row in contents.rows()
+    ]
+    # The box scrolls, so people without a mouse must be able to reach it.
+    return (
+        '<div class="hb-scroll" tabindex="0" role="region" aria-label="Contents">'
+        f"{_table(headings, rows)}</div>"
+    )
+
+
+def contents_html(contents: Contents) -> str:
+    """Return the notebook view of ``H.contents()``."""
+    title = _tag("p", f"<b>{escape(contents.title)}</b>")
+    summary = _tag("p", escape(contents.summary), "hb-soft")
+    if not contents.fields:
+        return _page(title, summary)
+    hint = ""
+    if contents.example:
+        hint = _tag(
+            "p",
+            "Search with, for example, "
+            f"<code>.inventory({escape(repr(contents.example))})</code>",
+            "hb-soft",
+        )
+    return _page(title, summary, _contents_table(contents), hint)
+
+
+def _status(state: State, text: str) -> str:
+    return _tag("p", f"<b>{escape(text)}</b>", f"hb-status hb-{state}")
+
+
+def _code(lines: Sequence[tuple[str, str]]) -> str:
+    width = max(len(code) for code, _ in lines)
+    text = "\n".join(f"{code:<{width}}  # {why}" for code, why in lines)
+    return _tag("p", "<b>Next steps</b>") + f"<pre><code>{escape(text)}</code></pre>"
+
+
+def _options(
+    options: Sequence[OptionView], schedule: Sequence[tuple[str, str]] = ()
+) -> str:
+    """Return the values in use, with every other possibility folded away."""
+    if not options and not schedule:
+        return ""
+    chosen = " · ".join(
+        f"{escape(option.name)} = <b>{escape(option.value)}</b>"
+        + (" (automatic)" if option.automatic else "")
+        for option in options
+    )
+    rows = []
+    for option in options:
+        choices = "<br>".join(
+            (f"<b>{escape(value)}</b>" if value == option.value else escape(value))
+            + (f" – {escape(text)}" if text else "")
+            for value, text in option.choices
+        )
+        rows.append([escape(option.name), choices or "any value"])
+    rows += [[escape(name), escape(text)] for name, text in schedule]
+    title = f"<b>Options</b> {chosen}" if chosen else "<b>Options</b>"
+    return _fold(title, _table(["Option", "Possible values"], rows))
+
+
+def _sources(item: ModelView) -> str:
+    rows = []
+    for source in item.sources:
+        name = escape(source.name)
+        indexes = [
+            _link(ending, url)
+            + (f" ({WORDS[state]})" if state in ("missing", "unsure") else "")
+            for ending, url, state in source.indexes
+        ]
+        rows.append(
+            [
+                f"<b>{name}</b> (in use)" if source.active else name,
+                escape(WORDS[source.state]),
+                format_size(source.size),
+                _link(source.kind, source.url),
+                " ".join(indexes) or "none",
+            ]
+        )
+    table = _table(["Source", "File", "Size", "Data", "Index"], rows)
+
+    local = _tag("p", f"Folder: <code>{escape(str(item.folder))}</code>")
+    if item.files:
+        local += _table(
+            ["File on this computer", "Has", "Size"],
+            [
+                [_tag("code", escape(name)), escape(kind), format_size(size)]
+                for name, kind, size in item.files
+            ],
+        )
+    names = ", ".join(escape(source.name) for source in item.sources)
+    saved = f" · {plural(len(item.files), 'local file')}" if item.files else ""
+    return _fold(f"<b>Sources and files</b> {names}{saved}", table + local)
+
+
+def model_html(model: HerbieModel) -> str:
+    """Return the notebook view of a model object."""
+    item = view(model)
+    if item.contents is None:
+        contents = ""
+        if item.state != "missing":
+            contents = _tag(
+                "p",
+                "<b>Contents</b> Run <code>H.contents()</code> to list the "
+                "variables. It only reads the small index file.",
+            )
+    else:
+        contents = _fold(
+            f"<b>Contents</b> {escape(item.contents.summary)}",
+            _contents_table(item.contents),
+            is_open=True,
+        )
+    links = " · ".join(_link(label, url) for label, url in item.links)
+    return _page(
+        _tag(
+            "p",
+            f"<b>Herbie {escape(item.name)}</b> "
+            f'<span class="hb-soft">{escape(item.description)}</span>',
+            "hb-title",
+        ),
+        _tag(
+            "p",
+            f"Run <b>{item.run:%Y-%m-%d %H:%M} UTC</b> · "
+            f"lead time <b>{item.step} h</b> · "
+            f"valid <b>{item.valid:%Y-%m-%d %H:%M} UTC</b>",
+        ),
+        _status(item.state, item.status),
+        *(_tag("p", escape(note)) for note in item.notes),
+        contents,
+        _options(item.options, item.schedule),
+        _sources(item),
+        _code(item.code),
+        _tag("p", f"More about this model: {links}", "hb-soft") if links else "",
+    )
+
+
+_MAX_CELLS = 3000
+
+
+def _grid(item: CollectionView) -> str:
+    """Return a table with a row for each run and a column for each step."""
+    runs = item.runs[: max(1, _MAX_CELLS // len(item.steps))]
+    head = "".join(
+        f'<th scope="col" class="hb-mark">{step}</th>' for step in item.steps
+    )
+    rows = "".join(
+        f'<tr><th scope="row" class="hb-key">{run:%Y-%m-%d %H:%M}</th>'
+        + "".join(
+            f'<td class="hb-mark" title="{WORDS[state]}">{SYMBOLS[state]}</td>'
+            for step in item.steps
+            for state in [item.states[run, step]]
+        )
+        + "</tr>"
+        for run in runs
+    )
+    key = " · ".join(f"{SYMBOLS[state]} {WORDS[state]}" for state, _ in item.counts)
+    if hidden := len(item.runs) - len(runs):
+        key += f" · {plural(hidden, 'more run')} not shown"
+    return (
+        '<div class="hb-scroll" tabindex="0" role="region" aria-label="Files">'
+        f'<table><thead><tr><th scope="col">Run (UTC) / lead time (h)</th>{head}'
+        f"</tr></thead><tbody>{rows}</tbody></table></div>{_tag('p', key, 'hb-soft')}"
+    )
+
+
+def collection_html(collection: FastHerbie) -> str:
+    """Return the notebook view of a FastHerbie object."""
+    item = collection_view(collection)
+    states = [state for state, _ in item.counts]
+    # Some files missing is a warning; only all of them missing is a failure.
+    state: State = states[0] if len(states) == 1 else "unsure"
+    label = f" · label <b>{escape(item.label)}</b>" if item.label else ""
+    return _page(
+        _tag(
+            "p",
+            f"<b>FastHerbie {escape(item.name)}</b> "
+            f'<span class="hb-soft">{escape(item.description)}</span>',
+            "hb-title",
+        ),
+        _tag(
+            "p",
+            f"Runs <b>{escape(item.run_text)}</b> · "
+            f"lead times <b>{escape(item.step_text)}</b>{label}",
+        ),
+        _status(state, item.status),
+        _tag("p", escape(item.selection)) if item.selection else "",
+        _fold("<b>Files</b>", _grid(item), is_open=True) if item.checked else "",
+        _options(item.options),
+        _code(item.code),
+    )

@@ -70,11 +70,12 @@ if TYPE_CHECKING:
     import xarray as xr
     from rich.panel import Panel
 
+    from herbie.v2._contents import Contents
 
 _NOT_CHECKED = _http.Check("unknown", detail="not checked")
 
 
-def _spans(steps: Sequence[int]) -> str:
+def spans(steps: Sequence[int]) -> str:
     """Write ``[0, 1, 2, 3, 6, 9]`` as ``0–3, 6–9 every 3``."""
     parts = []
     rest = list(steps)
@@ -83,6 +84,8 @@ def _spans(steps: Sequence[int]) -> str:
         end = 1
         while end < len(rest) and rest[end] - rest[end - 1] == gap:
             end += 1
+        if end == 2 and gap > 1:
+            end = 1  # Two values are clearer on their own: "24, 48".
         every = f" every {gap}" if gap > 1 else ""
         parts.append(f"{rest[0]}–{rest[end - 1]}{every}" if end > 1 else f"{rest[0]}")
         rest = rest[end:]
@@ -179,6 +182,8 @@ class HerbieModel(ABC):
         self.index_fallback_method = settings["index_fallback_method"]
 
         self.params = self._resolve_params(kwargs)
+        # Options that _build_sources() decides on, such as the resolution of IFS.
+        self._automatic = self.PARAMS.keys() - self.params.keys()
         self._validate_params()
         if self.step and self.steps == [0]:
             raise ValueError(
@@ -246,7 +251,7 @@ class HerbieModel(ABC):
             reasons.append(f"{name} runs {when}, not at {run:%H:%M}.")
         if steps is not None and self.step not in steps:
             reasons.append(
-                f"This {name} run normally has steps {_spans(steps)}, not {self.step}."
+                f"This {name} run normally has steps {spans(steps)}, not {self.step}."
             )
         if self.FIRST_RUN and run < self.FIRST_RUN:
             reasons.append(f"The {name} archive starts on {self.FIRST_RUN:%Y-%m-%d}.")
@@ -701,6 +706,7 @@ class HerbieModel(ABC):
                 f"Unknown source(s): {unknown}. Available: {list(self.SOURCES)}"
             )
 
+        before, inventory = self._index, self.__dict__.get("_index_df")
         self._forget()
         chosen = {name: self.SOURCES[name] for name in names}
         urls = [source.url for source in chosen.values()]
@@ -716,6 +722,8 @@ class HerbieModel(ABC):
         for name, url, _ in self._index_candidates():
             if self._index is None and name in chosen and self._known(url).exists:
                 self._index = (name, url)
+        if inventory is not None and before is not None and self._index == before:
+            self.__dict__["_index_df"] = inventory  # No need to read it again.
         return self
 
     def __bool__(self) -> bool:
@@ -784,6 +792,7 @@ class HerbieModel(ABC):
                 self._checks[folder.url] = _http.Check("unknown", detail=str(error))
             else:
                 if not df.is_empty():
+                    self._checks[folder.url] = _http.Check("found")
                     return df
         raise self._not_found("files", [folder.url for folder in folders])
 
@@ -834,6 +843,35 @@ class HerbieModel(ABC):
 
                 print_search_help(style_of(df))
         return found
+
+    def contents(
+        self, search: Search | None = None, *, translate: bool = True
+    ) -> Contents:
+        """
+        List the variables in the file, with readable names, levels and sizes.
+
+        It reads only the small index file. Once that is done, the notebook
+        view of this object shows the contents as well.
+
+        Parameters
+        ----------
+        search, translate
+            Same as for :meth:`inventory`.
+
+        Examples
+        --------
+        >>> H.contents()
+        >>> H.contents(":500 mb:")
+        >>> H.contents().to_polars()
+        """
+        from herbie.v2._contents import Contents
+
+        found = self.inventory(search, translate=translate)
+        location = str(self._index_df["source"][0])
+        size = self._known(location).size
+        if not _http.is_remote(location) and Path(location).is_file():
+            size = Path(location).stat().st_size
+        return Contents(found, repr(self), file_size=size)
 
     def _report(self, translations: list[Translation]) -> None:
         """Tell the user which other names were used for a search."""
@@ -916,8 +954,13 @@ class HerbieModel(ABC):
                     f"[bold]Downloading[/bold] {self.MODEL_NAME} from {name} "
                     f"→ [yellow]{dest.name}[/yellow]"
                 )
+            inventory = None if overwrite else self.__dict__.get("_index_df")
             download_file(url, dest, max_workers=max_workers, verbose=verbose)
             self._forget()
+            if inventory is not None:
+                # It is the same file, so the byte ranges are still right.
+                here = inventory.with_columns(pl.lit(str(dest)).alias("source"))
+                self.__dict__["_index_df"] = here
             return dest
 
         df, translations = filter_inventory(self._index_df, search, translate=translate)
@@ -1058,6 +1101,6 @@ class HerbieModel(ABC):
         return rich_panel(self)
 
     def _repr_html_(self) -> str:
-        from herbie.v2._display import notebook_html
+        from herbie.v2._html import model_html
 
-        return notebook_html(self)
+        return model_html(self)

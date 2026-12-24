@@ -40,6 +40,7 @@ import re
 import warnings
 from collections.abc import Iterable, Iterator, Sequence
 from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass
 from datetime import date as Date
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -50,6 +51,7 @@ from rich.progress import track
 
 from herbie.v2._base import HerbieModel
 from herbie.v2._console import console
+from herbie.v2._contents import Contents, example_search, format_size, plural
 from herbie.v2._errors import DataNotFoundError, HerbieError
 from herbie.v2._inventory import (
     Search,
@@ -62,9 +64,18 @@ from herbie.v2._typing import DateLike, StepLike
 
 if TYPE_CHECKING:
     import xarray as xr
+    from rich.panel import Panel
 
 
 OnError = Literal["warn", "raise"]
+
+
+@dataclass(frozen=True)
+class _Selection:
+    """What the last search found, for display."""
+
+    text: str
+    example: str | None
 
 
 class FastHerbie:
@@ -122,6 +133,7 @@ class FastHerbie:
         ]
         if not self.objects:
             raise ValueError("FastHerbie needs at least one date and one step.")
+        self._selection: _Selection | None = None
 
     def __len__(self) -> int:
         """Return the number of model files."""
@@ -135,6 +147,25 @@ class FastHerbie:
         """Return a short description."""
         label = f", label={self.label!r}" if self.label else ""
         return f"FastHerbie({self.model_cls.MODEL_NAME}, {len(self)} files{label})"
+
+    # ── Display ────────────────────────────────────────────────────────────
+
+    def status(self) -> None:
+        """Print which files were found so far, without using the network."""
+        from herbie.v2._display import collection_panel
+
+        console.print(collection_panel(self))
+
+    def __rich__(self) -> Panel:
+        """Return the short Rich view."""
+        from herbie.v2._display import collection_panel
+
+        return collection_panel(self, grid=False)
+
+    def _repr_html_(self) -> str:
+        from herbie.v2._html import collection_html
+
+        return collection_html(self)
 
     # ── Inventory ──────────────────────────────────────────────────────────
 
@@ -230,7 +261,50 @@ class FastHerbie:
                 UserWarning,
                 stacklevel=2,
             )
-        return pl.concat(frames, how="diagonal_relaxed") if frames else pl.DataFrame()
+        df = pl.concat(frames, how="diagonal_relaxed") if frames else pl.DataFrame()
+        self._selection = self._describe(df, search)
+        return df
+
+    @staticmethod
+    def _describe(df: pl.DataFrame, search: Search | None) -> _Selection | None:
+        if df.is_empty():
+            return None
+        sizes = df.unique(["source", "start_byte"]).select(
+            pl.col("end_byte") - pl.col("start_byte") + 1
+        )
+        what = f"search {search!r}" if isinstance(search, str) else "selection"
+        text = (
+            f"Last {what if search is not None else 'inventory'}: "
+            f"{plural(df.height, 'field')} in {plural(df['source'].n_unique(), 'file')}"
+        )
+        if size := int(sizes.to_series().sum()):
+            text += f", {format_size(size)}"
+        example = search if isinstance(search, str) else example_search(df)
+        return _Selection(text, example)
+
+    def contents(
+        self,
+        search: Search | None = None,
+        *,
+        errors: OnError = "warn",
+        translate: bool = True,
+        max_workers: int = 20,
+        verbose: bool = True,
+    ) -> Contents:
+        """
+        List the variables in all files together, with levels and sizes.
+
+        Same as :meth:`HerbieModel.contents`, with the parameters of
+        :meth:`inventory`.
+        """
+        df = self.inventory(
+            search,
+            errors=errors,
+            translate=translate,
+            max_workers=max_workers,
+            verbose=verbose,
+        )
+        return Contents(df, repr(self))
 
     # ── Download ───────────────────────────────────────────────────────────
 

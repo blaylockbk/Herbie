@@ -202,6 +202,20 @@ This provides a structured representation of complex GRIB files containing multi
 
 ---
 
+# See What Is in a File
+
+`H.contents()` lists the variables in a file with readable names, units, levels and sizes. It only reads the small index file, so it takes a second even when the data is large.
+
+```python
+H.contents()               # everything
+H.contents(":500 mb:")     # a search string
+H.contents().to_polars()   # as a DataFrame
+```
+
+In a notebook, `H` by itself shows the run, where it is available, its contents once they have been read, the model's options, and code to copy for the next step. Displaying an object never uses the network. `FastHerbie` objects have the same view, with a table of the runs and lead times that were found.
+
+---
+
 # Source Status Checking
 
 Herbie now includes tools for checking data availability across sources.

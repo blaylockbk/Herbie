@@ -17,7 +17,7 @@ from herbie.v2 import (
     SourceUnavailableError,
     _http,
 )
-from herbie.v2._base import _spans
+from herbie.v2._base import spans
 
 
 @pytest.fixture
@@ -41,12 +41,12 @@ def servers(monkeypatch):
     return state
 
 
-def test_spans():
+def testspans():
     """Lead times are written in a short form."""
-    assert _spans(range(19)) == "0–18"
-    assert _spans([*range(121), *range(123, 385, 3)]) == "0–120, 123–384 every 3"
-    assert _spans([5]) == "5"
-    assert _spans([0, 3, 6, 10]) == "0–6 every 3, 10"
+    assert spans(range(19)) == "0–18"
+    assert spans([*range(121), *range(123, 385, 3)]) == "0–120, 123–384 every 3"
+    assert spans([5]) == "5"
+    assert spans([0, 3, 6, 10]) == "0–6 every 3, 10"
 
 
 @pytest.mark.parametrize(

@@ -1,692 +1,603 @@
-"""How Herbie objects are shown in terminals and notebooks.
+"""
+How Herbie objects are shown.
 
-Nothing in this module uses the network: it shows what is already known.
+:func:`view` and :func:`collection_view` gather the facts about an object.
+Terminals (this module) and notebooks (:mod:`herbie.v2._html`) show those same
+facts, so the two cannot disagree.
+
+Nothing here uses the network: only what is already known is shown.
 """
 
 from __future__ import annotations
 
+from collections import Counter
+from collections.abc import Sequence
+from dataclasses import dataclass
+from datetime import datetime
+from io import StringIO
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any, Literal
 
+import polars as pl
 from rich import box
+from rich.console import Console, Group, RenderableType
 from rich.panel import Panel
 from rich.table import Table
 from rich.text import Text
 
+from herbie.v2._base import spans
 from herbie.v2._console import console
-from herbie.v2._sources import DirectorySource, GribSource, ZarrSource
+from herbie.v2._contents import Contents, format_size, plural
+from herbie.v2._inventory import read_index
+from herbie.v2._sources import DirectorySource, GribSource
 
 if TYPE_CHECKING:
     from herbie.v2._base import HerbieModel
+    from herbie.v2.fast import FastHerbie
 
 
-def _fmt_size(n: float | None) -> str:
-    if n is None:
-        return "[dim]-[/dim]"
-    for unit in ("B", "KB", "MB", "GB"):
-        if n < 1024:
-            return f"{n:.1f} {unit}"
-        n /= 1024
-    return f"{n:.1f} TB"
+State = Literal["saved", "found", "missing", "unsure", "unchecked"]
+
+SYMBOLS: dict[State, str] = {
+    "saved": "■",
+    "found": "✓",
+    "missing": "✗",
+    "unsure": "?",
+    "unchecked": "·",
+}
+WORDS: dict[State, str] = {
+    "saved": "saved here",
+    "found": "found",
+    "missing": "not found",
+    "unsure": "could not check",
+    "unchecked": "not checked",
+}
+_COLOURS: dict[State, str] = {
+    "saved": "green",
+    "found": "green",
+    "missing": "red",
+    "unsure": "yellow",
+    "unchecked": "dim",
+}
 
 
-def _index_label(source: GribSource, url: str) -> str:
-    """Return the part of an index URL that differs from the GRIB URL."""
-    return (
-        url.removeprefix(source.url)
-        if url.startswith(source.url)
-        else ("." + url.rpartition(".")[2])
+# ---------------------------------------------------------------------------
+# One file
+# ---------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class SourceView:
+    """What is known about one source."""
+
+    name: str
+    kind: str
+    url: str
+    state: State
+    size: int | None
+    indexes: tuple[tuple[str, str, State], ...]
+    """Ending, URL and state of each index file."""
+    active: bool
+    """True if this source is the one in use."""
+
+
+@dataclass(frozen=True)
+class OptionView:
+    """One option of the model with its value here."""
+
+    name: str
+    value: str
+    description: str
+    automatic: bool
+    """True if the model chose the value."""
+    choices: tuple[tuple[str, str], ...]
+    """Every possible value with its description."""
+
+
+@dataclass(frozen=True)
+class ModelView:
+    """Everything there is to show about a model object."""
+
+    name: str
+    description: str
+    run: datetime
+    step: int
+    valid: datetime
+    state: State
+    status: str
+    """The state in words, such as ``Available from aws, 142.3 MB``."""
+    notes: tuple[str, ...]
+    """Reasons why the file may not exist."""
+    options: tuple[OptionView, ...]
+    schedule: tuple[tuple[str, str], ...]
+    sources: tuple[SourceView, ...]
+    folder: Path
+    files: tuple[tuple[str, str, int], ...]
+    """Name, kind and size of each file on this computer."""
+    contents: Contents | None
+    """None if the index has not been read."""
+    code: tuple[tuple[str, str], ...]
+    """What to type next, with an explanation."""
+    links: tuple[tuple[str, str], ...]
+
+
+def _state(model: HerbieModel, url: str) -> State:
+    known = model._known(url)
+    if known.exists is None:
+        return "unsure" if url in model._checks else "unchecked"
+    return "found" if known.exists else "missing"
+
+
+def _source_view(model: HerbieModel, name: str) -> SourceView:
+    source = model.SOURCES[name]
+    kind, indexes = "Zarr", []
+    if isinstance(source, DirectorySource):
+        kind = "folder"
+    elif isinstance(source, GribSource):
+        kind = "GRIB"
+        for url in source.index_urls:
+            ending = url.removeprefix(source.url)
+            if ending == url:
+                ending = "." + url.rpartition(".")[2]
+            indexes.append((ending, url, _state(model, url)))
+    state = _state(model, source.url)
+    if state == "unchecked" and any(s == "found" for *_, s in indexes):
+        state = "found"  # An index is only published next to its file.
+    active = name in (model.grib_source, model.idx_source)
+    return SourceView(
+        name=name,
+        kind=kind,
+        url=source.url,
+        state=state,
+        size=model._known(source.url).size,
+        indexes=tuple(indexes),
+        active=active,
     )
 
 
-def print_status(model: HerbieModel) -> None:
-    """Print source availability and local files, without using the network."""
-    from rich.console import Group
+def file_state(model: HerbieModel) -> tuple[State, SourceView | None]:
+    """Return what is known about the file, and the source that has it."""
+    sources = [_source_view(model, name) for name in model.SOURCES]
+    if model._has_local_file():
+        return "saved", None
+    sources.sort(key=lambda source: not source.active)
+    for source in sources:
+        if source.state == "found":
+            return "found", source
 
-    # ── What do we know about each source? ────────────────────────────
-    found_name = model.grib_source
+    states: set[State] = set()
+    for source in sources:
+        if source.state == "unchecked" and source.indexes:
+            index_states = {state for *_, state in source.indexes}
+            states.add(index_states.pop() if len(index_states) == 1 else "unchecked")
+        else:
+            states.add(source.state)
+    if states == {"missing"}:
+        return "missing", None
+    return ("unsure" if "unsure" in states else "unchecked"), None
 
-    # Categorise sources
-    grib_srcs = {n: s for n, s in model.SOURCES.items() if isinstance(s, GribSource)}
-    dir_srcs = {
-        n: s for n, s in model.SOURCES.items() if isinstance(s, DirectorySource)
-    }
-    zarr_srcs = {n: s for n, s in model.SOURCES.items() if isinstance(s, ZarrSource)}
 
-    # Per-source known state read directly from _source_status
-    source_known: dict[str, bool | None] = {
-        n: model._known(s.url).exists for n, s in model.SOURCES.items()
-    }
+def _choices(model: HerbieModel, name: str) -> tuple[tuple[str, str], ...]:
+    """Return the possible values, long lists of numbers as ``1–30``."""
+    option = model.PARAMS[name]
+    valid = list(option.get("valid") or [])
+    descriptions = option.get("descriptions", {})
+    others: dict[Any, list[str]] = {}
+    for alias, value in option.get("aliases", {}).items():
+        others.setdefault(value, []).append(str(alias))
 
-    def _indicator(known):
-        if known is True:
-            return "[green]✓[/green]"
-        if known is False:
-            return "[red]✗[/red]"
-        return "[dim]·[/dim]"
+    numbers = [v for v in valid if type(v) is int and v not in descriptions]
+    choices = [(spans(numbers), "")] if len(numbers) > 5 else []
+    for value in valid:
+        if choices and value in numbers:
+            continue
+        text = descriptions.get(value, "")
+        if value in others:
+            also = f"also: {', '.join(others[value])}"
+            text = f"{text} ({also})" if text else also
+        choices.append((str(value), text))
+    return tuple(choices)
 
-    # ── Logo / header ──────────────────────────────────────────────────
-    logo = Text()
-    logo.append("▌", style="bold red on white")
-    logo.append("▌", style="bold blue on #f0ead2")
-    logo.append("Herbie", style="bold black on #f0ead2")
-    logo.append(f" {model.MODEL_NAME}", style="bold cyan")
-    logo.append(f" — {model.MODEL_DESCRIPTION}", style="dim italic")
 
-    info_grid = Table.grid(padding=(0, 2))
-    info_grid.add_column()
-    info_grid.add_column()
-    info_grid.add_row(
-        f"[bold]Initialized:[/bold] [green]{model.date:%Y-%b-%d %H:%M UTC}[/green]"
-        f"  [bold]F{model.step:02d}[/bold]",
-        f"[bold]Valid:[/bold] [green]{model.valid_date:%Y-%b-%d %H:%M UTC}[/green]",
-    )
-    param_str = "  ".join(f"{k}=[cyan]{v}[/cyan]" for k, v in model.params.items())
-    info_grid.add_row(param_str, "")
-
-    renderables = [info_grid]
-
-    # ── Remote GRIB Sources ────────────────────────────────────────────
-    if grib_srcs:
-        grib_table = Table(
-            box=box.SIMPLE_HEAD,
-            title="[bold]Remote GRIB Sources[/bold]",
-            title_justify="left",
-        )
-        grib_table.add_column("Source", style="bold cyan")
-        grib_table.add_column("", justify="center", width=3)  # ✓/✗
-        grib_table.add_column("Size", justify="right")
-        grib_table.add_column("URL", style="dim", overflow="fold", max_width=70)
-
-        for name, src in grib_srcs.items():
-            ind = _indicator(source_known.get(name))
-            size = _fmt_size(model._known(src.url).size)
-            idx_url = next((u for u in src.index_urls if model._known(u).exists), None)
-            url_str = f"[link={src.url}]{src.url}[/link]"
-            if idx_url:
-                url_str += f" [link={idx_url}]{_index_label(src, idx_url)}[/link]"
-            name_str = f"{name}[bold cyan]*[/bold cyan]" if name == found_name else name
-            grib_table.add_row(name_str, ind, size, url_str)
-
-        renderables.append(grib_table)
-
-    # ── Remote Directory Sources ───────────────────────────────────────
-    if dir_srcs:
-        dir_table = Table(
-            box=box.SIMPLE_HEAD,
-            title="[bold]Remote Directory Sources[/bold]",
-            title_justify="left",
-        )
-        dir_table.add_column("Source", style="bold cyan")
-        dir_table.add_column("URL", style="dim", overflow="fold", max_width=70)
-        dir_table.add_column("Pattern", style="dim", overflow="fold", max_width=45)
-        for name, src in dir_srcs.items():
-            pat = src.file_pattern
-            pat_display = (pat[:44] + "…") if len(pat) > 45 else pat
-            dir_table.add_row(name, f"[link={src.url}]{src.url}[/link]", pat_display)
-        renderables.append(dir_table)
-
-    # ── Remote Zarr Sources ────────────────────────────────────────────
-    if zarr_srcs:
-        zarr_table = Table(
-            box=box.SIMPLE_HEAD,
-            title="[bold]Remote Zarr Sources[/bold]",
-            title_justify="left",
-        )
-        zarr_table.add_column("Source", style="bold cyan")
-        zarr_table.add_column("", justify="center", width=3)
-        zarr_table.add_column("URL", style="dim", overflow="fold", max_width=60)
-        for name, src in zarr_srcs.items():
-            ind = _indicator(source_known.get(name))
-            name_str = f"{name}[bold cyan]*[/bold cyan]" if name == found_name else name
-            zarr_table.add_row(name_str, ind, f"[link={src.url}]{src.url}[/link]")
-        renderables.append(zarr_table)
-
-    # ── Local GRIB Files ───────────────────────────────────────────────
-    base = model.local_path
-    local_files: list[tuple[Path, str]] = []
-    if base.is_file():
-        local_files.append((base, "full"))
-    if base.parent.exists():
-        for p in sorted(base.parent.glob(f"{base.name}__subset-*")):
-            local_files.append((p, "subset"))
-
-    loc_table = Table(
-        box=box.SIMPLE_HEAD,
-        title=f"[bold]Local GRIB Files[/bold]  [dim]{base.parent}[/dim]",
-        title_justify="left",
-    )
-    loc_table.add_column("File", style="yellow")
-    loc_table.add_column("Type")
-    loc_table.add_column("Size", justify="right")
-    if local_files:
-        for path, kind in local_files:
-            kind_str = (
-                "[bold green]full[/bold green]"
-                if kind == "full"
-                else "[dim]subset[/dim]"
+def _options(model: HerbieModel) -> tuple[OptionView, ...]:
+    views = []
+    for name, option in model.PARAMS.items():
+        if name not in model.params:
+            continue
+        value = model.params[name]
+        views.append(
+            OptionView(
+                name=name,
+                value=str(value),
+                description=option.get("descriptions", {}).get(value, ""),
+                automatic=name in model._automatic,
+                choices=_choices(model, name),
             )
-            loc_table.add_row(path.name, kind_str, _fmt_size(path.stat().st_size))
-    else:
-        loc_table.add_row("[dim]no local files[/dim]", "", "")
-    renderables.append(loc_table)
-
-    console.print(
-        Panel(
-            Group(*renderables),
-            title=logo,
-            border_style="cyan",
-            box=box.ROUNDED,
         )
+    return tuple(views)
+
+
+def _schedule(model: HerbieModel) -> tuple[tuple[str, str], ...]:
+    hours = ", ".join(f"{hour:02d}" for hour in model.cycles)
+    rows = [("Runs", "every hour" if len(model.cycles) == 24 else f"{hours} UTC")]
+    if model.steps == [0]:
+        rows.append(("Lead times", "none, this is an analysis"))
+    elif model.steps:
+        rows.append(("Lead times", f"{spans(model.steps)} hours"))
+    if model.FIRST_RUN:
+        rows.append(("Archive starts", f"{model.FIRST_RUN:%Y-%m-%d}"))
+    if model.LAST_RUN:
+        rows.append(("Last run", f"{model.LAST_RUN:%Y-%m-%d}"))
+    return tuple(rows)
+
+
+def _files(model: HerbieModel) -> tuple[tuple[str, str, int], ...]:
+    full = model.local_path
+    found = [(full, "whole file")] if full.is_file() else []
+    if full.parent.is_dir():
+        found += [
+            (path, "selected fields")
+            for path in sorted(full.parent.glob(f"{full.name}__subset-*"))
+            if path.suffix not in (".idx", ".index", ".part")
+        ]
+    return tuple((path.name, kind, path.stat().st_size) for path, kind in found)
+
+
+def _known_inventory(model: HerbieModel) -> pl.DataFrame | None:
+    """Return the inventory if it was read before or is on this computer."""
+    if "_index_df" in model.__dict__:
+        return model._index_df
+    index = model._local_index()
+    if index is None:
+        return None
+    try:
+        return read_index(index, source_url=str(model.local_path))
+    except (OSError, ValueError, pl.exceptions.PolarsError):
+        return None
+
+
+def _constructor(model: HerbieModel) -> str:
+    """Return the code that makes this object."""
+    parts = [f'"{model.date:%Y-%m-%d %H:%M}"']
+    if model.steps != [0]:
+        parts.append(f"step={model.step}")
+    parts += [
+        f'{name}="{value}"' if isinstance(value, str) else f"{name}={value!r}"
+        for name, value in model.params.items()
+        if name not in model._automatic
+        and value != model.PARAMS.get(name, {}).get("default")
+    ]
+    return f"{type(model).__name__}({', '.join(parts)})"
+
+
+def _quoted(search: str) -> str:
+    return f'r"{search}"' if "\\" in search else f'"{search}"'
+
+
+def _code(
+    model: HerbieModel, state: State, contents: Contents | None
+) -> tuple[tuple[str, str], ...]:
+    first = (f"H = {_constructor(model)}", "this object")
+    if contents is not None and contents.example:
+        search = _quoted(contents.example)
+        return (
+            first,
+            (f"H.inventory({search})", "look up fields"),
+            (f"H.download({search})", "download only those"),
+            (f"ds = H.xarray({search})", "open them with xarray"),
+        )
+    if state == "missing":
+        look = ('H.resolve("all")', "look again at every source")
+        if model.LAST_RUN or model.REPLACED_BY:
+            return (first, look)
+        return (
+            first,
+            look,
+            (f"H = {type(model).__name__}.latest()", "the newest run there is"),
+        )
+    return (
+        first,
+        ("H.contents()", "list what is in the file"),
+        ('H.resolve("all").status()', "see which sources have it"),
+        ("H.download()", "download the whole file"),
     )
 
 
-def rich_panel(model: HerbieModel) -> Panel:
-    """Return the short Rich view of a model object."""
+def view(model: HerbieModel) -> ModelView:
+    """Gather what is known about a model object, without using the network."""
+    state, source = file_state(model)
+    size = source.size if source else None
+    inventory = _known_inventory(model)
+    files = _files(model)
+    if state == "saved":
+        size = model.local_path.stat().st_size
+    contents = None
+    if inventory is not None:
+        contents = Contents(inventory, repr(model), file_size=size)
+
+    amount = f", {format_size(size)}" if size else ""
+    status = {
+        "saved": f"Downloaded{amount}",
+        "found": f"Available from {source.name if source else ''}{amount}",
+        "missing": "Not found",
+        "unsure": "Could not check every source",
+        "unchecked": "Not checked yet",
+    }[state]
+    return ModelView(
+        name=model.MODEL_NAME,
+        description=model.MODEL_DESCRIPTION,
+        run=model.date,
+        step=model.step,
+        valid=model.valid_date,
+        state=state,
+        status=status,
+        notes=() if state in ("saved", "found") else tuple(model._reasons()),
+        options=_options(model),
+        schedule=_schedule(model),
+        sources=tuple(_source_view(model, name) for name in model.SOURCES),
+        folder=model.local_path.parent,
+        files=files,
+        contents=contents,
+        code=_code(model, state, contents),
+        links=tuple(model.MODEL_WEBSITES.items()),
+    )
+
+
+# ---------------------------------------------------------------------------
+# Many files
+# ---------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class CollectionView:
+    """Everything there is to show about a FastHerbie object."""
+
+    name: str
+    description: str
+    label: str
+    runs: tuple[datetime, ...]
+    steps: tuple[int, ...]
+    options: tuple[OptionView, ...]
+    states: dict[tuple[datetime, int], State]
+    selection: str
+    """What the last search found, or nothing."""
+    code: tuple[tuple[str, str], ...]
+
+    @property
+    def counts(self) -> list[tuple[State, int]]:
+        """How many files are in each state."""
+        counts = Counter(self.states.values())
+        return [(state, counts[state]) for state in SYMBOLS if counts[state]]
+
+    @property
+    def status(self) -> str:
+        """The counts in words."""
+        parts = [f"{count:,} {WORDS[state]}" for state, count in self.counts]
+        return f"{plural(len(self.states), 'file')}: {', '.join(parts)}"
+
+    @property
+    def run_text(self) -> str:
+        """The first and last run."""
+        first, last = min(self.runs), max(self.runs)
+        if first == last:
+            return f"{first:%Y-%m-%d %H:%M} UTC"
+        return (
+            f"{len(self.runs):,} from {first:%Y-%m-%d %H:%M} "
+            f"to {last:%Y-%m-%d %H:%M} UTC"
+        )
+
+    @property
+    def step_text(self) -> str:
+        """The lead times in few words."""
+        return f"{spans(self.steps)} hours"
+
+    @property
+    def checked(self) -> bool:
+        """False if nothing is known about any file."""
+        return set(self.states.values()) != {"unchecked"}
+
+
+def collection_view(collection: FastHerbie) -> CollectionView:
+    """Gather what is known about the files, without using the network."""
+    objects = collection.objects
+    first = objects[0]
+    selection, search = "", None
+    if found := collection._selection:
+        selection, search = found.text, found.example
+    example = _quoted(search) if search else '":TMP:2 m above ground:"'
+    code = [
+        ("FH.contents()", "list what is in the files"),
+        (f"FH.inventory({example})", "look up fields in every file"),
+        (f"FH.download({example})", "download them into one GRIB file"),
+        (
+            f'FH.download({example}, partition_by="step")',
+            "or into one file per lead time",
+        ),
+        (f"ds = FH.xarray({example})", "open them with xarray"),
+    ]
+    return CollectionView(
+        name=first.MODEL_NAME,
+        description=first.MODEL_DESCRIPTION,
+        label=collection.label or "",
+        runs=tuple(dict.fromkeys(model.date for model in objects)),
+        steps=tuple(sorted({model.step for model in objects})),
+        options=_options(first),
+        states={(m.date, m.step): file_state(m)[0] for m in objects},
+        selection=selection,
+        code=tuple(code if search else code[:3]),
+    )
+
+
+# ---------------------------------------------------------------------------
+# Terminal
+# ---------------------------------------------------------------------------
+
+
+def _panel(title: str, description: str, content: Sequence[RenderableType]) -> Panel:
     logo = Text()
     logo.append("▌", style="bold red on white")
     logo.append("▌", style="bold blue on #f0ead2")
     logo.append("Herbie", style="bold black on #f0ead2")
-    logo.append(f" {model.MODEL_DESCRIPTION}", style="dim italic")
-
-    grid = Table.grid(padding=(0, 2))
-    grid.add_column()
-
-    row1 = Text()
-    row1.append(model.MODEL_NAME, style="bold cyan")
-    row1.append(" • initialized ", style="dim")
-    row1.append(f"{model.date:%Y-%b-%d %H:%M UTC}", style="green")
-    row1.append(f"  F{model.step:02d}", style="bold bright_green")
-    grid.add_row(row1)
-
-    row2 = Text()
-    row2.append(model.local_path.name, style="italic yellow")
-    row2.append("  •  ", style="dim")
-    if model.grib_source:
-        row2.append(f"source={model.grib_source}", style="italic #ff9900")
-    else:
-        row2.append("(source not yet resolved)", style="dim")
-    grid.add_row(row2)
-
+    logo.append(f" {title}", style="bold cyan")
+    logo.append(f" — {description}" if description else "", style="dim italic")
     return Panel(
-        grid,
+        Group(*content),
         title=logo,
         title_align="left",
         border_style="cyan",
         box=box.ROUNDED,
-        padding=(0, 1),
     )
 
 
-def notebook_html(model: HerbieModel) -> str:
-    """Return the notebook view of a model object."""
+def _status_line(state: State, text: str) -> Text:
+    return Text(f"{SYMBOLS[state]} {text}", style=_COLOURS[state])
 
-    # ── Design tokens ──────────────────────────────────────────────────
-    def _fmt_size_html(n):
-        """Format bytes for HTML display, returns dim dash if None."""
-        if n is None:
-            return "<span style='color:#ccc'>—</span>"
-        for unit in ("B", "KB", "MB", "GB"):
-            if n < 1024:
-                return f"{n:.1f} {unit}"
-            n /= 1024
-        return f"{n:.1f} TB"
 
-    BLUE = "#1565c0"
-    BLUE_L = "#e8f0fe"
-    BLUE_D = "#0d47a1"  # darker for selected border
-    GREY_BG = "#f5f5f5"
-    GREY_T = "#888"
-    GREEN_BG = "#e6f4ea"
-    GREEN_T = "#1a7f37"
-    RED_BG = "#fce8e6"
-    RED_T = "#c0392b"
+def _head(item: ModelView) -> list[RenderableType]:
+    when = Text.assemble(
+        ("Run ", "bold"),
+        (f"{item.run:%Y-%m-%d %H:%M} UTC", "green"),
+        ("  Lead time ", "bold"),
+        (f"{item.step} h", "green"),
+        ("  Valid ", "bold"),
+        (f"{item.valid:%Y-%m-%d %H:%M} UTC", "green"),
+    )
+    return [
+        when,
+        _status_line(item.state, item.status),
+        *(Text(f"  {note}", style="yellow") for note in item.notes),
+    ]
 
-    # ── Herbie badge (solid bars, always black text) ───────────────────
-    badge = (
-        "<span style='"
-        "display:inline-flex;align-items:center;"
-        "border:1px solid #ccc;border-radius:6px;"
-        "padding:2px 8px 2px 6px;margin-right:10px;"
-        "font-weight:600;background:white;color:black;"
-        "font-size:0.9em;white-space:nowrap'>"
-        "<span style='width:5px;height:13px;background:#e53935;"
-        "border-radius:1px;margin-right:2px;flex-shrink:0'></span>"
-        "<span style='width:5px;height:13px;background:#1565c0;"
-        "border-radius:1px;margin-right:6px;flex-shrink:0'></span>"
-        "Herbie</span>"
+
+def _simple_table(title: str, *headings: str) -> Table:
+    table = Table(box=box.SIMPLE_HEAD, title=title, title_justify="left")
+    table.title_style = "bold"
+    for heading in headings:
+        right = heading in ("Size", "Fields")
+        table.add_column(
+            heading,
+            justify="right" if right else "left",
+            no_wrap=right,
+            overflow="fold",
+        )
+    return table
+
+
+def _option_table(options: Sequence[OptionView]) -> Table:
+    table = _simple_table("Options", "Option", "Value", "")
+    for option in options:
+        note = option.description
+        if option.automatic:
+            note = "chosen automatically"
+        table.add_row(Text(option.name), Text(option.value, "cyan"), Text(note, "dim"))
+    return table
+
+
+def print_status(model: HerbieModel) -> None:
+    """Print the status, options, sources and local files of a model object."""
+    item = view(model)
+    content = _head(item)
+    if item.options:
+        content += [Text(), _option_table(item.options)]
+
+    table = _simple_table("Sources", "Source", "", "Size", "Address")
+    for source in item.sources:
+        address = Text(source.url, style=f"link {source.url}")
+        for ending, url, state in source.indexes:
+            if state != "missing":
+                address.append(f" {ending}", style=f"cyan link {url}")
+        table.add_row(
+            Text(source.name + (" *" if source.active else ""), "bold cyan"),
+            _status_line(source.state, WORDS[source.state]),
+            format_size(source.size),
+            address,
+        )
+    content.append(table)
+
+    if item.files:
+        table = _simple_table("Files on this computer", "File", "", "Size")
+        for name, kind, size in item.files:
+            table.add_row(Text(name, "yellow"), kind, format_size(size))
+        content.append(table)
+    content.append(Text(f"Folder: {item.folder}", style="dim"))
+    console.print(_panel(item.name, item.description, content))
+
+
+def rich_panel(model: HerbieModel) -> Panel:
+    """Return the short terminal view of a model object."""
+    item = view(model)
+    content = _head(item)
+    if item.options:
+        text = "  ".join(f"{option.name}={option.value}" for option in item.options)
+        content.insert(1, Text(text, style="cyan"))
+    if item.contents is not None:
+        content.append(Text(f"Contents: {item.contents.summary}", style="dim"))
+    return _panel(item.name, item.description, content)
+
+
+def contents_table(contents: Contents) -> Table:
+    """Return the contents of a file as a table for a terminal."""
+    # Terminals are narrow, so the units go behind the name.
+    headings = [heading for heading in contents.columns() if heading != "Units"]
+    table = _simple_table(f"{contents.title}: {contents.summary}", *headings)
+    table.columns[0].style = "bold cyan"
+    table.columns[0].max_width = 18
+    for row in contents.rows():
+        if row["Units"]:
+            row["Name"] += f" ({row['Units']})"
+        table.add_row(*(Text(row[heading]) for heading in headings))
+    return table
+
+
+MAX_RUNS = 20
+MAX_STEPS = 30
+
+
+def collection_panel(collection: FastHerbie, *, grid: bool = True) -> Panel:
+    """Return the terminal view of a FastHerbie object."""
+    item = collection_view(collection)
+    label = f"  label={item.label}" if item.label else ""
+    options = "  ".join(f"{option.name}={option.value}" for option in item.options)
+    content: list[RenderableType] = [
+        Text.assemble(("Runs ", "bold"), (item.run_text, "green")),
+        Text.assemble(("Lead times ", "bold"), (item.step_text, "green")),
+        Text(options + label, style="cyan"),
+        Text(item.status),
+    ]
+    if item.selection:
+        content.append(Text(item.selection, style="dim"))
+    if grid and item.checked:
+        steps = item.steps[:MAX_STEPS]
+        table = Table(box=box.SIMPLE_HEAD, padding=(0, 1, 0, 0))
+        table.add_column("Run")
+        for step in steps:
+            table.add_column(str(step), justify="center", no_wrap=True)
+        for run in item.runs[:MAX_RUNS]:
+            cells = []
+            for step in steps:
+                state = item.states[run, step]
+                cells.append(Text(SYMBOLS[state], style=_COLOURS[state]))
+            table.add_row(f"{run:%Y-%m-%d %H:%M}", *cells)
+        content.append(table)
+        if len(item.runs) > MAX_RUNS or len(item.steps) > MAX_STEPS:
+            content.append(
+                Text(
+                    f"Showing {min(len(item.runs), MAX_RUNS)} of {len(item.runs)} "
+                    f"runs and {len(steps)} of {len(item.steps)} lead times.",
+                    style="dim",
+                )
+            )
+        key = "  ".join(f"{SYMBOLS[state]} {WORDS[state]}" for state, _ in item.counts)
+        content.append(Text(key, style="dim"))
+    return _panel(
+        f"{item.name}, {plural(len(item.states), 'file')}", item.description, content
     )
 
-    # ── step widget ─────────────────────────────────────────────────────
-    step_widget = (
-        f"<span style='display:inline-flex;align-items:center;"
-        f"border:1px solid #ccc;border-radius:4px;padding:1px 8px;"
-        f"background:#fafafa;font-family:monospace;font-size:0.88em;"
-        f"color:#333;min-width:3em;justify-content:center'>"
-        f"F{model.step:02d}</span>"
-    )
 
-    # ── Parameter section ──────────────────────────────────────────────
-    # Stack layout: label on top, pills below, description below that
-    params_html = ""
-    for pname, pval in model.params.items():
-        cfg = model.PARAMS.get(pname, {})
-        valid = cfg.get("valid")
-        descs = cfg.get("descriptions", {})
-        aliases = cfg.get("aliases", {})
-
-        rev_alias: dict = {}
-        for alias, canonical in aliases.items():
-            rev_alias.setdefault(canonical, []).append(alias)
-
-        if valid:
-            # Pill row
-            pills = ""
-            for opt in valid:
-                selected = str(opt) == str(pval)
-                desc = descs.get(opt, "")
-                tooltip = f' title="{desc}"' if desc else ""
-                alias_labels = rev_alias.get(opt, [])
-                alias_html = (
-                    (
-                        f"<div style='font-size:0.68em;opacity:0.6;"
-                        f"margin-top:1px;line-height:1'>"
-                        f"{', '.join(alias_labels)}</div>"
-                    )
-                    if alias_labels
-                    else ""
-                )
-                if selected:
-                    pill_style = (
-                        f"display:inline-flex;flex-direction:column;"
-                        f"align-items:center;margin:2px 4px 2px 0;"
-                        f"padding:4px 12px;border-radius:14px;"
-                        f"background:{BLUE_L};color:{BLUE_D};"
-                        f"border:1.5px solid {BLUE};"
-                        f"font-size:0.82em;font-weight:700;"
-                        f"cursor:default;min-width:2em;text-align:center"
-                    )
-                else:
-                    pill_style = (
-                        f"display:inline-flex;flex-direction:column;"
-                        f"align-items:center;margin:2px 4px 2px 0;"
-                        f"padding:4px 12px;border-radius:14px;"
-                        f"background:{GREY_BG};color:{GREY_T};"
-                        f"border:1px solid #ddd;"
-                        f"font-size:0.82em;font-weight:400;"
-                        f"cursor:default;min-width:2em;text-align:center"
-                    )
-                pills += (
-                    f"<span{tooltip} style='{pill_style}'>"
-                    f"<span>{opt}</span>{alias_html}</span>"
-                )
-
-            sel_desc = descs.get(pval, "")
-            desc_html = (
-                (
-                    f"<div style='font-size:0.78em;color:#666;"
-                    f"margin-top:3px;margin-left:2px'>{sel_desc}</div>"
-                )
-                if sel_desc
-                else ""
-            )
-
-            params_html += (
-                f"<div style='margin-bottom:10px'>"
-                f"<div style='font-size:0.82em;font-weight:600;"
-                f"color:#444;margin-bottom:3px;text-transform:uppercase;"
-                f"letter-spacing:0.04em'>{pname}</div>"
-                f"<div style='display:flex;flex-wrap:wrap;align-items:flex-start'>"
-                f"{pills}</div>"
-                f"{desc_html}"
-                f"</div>"
-            )
-        else:
-            # Text-input style for free-form / numeric values
-            widget = (
-                f"<span style='display:inline-block;border:1px solid #ccc;"
-                f"border-radius:4px;padding:2px 10px;background:#fafafa;"
-                f"font-family:monospace;font-size:0.88em;color:#333;"
-                f"min-width:4em;text-align:center'>{pval}</span>"
-            )
-            params_html += (
-                f"<div style='margin-bottom:10px'>"
-                f"<div style='font-size:0.82em;font-weight:600;"
-                f"color:#444;margin-bottom:3px;text-transform:uppercase;"
-                f"letter-spacing:0.04em'>{pname}</div>"
-                f"{widget}</div>"
-            )
-
-    # ── Resolved badge ─────────────────────────────────────────────────
-    src_name = model.grib_source
-    if src_name:
-        resolved_badge = (
-            f"<span style='background:{GREEN_BG};color:{GREEN_T};"
-            f"padding:2px 10px;border-radius:10px;font-size:0.82em;"
-            f"font-weight:600;border:1px solid #b7dfbf'>{src_name}</span>"
-        )
-    else:
-        resolved_badge = (
-            f"<span style='background:{RED_BG};color:{RED_T};"
-            f"padding:2px 10px;border-radius:10px;font-size:0.82em;"
-            f"font-weight:600;border:1px solid #f0b4ae'>unresolved</span>"
-        )
-
-    # ── Source rows ────────────────────────────────────────────────────
-    found_name = model.grib_source
-    found_idx = model.idx_source
-
-    source_known: dict[str, bool | None] = {
-        n: model._known(s.url).exists for n, s in model.SOURCES.items()
-    }
-
-    def _src_indicator(known: bool | None) -> str:
-        if known is True:
-            return (
-                "<span style='color:#1a7f37;font-size:0.9em;margin-right:4px'"
-                " title='exists'>&#10003;</span>"
-            )
-        if known is False:
-            return (
-                "<span style='color:#c0392b;font-size:0.9em;margin-right:4px'"
-                " title='not found'>&#10007;</span>"
-            )
-        return "<span style='display:inline-block;width:14px'></span>"
-
-    # size helper — shows dash when size is unknown (None)
-    def _size_cell(name: str) -> str:
-        known = model._known(model.SOURCES[name].url)
-        n = known.size
-        if known.exists is None:
-            return ""  # not yet checked — omit the cell
-        txt = _fmt_size_html(n)
-        return (
-            f"<td style='padding:4px 8px;text-align:right;"
-            f"white-space:nowrap;font-size:0.78em;color:#666'>{txt}</td>"
-        )
-
-    show_size = any(v is not None for v in source_known.values())
-    source_rows_html = ""
-    n_sources = len(model.SOURCES)
-    for name, src in model.SOURCES.items():
-        indicator = _src_indicator(source_known.get(name))
-        size_td = _size_cell(name)
-        is_active_grib = name == found_name
-        is_active_idx = name == found_idx
-
-        # No row background — keep it clean
-        row_bg = ""
-
-        # Arrow for active; name+URL styled by resolution state:
-        #   active            → bold
-        #   checked, exists   → normal
-        #   checked, missing  → strikethrough
-        #   not yet checked   → italic
-        _known = source_known.get(name)  # True | False | None
-        arrow = (
-            (
-                f"<span style='color:{BLUE};margin-right:3px;font-size:0.8em'"
-                f" title='Active source — used by inventory, download, xarray'>"
-                f"&#9654;</span>"
-            )
-            if is_active_grib
-            else "<span style='display:inline-block;width:14px'></span>"
-        )
-        if is_active_grib:
-            _name_style = "font-size:0.85em;font-weight:700"
-            _url_extra = "font-weight:700"
-        elif _known is False:
-            _name_style = "font-size:0.85em;text-decoration:line-through;color:#aaa"
-            _url_extra = "text-decoration:line-through;color:#ccc"
-        elif _known is None:
-            _name_style = "font-size:0.85em;font-style:italic;color:#999"
-            _url_extra = "font-style:italic;opacity:0.55"
-        else:
-            _name_style = "font-size:0.85em"
-            _url_extra = ""
-        name_html = f"{arrow}<code style='{_name_style}'>{name}</code>"
-
-        if isinstance(src, GribSource):
-            url = src.url
-            src_type = "GRIB2" if isinstance(src, GribSource) else "GRIB2/ecCodes"
-            # Index link: bold if this source is also the active index source
-            found_idx_url = model.idx
-            idx_links = ""
-            for iurl in src.index_urls:
-                suffix = _index_label(src, iurl)
-                is_active_this_idx = is_active_idx and found_idx_url == iurl
-                if is_active_this_idx:
-                    idx_links += (
-                        f"<a href='{iurl}' target='_blank' style='"
-                        f"font-size:0.78em;font-family:monospace;"
-                        f"font-weight:700;color:{BLUE};text-decoration:none'"
-                        f" title='Active index source'>{suffix}</a> "
-                    )
-                else:
-                    idx_links += (
-                        f"<a href='{iurl}' target='_blank' style='"
-                        f"font-size:0.78em;font-family:monospace;"
-                        f"color:#999;text-decoration:none'>{suffix}</a> "
-                    )
-            source_rows_html += (
-                f"<tr style='border-bottom:1px solid #e8e8e8;{row_bg}'>"
-                f"<td style='padding:4px 4px 4px 8px;white-space:nowrap;width:18px'>{indicator}</td>"
-                f"<td style='padding:4px 8px 4px 0;white-space:nowrap;text-align:right'>{name_html}</td>"
-                f"<td style='padding:4px 8px;color:#999;font-size:0.8em;white-space:nowrap'>{src_type}</td>"
-                f"<td style='padding:4px 8px;word-break:break-all;font-family:monospace;font-size:0.78em'>"
-                f"<a href='{url}' target='_blank' style='color:{BLUE};text-decoration:none;{_url_extra}'>{url}</a></td>"
-                f"<td style='padding:4px 8px;white-space:nowrap'>{idx_links}</td>"
-                f"{size_td}"
-                f"</tr>"
-            )
-        elif isinstance(src, ZarrSource):
-            url = src.url
-            source_rows_html += (
-                f"<tr style='border-bottom:1px solid #e8e8e8;{row_bg}'>"
-                f"<td style='padding:4px 4px 4px 8px;white-space:nowrap;width:18px'>{indicator}</td>"
-                f"<td style='padding:4px 8px 4px 0;white-space:nowrap;text-align:right'>{name_html}</td>"
-                f"<td style='padding:4px 8px;color:#999;font-size:0.8em'>Zarr</td>"
-                f"<td style='padding:4px 8px;font-family:monospace;font-size:0.78em' colspan='2'>"
-                f"<a href='{url}' target='_blank' style='color:{BLUE};text-decoration:none'>{url}</a></td>"
-                f"{size_td}"
-                f"</tr>"
-            )
-        elif isinstance(src, DirectorySource):
-            url = src.url
-            source_rows_html += (
-                f"<tr style='border-bottom:1px solid #e8e8e8;{row_bg}'>"
-                f"<td style='padding:4px 4px 4px 8px;white-space:nowrap;width:18px'>{indicator}</td>"
-                f"<td style='padding:4px 8px 4px 0;white-space:nowrap;text-align:right'>{name_html}</td>"
-                f"<td style='padding:4px 8px;color:#999;font-size:0.8em'>Directory</td>"
-                f"<td style='padding:4px 8px;font-family:monospace;font-size:0.78em' colspan='2'>"
-                f"<a href='{url}' target='_blank' style='color:{BLUE};text-decoration:none;{_url_extra}'>{url}</a></td>"
-                f"{size_td}"
-                f"</tr>"
-            )
-
-    # ── Local file existence indicator ────────────────────────────
-    if model.local_path.is_file():
-        local_exists_badge = (
-            f"<span style='background:{GREEN_BG};color:{GREEN_T};"
-            f"padding:1px 7px;border-radius:10px;font-size:0.8em;"
-            f"font-weight:600;border:1px solid #b7dfbf'>✔ exists</span>"
-        )
-    else:
-        local_exists_badge = (
-            f"<span style='background:{RED_BG};color:{RED_T};"
-            f"padding:1px 7px;border-radius:10px;font-size:0.8em;"
-            f"font-weight:600;border:1px solid #f0b4ae'>✘ not on disk</span>"
-        )
-
-    # ── Info button + MODEL_WEBSITES modal ───────────────────────────
-    # Each HerbieModel instance gets a unique ID so multiple cells
-    # in the same notebook don't interfere with each other.
-    import hashlib as _hl
-
-    _uid = _hl.md5(f"{id(model)}".encode()).hexdigest()[:8]
-    modal_id = f"herbie-modal-{_uid}"
-    overlay_id = f"herbie-overlay-{_uid}"
-
-    if model.MODEL_WEBSITES:
-        links_html = "".join(
-            f"<a href='{url}' target='_blank' style='"
-            f"display:block;padding:6px 0;color:{BLUE};"
-            f"text-decoration:none;font-size:0.9em'>"
-            f"&#8599;&nbsp;{label}</a>"
-            for label, url in model.MODEL_WEBSITES.items()
-        )
-        modal_html = (
-            f"<!-- overlay -->"
-            f"<div id='{overlay_id}' onclick=\""
-            f"document.getElementById('{modal_id}').style.display='none';"
-            f"document.getElementById('{overlay_id}').style.display='none'\""
-            f" style='display:none;position:fixed;inset:0;z-index:999'></div>"
-            f"<!-- modal -->"
-            f"<div id='{modal_id}' style='"
-            f"display:none;position:absolute;top:2.2em;right:0;"
-            f"background:white;color:#111;border:1px solid #ddd;"
-            f"border-radius:8px;padding:14px 18px;min-width:220px;"
-            f"box-shadow:0 4px 16px rgba(0,0,0,0.15);z-index:1000;"
-            f"font-family:sans-serif'>"
-            f"<div style='font-weight:700;font-size:0.85em;text-transform:uppercase;"
-            f"letter-spacing:0.05em;color:#555;margin-bottom:8px'>Resources</div>"
-            f"{links_html}"
-            f"</div>"
-        )
-        info_btn_html = (
-            f"<div style='position:relative'>"
-            f'<button onclick="'
-            f"var m=document.getElementById('{modal_id}');"
-            f"var o=document.getElementById('{overlay_id}');"
-            f"var show=m.style.display==='none';"
-            f"m.style.display=show?'block':'none';"
-            f"o.style.display=show?'block':'none'\" "
-            f"style='background:none;border:1px solid #ccc;border-radius:50%;"
-            f"width:22px;height:22px;cursor:pointer;font-size:0.8em;"
-            f"color:#999;display:flex;align-items:center;justify-content:center;"
-            f"padding:0;line-height:1' title='Resources & links'>"
-            f"&#x2139;"
-            f"</button>"
-            f"{modal_html}"
-            f"</div>"
-        )
-        modal_html = ""  # already embedded in info_btn_html
-    else:
-        info_btn_html = ""
-        modal_html = ""
-
-    # ── Local files (full + subsets) ──────────────────────────────────
-    _base = model.local_path
-    _local_files: list[tuple[Path, str]] = []
-    if _base.is_file():
-        _local_files.append((_base, "full"))
-    if _base.parent.exists():
-        for _p in sorted(_base.parent.glob(f"{_base.name}__subset-*")):
-            _local_files.append((_p, "subset"))
-
-    if _local_files:
-        _lrows = ""
-        for _p, _kind in _local_files:
-            _sz = _fmt_size_html(_p.stat().st_size)
-            if _kind == "full":
-                _badge = (
-                    f"<span style='background:{GREEN_BG};color:{GREEN_T};"
-                    f"padding:1px 6px;border-radius:8px;font-size:0.75em;"
-                    f"font-weight:600'>full</span>"
-                )
-            else:
-                _badge = "<span style='color:#999;font-size:0.75em'>subset</span>"
-            _lrows += (
-                f"<tr style='border-bottom:1px solid #f0f0f0'>"
-                f"<td style='padding:3px 8px'>{_badge}</td>"
-                f"<td style='padding:3px 8px;font-family:monospace;font-size:0.78em;color:#555'>"
-                f"{_p.name}</td>"
-                f"<td style='padding:3px 8px;text-align:right;font-size:0.78em;color:#666;"
-                f"white-space:nowrap'>{_sz}</td>"
-                f"</tr>"
-            )
-        local_files_html = (
-            f"<div style='margin-top:8px;font-size:0.82em;font-weight:600;color:#555;"
-            f"text-transform:uppercase;letter-spacing:0.05em;margin-bottom:4px'>"
-            f"Local files</div>"
-            f"<table style='border-collapse:collapse;width:100%;"
-            f"border:1px solid #e8e8e8;border-radius:4px'>"
-            f"<tbody>{_lrows}</tbody>"
-            f"</table>"
-        )
-    else:
-        local_files_html = ""
-
-    sep = "<hr style='border:none;border-top:1px solid #eee;margin:10px 0'>"
-
-    return f"""
-    <div style="font-family:sans-serif;border:1px solid #ddd;border-radius:8px;
-                padding:14px 16px;max-width:900px;line-height:1.4">
-
-      <!-- Header -->
-      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px">
-        <div style="display:flex;align-items:center">
-          {badge}
-          <div>
-            <span style="font-size:1.2em;font-weight:700">{model.MODEL_NAME}</span>
-            <span style="font-size:0.85em;color:#888;margin-left:8px">{model.MODEL_DESCRIPTION}</span>
-          </div>
-        </div>
-        {info_btn_html}
-      </div>
-      {modal_html}
-
-      <!-- Date / step row -->
-      <div style="font-size:0.88em;color:#444;margin-bottom:2px">
-        <b>Initialized:</b> {model.date:%Y-%b-%d %H:%M UTC}
-        &nbsp;{step_widget}&nbsp;
-        <b>Valid:</b> {model.valid_date:%Y-%b-%d %H:%M UTC}
-      </div>
-
-      {sep}
-
-      <!-- Parameters -->
-      <details open>
-        <summary style="cursor:pointer;font-size:0.88em;font-weight:700;
-                        color:#555;letter-spacing:0.05em;text-transform:uppercase;
-                        margin-bottom:8px;list-style:none">
-          &#9654; Parameters
-        </summary>
-        <div style="padding:6px 0 2px 0">
-          {params_html}
-        </div>
-      </details>
-
-      {sep}
-
-      <!-- Sources -->
-      <details open>
-        <summary style="cursor:pointer;font-size:0.88em;font-weight:700;
-                        color:#555;letter-spacing:0.05em;text-transform:uppercase;
-                        margin-bottom:8px;list-style:none">
-          &#9654; Sources ({n_sources})
-        </summary>
-        <div style="font-size:0.88em;margin-bottom:6px">
-          <b>Resolved:</b>&nbsp;{resolved_badge}
-          &nbsp;&nbsp;
-          <b>Local:</b>&nbsp;{local_exists_badge}&nbsp;<code style="font-size:0.85em;font-family:monospace;
-          color:#555">{model.local_path}</code>
-        </div>
-        <table style="border-collapse:collapse;width:100%;
-                      border:1px solid #e8e8e8;border-radius:4px">
-          <thead>
-            <tr style="background:#f8f8f8;border-bottom:2px solid #e0e0e0">
-              <th style="padding:5px 4px 5px 8px;width:18px"></th>
-              <th style="text-align:right;padding:5px 8px 5px 0;font-size:0.82em;color:#555">Name</th>
-              <th style="text-align:left;padding:5px 8px;font-size:0.82em;color:#555">Type</th>
-              <th style="text-align:left;padding:5px 8px;font-size:0.82em;color:#555">URL</th>
-              <th style="text-align:left;padding:5px 8px;font-size:0.82em;color:#555">Index</th>
-              {"<th style='text-align:right;padding:5px 8px;font-size:0.82em;color:#555'>Size</th>" if show_size else ""}
-            </tr>
-          </thead>
-          <tbody>{source_rows_html}</tbody>
-        </table>
-        {local_files_html}
-      </details>
-
-    </div>"""
+def plain_text(item: Any) -> str:
+    """Return what a terminal would show, without colours."""
+    buffer = StringIO()
+    width = max(console.width, 80)
+    Console(file=buffer, width=width, color_system=None, highlight=False).print(item)
+    lines = [line.rstrip() for line in buffer.getvalue().splitlines()]
+    return "\n".join(lines).strip("\n")
