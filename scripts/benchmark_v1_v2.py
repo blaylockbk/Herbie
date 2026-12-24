@@ -36,13 +36,6 @@ UPPER_AIR = r":(?:TMP|UGRD|VGRD):\d+ mb:"
 IMPORTS = {
     "v1": "from herbie import Herbie",
     "v2": "from herbie.v2 import HRRR",
-    # What v2 costs by itself: today, Python first runs herbie/__init__.py,
-    # which loads all of v1.
-    "v2 alone": (
-        "import sys, types; p = types.ModuleType('herbie');"
-        "p.__path__ = [{package!r}]; p.__version__ = '0'; sys.modules['herbie'] = p;"
-        "from herbie.v2 import HRRR"
-    ),
 }
 CASES = {
     "one field": "One field: 2 m temperature",
@@ -139,12 +132,11 @@ def python(*args: str) -> str:
 
 def measure_imports(repeats: int) -> dict[str, list[float]]:
     """Time each import, without the start of Python itself."""
-    package = str(Path(__file__).parents[1] / "src" / "herbie")
     timed = "import time; s = time.perf_counter(); {}; print(time.perf_counter() - s)"
     times: dict[str, list[float]] = {name: [] for name in IMPORTS}
     for repeat in range(repeats + 1):
         for name, code in IMPORTS.items():
-            printed = python("-c", timed.format(code.format(package=package)))
+            printed = python("-c", timed.format(code))
             if repeat:  # The first round only fills the disk cache.
                 times[name].append(float(printed.split()[-1]))
     return times
@@ -189,7 +181,6 @@ THEMES = {
         "axis": "#d9d9d9",
         "v1": "#f47230",
         "v2": "#257de0",
-        "v2 alone": "#257de0",
     },
     "dark": {
         "text": "#efefef",
@@ -197,7 +188,6 @@ THEMES = {
         "axis": "#444444",
         "v1": "#e76624",
         "v2": "#338ced",
-        "v2 alone": "#338ced",
     },
 }
 WIDTH, LEFT, RIGHT, BAR, GAP = 720, 92, 90, 18, 2
@@ -273,8 +263,7 @@ def seconds(value: float) -> str:
 
 def draw(results: dict) -> None:
     """Write the charts for both themes."""
-    names = {"v1": "v1", "v2": "v2", "v2 alone": "v2 alone"}
-    imports = [(k, names[k], v) for k, v in results["import"].items()]
+    imports = [(name, name, times) for name, times in results["import"].items()]
     downloads = [
         (CASES[case], [("v1", "v1", times["v1"]), ("v2", "v2", times["v2"])])
         for case, times in results["downloads"].items()

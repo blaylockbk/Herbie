@@ -51,15 +51,17 @@ v2 gains most when there are many pieces to fetch: it asks for several at a time
 
 ```{image} ../_static/benchmarks/import-light.svg
 :class: only-light
-:alt: Bar chart of import times: v1 0.62 s, v2 0.75 s, v2 alone 0.32 s
+:alt: Bar chart of import times: v1 0.68 s, v2 0.37 s
 ```
 
 ```{image} ../_static/benchmarks/import-dark.svg
 :class: only-dark
-:alt: Bar chart of import times: v1 0.62 s, v2 0.75 s, v2 alone 0.32 s
+:alt: Bar chart of import times: v1 0.68 s, v2 0.37 s
 ```
 
-`from herbie.v2 import HRRR` takes 0.75 s, a little longer than `from herbie import Herbie` in v1 (0.62 s), because importing any part of Herbie still loads the whole v1 API first. The v2 API alone would need 0.32 s.
+`from herbie.v2 import HRRR` takes 0.37 s, about half as long as `from herbie import Herbie` in v1 (0.68 s). Most of it is Polars. pandas, xarray and cfgrib are only loaded when you use them, for example with `H.xarray()`.
+
+The v1 API is now loaded when it is first used, so `import herbie` alone is quick too. The `ds.herbie` accessor is there as soon as xarray is imported.
 
 ## How this was measured
 
