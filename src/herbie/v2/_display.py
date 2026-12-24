@@ -86,12 +86,23 @@ class OptionView:
     """One option of the model with its value here."""
 
     name: str
-    value: str
+    value: str | None
+    """None if it is not set."""
     description: str
+    """What the value means."""
+    help: str
+    """What the option is for."""
     automatic: bool
     """True if the model chose the value."""
     choices: tuple[tuple[str, str], ...]
     """Every possible value with its description."""
+    is_open: bool = False
+    """True if other values than these are possible too."""
+
+    @property
+    def shown(self) -> str:
+        """The value as text."""
+        return "not set" if self.value is None else self.value
 
 
 @dataclass(frozen=True)
@@ -109,6 +120,9 @@ class ModelView:
     notes: tuple[str, ...]
     """Reasons why the file may not exist."""
     options: tuple[OptionView, ...]
+    """The options of this model."""
+    common: tuple[OptionView, ...]
+    """The options that every model has."""
     schedule: tuple[tuple[str, str], ...]
     sources: tuple[SourceView, ...]
     folder: Path
@@ -116,6 +130,8 @@ class ModelView:
     """Name, kind and size of each file on this computer."""
     contents: Contents | None
     """None if the index has not been read."""
+    has_index: bool
+    """False if the file must be downloaded to know what is in it."""
     code: tuple[tuple[str, str], ...]
     """What to type next, with an explanation."""
     links: tuple[tuple[str, str], ...]
@@ -180,16 +196,18 @@ def file_state(model: HerbieModel) -> tuple[State, SourceView | None]:
 def _choices(model: HerbieModel, name: str) -> tuple[tuple[str, str], ...]:
     """Return the possible values, long lists of numbers as ``1–30``."""
     option = model.PARAMS[name]
-    valid = list(option.get("valid") or [])
     descriptions = option.get("descriptions", {})
+    valid = list(option.get("valid") or descriptions)
     others: dict[Any, list[str]] = {}
     for alias, value in option.get("aliases", {}).items():
         others.setdefault(value, []).append(str(alias))
 
     numbers = [v for v in valid if type(v) is int and v not in descriptions]
-    choices = [(spans(numbers), "")] if len(numbers) > 5 else []
+    if len(numbers) <= 5:
+        numbers = []
+    choices = [(spans(numbers), "")] if numbers else []
     for value in valid:
-        if choices and value in numbers:
+        if value in numbers:
             continue
         text = descriptions.get(value, "")
         if value in others:
@@ -202,19 +220,52 @@ def _choices(model: HerbieModel, name: str) -> tuple[tuple[str, str], ...]:
 def _options(model: HerbieModel) -> tuple[OptionView, ...]:
     views = []
     for name, option in model.PARAMS.items():
-        if name not in model.params:
-            continue
-        value = model.params[name]
+        value = model.params.get(name)
         views.append(
             OptionView(
                 name=name,
-                value=str(value),
+                value=None if value is None else str(value),
                 description=option.get("descriptions", {}).get(value, ""),
-                automatic=name in model._automatic,
+                help=option.get("help", ""),
+                automatic=value is not None and name in model._automatic,
                 choices=_choices(model, name),
+                is_open="valid" not in option,
             )
         )
     return tuple(views)
+
+
+def _common_options(model: HerbieModel) -> tuple[OptionView, ...]:
+    """Return the options that every model has."""
+
+    def option(name: str, value: object, text: str, *choices: str) -> OptionView:
+        return OptionView(
+            name=name,
+            value=str(value),
+            description="",
+            help=text,
+            automatic=False,
+            choices=tuple((choice, "") for choice in choices),
+            is_open=not choices,
+        )
+
+    return (
+        option(
+            "priority",
+            ", ".join(model.priority),
+            "Source, or list of sources, to use, in order",
+            *model._all_sources,
+        ),
+        option("save_dir", model.save_dir, "Folder where files are saved"),
+        option(
+            "overwrite",
+            model.overwrite,
+            "Download again even if the file is already here",
+            "True",
+            "False",
+        ),
+        option("verbose", model.verbose, "Print progress and notices", "True", "False"),
+    )
 
 
 def _schedule(model: HerbieModel) -> tuple[tuple[str, str], ...]:
@@ -295,6 +346,13 @@ def _code(
             look,
             (f"H = {type(model).__name__}.latest()", "the newest run there is"),
         )
+    if not model._has_index and state != "saved":
+        return (
+            first,
+            ('H.resolve("all").status()', "see which sources have it"),
+            ("H.download()", "download the whole file"),
+            ("H.contents()", "then list what is in it"),
+        )
     return (
         first,
         ("H.contents()", "list what is in the file"),
@@ -333,11 +391,13 @@ def view(model: HerbieModel) -> ModelView:
         status=status,
         notes=() if state in ("saved", "found") else tuple(model._reasons()),
         options=_options(model),
+        common=_common_options(model),
         schedule=_schedule(model),
         sources=tuple(_source_view(model, name) for name in model.SOURCES),
         folder=model.local_path.parent,
         files=files,
         contents=contents,
+        has_index=model._has_index or state == "saved",
         code=_code(model, state, contents),
         links=tuple(model.MODEL_WEBSITES.items()),
     )
@@ -358,6 +418,7 @@ class CollectionView:
     runs: tuple[datetime, ...]
     steps: tuple[int, ...]
     options: tuple[OptionView, ...]
+    common: tuple[OptionView, ...]
     states: dict[tuple[datetime, int], State]
     selection: str
     """What the last search found, or nothing."""
@@ -422,6 +483,7 @@ def collection_view(collection: FastHerbie) -> CollectionView:
         runs=tuple(dict.fromkeys(model.date for model in objects)),
         steps=tuple(sorted({model.step for model in objects})),
         options=_options(first),
+        common=_common_options(first),
         states={(m.date, m.step): file_state(m)[0] for m in objects},
         selection=selection,
         code=tuple(code if search else code[:3]),
@@ -483,13 +545,29 @@ def _simple_table(title: str, *headings: str) -> Table:
     return table
 
 
+def _inline(options: Sequence[OptionView]) -> str:
+    """Return the options that are set in one line."""
+    return "  ".join(f"{o.name}={o.value}" for o in options if o.value is not None)
+
+
 def _option_table(options: Sequence[OptionView]) -> Table:
-    table = _simple_table("Options", "Option", "Value", "")
+    table = _simple_table("Options", "Option", "Value", "Possible values")
     for option in options:
-        note = option.description
+        value = Text(option.shown, "dim" if option.value is None else "cyan")
         if option.automatic:
-            note = "chosen automatically"
-        table.add_row(Text(option.name), Text(option.value, "cyan"), Text(note, "dim"))
+            value.append(" (automatic)", "dim")
+        if option.description:
+            value.append(f"\n{option.description}", "dim")
+
+        names = [name for name, _ in option.choices]
+        if len(names) > MAX_VALUES:
+            names = [*names[:MAX_VALUES], f"and {len(names) - MAX_VALUES} more"]
+        if option.is_open:
+            names = [*names, "or any other" if names else "anything"]
+        possible = Text(", ".join(names))
+        if option.help:
+            possible.append(f"\n{option.help}", "dim")
+        table.add_row(Text(option.name), value, possible)
     return table
 
 
@@ -497,8 +575,7 @@ def print_status(model: HerbieModel) -> None:
     """Print the status, options, sources and local files of a model object."""
     item = view(model)
     content = _head(item)
-    if item.options:
-        content += [Text(), _option_table(item.options)]
+    content += [Text(), _option_table((*item.options, *item.common))]
 
     table = _simple_table("Sources", "Source", "", "Size", "Address")
     for source in item.sources:
@@ -528,8 +605,7 @@ def rich_panel(model: HerbieModel) -> Panel:
     item = view(model)
     content = _head(item)
     if item.options:
-        text = "  ".join(f"{option.name}={option.value}" for option in item.options)
-        content.insert(1, Text(text, style="cyan"))
+        content.insert(1, Text(_inline(item.options), style="cyan"))
     if item.contents is not None:
         content.append(Text(f"Contents: {item.contents.summary}", style="dim"))
     return _panel(item.name, item.description, content)
@@ -549,6 +625,7 @@ def contents_table(contents: Contents) -> Table:
     return table
 
 
+MAX_VALUES = 20
 MAX_RUNS = 20
 MAX_STEPS = 30
 
@@ -557,7 +634,7 @@ def collection_panel(collection: FastHerbie, *, grid: bool = True) -> Panel:
     """Return the terminal view of a FastHerbie object."""
     item = collection_view(collection)
     label = f"  label={item.label}" if item.label else ""
-    options = "  ".join(f"{option.name}={option.value}" for option in item.options)
+    options = _inline(item.options)
     content: list[RenderableType] = [
         Text.assemble(("Runs ", "bold"), (item.run_text, "green")),
         Text.assemble(("Lead times ", "bold"), (item.step_text, "green")),

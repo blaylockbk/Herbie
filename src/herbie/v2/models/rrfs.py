@@ -59,12 +59,21 @@ class RRFS(HerbieModel):
         Model initialization datetime (UTC).
     step : int, default 0
         Forecast lead time in hours.
-    product : {'prslev', 'prslevnomads', '2dfld', '2dfldnomads', 'subh'}, default 'prslev'
-        Output product type. The ``*nomads`` products are ensemble products.
+    product : str, default 'prslev'
+        Output product type:
+
+        ``'prslev'``           Pressure levels.
+        ``'2dfld'``            Surface and diagnostic fields.
+        ``'subh'``             The same every 15 minutes.
+        ``'2dfld_awipsubset'`` Some fields for all of North America, at 3 km.
+        ``'prslevnomads'``     Pressure levels of an ensemble member.
+        ``'2dfldnomads'``      Surface fields of an ensemble member.
     domain : {'conus', 'ak', 'hi', 'pr', 'na'}, default 'conus'
-        Output domain / grid.
-    member : int, optional
-        Ensemble member. When provided, RRFS ensemble URLs are used.
+        Output domain / grid. The ensemble has no ``'na'``;
+        ``'2dfld_awipsubset'`` has nothing else.
+    member : {1, 2, 3, 4, 5}, optional
+        Ensemble member. ``'prslev'`` and ``'2dfld'`` then mean the files that
+        the ensemble has. The ``*nomads`` products use member 1 if not given.
 
     Notes
     -----
@@ -85,7 +94,14 @@ class RRFS(HerbieModel):
     PARAMS = {
         "product": {
             "default": "prslev",
-            "valid": ["prslev", "prslevnomads", "2dfld", "2dfldnomads", "subh"],
+            "valid": [
+                "prslev",
+                "prslevnomads",
+                "2dfld",
+                "2dfldnomads",
+                "subh",
+                "2dfld_awipsubset",
+            ],
             "aliases": {
                 "prs": "prslev",
                 "pressure": "prslev",
@@ -97,9 +113,10 @@ class RRFS(HerbieModel):
             "descriptions": {
                 "prslev": "3D pressure-level fields",
                 "2dfld": "2D surface and diagnostic fields",
-                "prslevnomads": "Pressure-level ensemble fields",
-                "2dfldnomads": "2D surface and diagnostic ensemble fields",
+                "prslevnomads": "Pressure-level fields of an ensemble member",
+                "2dfldnomads": "2D surface fields of an ensemble member",
                 "subh": "2D surface fields — sub-hourly output",
+                "2dfld_awipsubset": "Some 2D fields for North America at 3 km",
             },
         },
         "domain": {
@@ -120,7 +137,9 @@ class RRFS(HerbieModel):
             },
         },
         "member": {
+            "help": "Ensemble member; the single forecast if not set",
             "default": None,
+            "valid": [1, 2, 3, 4, 5],
         },
     }
 
@@ -135,6 +154,7 @@ class RRFS(HerbieModel):
             "2dfld",
             "2dfldnomads",
             "subh",
+            "2dfld_awipsubset",
             "prs",
             "pressure",
             "sfc",
@@ -162,6 +182,24 @@ class RRFS(HerbieModel):
             date, step, product=product, domain=domain, member=member, **common
         )
 
+    def _validate_params(self) -> None:
+        params = self.params
+        ensemble = ("prslevnomads", "2dfldnomads")
+        if params["product"] in ensemble:
+            params.setdefault("member", 1)
+        elif "member" in params:
+            product = f"{params['product']}nomads"
+            if product not in ensemble:
+                raise ValueError(
+                    f"The RRFS ensemble has no product={params['product']!r}; "
+                    "choose 'prslev' or '2dfld'."
+                )
+            params["product"] = product
+        if "member" in params and params["domain"] == "na":
+            raise ValueError("The RRFS ensemble has no domain='na'.")
+        if params["product"] == "2dfld_awipsubset":
+            params["domain"] = "na"  # There is no other.
+
     def _cycles(self) -> Sequence[int]:
         if self.params["domain"] == "na" or "member" in self.params:
             return range(0, 24, 6)
@@ -170,6 +208,10 @@ class RRFS(HerbieModel):
     def _steps(self) -> Sequence[int]:
         if self.params["product"] == "subh":
             return range(1, 19)
+        if self.params["product"] == "2dfld_awipsubset":
+            return [*range(0, 61, 3), *range(66, 85, 6)]
+        if "member" in self.params:
+            return range(61)
         return range(85 if self.date.hour % 6 == 0 else 19)
 
     def _build_sources(self) -> Mapping[str, Source]:
@@ -181,6 +223,8 @@ class RRFS(HerbieModel):
         if product == "subh":
             # Sub-hourly data is the 2D product with an extra suffix.
             product, grid = "2dfld", f"{grid}.subh"
+        elif product == "2dfld_awipsubset":
+            grid = "3km"
         folder, name = f"rrfs.{d:%Y%m%d/%H}", f"rrfs.t{d:%H}z"
         if member is not None:
             folder = f"rrfsens.{d:%Y%m%d/%H}/m{member:03d}"

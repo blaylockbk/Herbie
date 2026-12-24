@@ -52,13 +52,40 @@ def _names() -> dict[tuple[str, str], tuple[str, str]]:
     return {(centre, variable): (name, units) for centre, variable, name, units in rows}
 
 
+_BY_NUMBER = re.compile(r"var discipline=(\d+) .*parmcat=(\d+) parm=(\d+)")
+_PERIODS = (
+    (re.compile(r"Accum(\d+)h"), r"over \1 h"),
+    (re.compile(r"Trend(\d+)h"), r"trend over \1 h"),
+    (re.compile(r"Accum"), "accumulated"),
+    (re.compile(r"Max"), "maximum"),
+    (re.compile(r"Min"), "minimum"),
+)
+
+
 def name_of(variable: str, centres: Sequence[str]) -> tuple[str, str]:
     """Return the readable name and the units, or two empty texts."""
-    # Canada adds the kind of level to the name of the variable: TMP_ISBL.
-    for key in (variable, variable.partition("_")[0]):
-        for centre in centres:
-            if found := _names().get((centre, key)):
-                return found
+    if number := _BY_NUMBER.match(variable):
+        # wgrib2 has no abbreviation for it, but NCEP's table may have a name.
+        variable = "-".join(number.groups())
+
+    def find(key: str) -> tuple[str, str] | None:
+        found = (_names().get((centre, key)) for centre in centres)
+        return next((item for item in found if item), None)
+
+    if found := find(variable) or find(variable.partition("_")[0]):
+        return found
+    if "msc" in centres:
+        # Canada adds the period to the name of the variable: Precip-Accum6h.
+        first, _, rest = variable.partition("-")
+        # Names such as SnowDepth can be read even if they are new.
+        words = re.sub(r"(?<=[a-z])(?=[A-Z])", " ", first)
+        known = find(first)
+        if known or words != first:
+            name, units = known or (words.capitalize(), "")
+            for pattern, text in _PERIODS:
+                if pattern.fullmatch(rest):
+                    return f"{name}, {pattern.sub(text, rest)}", units
+            return name, units
     return "", ""
 
 
@@ -68,7 +95,7 @@ def _centres(df: pl.DataFrame) -> list[str]:
     if style == "directory":
         return ["msc", "ncep"]
     if style == "wgrib2":
-        return ["ncep"]
+        return ["ncep", "wgrib2"]
     # AIFS has other units than IFS for precipitation and clouds.
     if "model" in df.columns and df["model"].str.starts_with("aifs").any():
         return ["aifs", "ecmwf"]
@@ -100,11 +127,17 @@ def _level(df: pl.DataFrame) -> pl.Expr:
     level = pl.col("level")
     if style == "directory":
         return (
-            level.str.replace(r"^0*(\d{1,3}|10\d\d)$", "$1 mb")
+            level.str.replace(r"^(?i:ISBL)[-_]0*(\d+)$", "$1 mb")
+            .str.replace(r"^(?i:ISBL)-0*(\d+)to0*(\d+)$", "$1–$2 mb layer")
             .str.replace(r"^AGL-([\d.]+)m$", "$1 m above ground")
+            .str.replace(r"^DBS-(\d+)(?:-|to)(\d+)cm$", "$1–$2 cm below ground")
+            .str.replace(r"^PVU-([\d.]+)$", "$1 PVU surface")
+            .str.replace(r"^(?i:ETAL)[-_](\d+)$", "eta level $1")
             .str.replace("^Sfc$", "surface")
             .str.replace("^MSL$", "mean sea level")
-            .str.replace("^EATM$", "entire atmosphere")
+            .str.replace("^Tropopause$", "tropopause")
+            .str.replace("^(?i:EATM)$", "entire atmosphere")
+            .str.replace("^(?:NTAT|NTAtm)$", "top of atmosphere")
         )
     return level
 
@@ -234,7 +267,7 @@ def _summarize(df: pl.DataFrame) -> pl.DataFrame:
 
 
 _REGEX = re.compile(r"([\[\]()*+?{}|^$\\])")
-_EXAMPLES = ("TMP", "2t", "t", "HTSGW", "swh")
+_EXAMPLES = ("TMP", "AirTemp", "2t", "t", "HTSGW", "swh")
 
 
 def example_search(df: pl.DataFrame) -> str | None:
@@ -250,7 +283,7 @@ def example_search(df: pl.DataFrame) -> str | None:
     near = pl.lit(False)
     if names[-1] == "level":
         near = pl.col("level").is_in(["2 m above ground", "AGL-2m"])
-    chosen = rows.filter((pl.col(names[0]) == "TMP") & near)
+    chosen = rows.filter(pl.col(names[0]).is_in(["TMP", "AirTemp"]) & near)
     for example in _EXAMPLES:
         if chosen.is_empty():
             chosen = rows.filter(pl.col(names[0]) == example)

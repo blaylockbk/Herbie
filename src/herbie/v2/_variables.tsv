@@ -6,13 +6,21 @@ aifs	mcc	Medium cloud cover	%
 aifs	sf	Snowfall	kg m-2
 aifs	tcc	Total cloud cover	%
 aifs	tp	Total precipitation	kg m-2
+ecmwf	100si	100 metre wind speed	m s-1
 ecmwf	100u	100 m wind, eastward	m s-1
 ecmwf	100v	100 m wind, northward	m s-1
 ecmwf	10fg	10 m wind gust, strongest since the previous output	m s-1
+ecmwf	10fgg10	10 metre wind gust of at least 10 m/s	%
+ecmwf	10fgg15	10 metre wind gust of at least 15 m/s	%
+ecmwf	10fgg25	10 metre wind gust of at least 25 m/s	%
+ecmwf	10si	10 metre wind speed	m s-1
+ecmwf	10spg10	10 metre wind speed of at least 10 m/s	%
+ecmwf	10spg15	10 metre wind speed of at least 15 m/s	%
 ecmwf	10u	10 m wind, eastward	m s-1
 ecmwf	10v	10 m wind, northward	m s-1
 ecmwf	2d	2 m dewpoint temperature	K
 ecmwf	2t	2 m temperature	K
+ecmwf	2tl273	2 metre temperature less than 273.15 K	%
 ecmwf	asn	Snow albedo	0-1
 ecmwf	cdww	Drag coefficient with waves	
 ecmwf	cp	Convective precipitation	m
@@ -37,10 +45,20 @@ ecmwf	msl	Mean sea level pressure	Pa
 ecmwf	mucape	Most-unstable CAPE	J kg-1
 ecmwf	mwd	Mean wave direction	degrees
 ecmwf	mwp	Mean wave period	s
+ecmwf	mwpg10	Mean wave period of at least 10 s	%
+ecmwf	mwpg12	Mean wave period of at least 12 s	%
+ecmwf	mwpg15	Mean wave period of at least 15 s	%
+ecmwf	mwpg8	Mean wave period of at least 8 s	%
 ecmwf	mx2t3	Maximum 2 m temperature in the last 3 hours	K
 ecmwf	mx2t6	Maximum 2 m temperature in the last 6 hours	K
 ecmwf	nsss	Northward turbulent surface stress, summed over time	N m-2 s
 ecmwf	pp1d	Peak wave period	s
+ecmwf	ptsa_gt_1p5stdev	Temperature anomaly greater than 1.5 standard deviations	%
+ecmwf	ptsa_gt_1stdev	Temperature anomaly greater than 1 standard deviations	%
+ecmwf	ptsa_gt_2stdev	Temperature anomaly greater than 2 standard deviations	%
+ecmwf	ptsa_lt_1p5stdev	Temperature anomaly less than -1.5 standard deviations	%
+ecmwf	ptsa_lt_1stdev	Temperature anomaly less than -1 standard deviations	%
+ecmwf	ptsa_lt_2stdev	Temperature anomaly less than -2 standard deviations	%
 ecmwf	ptype	Precipitation type	
 ecmwf	q	Specific humidity	kg kg-1
 ecmwf	r	Relative humidity	%
@@ -57,11 +75,16 @@ ecmwf	sot	Soil temperature	K
 ecmwf	sp	Surface pressure	Pa
 ecmwf	ssr	Surface net solar radiation	J m-2
 ecmwf	ssrd	Surface downward solar radiation	J m-2
+ecmwf	st	Soil temperature	K
 ecmwf	str	Surface net thermal radiation	J m-2
 ecmwf	strd	Surface downward thermal radiation	J m-2
 ecmwf	sve	Surface sea water velocity, eastward	m s-1
 ecmwf	svn	Surface sea water velocity, northward	m s-1
 ecmwf	swh	Significant height of wind waves and swell	m
+ecmwf	swhg2	Significant wave height of at least 2 m	%
+ecmwf	swhg4	Significant wave height of at least 4 m	%
+ecmwf	swhg6	Significant wave height of at least 6 m	%
+ecmwf	swhg8	Significant wave height of at least 8 m	%
 ecmwf	t	Temperature	K
 ecmwf	tcc	Total cloud cover	0-1
 ecmwf	tciw	Total column cloud ice	kg m-2
@@ -70,7 +93,18 @@ ecmwf	tcrw	Total column rain water	kg m-2
 ecmwf	tcw	Total column water	kg m-2
 ecmwf	tcwv	Total column water vapour	kg m-2
 ecmwf	tp	Total precipitation	m
+ecmwf	tpg1	Total precipitation of at least 1 mm	%
+ecmwf	tpg10	Total precipitation of at least 10 mm	%
+ecmwf	tpg100	Total precipitation of at least 100 mm	%
+ecmwf	tpg20	Total precipitation of at least 20 mm	%
+ecmwf	tpg25	Total precipitation of at least 25 mm	%
+ecmwf	tpg5	Total precipitation of at least 5 mm	%
+ecmwf	tpg50	Total precipitation of at least 50 mm	%
+ecmwf	tpl01	Total precipitation less than 0.1 mm	%
 ecmwf	tprate	Total precipitation rate	kg m-2 s-1
+ecmwf	tprg3	Total precipitation rate of at least 3 mm/day	%
+ecmwf	tprg5	Total precipitation rate of at least 5 mm/day	%
+ecmwf	tprl1	Total precipitation rate less than 1 mm/day	%
 ecmwf	ttr	Top net thermal radiation	J m-2
 ecmwf	u	Wind, eastward	m s-1
 ecmwf	v	Wind, northward	m s-1
@@ -78,20 +112,88 @@ ecmwf	vo	Relative vorticity	s-1
 ecmwf	vsw	Volumetric soil moisture	m3 m-3
 ecmwf	w	Vertical velocity	Pa s-1
 ecmwf	wmb	Model bathymetry	m
+ecmwf	ws	Wind speed	m s-1
 ecmwf	z	Geopotential	m2 s-2
 ecmwf	zos	Sea surface height	m
+msc	AbsoluteVorticity	Absolute vorticity	s-1
+msc	AirTemp	Air temperature	K
+msc	Albedo	Albedo	%
+msc	CIN	Convective inhibition	J kg-1
+msc	CloudWater	Cloud water	kg m-2
+msc	ConvectivePrecip	Convective precipitation	kg m-2
+msc	DewPoint	Dew point temperature	K
+msc	DewPointDepression	Dew point depression	K
+msc	DownwardLongwaveRadiationFlux	Downward longwave radiation flux	W m-2
+msc	DownwardLongwaveRadiationFlux-Accum	Downward longwave radiation, accumulated	J m-2
+msc	DownwardShortwaveRadiationFlux	Downward shortwave radiation flux	W m-2
+msc	DownwardShortwaveRadiationFlux-Accum	Downward shortwave radiation, accumulated	J m-2
+msc	FreezingLevelHeight	Height of the freezing level	m
+msc	FreezingRain	Freezing rain	kg m-2
+msc	GeopotentialHeight	Geopotential height	gpm
+msc	Height	Height	m
+msc	HighLowPressure	Centres of high and low pressure	
 msc	Humidex	Humidex	
+msc	IcePellets	Ice pellets	kg m-2
+msc	KIndex	K index	K
+msc	LatentHeatNetFlux	Latent heat net flux	W m-2
+msc	LiftedIndex-MU-VT	Lifted index of the most unstable parcel	K
+msc	MU-VT-LI	Lifted index of the most unstable parcel	K
 msc	MeanRadiantTemp	Mean radiant temperature	
+msc	NetLongwaveRadiationFlux	Net longwave radiation flux	W m-2
+msc	NetLongwaveRadiationFlux-Accum	Net longwave radiation, accumulated	J m-2
+msc	NetShortwaveRadiationFlux	Net shortwave radiation flux	W m-2
+msc	NetShortwaveRadiationFlux-Accum	Net shortwave radiation, accumulated	J m-2
+msc	O3	Total column ozone	DU
+msc	O3MixingRatio	Ozone mixing ratio	kg kg-1
+msc	PlanetaryBoundaryLayerHeight	Planetary boundary layer height	m
+msc	Precip	Precipitation	kg m-2
+msc	PrecipRate	Precipitation rate	kg m-2 s-1
+msc	PrecipType	Precipitation type	
+msc	Pressure	Pressure	Pa
+msc	RadiativeTemp	Skin temperature	K
+msc	Rain	Rain	kg m-2
+msc	RelativeHumidity	Relative humidity	%
+msc	RelativeVorticity	Relative vorticity	s-1
+msc	Runoff	Surface water runoff	kg m-2
 msc	SWEAT	Severe weather threat (SWEAT) index	
+msc	SWEATIndex	Severe weather threat (SWEAT) index	
+msc	SeeingIndex	Astronomical seeing index	
+msc	SensibleHeatNetFlux	Sensible heat net flux	W m-2
+msc	ShowalterIndex	Showalter index	K
+msc	SkyTransparencyIndex	Sky transparency index	
+msc	Snow	Snow, as water	kg m-2
+msc	SnowDensity	Snow density	kg m-3
+msc	SnowDepth	Snow depth	m
+msc	SoilTemp	Soil temperature	K
+msc	SoilVolumetricIceContent	Volumetric ice content of the soil	m3 m-3
+msc	SoilVolumetricWaterContent	Volumetric water content of the soil	m3 m-3
+msc	SpecificHumidity	Specific humidity	kg kg-1
+msc	StormRelativeHelicity	Storm relative helicity	J kg-1
+msc	StormSeverityIndex	Storm severity index	
+msc	Thickness	Thickness	m
+msc	TotalCloudCover	Total cloud cover	%
+msc	TotalTotalsIndex	Total totals index	K
 msc	UTCI	Universal thermal climate index	
 msc	UVIndex	UV index	
+msc	UVIndex-ClearSky	UV index under a clear sky	
 msc	UVIndexClearSky	UV index under a clear sky	
+msc	UpwardLongwaveRadiationFlux	Upward longwave radiation flux	W m-2
+msc	UpwardShortwaveRadiationFlux	Upward shortwave radiation flux	W m-2
+msc	VI	Ventilation index	
+msc	VerticalVelocity	Vertical velocity (pressure)	Pa s-1
+msc	VerticalWindShear	Vertical speed shear	s-1
 msc	WCHIL	Wind chill	
 msc	WEAFR	Freezing rain accumulation	
 msc	WEAPE	Ice pellet accumulation	
 msc	WEARN	Rain accumulation	
 msc	WEASN	Snow accumulation	
 msc	WetBulbGlobeTemp	Wet bulb globe temperature	
+msc	WindChill	Wind chill	K
+msc	WindDir	Wind direction (from which blowing)	°
+msc	WindGust	Wind gust speed	m s-1
+msc	WindSpeed	Wind speed	m s-1
+msc	WindU	u-component of wind	m s-1
+msc	WindV	v-component of wind	m s-1
 ncep	4LFTX	Best (4 layer) lifted index	K
 ncep	5WAVA	5-wave geopotential height anomaly	gpm
 ncep	5WAVH	5-wave geopotential height	gpm
@@ -1905,3 +2007,27 @@ ncep	YCOMPWV	y-component water velocity	m s-1
 ncep	YICE	y-component of ice drift	m s-1
 ncep	YSURFWVEL	y-component of surface water velocity	m s-1
 ncep	ZVCICEP	Zonal vector component of vertically integrated ice internal pressure	Pa m
+wgrib2	0-6-202	Fog, as liquid water content	g kg-1
+wgrib2	0-7-204	Effective storm relative helicity	m2 s-2
+wgrib2	0-7-205	Enhanced stretching potential	
+wgrib2	0-7-206	Critical angle	°
+wgrib2	2-0-231	Seasonal minimum green vegetation fraction	%
+wgrib2	2-0-232	Seasonal maximum green vegetation fraction	%
+wgrib2	3-192-52	Simulated GOES-R brightness temperature, band 7	K
+wgrib2	3-192-53	Simulated GOES-R brightness temperature, band 8	K
+wgrib2	3-192-54	Simulated GOES-R brightness temperature, band 9	K
+wgrib2	3-192-55	Simulated GOES-R brightness temperature, band 10	K
+wgrib2	3-192-56	Simulated GOES-R brightness temperature, band 11	K
+wgrib2	3-192-57	Simulated GOES-R brightness temperature, band 12	K
+wgrib2	3-192-58	Simulated GOES-R brightness temperature, band 13	K
+wgrib2	3-192-59	Simulated GOES-R brightness temperature, band 14	K
+wgrib2	3-192-60	Simulated GOES-R brightness temperature, band 15	K
+wgrib2	3-192-61	Simulated GOES-R brightness temperature, band 16	K
+wgrib2	3-192-62	Simulated SSMIS F17 brightness temperature, channel 15	K
+wgrib2	3-192-63	Simulated SSMIS F17 brightness temperature, channel 16	K
+wgrib2	3-192-64	Simulated SSMIS F17 brightness temperature, channel 17	K
+wgrib2	3-192-65	Simulated SSMIS F17 brightness temperature, channel 18	K
+wgrib2	CLWMR	Cloud mixing ratio	kg kg-1
+wgrib2	RadarQualityIndex	Radar quality index	
+wgrib2	SOILM	Soil moisture content	kg m-2
+wgrib2	SOIL_M	Soil moisture	kg m-3

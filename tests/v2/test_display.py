@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 import warnings
 from html.parser import HTMLParser
 from io import StringIO
@@ -12,6 +13,7 @@ import pytest
 from herbie.v2 import AIFS, GFS, HRRR, IFS, FastHerbie, models
 from herbie.v2._contents import (
     Contents,
+    _level,
     _names,
     example_search,
     name_of,
@@ -20,6 +22,7 @@ from herbie.v2._contents import (
 from herbie.v2._display import file_state, view
 from herbie.v2._errors import DataNotFoundError
 from herbie.v2._inventory import filter_inventory, read_index
+from herbie.v2._typing import Common
 from tests.v2.conftest import FIXTURES
 
 INDEXES = sorted(path.name for path in FIXTURES.glob("*.id*x")) + sorted(
@@ -159,6 +162,47 @@ def test_the_table_of_names_is_sound():
 
 
 @pytest.mark.parametrize(
+    ("variable", "name", "units"),
+    [
+        ("AirTemp", "Air temperature", "K"),
+        ("AirTemp-Max", "Air temperature, maximum", "K"),
+        ("Precip-Accum6h", "Precipitation, over 6 h", "kg m-2"),
+        ("APCP-Accum12h", "Total precipitation, over 12 h", "kg m-2"),
+        ("UVIndex-ClearSky", "UV index under a clear sky", ""),
+        ("SomethingNew-Accum", "Something new, accumulated", ""),
+        ("NOPE", "", ""),
+    ],
+)
+def test_names_of_canadian_variables(variable, name, units):
+    """Periods are explained, and names that are not in the table are split."""
+    assert name_of(variable, ["msc", "ncep"]) == (name, units)
+
+
+def test_variables_that_wgrib2_only_knows_by_number():
+    """NCEP's table has names for some of them."""
+    number = "var discipline=0 master_table=2 parmcat=7 parm=206"
+    assert name_of(number, ["ncep", "wgrib2"]) == ("Critical angle", "°")
+
+
+def test_canadian_levels_are_readable():
+    """The codes in the file names are spelled out."""
+    codes = {
+        "ISBL_0500": "500 mb",
+        "IsbL-0010": "10 mb",
+        "IsbL-1000to0500": "1000–500 mb layer",
+        "AGL-2m": "2 m above ground",
+        "DBS-0to10cm": "0–10 cm below ground",
+        "DBS-0-1cm": "0–1 cm below ground",
+        "PVU-1.5": "1.5 PVU surface",
+        "EAtm": "entire atmosphere",
+        "NTAtm": "top of atmosphere",
+        "Sfc": "surface",
+    }
+    df = pl.DataFrame({"filename": "x", "variable": "TMP", "level": list(codes)})
+    assert df.select(_level(df)).to_series().to_list() == list(codes.values())
+
+
+@pytest.mark.parametrize(
     ("levels", "short"),
     [
         (["2 m above ground", "80 m above ground", "surface"], "2, 80 m above ground; surface"),
@@ -202,7 +246,7 @@ def test_contents_can_be_searched(fake, ncep_file):
 
 
 @pytest.mark.parametrize("name", models.__all__)
-def test_every_model_can_be_shown(name):
+def test_every_model_can_be_shown(name, capsys):
     """The view of each template is sound, before anything is known."""
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
@@ -212,6 +256,22 @@ def test_every_model_can_be_shown(name):
     assert "Not checked yet" in page.text
     for source in model.SOURCES.values():
         assert ("href", source.url) in page.attributes
+
+    # Every option can be seen, with all that it can be set to.
+    options = {o.name: o for o in (*view(model).options, *view(model).common)}
+    assert set(options) == {*model.PARAMS, *Common.__annotations__}
+    for option, facts in model.PARAMS.items():
+        shown = {value for value, _ in options[option].choices}
+        for text in [value for value in shown if re.fullmatch(r"\d+–\d+", value)]:
+            first, last = map(int, text.split("–"))
+            shown |= {str(number) for number in range(first, last + 1)}
+        values = facts.get("valid", facts.get("descriptions", []))
+        assert {str(value) for value in values} <= shown
+        for text in (facts.get("help", ""), *facts.get("descriptions", {}).values()):
+            assert text in page.text
+    model.status()
+    printed = capsys.readouterr().out
+    assert all(option in printed for option in options)
 
 
 def test_the_status_follows_what_is_known(fake, server, ncep_file, ecmwf_file):

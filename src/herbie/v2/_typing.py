@@ -42,4 +42,6 @@ class Option(TypedDict, total=False):
     aliases: Mapping[Any, Any]
     """Other spellings, and the value each one stands for."""
     descriptions: Mapping[Any, str]
-    """A short explanation of each value."""
+    """A short explanation of each value. Without ``valid``: the known ones."""
+    help: str
+    """What the option is for, and when it applies."""

@@ -23,13 +23,14 @@ class RTMA(HerbieModel):
     ----------
     date : str or datetime
         Analysis valid datetime (UTC).
-    product : {'anl', 'err', 'ges', 'pcp'}, default 'anl'
+    product : {'anl', 'err', 'ges', 'pcp', 'rqi'}, default 'anl'
         Product type:
 
         ``'anl'``  2D variational analysis.
         ``'err'``  Analysis forecast error.
         ``'ges'``  First-guess (short forecast).
         ``'pcp'``  Precipitation field.
+        ``'rqi'``  Radar quality index, for the precipitation.
 
         Aliases: ``analysis→anl``, ``error→err``, ``forecast→ges``,
         ``guess→ges``, ``precipitation→pcp``.
@@ -54,7 +55,7 @@ class RTMA(HerbieModel):
     PARAMS = {
         "product": {
             "default": "anl",
-            "valid": ["anl", "err", "ges", "pcp"],
+            "valid": ["anl", "err", "ges", "pcp", "rqi"],
             "aliases": {
                 "analysis": "anl",
                 "error": "err",
@@ -67,6 +68,7 @@ class RTMA(HerbieModel):
                 "err": "Analysis forecast error",
                 "ges": "First-guess (short forecast)",
                 "pcp": "Precipitation field",
+                "rqi": "Radar quality index, for the precipitation",
             },
         },
     }
@@ -81,6 +83,7 @@ class RTMA(HerbieModel):
             "err",
             "ges",
             "pcp",
+            "rqi",
             "analysis",
             "error",
             "forecast",
@@ -94,11 +97,10 @@ class RTMA(HerbieModel):
 
     def _build_sources(self) -> Mapping[str, Source]:
         d, product = self.date, self.params["product"]
-        name = (
-            f"rtma2p5.{d:%Y%m%d%H}.pcp.184.grb2"
-            if product == "pcp"
-            else f"rtma2p5.t{d:%H}z.2dvar{product}_ndfd.grb2_wexp"
-        )
+        name = {
+            "pcp": f"rtma2p5.{d:%Y%m%d%H}.pcp.184.grb2",
+            "rqi": f"rqirtma.{d:%Y%m%d%H}.grb2",
+        }.get(product, f"rtma2p5.t{d:%H}z.2dvar{product}_ndfd.grb2_wexp")
         return mirrors(
             f"rtma2p5.{d:%Y%m%d}/{name}",
             {
@@ -127,6 +129,11 @@ class RTMA_AK(HerbieModel):
             "default": "anl",
             "valid": ["anl", "err", "ges"],
             "aliases": {"analysis": "anl", "error": "err", "forecast": "ges"},
+            "descriptions": {
+                "anl": "2D variational analysis",
+                "err": "Analysis forecast error",
+                "ges": "First guess (short forecast)",
+            },
         },
     }
 
@@ -164,14 +171,16 @@ class URMA(HerbieModel):
     date : str or datetime
         Analysis valid datetime (UTC).
     product : str, default 'anl'
-        ``'anl'``, ``'err'`` or ``'ges'``, as for RTMA. For CONUS also:
+        ``'anl'``, ``'err'`` or ``'ges'``, as for RTMA. Also:
 
-        ``'pcp_01h'``, ``'pcp_06h'``  1-hour and 6-hour precipitation.
+        ``'pcp_01h'``  1-hour precipitation; CONUS and Puerto Rico.
+        ``'pcp_06h'``  6-hour precipitation at 00, 06, 12 and 18 UTC; not for
+        Hawaii.
         ``'minRH'``  Minimum relative humidity (08 UTC run only).
         ``'maxRH'``  Maximum relative humidity (20 UTC run only).
     pcp_type : {'wexp', 'mask'}, default 'wexp'
         Precipitation on the expanded domain, or masked. Only used for the
-        precipitation products.
+        precipitation products of CONUS.
     domain : {'conus', 'alaska', 'hawaii', 'puertorico'}, default 'conus'
         Analysis domain.
 
@@ -216,13 +225,14 @@ class URMA(HerbieModel):
                 "anl": "2D variational analysis",
                 "err": "Analysis forecast error",
                 "ges": "First guess (short forecast)",
-                "pcp_01h": "1-hour precipitation; CONUS only",
-                "pcp_06h": "6-hour precipitation; CONUS only",
-                "minRH": "Minimum relative humidity; CONUS, 08 UTC only",
-                "maxRH": "Maximum relative humidity; CONUS, 20 UTC only",
+                "pcp_01h": "1-hour precipitation; CONUS and Puerto Rico",
+                "pcp_06h": "6-hour precipitation, every 6 hours; not for Hawaii",
+                "minRH": "Minimum relative humidity; 08 UTC only",
+                "maxRH": "Maximum relative humidity; 20 UTC only",
             },
         },
         "pcp_type": {
+            "help": "Area with precipitation; only for pcp_01h and pcp_06h of CONUS",
             "default": "wexp",
             "valid": ["wexp", "mask"],
             "descriptions": {
@@ -274,15 +284,19 @@ class URMA(HerbieModel):
 
     def _validate_params(self) -> None:
         product, domain = self.params["product"], self.params["domain"]
-        if product not in ("anl", "err", "ges") and domain != "conus":
+        domains = {
+            "pcp_01h": ("conus", "puertorico"),
+            "pcp_06h": ("conus", "alaska", "puertorico"),
+        }.get(product, (domain,))
+        if domain not in domains:
             raise ValueError(
-                f"URMA product={product!r} is only available for domain='conus', "
-                f"not {domain!r}."
+                f"URMA product={product!r} is not available for {domain!r}, "
+                f"only for domain={' or '.join(map(repr, domains))}."
             )
 
     def _cycles(self) -> Sequence[int]:
-        hour = {"minRH": 8, "maxRH": 20}.get(self.params["product"])
-        return self.CYCLES if hour is None else [hour]
+        hours = {"minRH": [8], "maxRH": [20], "pcp_06h": range(0, 24, 6)}
+        return hours.get(self.params["product"], self.CYCLES)
 
     def _build_sources(self) -> Mapping[str, Source]:
         d, product = self.date, self.params["product"]
@@ -292,6 +306,10 @@ class URMA(HerbieModel):
             name = f"{prefix}.t{d:%H}z.2dvar{product}{suffix}"
         elif product in ("minRH", "maxRH"):
             name = f"{prefix}.t{d:%H}z.{product}{suffix}"
+        elif domain != "conus":
+            area = {"alaska": "ak", "puertorico": "pr"}[domain]
+            hours = product.removeprefix("pcp_")
+            name = f"pcpurma_{area}.{d:%Y%m%d%H}.{hours}.grb2"
         else:
             name = f"{prefix}.{d:%Y%m%d%H}.{product}.{self.params['pcp_type']}.grb2"
         return mirrors(

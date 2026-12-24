@@ -27,6 +27,10 @@ _HOSTS = {
 }
 
 
+# Since then the 06 and 18 UTC runs are "oper" and "wave" as well.
+_ONE_STREAM = datetime(2026, 5, 12)
+
+
 class IFS(HerbieModel):
     """
     ECMWF Integrated Forecast System (IFS) open data.
@@ -46,7 +50,8 @@ class IFS(HerbieModel):
 
         * ``oper`` / ``wave`` — 0, 6, 12, …, 360 h
         * ``enfo`` / ``waef`` — 0, 6, 12, …, 360 h
-        * ``scda`` / ``scwv`` — 0, 1, 2, …, 90 h (high-frequency)
+        * ``scda`` / ``scwv`` — 0, 3, 6, …, 144 h
+        * ``enfo-ep`` / ``waef-ep`` — 240 and 360 h
 
     product : str, default 'oper'
         Forecast stream:
@@ -57,7 +62,8 @@ class IFS(HerbieModel):
         ``'waef'``  Ensemble wave forecast.
         ``'scda'``  Short cut-off high-resolution (high-frequency).
         ``'scwv'``  Short cut-off wave (high-frequency).
-        ``'mmsf'``  Multi-model seasonal forecast (ECMWF only).
+        ``'enfo-ep'``  Probabilities of events, from the ensemble.
+        ``'waef-ep'``  Probabilities of wave heights, from the ensemble.
 
         Aliases: ``operational→oper``, ``ensemble→enfo``.
 
@@ -97,12 +103,23 @@ class IFS(HerbieModel):
 
     PARAMS = {
         "resolution": {
+            "help": "Grid; the best one there is for the date if not set",
             "default": None,
             "valid": ["0p1", "0p25", "0p4-beta"],
+            "descriptions": {
+                "0p1": "0.1°, since 2026-10-20",
+                "0p25": "0.25°, since 2024-02-01",
+                "0p4-beta": "0.4°, until 2024-01-31",
+            },
         },
         "level_type": {
+            "help": "Which of the two files; only for resolution 0p1",
             "default": "sfc",
             "valid": ["sfc", "pl"],
+            "descriptions": {
+                "sfc": "Surface, soil and single levels",
+                "pl": "Pressure levels; not for waves",
+            },
             "aliases": {
                 "surface": "sfc",
                 "prs": "pl",
@@ -111,23 +128,33 @@ class IFS(HerbieModel):
         },
         "product": {
             "default": "oper",
-            "valid": ["oper", "enfo", "wave", "waef", "scda", "scwv", "mmsf"],
+            "valid": [
+                "oper",
+                "enfo",
+                "wave",
+                "waef",
+                "scda",
+                "scwv",
+                "enfo-ep",
+                "waef-ep",
+            ],
             "aliases": {
                 "operational": "oper",
                 "ensemble": "enfo",
                 "high-frequency": "scda",
                 "wave-ensemble": "waef",
                 "wave-short-cutoff": "scwv",
-                "seasonal": "mmsf",
+                "probabilities": "enfo-ep",
             },
             "descriptions": {
                 "oper": "Operational high-resolution forecast, atmospheric fields",
                 "enfo": "Ensemble forecast, atmospheric fields",
                 "wave": "High-resolution wave forecast",
                 "waef": "Ensemble wave forecast",
-                "scda": "Short cut-off high-resolution forecast (high-frequency)",
-                "scwv": "Short cut-off wave forecast (high-frequency)",
-                "mmsf": "Multi-model seasonal forecast (ECMWF model only)",
+                "scda": "The 06 and 18 UTC runs; the same as oper since 2026-05-12",
+                "scwv": "Their waves; the same as wave since 2026-05-12",
+                "enfo-ep": "Probabilities of events; 00 and 12 UTC, 240 and 360 h",
+                "waef-ep": "Probabilities of wave heights; likewise",
             },
         },
     }
@@ -144,13 +171,14 @@ class IFS(HerbieModel):
             "waef",
             "scda",
             "scwv",
-            "mmsf",
+            "enfo-ep",
+            "waef-ep",
             "operational",
             "ensemble",
             "high-frequency",
             "wave-ensemble",
             "wave-short-cutoff",
-            "seasonal",
+            "probabilities",
         ]
         | None = None,
         resolution: Literal["0p1", "0p25", "0p4-beta"] | None = None,
@@ -166,7 +194,19 @@ class IFS(HerbieModel):
             **common,
         )
 
+    def _cycles(self) -> Sequence[int]:
+        product = self.params["product"]
+        if product.endswith("-ep"):
+            return (0, 12)
+        if self.date < _ONE_STREAM and product in ("oper", "wave"):
+            return (0, 12)
+        if self.date < _ONE_STREAM and product in ("scda", "scwv"):
+            return (6, 18)
+        return self.CYCLES
+
     def _steps(self) -> Sequence[int]:
+        if self.params["product"].endswith("-ep"):
+            return (240, 360)
         # The long runs at 00 and 12 UTC go to day 15; the others stop at day 6.
         if self.date.hour % 12:
             return range(0, 145, 3)
@@ -175,8 +215,9 @@ class IFS(HerbieModel):
     def _build_sources(self) -> Mapping[str, Source]:
         d = self.date
         step = self.step
-        product = self.params["product"]
-        if d >= datetime(2026, 5, 12):
+        # Event probabilities are in the folder of the ensemble.
+        product, _, probabilities = self.params["product"].partition("-")
+        if d >= _ONE_STREAM:
             product = {"scda": "oper", "scwv": "wave"}.get(product, product)
 
         resolution = self.params.get("resolution")
@@ -195,7 +236,8 @@ class IFS(HerbieModel):
         level_suffix = f"-{level_type}" if resolution == "0p1" else ""
 
         # Product suffix
-        product_suffix = ("ef" if product in ("enfo", "waef") else "fc") + level_suffix
+        kind = "ef" if product in ("enfo", "waef") else "fc"
+        product_suffix = (probabilities or kind) + level_suffix
 
         # URL layout changed 2024-02-28 06Z
         if d < datetime(2024, 2, 28, 6):
@@ -224,15 +266,19 @@ class AIFS(HerbieModel):
     date : str or datetime
         Model initialization datetime (00 or 12 UTC).
     step : int or str, default 0
-        Forecast lead time in hours (0–240).
-    product : {'oper', 'enfo'}, default 'oper'
+        Forecast lead time in hours (0–360).
+    product : str, default 'oper'
         Forecast stream:
 
-        ``'oper'``  Deterministic high-resolution forecast.
-        ``'enfo'``  Ensemble forecast.
+        ``'oper'``     Deterministic forecast.
+        ``'enfo'``     Ensemble forecast.
+        ``'wave'``     Deterministic wave forecast.
+        ``'waef'``     Ensemble wave forecast.
+        ``'enfo-ep'``  Probabilities of events, from the ensemble (240, 360 h).
+        ``'waef-ep'``  Probabilities of wave heights (240, 360 h).
     member : {'pf', 'cf'}, default 'pf'
-        Only for the ensemble: the file with the 50 perturbed members, or the
-        control run.
+        Only for ``'enfo'`` and ``'waef'``: the file with the 50 perturbed
+        members, or the control run.
 
     References
     ----------
@@ -252,18 +298,28 @@ class AIFS(HerbieModel):
     }
 
     CYCLES = range(0, 24, 6)
-    STEPS = range(0, 361, 6)
 
     PARAMS = {
         "product": {
             "default": "oper",
-            "valid": ["oper", "enfo"],
+            "valid": ["oper", "enfo", "wave", "waef", "enfo-ep", "waef-ep"],
+            "aliases": {
+                "operational": "oper",
+                "ensemble": "enfo",
+                "wave-ensemble": "waef",
+                "probabilities": "enfo-ep",
+            },
             "descriptions": {
-                "oper": "Deterministic high-resolution forecast",
+                "oper": "Deterministic forecast",
                 "enfo": "Ensemble forecast",
+                "wave": "Deterministic wave forecast",
+                "waef": "Ensemble wave forecast",
+                "enfo-ep": "Probabilities of events; steps 240 and 360",
+                "waef-ep": "Probabilities of wave heights; steps 240 and 360",
             },
         },
         "member": {
+            "help": "Which file of the ensemble; only for enfo and waef",
             "default": None,
             "valid": ["pf", "cf"],
             "aliases": {"perturbed": "pf", "control": "cf"},
@@ -279,27 +335,46 @@ class AIFS(HerbieModel):
         date: DateLike,
         step: StepLike = None,
         *,
-        product: Literal["oper", "enfo"] | None = None,
+        product: Literal[
+            "oper",
+            "enfo",
+            "wave",
+            "waef",
+            "enfo-ep",
+            "waef-ep",
+            "operational",
+            "ensemble",
+            "wave-ensemble",
+            "probabilities",
+        ]
+        | None = None,
         member: Literal["pf", "cf", "perturbed", "control"] | None = None,
         **common: Unpack[Common],
     ) -> None:
         super().__init__(date, step, product=product, member=member, **common)
 
     def _validate_params(self) -> None:
-        if self.params["product"] == "enfo":
+        if self.params["product"] in ("enfo", "waef"):
             self.params.setdefault("member", "pf")
         elif "member" in self.params:
-            raise ValueError("AIFS member= is only possible with product='enfo'.")
+            raise ValueError(
+                "AIFS member= is only possible with product='enfo' or 'waef'."
+            )
+
+    def _steps(self) -> Sequence[int]:
+        if self.params["product"].endswith("-ep"):
+            return (240, 360)
+        return range(0, 361, 6)
 
     def _build_sources(self) -> Mapping[str, Source]:
         d = self.date
         step = self.step
-        product = self.params["product"]
-
-        product_suffix = self.params.get("member", "fc")
+        # Event probabilities are in the folder of the ensemble.
+        product, _, probabilities = self.params["product"].partition("-")
+        product_suffix = probabilities or self.params.get("member", "fc")
 
         # Layout history
-        if product == "enfo":
+        if product in ("enfo", "waef"):
             post_root = (
                 f"{d:%Y%m%d/%Hz}/aifs-ens/0p25/{product}"
                 f"/{d:%Y%m%d%H%M%S}-{step}h-{product}-{product_suffix}.grib2"

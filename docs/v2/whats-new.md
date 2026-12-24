@@ -220,6 +220,10 @@ In a notebook, `H` by itself shows the run, where it is available, its contents 
 
 Herbie now includes tools for checking data availability across sources.
 
+The notebook view of an object also has every option of the model, with its value, all the values it can have, and what they mean. In a terminal, `H.status()` and `herbie models rrfs` show the same.
+
+A few files, such as those of NAVGEM, are published without an index. Then nothing is known about their contents until you run `H.download()`; after that, `H.contents()` and searches work as usual.
+
 ## Display Source Status
 
 ```python

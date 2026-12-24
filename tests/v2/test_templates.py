@@ -77,18 +77,22 @@ def test_template_is_complete(model):
     assert all(u.startswith("https://") for u in model.MODEL_WEBSITES.values())
     assert inspect.getdoc(model) != inspect.getdoc(HerbieModel)
     for option in model.PARAMS.values():
-        valid = option.get("valid")
+        valid, texts = option.get("valid"), option.get("descriptions", {})
         if valid is not None:
             assert option["default"] is None or option["default"] in valid
             assert set(option.get("aliases", {}).values()) <= set(valid)
-            assert set(option.get("descriptions", {})) <= set(valid)
+            assert set(texts) <= set(valid)
+            # Everything shown in a notebook is explained.
+            assert {v for v in valid if isinstance(v, str)} <= set(texts)
+        if valid is None or option["default"] is None or set(valid) - set(texts):
+            assert option["help"]
 
     made = model("2026-12-22 12:00", **STORM.get(model.__name__, {}))
     assert made.SOURCES
     assert set(made.cycles) <= set(range(24))
     if made.steps is not None:
         assert made.steps == sorted(set(made.steps))
-        assert made.steps[0] == model.FIRST_STEP or model.__name__ == "RRFS"
+        assert made.steps[0] == made.step == model.FIRST_STEP
 
 
 def test_no_pandas_in_v2():

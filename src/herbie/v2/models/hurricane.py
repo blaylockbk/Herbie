@@ -9,12 +9,13 @@ from __future__ import annotations
 
 import functools
 import re
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
+from datetime import datetime
 from typing import Literal, Unpack
 
 from herbie.v2 import _http
 from herbie.v2._base import HerbieModel
-from herbie.v2._hosts import NOMADS, mirrors
+from herbie.v2._hosts import NOMADS, aws, mirrors
 from herbie.v2._sources import Source
 from herbie.v2._typing import Common, DateLike, StepLike
 
@@ -63,9 +64,10 @@ class HAFSA(HerbieModel):
     step : int, default 0
         Forecast lead time in hours (0–126).
     storm : str
-        Storm identifier.  Either the 8-character ATCF storm ID
-        (e.g. ``'al052023'``) or the storm name (e.g. ``'idalia'``).
-        Names are resolved to IDs by querying the NOMADS directory.
+        Storm number and basin, as in the file names: ``'14e'`` (``l`` for the
+        Atlantic, ``e`` and ``c`` for the eastern and central Pacific, ``w``
+        for the western Pacific). The ATCF storm ID (``'ep142026'``) works as
+        well, and so does the name of a storm that is active now.
     product : str, default 'storm.atm'
         Output domain and field type:
 
@@ -73,8 +75,8 @@ class HAFSA(HerbieModel):
         ``'storm.sat'``    Storm-following domain, satellite-sim fields.
         ``'parent.atm'``   Parent domain, atmospheric fields.
         ``'parent.sat'``   Parent domain, satellite-sim fields.
-        ``'parent.swath'`` Parent domain, max-wind swath.
-        ``'ww3'``          WAVEWATCH III wave output.
+        ``'parent.swath'`` Parent domain, max-wind swath; one file per run.
+        ``'ww3'``          WAVEWATCH III wave output; one file per run.
 
     References
     ----------
@@ -93,11 +95,12 @@ class HAFSA(HerbieModel):
 
     CYCLES = range(0, 24, 6)
     STEPS = range(0, 127, 3)
+    FIRST_RUN = datetime(2023, 6, 19)
 
     PARAMS = {
         "storm": {
+            "help": 'Storm number and basin, such as "14e"; required',
             "default": None,
-            # Valid values are dynamic; validation is done in _build_sources
         },
         "product": {
             "default": "storm.atm",
@@ -114,8 +117,8 @@ class HAFSA(HerbieModel):
                 "storm.sat": "Storm-following domain, satellite-sim fields",
                 "parent.atm": "Parent domain, atmospheric fields",
                 "parent.sat": "Parent domain, satellite-sim fields",
-                "parent.swath": "Parent domain, max-wind swath",
-                "ww3": "WaveWatch III wave output",
+                "parent.swath": "Parent domain, max-wind swath; one file per run",
+                "ww3": "WaveWatch III wave output; one file per run",
             },
         },
     }
@@ -139,9 +142,9 @@ class HAFSA(HerbieModel):
     def _resolve_storm(self, storm: str | None) -> str:
         if storm is None:
             raise ValueError(
-                "HAFSA requires a 'storm' parameter.\n"
-                "Pass the ATCF storm ID (e.g. storm='al052023') or the storm "
-                "name (e.g. storm='idalia')."
+                f"{self.MODEL_NAME} requires a 'storm' parameter: its number and "
+                "basin (storm='14e'), its ATCF ID (storm='ep142026'), or the name "
+                "of a storm that is active now."
             )
         # Name → ID lookup (only if the value looks like a pure name)
         if storm.isalpha():
@@ -153,33 +156,81 @@ class HAFSA(HerbieModel):
                     f"Available active storms: {available}"
                 )
             return resolved
-        return storm.lower()
+        storm = storm.lower()
+        if match := re.fullmatch(r"(al|ep|cp|wp)(\d\d)\d{4}", storm):
+            return match[2] + {"al": "l"}.get(match[1], match[1][0])
+        return storm
+
+    # These hold the whole run, so there is no lead time in their names.
+    _WHOLE_RUN = ("parent.swath", "ww3")
+
+    def _steps(self) -> Sequence[int] | None:
+        return None if self.params["product"] in self._WHOLE_RUN else self.STEPS
 
     def _build_sources(self) -> Mapping[str, Source]:
         d, system = self.date, f"hfs{self._FLAVOR}"
         storm = self._resolve_storm(self.params.get("storm"))
-        name = f"{storm}.{d:%Y%m%d%H}.{system}.{self.params['product']}"
-        return mirrors(
-            f"{system}.{d:%Y%m%d/%H}/{name}.f{self.step:03d}.grb2",
-            {"nomads": f"{NOMADS}/hafs/prod"},
-        )
+        product = self.params["product"]
+        name = f"{storm}.{d:%Y%m%d%H}.{system}.{product}"
+        if product not in self._WHOLE_RUN:
+            name += f".f{self.step:03d}"
+        path = f"{d:%Y%m%d/%H}/{name}.grb2"
+        return {
+            **mirrors(f"{system}/{path}", {"aws": aws("noaa-nws-hafs-pds")}),
+            **mirrors(f"{system}.{path}", {"nomads": f"{NOMADS}/hafs/prod"}),
+        }
 
 
 class HAFSB(HAFSA):
     """
     NOAA Hurricane Analysis and Forecast System — configuration B (HAFS-B).
 
-    Identical interface to ``HAFSA``; uses a different physics configuration.
+    Uses a different physics configuration than ``HAFSA``.
 
     Parameters
     ----------
     date, step, storm, product
-        Same as ``HAFSA``.
+        Same as ``HAFSA``, but there is no wave output (``'ww3'``).
     """
 
     MODEL_NAME = "HAFSB"
     MODEL_DESCRIPTION = "Hurricane Analysis and Forecast System — B"
     _FLAVOR = "b"
+
+    PARAMS = {
+        "storm": HAFSA.PARAMS["storm"],
+        "product": {
+            "default": "storm.atm",
+            "valid": [
+                "storm.atm",
+                "storm.sat",
+                "parent.atm",
+                "parent.sat",
+                "parent.swath",
+            ],
+            "descriptions": {
+                "storm.atm": "Storm-following domain, atmospheric fields",
+                "storm.sat": "Storm-following domain, satellite-sim fields",
+                "parent.atm": "Parent domain, atmospheric fields",
+                "parent.sat": "Parent domain, satellite-sim fields",
+                "parent.swath": "Parent domain, max-wind swath; one file per run",
+            },
+        },
+    }
+
+    def __init__(
+        self,
+        date: DateLike,
+        step: StepLike = None,
+        *,
+        product: Literal[
+            "storm.atm", "storm.sat", "parent.atm", "parent.sat", "parent.swath"
+        ]
+        | None = None,
+        storm: str | None = None,
+        **common: Unpack[Common],
+    ) -> None:
+        super(HAFSA, self).__init__(date, step, product=product, storm=storm, **common)
 
 
 # ---------------------------------------------------------------------------
@@ -191,8 +242,8 @@ class HIRESW(HerbieModel):
     """
     NOAA High-Resolution Window (HIRESW) Forecast System.
 
-    Multiple ~2.5-km or 5-km domains using ARW or FV3 dynamic cores.
-    Available for CONUS, Alaska, Hawaii, Puerto Rico, and Guam.
+    ~2.5-km or 5-km domains using ARW or FV3 dynamic cores. Only Guam still
+    runs. RRFS replaced CONUS, Alaska, Hawaii and Puerto Rico on 2026-08-31.
 
     Parameters
     ----------
@@ -200,19 +251,19 @@ class HIRESW(HerbieModel):
         Model initialization datetime (UTC).
         Runs at 00 and 12 UTC.
     step : int, default 0
-        Forecast lead time in hours (0–48).
+        Forecast lead time in hours (0–48 for ARW, 0–60 for FV3).
     product : str, default 'arw_2p5km'
         Dynamical core and resolution:
 
-        ``'arw_2p5km'``  CONUS ARW 2.5-km.
-        ``'fv3_2p5km'``  CONUS FV3 2.5-km.
-        ``'arw_5km'``    CONUS ARW 5-km.
-        ``'fv3_5km'``    CONUS FV3 5-km.
+        ``'arw_2p5km'``  ARW 2.5-km.
+        ``'fv3_2p5km'``  FV3 2.5-km.
+        ``'arw_5km'``    ARW 5-km.
+        ``'fv3_5km'``    FV3 5-km.
 
-    domain : str, default 'conus'
-        Geographic domain: ``'conus'``, ``'ak'``, ``'hi'``, ``'guam'``, ``'pr'``.
+    domain : str, default 'guam'
+        Geographic domain: ``'guam'``, ``'conus'``, ``'ak'``, ``'hi'``, ``'pr'``.
     member : int, default 1
-        Member number (1 or 2; only 2 members for ARW).
+        Member of the ARW core. Guam only has the first.
 
     References
     ----------
@@ -227,29 +278,36 @@ class HIRESW(HerbieModel):
     }
 
     CYCLES = (0, 12)
-    STEPS = range(49)
 
     PARAMS = {
         "product": {
             "default": "arw_2p5km",
             "valid": ["arw_2p5km", "fv3_2p5km", "arw_5km", "fv3_5km"],
             "descriptions": {
-                "arw_2p5km": "CONUS ARW 2.5-km",
-                "fv3_2p5km": "CONUS FV3 2.5-km",
-                "arw_5km": "CONUS ARW 5-km",
-                "fv3_5km": "CONUS FV3 5-km",
+                "arw_2p5km": "ARW core, 2.5 km",
+                "fv3_2p5km": "FV3 core, 2.5 km",
+                "arw_5km": "ARW core, 5 km",
+                "fv3_5km": "FV3 core, 5 km",
             },
         },
         "domain": {
-            "default": "conus",
-            "valid": ["conus", "ak", "hi", "guam", "pr"],
+            "default": "guam",
+            "valid": ["guam", "conus", "ak", "hi", "pr"],
             "aliases": {
                 "alaska": "ak",
                 "hawaii": "hi",
                 "puertorico": "pr",
             },
+            "descriptions": {
+                "guam": "Guam; the only one that still runs",
+                "conus": "Contiguous US; ended on 2026-08-31",
+                "ak": "Alaska; ended on 2026-08-31",
+                "hi": "Hawaii; ended on 2026-08-31",
+                "pr": "Puerto Rico; ended on 2026-08-31",
+            },
         },
         "member": {
+            "help": "Member of the ARW core; Guam only has the first",
             "default": 1,
             "valid": [1, 2],
         },
@@ -262,7 +320,7 @@ class HIRESW(HerbieModel):
         *,
         product: Literal["arw_2p5km", "fv3_2p5km", "arw_5km", "fv3_5km"] | None = None,
         domain: Literal[
-            "conus", "ak", "hi", "guam", "pr", "alaska", "hawaii", "puertorico"
+            "guam", "conus", "ak", "hi", "pr", "alaska", "hawaii", "puertorico"
         ]
         | None = None,
         member: int | None = None,
@@ -271,6 +329,17 @@ class HIRESW(HerbieModel):
         super().__init__(
             date, step, product=product, domain=domain, member=member, **common
         )
+
+    def _steps(self) -> Sequence[int]:
+        return range(61 if self.params["product"].startswith("fv3") else 49)
+
+    def _reasons(self) -> list[str]:
+        reasons = super()._reasons()
+        if self.params["domain"] != "guam":
+            reasons.append("HIRESW only still runs for Guam. Use RRFS instead.")
+        elif self.params["member"] == 2:
+            reasons.append("HIRESW has no second member for Guam.")
+        return reasons
 
     def _build_sources(self) -> Mapping[str, Source]:
         d, product = self.date, self.params["product"]

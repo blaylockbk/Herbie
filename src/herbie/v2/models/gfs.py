@@ -76,6 +76,12 @@ class GFS(HerbieModel):
     | ``sfluxgrb``   | Surface flux fields; native Gaussian grid               |
     +----------------+--------------------------------------------------------+
 
+    *goessimpgrb2* (what the GOES satellites would see):
+
+    +-----------------------+-------------------------------------------------+
+    | ``goessimpgrb2.0p25`` | Simulated brightness temperature, 0.25 deg      |
+    +-----------------------+-------------------------------------------------+
+
     Handy aliases for ``product``:
 
     +------------------+-------------------+
@@ -90,6 +96,7 @@ class GFS(HerbieModel):
     | ``'b1p00'``      | ``pgrb2b.1p00``   |
     | ``'full'``       | ``pgrb2full.0p50``|
     | ``'sflux'``      | ``sfluxgrb``      |
+    | ``'goes'``       | ``goessimpgrb2.0p25`` |
     +------------------+-------------------+
 
     Sources
@@ -159,6 +166,7 @@ class GFS(HerbieModel):
                 "pgrb2b.1p00",
                 "pgrb2full.0p50",
                 "sfluxgrb",
+                "goessimpgrb2.0p25",
             ],
             "aliases": {
                 # resolution shorthands -> pgrb2 (most common subset)
@@ -176,6 +184,7 @@ class GFS(HerbieModel):
                 # combined and flux shorthands
                 "full": "pgrb2full.0p50",
                 "sflux": "sfluxgrb",
+                "goes": "goessimpgrb2.0p25",
             },
             "descriptions": {
                 "pgrb2.0p25": (
@@ -210,6 +219,10 @@ class GFS(HerbieModel):
                     "Surface flux fields on native T1534 semi-Lagrangian Gaussian grid; "
                     "hourly f000-f120, 3-hourly f123-f384; aws/nomads/ftpprd only"
                 ),
+                "goessimpgrb2.0p25": (
+                    "Simulated GOES satellite images (brightness temperature), "
+                    "0.25 deg; 3-hourly f000-f180"
+                ),
             },
         },
     }
@@ -228,6 +241,7 @@ class GFS(HerbieModel):
             "pgrb2b.1p00",
             "pgrb2full.0p50",
             "sfluxgrb",
+            "goessimpgrb2.0p25",
             "0p25",
             "0p50",
             "1p00",
@@ -239,6 +253,7 @@ class GFS(HerbieModel):
             "b1p00",
             "full",
             "sflux",
+            "goes",
         ]
         | None = None,
         **common: Unpack[Common],
@@ -246,7 +261,10 @@ class GFS(HerbieModel):
         super().__init__(date, step, product=product, **common)
 
     def _steps(self) -> Sequence[int]:
-        if self.params["product"].endswith(("0p50", "1p00")):
+        product = self.params["product"]
+        if product == "goessimpgrb2.0p25":
+            return range(0, 181, 3)
+        if product.endswith(("0p50", "1p00")):
             return range(0, 385, 3)
         return _HOURLY_THEN_3_HOURLY
 
@@ -329,7 +347,7 @@ class GFS(HerbieModel):
         }
         if product == "sfluxgrb":
             name = f"gfs.t{d:%H}z.sfluxgrbf{self.step:03d}.grib2"
-            return mirrors(f"{folder}/{name}", main, index=[])
+            return mirrors(f"{folder}/{name}", main)
 
         path = f"{folder}/gfs.t{d:%H}z.{product}.f{self.step:03d}"
         if product == "pgrb2full.0p50":
@@ -460,7 +478,7 @@ class GDAS(HerbieModel):
         }
         if product == "sfluxgrb":
             name = f"gdas.t{d:%H}z.sfluxgrbf{self.step:03d}.grib2"
-            return mirrors(f"{folder}/{name}", main, index=[])
+            return mirrors(f"{folder}/{name}", main)
 
         path = f"{folder}/gdas.t{d:%H}z.{product}.f{self.step:03d}"
         return mirrors(
@@ -513,9 +531,7 @@ class GFSWave(HerbieModel):
     Notes
     -----
     * Files live under ``gfs.YYYYMMDD/HH/wave/gridded/`` on all archives.
-    * The ``global.0p16`` product uses a short stem without a domain segment:
-      ``gfswave.tCCz.fFFF.grib2``.  All other products include the domain
-      identifier: ``gfswave.tCCz.<domain>.fFFF.grib2``.
+    * The files are named ``gfswave.tCCz.<product>.fFFF.grib2``.
 
     References
     ----------
@@ -561,10 +577,7 @@ class GFSWave(HerbieModel):
                 "atlocn": "atlocn.0p16",
             },
             "descriptions": {
-                "global.0p16": (
-                    "Global domain, 0.16 deg lat-lon; "
-                    "short stem: gfswave.tCCz.fFFF.grib2 (no domain segment)"
-                ),
+                "global.0p16": "Global domain, 0.16 deg lat-lon",
                 "global.0p25": "Global domain, 0.25 deg lat-lon",
                 "gsouth.0p25": "Global South domain, 0.25 deg lat-lon",
                 "arctic.9km": "Arctic domain, ~9 km polar stereographic grid",
@@ -599,24 +612,9 @@ class GFSWave(HerbieModel):
     ) -> None:
         super().__init__(date, step, product=product, **common)
 
-    # Product key -> WCOSS/S3 filename domain segment inserted into the stem.
-    # None = global.0p16 special case (no domain segment in filename).
-    _DOMAIN_STEM = {
-        "global.0p16": None,
-        "global.0p25": "0p25",
-        "gsouth.0p25": "gsouth.0p25",
-        "arctic.9km": "arctic9km",
-        "epacif.0p16": "epacif.0p16",
-        "wcoast.0p16": "wcoast.0p16",
-        "atlocn.0p16": "atlocn.0p16",
-    }
-
     def _build_sources(self) -> Mapping[str, Source]:
         d = self.date
-        domain = self._DOMAIN_STEM[self.params["product"]]
-        # global.0p16 has no domain in its name.
-        middle = f".{domain}" if domain else ""
-        name = f"gfswave.t{d:%H}z{middle}.f{self.step:03d}.grib2"
+        name = f"gfswave.t{d:%H}z.{self.params['product']}.f{self.step:03d}.grib2"
         return mirrors(
             f"gfs.{d:%Y%m%d/%H}/wave/gridded/{name}",
             {

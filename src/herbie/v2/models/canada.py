@@ -38,17 +38,36 @@ def _parse_msc_filename(fname: str) -> dict:
     if m:
         meta["step"] = int(m.group(1))
     # Resolution
-    m = re.search(r"_RLatLon([.\d]+)_", fname)
+    m = re.search(r"_R?LatLon([.\d]+)_", fname)
     if m:
         meta["resolution"] = m.group(1)
     return meta
+
+
+def _datamart(model: HerbieModel, folder: str, grid: str) -> dict[str, Source]:
+    """Return the folder of a run and step, with one file for each field."""
+    d, step = model.date, f"{model.step:03d}"
+    start = f"{d:%Y%m%dT%HZ}_MSC_{model.MODEL_NAME}_"
+    # The variable ends at the first "_". The level can contain another one.
+    pattern = (
+        rf"(?P<filename>{re.escape(start)}"
+        rf"(?P<variable>[\w.\-]+?)_(?P<level>[\w.\-]+)_"
+        rf"{re.escape(grid)}_PT{step}H\.grib2)"
+    )
+    return {
+        "msc": DirectorySource(
+            url=f"https://dd.weather.gc.ca/{d:%Y%m%d}/WXO-DD/{folder}/{d:%H}/{step}/",
+            file_pattern=pattern,
+            parse_metadata=_parse_msc_filename,
+        )
+    }
 
 
 class HRDPS(HerbieModel):
     """
     Canadian High Resolution Deterministic Prediction System (HRDPS).
 
-    2.5-km deterministic model over a continental or north domain.
+    2.5-km deterministic model over Canada and the northern US.
     Data available for the last 30 days from the MSC Datamart.
 
     Parameters
@@ -57,11 +76,8 @@ class HRDPS(HerbieModel):
         Model initialization datetime (UTC).
     step : int, default 0
         Forecast lead time in hours (0–48).
-    product : {'continental', 'north'}, default 'continental'
-        Domain:
-
-        ``'continental'``  Continental Canada + CONUS border, 2.5-km.
-        ``'north'``        Northern domain, 3-km.
+    product : {'continental'}, default 'continental'
+        Domain. The separate northern domain is no longer published.
 
     Notes
     -----
@@ -88,11 +104,8 @@ class HRDPS(HerbieModel):
     PARAMS = {
         "product": {
             "default": "continental",
-            "valid": ["continental", "north"],
-            "descriptions": {
-                "continental": "Continental domain; 2.5-km resolution",
-                "north": "Northern domain; 3-km resolution",
-            },
+            "valid": ["continental"],
+            "descriptions": {"continental": "Continental domain; 2.5-km resolution"},
         },
     }
 
@@ -101,39 +114,14 @@ class HRDPS(HerbieModel):
         date: DateLike,
         step: StepLike = None,
         *,
-        product: Literal["continental", "north"] | None = None,
+        product: Literal["continental"] | None = None,
         **common: Unpack[Common],
     ) -> None:
         super().__init__(date, step, product=product, **common)
 
-    _RES = {"continental": "2.5km", "north": "3km"}
-    _GRID = {"continental": "RLatLon0.0225", "north": "RLatLon0.03"}
-    _TAG = {"continental": "HRDPS", "north": "HRDPS-North"}
-
     def _build_sources(self) -> Mapping[str, Source]:
-        d = self.date
-        step = self.step
-        product = self.params["product"]
-        res = self._RES[product]
-        base = (
-            f"https://dd.weather.gc.ca/{d:%Y%m%d}/WXO-DD/"
-            f"model_hrdps/{product}/{res}/{d:%H}/{step:03d}/"
-        )
-
-        tag = self._TAG[product]
-        pattern = (
-            rf"(?P<filename>{re.escape(f'{d:%Y%m%dT%HZ}_MSC_{tag}_')}"
-            rf"(?P<variable>\w+)_(?P<level>[\w.\-]+)_"
-            rf"{re.escape(self._GRID[product])}_PT{step:03d}H\.grib2)"
-        )
-
-        return {
-            "msc": DirectorySource(
-                url=base,
-                file_pattern=pattern,
-                parse_metadata=_parse_msc_filename,
-            )
-        }
+        folder = f"model_hrdps/{self.params['product']}/2.5km"
+        return _datamart(self, folder, "RLatLon0.0225")
 
 
 class RDPS(HerbieModel):
@@ -176,24 +164,7 @@ class RDPS(HerbieModel):
         super().__init__(date, step, **common)
 
     def _build_sources(self) -> Mapping[str, Source]:
-        d = self.date
-        step = self.step
-        base = (
-            f"https://dd.weather.gc.ca/{d:%Y%m%d}/WXO-DD/"
-            f"model_rdps/10km/{d:%H}/{step:03d}/"
-        )
-        pattern = (
-            rf"(?P<filename>{re.escape(f'{d:%Y%m%dT%HZ}_MSC_RDPS_')}"
-            rf"(?P<variable>\w+)_(?P<level>[\w.\-]+)_"
-            rf"RLatLon0\.09_PT{step:03d}H\.grib2)"
-        )
-        return {
-            "msc": DirectorySource(
-                url=base,
-                file_pattern=pattern,
-                parse_metadata=_parse_msc_filename,
-            )
-        }
+        return _datamart(self, "model_rdps/10km", "RLatLon0.09")
 
 
 class GDPS(HerbieModel):
@@ -223,7 +194,7 @@ class GDPS(HerbieModel):
     }
 
     CYCLES = (0, 12)
-    STEPS = range(0, 241, 3)
+    STEPS = range(241)
 
     PARAMS = {}
 
@@ -236,20 +207,4 @@ class GDPS(HerbieModel):
         super().__init__(date, step, **common)
 
     def _build_sources(self) -> Mapping[str, Source]:
-        d = self.date
-        step = self.step
-        base = (
-            f"https://dd.weather.gc.ca/model_gem_global/15km/grib2/lat_lon/"
-            f"{d:%H}/{step:03d}/"
-        )
-        pattern = (
-            rf"(?P<filename>CMC_glb_(?P<variable>\w+)_(?P<level>[\w.\-]+)_"
-            rf"latlon\.15x\.15_{d:%Y%m%d%H}_P{step:03d}\.grib2)"
-        )
-        return {
-            "msc": DirectorySource(
-                url=base,
-                file_pattern=pattern,
-                parse_metadata=_parse_msc_filename,
-            )
-        }
+        return _datamart(self, "model_gdps/15km", "LatLon0.15")

@@ -6,7 +6,8 @@ https://www.nco.ncep.noaa.gov/pmb/docs/grib2/grib2_doc/grib2_table4-2.shtml
 
 Only the rows marked ``ncep`` are replaced. The others are kept by hand: the
 names and units of ``ecmwf`` and ``aifs`` are those that ecCodes gives for real
-files, and ``msc`` has the names that only the Canadian models use.
+files, ``msc`` has the names that only the Canadian models use, and ``wgrib2``
+those that NCEP's table lacks or that wgrib2 writes as numbers.
 
     uv run python scripts/update_variable_names.py
 """

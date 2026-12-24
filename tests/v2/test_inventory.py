@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import json
 from datetime import datetime
 from io import StringIO
+from pathlib import Path
 
 import polars as pl
 import pytest
@@ -204,3 +206,30 @@ def test_different_filters_have_different_cache_names():
     two = pl.col("level").is_in([*levels[:500], "x", *levels[501:]])
     assert search_key(one) != search_key(two)
     assert search_key(["TMP", one]) != search_key(one)
+
+
+def test_an_index_that_does_not_fit_its_file(fake, server, ecmwf_file, monkeypatch):
+    """ECMWF published such an index for the AIFS probabilities in late 2026."""
+    good = server.files["/ec/oper-fc.index"]
+    records = [json.loads(line) for line in good.splitlines()]
+    records[1]["_offset"] -= 50
+    bad = "\n".join(json.dumps(record) for record in records).encode()
+    server.files["/ec/oper-fc.index"] = bad
+
+    model = fake.ecmwf()
+    with pytest.warns(UserWarning, match="does not fit its file"):
+        assert model.inventory().height == 3
+
+    # Once the whole file is here, an index made from it is used instead.
+    def make(path, _method):
+        index = path + ".index"
+        with open(index, "wb") as file:
+            file.write(good)
+        return Path(index)
+
+    monkeypatch.setattr("herbie.v2._base.generate_local_index", make)
+    model.download()
+    again = model.inventory(":t:")
+    assert again["start_byte"].to_list() == [records[1]["_offset"] + 50]
+    assert model.idx_source == "generated"
+    assert model.download(":t:").read_bytes()[-4:] == b"7777"

@@ -362,15 +362,20 @@ def _models(args: argparse.Namespace) -> int:
         raise _UsageError(_unknown_model(args.name)) from None
     out.print(f"[bold cyan]{model.__name__}[/]  {model.MODEL_DESCRIPTION}")
     for name, option in model.PARAMS.items():
-        table = Table(box=box.SIMPLE_HEAD, title=f"--{name}", title_justify="left")
+        about = f": {option['help']}" if "help" in option else ""
+        table = Table(
+            box=box.SIMPLE_HEAD, title=f"--{name}{about}", title_justify="left"
+        )
         table.add_column("Value", style="cyan", no_wrap=True)
         table.add_column("Meaning")
         default, notes = option.get("default"), option.get("descriptions", {})
-        for value in _shorten(option.get("valid", [])):
+        for value in _shorten(list(option.get("valid", notes))):
             mark = " (default)" if value == default else ""
             table.add_row(f"{value}{mark}", notes.get(value, ""))
         if "valid" not in option:
-            table.add_row("anything" + (f" (default: {default})" if default else ""))
+            other = "any other" if notes else "anything"
+            usual = f" (default: {default})" if default and not notes else ""
+            table.add_row(other + usual)
         out.print(table)
     for label, url in model.MODEL_WEBSITES.items():
         out.print(f"[dim]{label}:[/] {url}", soft_wrap=True)

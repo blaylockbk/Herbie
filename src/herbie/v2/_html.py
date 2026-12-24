@@ -150,28 +150,49 @@ def _code(lines: Sequence[tuple[str, str]]) -> str:
     return _tag("p", "<b>Next steps</b>") + f"<pre><code>{escape(text)}</code></pre>"
 
 
+_MANY_VALUES = 12
+
+
+def _possible(option: OptionView) -> str:
+    """Return what an option is for and the values it can have."""
+    lines = [
+        (f"<b>{escape(value)}</b>" if value == option.value else escape(value))
+        + (f" – {escape(text)}" if text else "")
+        for value, text in option.choices
+    ]
+    if not any(text for _, text in option.choices):
+        lines = [", ".join(lines)] if lines else []
+    if option.is_open:
+        lines.append("or any other value" if lines else "any value")
+    values = "<br>".join(lines)
+    if len(lines) > _MANY_VALUES:
+        values = _fold(f"{len(option.choices)} values", values)
+    about = _tag("span", escape(option.help), "hb-soft") if option.help else ""
+    return f"{about}{'<br>' if about else ''}{values}"
+
+
 def _options(
-    options: Sequence[OptionView], schedule: Sequence[tuple[str, str]] = ()
+    options: Sequence[OptionView],
+    common: Sequence[OptionView],
+    schedule: Sequence[tuple[str, str]] = (),
 ) -> str:
     """Return the values in use, with every other possibility folded away."""
-    if not options and not schedule:
-        return ""
     chosen = " · ".join(
         f"{escape(option.name)} = <b>{escape(option.value)}</b>"
         + (" (automatic)" if option.automatic else "")
         for option in options
+        if option.value is not None
     )
-    rows = []
-    for option in options:
-        choices = "<br>".join(
-            (f"<b>{escape(value)}</b>" if value == option.value else escape(value))
-            + (f" – {escape(text)}" if text else "")
-            for value, text in option.choices
-        )
-        rows.append([escape(option.name), choices or "any value"])
-    rows += [[escape(name), escape(text)] for name, text in schedule]
+    rows = [
+        [escape(option.name), escape(option.shown), _possible(option)]
+        for option in (*options, *common)
+    ]
+    table = _table(["Option", "Value", "Possible values"], rows)
+    if schedule:
+        times = [[escape(name), escape(text)] for name, text in schedule]
+        table += _table(["Schedule", "Of this run and product"], times)
     title = f"<b>Options</b> {chosen}" if chosen else "<b>Options</b>"
-    return _fold(title, _table(["Option", "Possible values"], rows))
+    return _fold(title, table)
 
 
 def _sources(item: ModelView) -> str:
@@ -213,12 +234,15 @@ def model_html(model: HerbieModel) -> str:
     item = view(model)
     if item.contents is None:
         contents = ""
+        how = (
+            "Run <code>H.contents()</code> to list the variables. "
+            "It only reads the small index file."
+            if item.has_index
+            else "No index is published for this file. Run "
+            "<code>H.download()</code> first, then <code>H.contents()</code>."
+        )
         if item.state != "missing":
-            contents = _tag(
-                "p",
-                "<b>Contents</b> Run <code>H.contents()</code> to list the "
-                "variables. It only reads the small index file.",
-            )
+            contents = _tag("p", f"<b>Contents</b> {how}")
     else:
         contents = _fold(
             f"<b>Contents</b> {escape(item.contents.summary)}",
@@ -242,7 +266,7 @@ def model_html(model: HerbieModel) -> str:
         _status(item.state, item.status),
         *(_tag("p", escape(note)) for note in item.notes),
         contents,
-        _options(item.options, item.schedule),
+        _options(item.options, item.common, item.schedule),
         _sources(item),
         _code(item.code),
         _tag("p", f"More about this model: {links}", "hb-soft") if links else "",
@@ -300,6 +324,6 @@ def collection_html(collection: FastHerbie) -> str:
         _status(state, item.status),
         _tag("p", escape(item.selection)) if item.selection else "",
         _fold("<b>Files</b>", _grid(item), is_open=True) if item.checked else "",
-        _options(item.options),
+        _options(item.options, item.common),
         _code(item.code),
     )

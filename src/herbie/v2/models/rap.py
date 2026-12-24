@@ -166,6 +166,10 @@ class RAPHistorical(HerbieModel):
         "product": {
             "default": "analysis",
             "valid": ["analysis", "forecast"],
+            "descriptions": {
+                "analysis": "Analyses, with steps 0 and 1",
+                "forecast": "Forecasts; several years are missing",
+            },
         },
         "grid": {
             "default": "252",

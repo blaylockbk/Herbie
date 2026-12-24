@@ -49,6 +49,7 @@ from herbie.v2._inventory import (
     create_download_groups,
     filter_inventory,
     generate_local_index,
+    has_wrong_ranges,
     read_index,
     search_key,
     style_of,
@@ -109,7 +110,7 @@ class HerbieModel(ABC):
         the time is taken as UTC.
     step
         Lead time in whole hours, or text such as ``"6h"``, or a timedelta.
-        Default: the first one the model has, which is nearly always 0.
+        Default: the first one the file is made for, which is nearly always 0.
     product
         Which of the model's files to use; see the model's own help.
     priority
@@ -135,7 +136,7 @@ class HerbieModel(ABC):
 
     # --- Subclasses may define these ---
     FIRST_STEP: ClassVar[int] = 0
-    """First lead time the model ever has, used when ``step`` is not given."""
+    """First lead time the model ever has."""
     CYCLES: ClassVar[Sequence[int]] = range(24)
     """Hours of the day (UTC) at which the model runs."""
     STEPS: ClassVar[Sequence[int] | None] = None
@@ -185,6 +186,8 @@ class HerbieModel(ABC):
         # Options that _build_sources() decides on, such as the resolution of IFS.
         self._automatic = self.PARAMS.keys() - self.params.keys()
         self._validate_params()
+        if step is None and self.steps:
+            self.step = self.steps[0]
         if self.step and self.steps == [0]:
             raise ValueError(
                 f"{self.MODEL_NAME} is an analysis without lead times, so "
@@ -577,6 +580,15 @@ class HerbieModel(ABC):
 
     # ── Looking for files ──────────────────────────────────────────────────
 
+    @property
+    def _has_index(self) -> bool:
+        """False if no source publishes an index, so nothing can be listed."""
+        return any(
+            isinstance(source, DirectorySource)
+            or (isinstance(source, GribSource) and bool(source.index_urls))
+            for source in self.SOURCES.values()
+        )
+
     def _known(self, url: str) -> _http.Check:
         """Return what is known about a URL, without asking."""
         return self._checks.get(url, _NOT_CHECKED)
@@ -757,16 +769,32 @@ class HerbieModel(ABC):
                 self._checks[url] = _http.Check("unknown", detail=str(error))
             else:
                 self._checks[url] = _http.Check("found")
+                if has_wrong_ranges(df):
+                    if local_grib:
+                        break  # An index made from the file itself is better.
+                    warnings.warn(
+                        f"The index published for {self!r} does not fit its file, "
+                        "so single fields cannot be downloaded. Get the whole file "
+                        "with H.download(); a new index is then made from it.",
+                        UserWarning,
+                        stacklevel=4,
+                    )
                 self._index = (name, url)
                 return df
 
         if local_grib:
             made = generate_local_index(local_grib, self.index_fallback_method)
             if self.verbose:
-                console.print(f"[dim]No index is published; made {made.name}[/dim]")
+                console.print(f"[dim]No usable index is published; made {made.name}")
             self._index = ("generated", str(made))
             return read_index(made, source_url=local_grib)
 
+        if not self._has_index:
+            raise DataNotFoundError(
+                f"No index is published for {self.MODEL_NAME} files, so the fields "
+                "of this one are not known yet. Download the whole file with "
+                "H.download(); an index is then made from it."
+            )
         error = self._not_found("index", tried)
         error.add_note(
             "If the file exists without an index, download it with H.download(); "
@@ -957,7 +985,7 @@ class HerbieModel(ABC):
             inventory = None if overwrite else self.__dict__.get("_index_df")
             download_file(url, dest, max_workers=max_workers, verbose=verbose)
             self._forget()
-            if inventory is not None:
+            if inventory is not None and not has_wrong_ranges(inventory):
                 # It is the same file, so the byte ranges are still right.
                 here = inventory.with_columns(pl.lit(str(dest)).alias("source"))
                 self.__dict__["_index_df"] = here

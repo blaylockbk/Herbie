@@ -175,6 +175,19 @@ def _read_eccodes(raw: str, source_url: str) -> pl.DataFrame:
     )
 
 
+def has_wrong_ranges(df: pl.DataFrame) -> bool:
+    """
+    Return True if messages overlap, so the index cannot be right.
+
+    ECMWF published such indexes for the AIFS event probabilities in late 2026.
+    """
+    if "end_byte" not in df.columns or style_of(df) != "eccodes":
+        return False
+    ranges = df.select("start_byte", "end_byte").unique().sort("start_byte")
+    overlap = ranges["start_byte"].shift(-1) <= ranges["end_byte"]
+    return bool(overlap.any())
+
+
 def _read_directory(
     url: str,
     pattern: str,

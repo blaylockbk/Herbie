@@ -292,6 +292,12 @@ class HRRRAK(HerbieModel):
                 "native": "nat",
                 "subhourly": "subh",
             },
+            "descriptions": {
+                "sfc": "2D surface-level fields; 3-km resolution",
+                "prs": "3D pressure-level fields; 3-km resolution",
+                "nat": "Native hybrid-sigma-level fields; 3-km resolution",
+                "subh": "Sub-hourly (15-min) fields; 3-km resolution",
+            },
         },
     }
 

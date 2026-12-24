@@ -24,14 +24,15 @@ class NAVGEM(HerbieModel):
     """
     Navy Global Environment Model (NAVGEM) — recent data from NOMADS.
 
-    Approximately last two days available.
+    Approximately last two days available. No index is published, so the whole
+    file has to be downloaded before anything in it can be selected.
 
     Parameters
     ----------
     date : str or datetime
         Model initialization datetime (UTC).
     step : int, default 0
-        Forecast lead time in hours (0–168).
+        Forecast lead time in hours (0–180).
 
     References
     ----------
@@ -45,6 +46,7 @@ class NAVGEM(HerbieModel):
     }
 
     CYCLES = range(0, 24, 6)
+    STEPS = [*range(0, 25, 3), *range(30, 181, 6)]
 
     PARAMS = {}
 
@@ -61,6 +63,7 @@ class NAVGEM(HerbieModel):
         return mirrors(
             f"navgem.{d:%Y%m%d}/navgem_{d:%Y%m%d%H}f{self.step:03d}.grib2",
             {"nomads": f"{NOMADS}/fnmoc/prod"},
+            index=[],
         )
 
 
@@ -76,6 +79,9 @@ class NAVGEM_GODAE(HerbieModel):
     Uses GRIB1 for NOGAPS and GRIB2 for NAVGEM.  Variable selection uses
     wgrib2-style shorthand that is mapped to GODAE filename components.
 
+    In December 2026 the server had none of these files any more. NCEI has
+    NOGAPS from 1997 to 2008.
+
     Parameters
     ----------
     date : str or datetime
@@ -85,7 +91,7 @@ class NAVGEM_GODAE(HerbieModel):
     variable : str
         Field to retrieve, in wgrib2-style format: ``'VARNAME:LEVEL'``.
         Examples: ``'TMP:500 mb'``, ``'UGRD:10 m'``, ``'HGT:surface'``.
-    product : {'GMET', 'GLND', 'GOCN'}, default 'GMET'
+    product : {'GMET', 'GLND', 'GOCN', 'GCOM'}, default 'GMET'
         Product category.
 
     References
@@ -117,6 +123,7 @@ class NAVGEM_GODAE(HerbieModel):
             },
         },
         "variable": {
+            "help": 'Name and level of the field, such as "UGRD:10 m"',
             "default": "TMP:500 mb",
         },
     }
@@ -131,6 +138,10 @@ class NAVGEM_GODAE(HerbieModel):
         **common: Unpack[Common],
     ) -> None:
         super().__init__(date, step, product=product, variable=variable, **common)
+
+    def _reasons(self) -> list[str]:
+        gone = "The GODAE server no longer had these files in December 2026."
+        return [*super()._reasons(), gone]
 
     # wgrib2 variable name → GODAE filename variable component
     _VAR_MAP = {
@@ -208,7 +219,7 @@ class NAVGEM_GODAE(HerbieModel):
         )
 
         return {
-            "navgem": GribSource(navgem_url, [".idx"]),
-            "navgem_grib2": GribSource(navgem_gr2, [".idx"]),
-            "nogaps": GribSource(nogaps_url, [".idx"]),
+            "navgem": GribSource(navgem_url, []),
+            "navgem_grib2": GribSource(navgem_gr2, []),
+            "nogaps": GribSource(nogaps_url, []),
         }
