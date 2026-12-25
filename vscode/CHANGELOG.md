@@ -10,6 +10,7 @@ First version.
 - Downloads of files and single variables
 - Bulk download of a range of dates, with the Python code or the command for it
 - Figures and an interactive map, with color maps from Herbie Paint, Crameri, cmocean and cmweather
+- US county lines on the maps
 - Choice of units, such as °C or °F
 - Wind speed and direction from U and V
 - Specialized plots, such as red flag conditions, freezing temperature and flight categories
@@ -22,7 +23,8 @@ First version.
 - Contours of sea level pressure and 500 mb height
 - Labels of highs and lows
 - Gray land below precipitation, reflectivity and other fields with empty areas
-- Buttons on the map to step through lead times and runs
+- Buttons for common variables, which show them on the map with one click
+- Buttons on the map to step through lead times and runs, also with the same valid time
 - Wind barbs with adjustable density and opacity
 - Panel with a description of the model, links, and the addresses of a file
 - Side bar with a search box and pinned models

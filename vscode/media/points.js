@@ -1,5 +1,5 @@
 // @ts-check
-/* global HerbieMap, bytes, ask, el, labeled, select, vscode, state, look, pad, model, options, remember, today */
+/* global HerbieMap, bytes, ask, el, group, labeled, select, vscode, state, look, pad, model, options, remember, today */
 /* global datePicker, firstDay, lastDay, setDate, validTime, utc, fromNow, period, inUnits, paintMap, scaleParts, pretty, short, colorMaps */
 // Time series and soundings at points.
 "use strict";
@@ -10,6 +10,17 @@ const USUAL = [
   { text: "Humidity", names: ["2r", "RH", "RelativeHumidity"], level: /^2 m above ground$/ },
   { text: "Wind", names: ["10si", "Wind speed", "WIND", "WindSpeed"], level: /^10 m above ground$/ },
   { text: "Gusts", names: ["10fg", "i10fg", "GUST", "WindGust"], level: /^(surface|10 m above ground)$/ },
+];
+
+/** What most people look at first on a map; a click shows it. */
+const COMMON = [
+  ...USUAL,
+  { text: "Reflectivity", names: ["REFC"], level: /entire atmosphere/ },
+  { text: "Precipitation", names: ["APCP", "tp", "Precip-Accum"], level: /^surface$/ },
+  { text: "Sea level pressure", names: ["MSLMA", "PRMSL", "MSLET", "msl", "Pressure"], level: /sea level|^surface$/ },
+  { text: "Cloud cover", names: ["TCDC", "tcc", "TotalCloudCover"], level: /entire atmosphere|^surface$/ },
+  { text: "CAPE", names: ["CAPE", "mucape"], level: /^surface$/ },
+  { text: "Snow depth", names: ["SNOD", "sde", "sd"], level: /^surface$/ },
 ];
 
 /** What the page keeps while the user looks at something else. */
@@ -69,7 +80,7 @@ function readPlace(text) {
 function pointList(changed) {
   const list = el("div", { className: "chips" });
   const problem = el("p", { className: "error" });
-  const name = el("input", { placeholder: "Name", size: 16 });
+  const name = el("input", { placeholder: "optional", size: 16 });
   const place = el("input", { placeholder: "40.76, -111.89", size: 18 });
   const fires = el("div", { className: "fires", hidden: true });
   const fill = () => {
@@ -88,7 +99,7 @@ function pointList(changed) {
       }),
     );
     if (!state.points.length) {
-      list.append(el("span", { className: "dim" }, "No points yet. Type one, choose a wildfire, or use Pick Point on a map."));
+      list.append(el("span", { className: "dim" }, "Add a point to begin: type it here, choose a wildfire, or click Pick a Point on a map."));
     }
   };
   const add = () => {
@@ -121,9 +132,12 @@ function pointList(changed) {
     el(
       "div",
       { className: "controls" },
-      labeled("Name", name),
-      labeled("Latitude, longitude", place),
-      el("button", { onclick: add }, "Add Point"),
+      group(
+        "Add a point",
+        labeled("Latitude, longitude", place),
+        labeled("Name", name),
+        el("button", { onclick: add }, "Add Point"),
+      ),
       button,
     ),
     problem,
@@ -231,11 +245,12 @@ function runPicker(changed) {
     setDate();
     changed("");
   };
-  return [
+  return group(
+    "Run",
     datePicker({ text: "Initialization date", value: day, min: firstDay(), max: lastDay(), onchange }),
     labeled("Time", hour),
     el("button", { onclick: newest, title: "Use the newest run that has files" }, "Newest Run"),
-  ];
+  );
 }
 
 /**
@@ -303,7 +318,7 @@ function seriesView(place, begin) {
   const times = el("div", { className: "controls" });
   function fillTimes() {
     const modes = [
-      ["Runs, with all their lead times", "run"],
+      ["One or more runs", "run"],
       ["A range of valid times", "valid"],
     ];
     const mode = select(modes, plan.mode, (i) => {
@@ -317,6 +332,7 @@ function seriesView(place, begin) {
         ...more,
         onchange: () => {
           plan[name] = more.type === "number" ? Math.max(1, box.valueAsNumber || 1) : box.value.trim();
+          if (name === "runs") fillTimes();
           again();
         },
       });
@@ -330,16 +346,23 @@ function seriesView(place, begin) {
     }
     const number = { type: "number", min: "1" };
     times.replaceChildren(
-      labeled("Show", mode),
-      ...(plan.mode === "run"
+      group("Show", mode),
+      plan.mode === "run"
         ? runPicker(begin)
-        : [
-            input("start", "From (UTC)", "", { type: "datetime-local" }),
-            input("end", "To (UTC)", "", { type: "datetime-local" }),
-          ]),
-      input("runs", "Number of runs", "The newest one and those before it, to compare them", number),
-      input("every", "Hours between runs", "For example 6, to leave out the runs in between", number),
-      input("steps", "Lead times", "For example 0-48/3; empty for all", { placeholder: "all", size: 10 }),
+        : group(
+            "Valid times (UTC)",
+            input("start", "From", "", { type: "datetime-local" }),
+            input("end", "To", "", { type: "datetime-local" }),
+          ),
+      group(
+        "Compare runs",
+        input("runs", "Number of runs", "The newest one and those before it, to compare them", number),
+        // Only of use for several runs.
+        ...(plan.mode === "valid" || plan.runs > 1
+          ? [input("every", "Hours between runs", "For example 6, to leave out the runs in between", number)]
+          : []),
+      ),
+      group("Lead times", input("steps", "Hours", "For example 0-48/3; empty for all", { placeholder: "all", size: 10 })),
     );
   }
   fillTimes();
@@ -390,6 +413,10 @@ function seriesView(place, begin) {
   async function tellPlan() {
     try {
       const { files, runs } = await ask("plan", params());
+      if (!state.points.length) {
+        planned.textContent = "Add a point first.";
+        return;
+      }
       planned.textContent =
         `${files.toLocaleString()} files of ${runs.length} run${runs.length === 1 ? "" : "s"}` + sizeOf(files);
     } catch (error) {
@@ -463,9 +490,10 @@ function seriesView(place, begin) {
       el(
         "div",
         { className: "controls" },
-        labeled("Add a variable", picker),
-        el("button", { onclick: () => addField(every[Number(picker.value)]) }, "Add"),
-        ...quick.map(([text, field]) => el("button", { onclick: () => addField(field) }, `+ ${text}`)),
+        ...(quick.length
+          ? [group("Common", ...quick.map(([text, field]) => el("button", { onclick: () => addField(field) }, `+ ${text}`)))]
+          : []),
+        group("All variables", picker, el("button", { onclick: () => addField(every[Number(picker.value)]) }, "Add")),
       ),
     ),
     el("div", { className: "buttons" }, draw, stop, planned),
@@ -1018,6 +1046,7 @@ function soundingView(place, begin) {
     },
   }, "Save Figure…");
   const draw = el("button", { className: "primary", onclick: () => load() }, "Draw Skew-T");
+  const hint = el("span", { className: "dim" });
 
   let loads = 0;
   async function load() {
@@ -1047,23 +1076,27 @@ function soundingView(place, begin) {
   function fillPoints() {
     wish.point = Math.min(wish.point, Math.max(0, state.points.length - 1));
     draw.disabled = !state.points.length;
+    hint.textContent = state.points.length ? "" : "Add a point first.";
     points.replaceChildren(
-      labeled("Point", select(state.points.map((point, i) => [spot(point), i]), wish.point, (i) => {
+      ...(state.points.length < 2 ? [] : [group("Point", select(state.points.map((point, i) => [spot(point), i]), wish.point, (i) => {
         wish.point = i;
         load();
-      })),
-      ...runPicker(begin),
-      el("button", { onclick: () => move(-1), title: "Earlier lead time" }, "◀"),
-      labeled("Lead time", step),
-      el("button", { onclick: () => move(1), title: "Later lead time" }, "▶"),
-      labeled("Levels", select(levels, wish.every, (i) => {
+      }))]),
+      runPicker(begin),
+      group(
+        "Lead time",
+        el("button", { onclick: () => move(-1), title: "Earlier lead time", ariaLabel: "Earlier lead time" }, "◀"),
+        step,
+        el("button", { onclick: () => move(1), title: "Later lead time", ariaLabel: "Later lead time" }, "▶"),
+      ),
+      group("Levels", select(levels, wish.every, (i) => {
         wish.every = levels[i][1];
         remember();
       })),
     );
   }
   fillPoints();
-  place.replaceChildren(pointList(fillPoints), el("h3", {}, "Sounding"), points, el("div", { className: "buttons" }, draw, save), status, output);
+  place.replaceChildren(pointList(fillPoints), el("h3", {}, "Time"), points, el("div", { className: "buttons" }, draw, hint, save), status, output);
   if (wish.now) {
     wish.now = false;
     load();

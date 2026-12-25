@@ -51,7 +51,8 @@ Code, or set the path of `uvx` in the setting `herbie.uvxPath`.
 1. Click the Herbie icon in the activity bar.
 2. Choose a model.
 3. Click a blue box in the grid.
-4. Choose a variable and click **Preview on Map**.
+4. Click a common variable, such as **Temperature**, or choose another one and click
+   **Show on Map**. After that, each box you click shows the same variable.
 
 ### The grid
 
@@ -72,6 +73,8 @@ The version of Herbie that is running is shown there and at the top of the page.
 
 ### Bulk download
 
+![Choosing dates, times, lead times and variables for a bulk download](https://raw.githubusercontent.com/blaylockbk/Herbie/main/vscode/images/bulk-download.png)
+
 1. Open the **Bulk Download** tab, and choose the first and the last date.
 2. Choose initialization times and lead times. At first, all times and only the analysis
    are chosen. Shift and a click choose several at once.
@@ -90,8 +93,8 @@ clicked, with its size. Escape closes it.
 
 ### Specialized plots
 
-These show where values cross thresholds that forecasters use. Choose one and click **Show
-on Map**. The list only has the plots that the file has the variables for, so it is longer
+These show where values cross thresholds that forecasters use. Open **Specialized plots**
+below the variables, choose one and click **Show on Map**. The list only has the plots that the file has the variables for, so it is longer
 for some models, such as HRRR and GFS, than for others.
 
 | Group            | Plots                                                                                                             |
@@ -112,12 +115,14 @@ for a flight.
 
 ### Maps
 
-Choose a variable and click **Preview on Map**.
+Click a common variable, or choose one from the list and click **Show on Map**. **Colors**
+has other color maps and the range of values.
 
 - **Interactive Map** zooms with the mouse wheel, moves by dragging, and shows the value
-  under the pointer. **Select Area**, or dragging with Shift, makes a figure of a box.
+  under the pointer. **Figure of an Area**, or dragging with Shift, makes a figure of a box.
   The arrows in its corner go to other files of the grid: ◀ ▶ to another lead time, ▲ to
-  a newer run and ▼ to an older one. The view and the range of the colors stay the same,
+  a newer run and ▼ to an older one. ↖ and ↘ also change the run, but keep the valid time,
+  to see how the forecast for that time has changed. The view and the range of the colors stay the same,
   so that you can compare the maps.
 - **Figure** is made for papers and presentations. Drag a box on it to zoom in; it
   then shows only that area. **Save Figure…** writes a PNG with 300 dpi, a PDF or an SVG.
@@ -165,6 +170,8 @@ every side by at least 1.5 hPa, or 2 hPa on a map of the world. Over high mounta
 sheets, sea level pressure is only an estimate, so centers there mean little. Centers
 at the edge of a regional model can be missing.
 
+**US county lines** help when you zoom in on a small area. They are downloaded once, about 5 MB.
+
 The contours, highs and lows are downloaded only when you turn them on, from another file
 of the same run if the chosen one does not have them. The contours are smoothed, by about 20 km for fine models,
 so that mountains and storms do not make them unreadable. A few models, such as the NBM,
@@ -178,7 +185,7 @@ cannot be compared, so choose the total of the last hours for that.
 ### Time series and skew-T
 
 Choose points under **Time Series** or **Skew-T**: type a latitude and a longitude, choose
-**Active Wildfires**, or press **Pick Point** on a map. The value is that of the nearest grid
+**Active Wildfires**, or press **Pick a Point** on a map. The value is that of the nearest grid
 point.
 
 A time series shows either some runs with all their lead times, or every run that has a
@@ -230,6 +237,10 @@ To get the same data in your own scripts and notebooks, see its documentation:
 - [User guide](https://herbie.readthedocs.io/en/stable/user_guide/index.html)
 - [Gallery of models](https://herbie.readthedocs.io/en/stable/gallery/index.html)
 - [API reference](https://herbie.readthedocs.io/en/stable/api_reference/index.html)
+
+The extension is made possible by open-source packages and by the weather centers that share their
+data. See the [acknowledgments](https://github.com/blaylockbk/Herbie/blob/main/vscode/ACKNOWLEDGMENTS.md),
+also in the **…** menu of the side bar.
 
 Report problems with the extension or with Herbie
 [on GitHub](https://github.com/blaylockbk/Herbie/issues).

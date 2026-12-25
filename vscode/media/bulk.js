@@ -1,5 +1,5 @@
 // @ts-check
-/* global ask, el, labeled, link, vscode, state, pad, options, datePicker, firstDay, lastDay */
+/* global search, ask, el, group, labeled, link, vscode, state, pad, options, datePicker, firstDay, lastDay */
 // Download many files: a range of dates, some lead times, and some variables or whole files.
 "use strict";
 
@@ -111,7 +111,7 @@ function showBulk(place) {
           update();
         },
       });
-    dates.replaceChildren(picker("First date (UTC)", "first"), picker("Last date (UTC)", "last"));
+    dates.replaceChildren(group("Dates (UTC)", picker("First", "first"), picker("Last", "last")));
   };
 
   // --- Initialization times and lead times
@@ -172,7 +172,7 @@ function showBulk(place) {
   };
 
   // --- Variables
-  const about = (field) => `${field.variable} ${field.level}`.trim();
+  const about = (field) => [field.name || field.variable, field.level].filter(Boolean).join(", ");
   const drawVariables = () => {
     const mode = (whole, text) => {
       const radio = el("input", {
@@ -199,21 +199,17 @@ function showBulk(place) {
     }
     const chips = el("div", { className: "chips" });
     const list = el("div", { className: "bulk-list" });
-    const search = el("input", {
+    const box = el("input", {
       ...{ type: "search", value: bulk.filter, placeholder: "Search, such as temperature 2 m" },
       ariaLabel: "Search the variables",
       oninput: () => {
-        bulk.filter = search.value;
+        bulk.filter = box.value;
         drawList();
       },
     });
-    const shown = () => {
-      const words = bulk.filter.toLowerCase().split(/\s+/).filter(Boolean);
-      return bulk.example.fields.filter((field) => {
-        const text = `${about(field)} ${field.name}`.toLowerCase();
-        return words.every((word) => text.includes(word));
-      });
-    };
+    // Those without a name are for experts, so they come last.
+    const sorted = [...bulk.example.fields].sort((a, b) => Number(!a.name) - Number(!b.name));
+    const shown = () => search(sorted, bulk.filter, (field) => `${about(field)} ${field.variable}`);
     const changed = () => {
       drawChips();
       update();
@@ -254,13 +250,13 @@ function showBulk(place) {
           });
           const count = Object.keys(field.messages).length;
           const more = count > 1 ? ` · ${count} fields` : "";
-          return el("label", {}, box, el("span", {}, about(field)), el("span", { className: "dim" }, field.name + more));
+          return el("label", {}, box, el("span", {}, about(field)), el("span", { className: "dim" }, field.variable + more));
         }),
       );
       if (!found.length) list.append(el("p", { className: "dim" }, "No variable matches."));
     };
     variables.append(
-      search,
+      box,
       list,
       chips,
       el("p", { className: "dim" }, `From the file of ${bulk.example.run} UTC, F${pad(bulk.example.step)}.`),

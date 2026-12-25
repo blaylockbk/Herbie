@@ -376,6 +376,40 @@ def test_colors_of_categories(name):
     assert np.allclose(shown, wanted, atol=0.01)
 
 
+@pytest.fixture
+def two_counties(monkeypatch):
+    """Two squares with a border between them, instead of a download."""
+    from shapely import get_parts, union_all
+    from shapely.geometry import box
+
+    shapes = [box(-101, 39, -100, 40), box(-100, 39, -99, 40)]
+    lines = get_parts(union_all([shape.boundary for shape in shapes]))
+    monkeypatch.setattr(maps, "_counties", lambda: lines)
+    maps.county_lines.cache_clear()
+    yield
+    maps.county_lines.cache_clear()
+
+
+def test_county_lines(two_counties):
+    """They are cut at the edge of the map, and only those near it are there."""
+    found = maps.county_lines(maps.PLATE, (-105.0, -99.5, 35.0, 45.0))
+    points = [(x, y) for line in found for x, y in zip(line[::2], line[1::2])]
+    assert {(-101, 39), (-100, 40), (-99.5, 39)} <= set(points)
+    assert max(x for x, _ in points) == -99.5  # Cut at the edge of the map.
+    assert maps.county_lines(maps.PLATE, (0.0, 20.0, 40.0, 60.0)) == []
+
+
+def test_county_lines_need_a_download(monkeypatch):
+    """Without a network, the message says what is missing."""
+
+    def fail():
+        raise OSError("no network")
+
+    monkeypatch.setattr(maps, "_counties", fail)
+    with pytest.raises(ValueError, match="could not be downloaded: no network"):
+        maps.counties_near(maps.PLATE, (-105.0, -95.0, 35.0, 45.0))
+
+
 def test_figure_of_categories():
     """Categories have names instead of numbers."""
     about = {"variable": "VGTYP", "name": "Vegetation type"}

@@ -52,7 +52,8 @@
       { "command": "herbie.choosePath", "title": "Choose Where Herbie Is Installed…", "category": "Herbie" },
       { "command": "herbie.useReleased", "title": "Use the Released Version of Herbie", "category": "Herbie" },
       { "command": "herbie.restart", "title": "Restart", "category": "Herbie", "icon": "$(refresh)" },
-      { "command": "herbie.showLog", "title": "Show Log", "category": "Herbie" }
+      { "command": "herbie.showLog", "title": "Show Log", "category": "Herbie" },
+      { "command": "herbie.acknowledgments", "title": "Acknowledgments", "category": "Herbie" }
     ],
     "menus": {
       "view/title": [
@@ -60,7 +61,8 @@
         { "command": "herbie.restart", "when": "view == herbie.models", "group": "navigation@2" },
         { "command": "herbie.choosePath", "when": "view == herbie.models" },
         { "command": "herbie.useReleased", "when": "view == herbie.models && config.herbie.path" },
-        { "command": "herbie.showLog", "when": "view == herbie.models" }
+        { "command": "herbie.showLog", "when": "view == herbie.models" },
+        { "command": "herbie.acknowledgments", "when": "view == herbie.models", "group": "z_about" }
       ]
     },
     "configuration": {

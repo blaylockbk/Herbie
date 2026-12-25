@@ -105,11 +105,13 @@ button[aria-pressed="true"] { outline: 2px solid var(--red); }
 .canvas output:empty { display: none; }
 .zoom { position: absolute; top: 8px; right: 8px; display: flex; flex-direction: column; gap: 4px; }
 .zoom button { width: 28px; height: 28px; padding: 0; font-size: 16px; color: #111; background: #ffffffe0; border: 1px solid #0003; }
-.pad { position: absolute; right: 8px; bottom: 8px; display: grid; grid-template: "x up y" 28px "left now right" 34px "z down w" 28px / 28px 38px 28px; }
+.pad { position: absolute; right: 8px; bottom: 8px; display: grid; grid-template: "newer up y" 28px "left now right" 34px "z down older" 28px / 28px 38px 28px; }
 .pad button { padding: 0; font-size: 11px; color: #111; background: #ffffffe0; border: 1px solid #0003; }
 .pad button:hover { background: #fff; }
 .pad button[aria-disabled="true"] { color: #1114; cursor: default; }
 .pad .up { grid-area: up; }
+.pad .newer { grid-area: newer; font: 700 17px sans-serif; }
+.pad .older { grid-area: older; font: 700 17px sans-serif; }
 .pad .left { grid-area: left; }
 .pad .right { grid-area: right; }
 .pad .down { grid-area: down; }
@@ -200,3 +202,27 @@ button[aria-pressed="true"] { outline: 2px solid var(--red); }
 .bulk-progress progress { width: 260px; accent-color: var(--blue); }
 .bulk-progress p, .bulk-progress details { flex-basis: 100%; margin: 4px 0; }
 .code { max-width: 980px; max-height: 420px; margin: 8px 0; padding: 10px 12px; overflow: auto; font-family: var(--vscode-editor-font-family, monospace); font-size: 0.95em; background: var(--vscode-textCodeBlock-background, #8882); border-radius: 3px; user-select: text; }
+
+.top { display: flex; align-items: flex-end; gap: 12px; margin-top: 10px; border-bottom: 1px solid var(--vscode-panel-border, #8884); }
+.top .tabs { flex: 1; margin: 0; border: 0; }
+.top .info { margin-bottom: 4px; }
+summary { cursor: pointer; width: fit-content; }
+.specials { margin-top: 14px; }
+.specials > summary { font-weight: 600; }
+.specials > summary .dim { margin-left: 6px; }
+.specials[open] > summary { margin-bottom: 8px; }
+.map details { margin-top: 10px; }
+
+.group { box-sizing: border-box; display: flex; flex-wrap: wrap; align-items: end; gap: 8px 12px; min-width: 0; max-width: 100%; margin: 0; padding: 4px 10px 9px; border: 1px solid var(--vscode-panel-border, #8886); border-radius: 5px; }
+.group > legend { padding: 0 5px; margin-left: -5px; font-size: 0.85em; font-weight: 600; }
+.group > .check { min-height: 27px; }
+.controls { align-items: stretch; }
+.controls > button, .controls > label, .controls > .field { align-self: end; }
+.controls > button { margin-bottom: 9px; }
+/* Closed, it is as high as the boxes next to it; open, it gets its own row. */
+details.group { display: block; align-content: center; padding: 6px 10px; }
+details.group > summary { font-size: 0.85em; font-weight: 600; }
+details.group[open] { flex-basis: 100%; width: fit-content; padding-bottom: 10px; }
+.map details.group { margin-top: 8px; }
+.group .controls { margin-top: 6px; align-items: end; }
+.special .limits:not(:empty) { padding-left: 14px; border-left: 1px solid var(--vscode-panel-border, #8886); }

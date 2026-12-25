@@ -1111,6 +1111,58 @@ def base_lines(crs: Any, box: Box) -> dict[str, list[list[float]]]:
     return result
 
 
+@functools.cache
+def _counties() -> np.ndarray:
+    """Return the borders of US counties, which MetPy downloads the first time."""
+    from metpy.plots import USCOUNTIES
+    from shapely import get_parts, union_all
+
+    # About 5 MB, with details smaller than a cell of the finest models. The
+    # finest scale is 18 MB and takes half a minute to prepare.
+    shapes = USCOUNTIES.with_scale("5m").geometries()
+    # Together, a border between two counties is there only once.
+    return get_parts(union_all([shape.boundary for shape in shapes]))
+
+
+def counties_near(crs: Any, box: Box) -> list[Any]:
+    """Return the borders of US counties in an area, in degrees."""
+    from shapely import bounds
+
+    west, east, south, north = around(crs, box)
+    try:
+        lines = _counties()
+    except (OSError, ValueError) as error:
+        raise ValueError(f"The county lines could not be downloaded: {error}") from None
+    a, b, c, d = bounds(lines).T
+    near = (d >= south) & (b <= north)
+    if west <= east:
+        near &= (c >= west) & (a <= east)
+    return list(lines[near])
+
+
+@functools.lru_cache(8)
+def county_lines(crs: Any, box: Box) -> list[list[float]]:
+    """Return borders of US counties as ``[x, y, x, y, …]`` for the page."""
+    from shapely import get_parts, line_merge
+    from shapely.geometry import MultiLineString
+    from shapely.geometry import box as rectangle
+
+    near = counties_near(crs, box)
+    if not near:
+        return []
+    lines = line_merge(MultiLineString(near))
+    if crs != PLATE:
+        lines = crs.project_geometry(lines, PLATE)
+    digits = 3 if _degrees(crs) else -1
+    return [
+        np.round(np.asarray(part.coords)[:, :2], digits).ravel().tolist()
+        for part in get_parts(
+            lines.intersection(rectangle(box[0], box[2], box[1], box[3]))
+        )
+        if part.geom_type == "LineString"
+    ]
+
+
 def around(crs: Any, box: Box) -> tuple[float, float, float, float]:
     """Return west, east, south and north of an area; west > east if unsure."""
     x, y = np.meshgrid(np.linspace(*box[:2], 40), np.linspace(*box[2:], 40))
@@ -1529,6 +1581,7 @@ def figure(
     box: Box | None = None,
     overlays: dict[str, Layer] | None = None,
     wind: Barbs | None = None,
+    counties: bool = False,
     cmap: str | None = None,
     vmin: float | None = None,
     vmax: float | None = None,
@@ -1590,6 +1643,16 @@ def figure(
             edgecolor="#1a1a1a",
             facecolor="none",
             linewidth=thickness * (1.4 if small else 0.6 if wide else 1),
+        )
+
+    if counties and not wide:
+        ax.add_geometries(
+            counties_near(one.crs, box),
+            crs=PLATE,
+            edgecolor="#1a1a1a",
+            facecolor="none",
+            linewidth=0.3 if small else 0.12,
+            alpha=0.75,
         )
 
     if look.shows_land:

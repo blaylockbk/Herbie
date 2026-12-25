@@ -18,6 +18,14 @@ export async function run() {
     assert(commands.includes(command), command);
   }
 
+  await vscode.commands.executeCommand("herbie.acknowledgments");
+  // The tab may come a moment after the command.
+  const tabs = () => vscode.window.tabGroups.all.flatMap((group) => group.tabs.map((tab) => tab.label));
+  for (let i = 0; i < 100 && !tabs().some((label) => label.includes("ACKNOWLEDGMENTS")); i++) {
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+  assert(tabs().some((label) => /Preview.*ACKNOWLEDGMENTS/.test(label)), `open tabs: ${tabs().join(", ")}`);
+
   assert(findUvx(""));
   assert.equal(findUvx("uvx"), undefined, "a relative path is not used");
   const released = "herbie-data[v2]==2026.12.0";

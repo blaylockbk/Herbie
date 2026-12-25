@@ -54,6 +54,11 @@ export function activate(context: vscode.ExtensionContext) {
     installUv: () => vscode.env.openExternal(vscode.Uri.parse(INSTALL_UV)),
     restart: () => herbie.restart(),
     showLog: () => log.show(),
+    acknowledgments: () =>
+      vscode.commands.executeCommand(
+        "markdown.showPreview",
+        vscode.Uri.joinPath(context.extensionUri, "ACKNOWLEDGMENTS.md"),
+      ),
   };
 
   const media = vscode.Uri.joinPath(context.extensionUri, "media");

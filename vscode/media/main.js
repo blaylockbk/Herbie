@@ -1,4 +1,5 @@
 // @ts-check
+/* global datePicker, showBulk, bulk, bulkProgress, fieldName, usual, COMMON */
 // The page of the extension. It asks extension.ts, which asks python/server.py.
 "use strict";
 
@@ -40,6 +41,9 @@ const state = {
   token: 0,
   /** @type {Map<string, any>} */ rows: new Map(),
   /** @type {any} */ chosen: null,
+  /** What the map shows, to show the same of the next file. */
+  /** @type {any} */ mapped: null,
+  specialsOpen: false,
   /** The field last chosen, to choose the same one in the next file. */
   field: saved.field ?? null,
   /** The specialized plot last chosen, and the thresholds that the user has changed. */
@@ -108,7 +112,7 @@ const detail = el("section", { className: "detail" });
 
 function build() {
   setDrawer(false);
-  const names = { maps: "Maps", series: "Time Series", sounding: "Skew-T", bulk: "Bulk Download" };
+  const names = { maps: "Browse & Map", series: "Time Series", sounding: "Skew-T", bulk: "Bulk Download" };
   const tabs = el("div", { className: "tabs views", role: "tablist" });
   for (const [name, text] of Object.entries(names)) {
     const tab = el("button", { role: "tab", onclick: () => setView(name) }, text);
@@ -116,11 +120,17 @@ function build() {
     tabs.append(tab);
   }
   const parts = state.view === "maps" ? [status, legend(), scroller, detail] : [pointView];
-  app.replaceChildren(tabs, form, about, ...parts, notes, drawer);
+  // It explains why these two take a while.
+  const slow = state.view === "series" || state.view === "sounding";
+  app.replaceChildren(
+    el("div", { className: "top" }, tabs, infoButton()),
+    ...[form, about, ...parts, ...(slow ? [notes] : []), drawer],
+  );
   buildForm();
   if (state.view === "bulk") showBulk(pointView);
   else if (state.view !== "maps") showPoints(pointView, state.view);
   else if (gridKey !== gridNow()) refresh();
+  else fillLegend();
 }
 
 /** Background for those who want it; it is closed at first, and stays as the user leaves it. */
@@ -163,23 +173,42 @@ function setView(view, at = null) {
   build();
 }
 
+/** @type {any} */ let key = null;
+
+/** Show only what the grid has in its legend. */
+function fillLegend() {
+  for (const name of ["unknown", "chosen", "same-time"]) {
+    key.querySelector(`.${name}`).parentElement.hidden = !scroller.querySelector(`td.${name}`);
+  }
+}
+
 function legend() {
-  const item = (name, text) =>
-    el("span", {}, el("i", { className: `cell ${name}` }), text);
-  return el(
+  const item = (name, text, hidden = false) =>
+    el("span", { hidden }, el("i", { className: `cell ${name}` }), text);
+  // The last ones only show when the grid has such boxes.
+  return (key = el(
     "p",
     { className: "legend" },
     item("available", "Available"),
     item("available local", "Downloaded"),
     item("missing", "Not available"),
-    item("unknown", "Could not check"),
-    item("available chosen", "Selected"),
-    item("same-time", "Same valid time"),
-  );
+    item("unknown", "Could not check", true),
+    item("available chosen", "Selected", true),
+    item("same-time", "Same valid time", true),
+  ));
 }
 
 function labeled(text, control, title = "") {
   return el("label", { title }, el("span", {}, text), control);
+}
+
+/** A box with a title around controls that belong together. */
+function group(title, ...controls) {
+  for (const control of controls) {
+    // Without a label of its own, the title is also its name for screen readers.
+    if (control.matches("select, input") && !control.ariaLabel) control.ariaLabel = title;
+  }
+  return el("fieldset", { className: "group" }, el("legend", {}, title), ...controls);
 }
 
 function select(choices, value, onchange) {
@@ -199,9 +228,8 @@ function buildForm() {
     `${pinned(item) ? "★ " : ""}${item.name} — ${item.description}`,
     item.name,
   ]);
-  form.replaceChildren(
-    labeled("Model", select(names, state.model, (i) => choose(models[i].name))),
-  );
+  const which = group("Model", labeled("Name", select(names, state.model, (i) => choose(models[i].name))));
+  form.replaceChildren(which);
 
   const chosen = (state.options[state.model] ??= {});
   const change = (name, value) => {
@@ -210,22 +238,25 @@ function buildForm() {
   };
   for (const option of current.options) {
     const title = option.help;
+    // Such as "level_type" in Python.
+    const words = option.name.replaceAll("_", " ");
+    const text = words[0].toUpperCase() + words.slice(1);
     const value = chosen[option.name] ?? option.default;
     if (option.values) {
       const choices = option.values.map((item) => {
-        const text = option.descriptions[String(item)];
-        return [text ? `${item} — ${text}` : String(item), item, text];
+        const about = option.descriptions[String(item)];
+        return [about ? `${item} — ${about}` : String(item), item, about];
       });
       if (option.default === null) choices.unshift(["(automatic)", null, ""]);
       const list = select(choices, value, (i) => change(option.name, choices[i][1]));
-      form.append(labeled(option.name, list, title));
+      which.append(labeled(text, list, title));
     } else {
       const input = el("input", {
         value: value ?? "",
         placeholder: option.name === "storm" ? "13l" : "",
         onchange: () => change(option.name, input.value.trim()),
       });
-      form.append(labeled(option.name, input, title));
+      which.append(labeled(text, input, title));
     }
   }
 
@@ -249,10 +280,11 @@ function buildForm() {
       refresh();
     },
   });
-  if (state.view === "maps") form.append(
+  if (state.view === "maps") form.append(group(
+    "Files to show",
     date,
     labeled(
-      "Days",
+      "Days shown",
       select(days.map((n) => [String(n), n]), state.days, (i) => {
         state.days = days[i];
         refresh();
@@ -261,10 +293,7 @@ function buildForm() {
     ),
     labeled("Lead times", steps, "For example 0-48/3 or 0, 6, 12"),
     labeled("Provider", el("select", { id: "provider" })),
-    el("button", { onclick: refresh, title: "Check again" }, "Refresh"),
-    infoButton(),
-  );
-  else form.append(infoButton());
+  ));
 
   if (state.view === "maps" && state.providers.length) fillProviders(state.providers);
 
@@ -295,6 +324,7 @@ function fillProviders(names) {
 
 function choose(name) {
   state.model = name;
+  state.mapped = null;
   state.provider = "";
   state.providers = [];
   state.steps = "";
@@ -358,10 +388,12 @@ async function refresh() {
     if (token !== state.token) return;
     status.className = "status error";
     status.textContent = error.message;
+    status.append(" ", link("Try again", refresh));
   }
 }
 
 function finish() {
+  fillLegend();
   const cells = [...state.rows.values()].flatMap((row) => Object.values(row.cells ?? {}));
   const found = cells.filter((cell) => cell === "available").length;
   const unsure = cells.filter((cell) => cell === "unknown").length;
@@ -373,13 +405,14 @@ function finish() {
     (state.unknownSteps
       ? " The lead times of this file are not known in advance; enter some under Lead times to see more."
       : "");
+  status.append(" ", link("Refresh", refresh, "Look for new files"));
   // Many providers only keep the last days, and others have the archive.
   if (cells.length && !found && state.provider !== "any") {
     const everywhere = () => {
       state.provider = "any";
       refresh();
     };
-    status.append(" ", link("Look at every provider", everywhere));
+    status.append(link("Look at every provider", everywhere));
   }
 }
 
@@ -448,6 +481,7 @@ function markCells(chosen) {
       cell.classList.toggle("same-time", hours === same && cell !== chosen);
     }
   }
+  fillLegend();
 }
 
 function validTime(run, step) {
@@ -520,13 +554,22 @@ function mark(cell) {
 
 /**
  * Find the nearest available file to the left or right of another in the grid (the
- * lead time), or above or below it (the run).
+ * lead time), or above or below it (the run). In both directions at once, it is the
+ * nearest run with a forecast for the same valid time, whatever the hours between runs.
  */
 function neighbor({ run, step }, right, down) {
   const runs = [...state.rows.keys()];
   const steps = [...(state.rows.get(run)?.elements.keys() ?? [])];
   let [row, column] = [runs.indexOf(run), steps.indexOf(step)];
   if (row < 0 || column < 0) return null;
+  if (right && down) {
+    const valid = validTime(run, step).getTime();
+    while ((row += down) in runs) {
+      const next = { run: runs[row], step: (valid - validTime(runs[row], 0).getTime()) / 36e5 };
+      if (state.rows.get(next.run)?.cells?.[next.step] === "available") return next;
+    }
+    return null;
+  }
   for (;;) {
     row += down;
     column += right;
@@ -602,7 +645,6 @@ async function showDetail(file, cell, ready = null) {
         el("span", { className: "dim" }, `valid ${utc(valid)} UTC (${fromNow(valid)})`),
       ),
       el("button", { disabled: !available, onclick: download }, "Download Whole File"),
-      infoButton(),
     ),
     fields,
     map,
@@ -820,10 +862,7 @@ const LIMITS = {
  * @param {(type: string, field: any) => void} post
  */
 function chooseSpecial(specials, ready, draw, post) {
-  const title = el("h3", {}, "Specialized Plots");
-  if (!specials.length) {
-    return [title, el("p", { className: "dim" }, "This file does not have the variables for any of them.")];
-  }
+  if (!specials.length) return [];
   const picker = el("select", { onchange: () => describe() });
   picker.setAttribute("aria-label", "Specialized plot");
   const count = (item) => specials.filter((other) => other.special === item.special).length;
@@ -873,50 +912,69 @@ function chooseSpecial(specials, ready, draw, post) {
     what(item);
   };
   describe();
-  return [
-    title,
+  const box = el(
+    "details",
+    { className: "specials", open: Boolean(ready) || state.specialsOpen, ontoggle: () => (state.specialsOpen = box.open) },
+    el("summary", {}, "Specialized plots ", el("span", { className: "dim" }, "fire weather, winter, aviation, severe storms, wind and solar power")),
     el("div", { className: "special" }, picker, limits),
     about,
     el(
       "div",
       { className: "buttons" },
       el("button", { className: "primary", onclick: act(draw) }, "Show on Map"),
-      el("button", { onclick: act((item) => post("download", item)), title: "Download the variables that it is made of" }, "Download Its Variables"),
+      el("button", { onclick: act((item) => post("download", item)), title: "Download the variables that this plot is made of" }, "Download Variables"),
     ),
-  ];
+  );
+  return [box];
+}
+
+/** Find the fields that have all words, those with exactly these words first. */
+function search(fields, text, textOf) {
+  const wanted = text.toLowerCase().split(/\s+/).filter(Boolean);
+  const plain = new Map(
+    fields.map((field) => [field, ` ${textOf(field)} `.toLowerCase().replace(/[^\p{L}\p{N}.]+/gu, " ")]),
+  );
+  // Only the start of a word counts, so that "2 m" does not find "925 mb", and it finds
+  // "2 m" before "20 mb".
+  const exact = (field) => wanted.every((word) => plain.get(field).includes(` ${word} `));
+  const found = fields.filter((field) => wanted.every((word) => plain.get(field).includes(` ${word}`)));
+  return [...found.filter(exact), ...found.filter((field) => !exact(field))];
 }
 
 function showFields(place, map, { list, winds, specials }, file, current, ready = null) {
-  const words = (field) =>
-    [field.variable, field.level, field.time, field.extra].filter(Boolean).join(" · ");
+  // The time of the file is no news, except where a file has several.
+  const names = list.map((field) => {
+    const name = fieldName(field);
+    return name.startsWith(field.variable) ? name : `${name} (${field.variable})`;
+  });
+  const count = new Map();
+  for (const name of names) count.set(name, (count.get(name) ?? 0) + 1);
+  const labels = new Map(
+    list.map((field, i) => [field, count.get(names[i]) > 1 && field.time ? `${names[i]}, ${field.time}` : names[i]]),
+  );
+  // Those without a name are for experts.
+  list = [...list.filter((field) => field.name), ...list.filter((field) => !field.name)];
   const picker = el("select", { size: 8 });
   picker.setAttribute("aria-label", "Variable");
   const filter = el("input", {
     type: "search",
     value: state.filter,
-    placeholder: `Filter ${list.length.toLocaleString()} variables, such as temperature 2 m`,
+    placeholder: `Search ${list.length.toLocaleString()} variables, such as temperature 2 m`,
     oninput: () => {
       state.filter = filter.value;
       fill();
     },
   });
-  filter.setAttribute("aria-label", "Filter variables");
+  filter.setAttribute("aria-label", "Search the variables");
   let shown = [];
 
   function fill() {
-    const wanted = state.filter.toLowerCase().split(/\s+/).filter(Boolean);
-    const textOf = (field) =>
-      ` ${words(field)} ${field.name} `.toLowerCase().replace(/[^\p{L}\p{N}.]+/gu, " ");
-    // Only the start of a word counts, so that "2 m" does not find "925 mb".
-    // Fields with exactly these words come first: "2 m" before "20 mb".
-    const exact = (field) => wanted.every((word) => textOf(field).includes(` ${word} `));
-    const found = list.filter((field) => wanted.every((word) => textOf(field).includes(` ${word}`)));
-    shown = [...found.filter(exact), ...found.filter((field) => !exact(field))];
+    shown = search(list, state.filter, (field) => `${labels.get(field)} ${field.name} ${field.time}`);
     const last = state.field;
     const same = (field) => last && field.variable === last.variable && field.level === last.level;
     const index = Math.max(0, ready && !ready.special ? shown.indexOf(ready) : shown.findIndex(same));
     picker.replaceChildren(
-      ...shown.map((field) => el("option", {}, field.name ? `${words(field)} — ${field.name}` : words(field))),
+      ...shown.map((field) => el("option", {}, labels.get(field))),
     );
     picker.selectedIndex = shown.length ? index : -1;
     update();
@@ -935,22 +993,23 @@ function showFields(place, map, { list, winds, specials }, file, current, ready 
     keep();
     show(chosen());
   }
-  async function show(field) {
+  async function show(field, scroll = true) {
+    state.mapped = field;
     const mine = {};
     previews.set(map, mine);
     // It may move to another file, so only the grid and its own place can end it.
     const open = () => map.isConnected && previews.get(map) === mine;
     const shown = showPreview(map, file, field, winds, guide, open);
-    map.scrollIntoView({ block: "nearest" });
+    if (scroll) map.scrollIntoView({ block: "nearest" });
     await shown;
-    if (open()) map.scrollIntoView({ block: "nearest" });
+    if (scroll && open()) map.scrollIntoView({ block: "nearest" });
   }
 
   const post = (type) => {
     keep();
     vscode.postMessage({ type, file, field: chosen() });
   };
-  const preview = el("button", { className: "primary", onclick: draw }, "Preview on Map");
+  const preview = el("button", { className: "primary", onclick: draw }, "Show on Map");
   const download = el("button", { onclick: () => post("download") }, "Download Variable");
   const copy = el("button", { onclick: () => post("copyCommand") }, "Copy Command");
   picker.addEventListener("change", update);
@@ -959,14 +1018,33 @@ function showFields(place, map, { list, winds, specials }, file, current, ready 
     if (event.key === "Enter") draw();
   });
   const send = (type, field) => vscode.postMessage({ type, file, field });
+  const common = COMMON.map((item) => [item.text, usual(item, list)]).filter(([, field]) => field);
+  const quick = ([text, field]) => {
+    const onclick = () => {
+      // Also in the list, so that the buttons below it are for the same one.
+      state.filter = filter.value = "";
+      state.field = { variable: field.variable, level: field.level };
+      fill();
+      picker.selectedIndex = shown.indexOf(field);
+      remember();
+      show(field);
+    };
+    return el("button", { onclick, title: `Show on the map: ${fieldName(field)}` }, text);
+  };
   place.replaceChildren(
-    ...chooseSpecial(specials, ready?.special ? ready : null, show, send),
-    el("h3", {}, "Variables"),
+    el("h3", {}, "Choose a variable to show on the map"),
+    ...(common.length ? [el("div", { className: "buttons" }, ...common.map(quick))] : []),
     filter,
     picker,
     el("div", { className: "buttons" }, preview, download, copy),
+    ...chooseSpecial(specials, ready?.special ? ready : null, show, send),
   );
   fill();
+  // Another box of the grid shows the same as before, without more clicks.
+  if (!ready && state.mapped) {
+    const same = sameField(state.mapped.special ? specials : list, state.mapped);
+    if (same) show(state.mapped.special ? { ...same, limits: state.mapped.limits } : same, false);
+  }
 }
 
 // --- Messages from the extension -------------------------------------------

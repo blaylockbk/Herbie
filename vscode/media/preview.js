@@ -1,5 +1,5 @@
 // @ts-check
-/* global HerbieMap, bytes, ask, el, labeled, vscode, state, pad, addPoint, setView */
+/* global HerbieMap, WIDE, bytes, ask, el, group, labeled, vscode, state, pad, addPoint, setView */
 // The preview of one field: a finished figure, or an interactive map.
 "use strict";
 
@@ -13,6 +13,8 @@ const OVERLAYS = {
 const look = {
   tab: "map",
   overlays: new Set(),
+  /** Whether to show the borders of US counties. */
+  counties: false,
   /** Level of the wind barbs, or empty. */
   barbs: "",
   density: 3,
@@ -24,6 +26,7 @@ const look = {
   vmax: "",
   /** The unit for each kind of quantity, such as "°F" for "temperature". */
   units: /** @type {Record<string, string>} */ ({}),
+  colorsOpen: false,
   /** Whether to show the change since the run before instead of the forecast. */
   change: false,
   /** Colors belong to a variable, so another one starts with its own. */
@@ -59,7 +62,7 @@ function coloring(paint, data, vmin, vmax) {
   }
   const [low, high] = bounds && paint.smooth ? [bounds[0], bounds.at(-1)] : [data.vmin, data.vmax];
   const [first, end] = [vmin ?? low, vmax ?? high];
-  if (!(first < end)) throw new Error("The lowest color value must be below the highest.");
+  if (!(first < end)) throw new Error("The lowest value must be below the highest.");
   const part = (value) => Math.min(1, Math.max(0, (value - first) / (end - first)));
   return { part, first, end };
 }
@@ -183,6 +186,7 @@ async function showPreview(place, file, field, winds, guide, current) {
     ...request,
     change: look.change,
     overlays: [...look.overlays],
+    counties: look.counties,
     area: look.area,
     cmap: look.cmap || look.reverse ? colorName() : null,
     vmin: number(look.vmin),
@@ -248,6 +252,18 @@ async function showPreview(place, file, field, winds, guide, current) {
     });
     return el("label", { className: "check" }, input, text);
   });
+  const counties = el("input", {
+    type: "checkbox",
+    checked: look.counties,
+    onchange: () => {
+      look.counties = counties.checked;
+      if (look.tab === "figure") draw();
+      else showCounties();
+    },
+  });
+  boxes.push(
+    el("label", { className: "check", title: "Downloaded once, about 5 MB" }, counties, "US county lines"),
+  );
   const levels = el(
     "select",
     {
@@ -286,26 +302,26 @@ async function showPreview(place, file, field, winds, guide, current) {
   const select = el(
     "button",
     {
-      title: "Then draw a box on the map. Holding Shift does the same.",
+      title: "Click this, then draw a box on the map. Holding Shift while you drag does the same.",
       onclick: () => {
         map?.setSelecting(!map.selecting);
         select.setAttribute("aria-pressed", String(Boolean(map?.selecting)));
       },
     },
-    "Select Area",
+    "Figure of an Area",
   );
   const pointed = el("span", { className: "pointed" });
   const point = el(
     "button",
     {
-      title: "Then click the map to choose a point for time series and soundings",
+      title: "Click this, then the map, for a time series or a skew-T of that place",
       onclick: () => {
         const on = !map?.onPoint;
         if (map) map.setPicking(on ? picked : null);
         point.setAttribute("aria-pressed", String(on && Boolean(map)));
       },
     },
-    "Pick Point",
+    "Pick a Point",
   );
   function picked(lat, lon) {
     map.setPicking(null);
@@ -324,7 +340,7 @@ async function showPreview(place, file, field, winds, guide, current) {
       }, "Skew-T"),
     );
   }
-  const useView = el("button", { onclick: () => useArea(map.view()) }, "Make Figure of This View");
+  const useView = el("button", { onclick: () => useArea(map.view()) }, "Figure of This View");
   const whole = el("button", {
     onclick: () => {
       if (look.tab === "map") {
@@ -334,7 +350,7 @@ async function showPreview(place, file, field, winds, guide, current) {
         draw();
       }
     },
-  }, "Full Area");
+  }, "Whole Map");
   const save = el(
     "button",
     {
@@ -347,21 +363,34 @@ async function showPreview(place, file, field, winds, guide, current) {
     },
     "Save Figure…",
   );
+  // Most variables have good colors already, so these are out of the way.
+  const own = look.cmap || look.reverse || look.vmin || look.vmax;
+  const colorBox = el(
+    "details",
+    { className: "group", open: Boolean(own) || look.colorsOpen, ontoggle: () => (look.colorsOpen = colorBox.open) },
+    el("summary", {}, "Colors"),
+    el(
+      "div",
+      { className: "controls" },
+      labeled("Color map", colors),
+      limit("vmin", "Lowest value"),
+      limit("vmax", "Highest value"),
+      el("label", { className: "check" }, reverse, "Reverse"),
+    ),
+  );
+  const valuesBox = group("Values", ...(field.categories ? [] : [labeled("Show", content)]), unitsLabel);
+  valuesBox.hidden = Boolean(field.categories);
   place.replaceChildren(
     tabs,
     el(
       "div",
       { className: "controls" },
-      ...(field.categories ? [] : [labeled("Show", content)]),
-      unitsLabel,
-      labeled("Color map", colors),
-      el("label", { className: "check" }, reverse, "Reverse"),
-      limit("vmin", "Lowest color"),
-      limit("vmax", "Highest color"),
-      el("div", { className: "checks" }, el("span", { className: "dim" }, "Overlays"), ...boxes),
-      ...(winds.length ? [labeled("Wind barbs", levels), ...barbStyle] : []),
+      valuesBox,
+      group("Overlays", ...boxes),
+      ...(winds.length ? [group("Wind barbs", labeled("Level", levels), ...barbStyle)] : []),
+      colorBox,
     ),
-    el("div", { className: "buttons" }, select, point, useView, whole, save, pointed),
+    el("div", { className: "buttons" }, point, useView, select, whole, save, pointed),
     status,
     problem,
     stage,
@@ -372,6 +401,7 @@ async function showPreview(place, file, field, winds, guide, current) {
     units.replaceChildren(...names.map((name) => el("option", { value: name }, pretty(name))));
     units.value = shown.units;
     unitsLabel.hidden = names.length < 2;
+    valuesBox.hidden = unitsLabel.hidden && Boolean(field.categories);
   }
 
   /** Show the field in another unit, and all fields of the same kind from now on. */
@@ -549,7 +579,7 @@ async function showPreview(place, file, field, winds, guide, current) {
       busy("");
       problem.textContent = "";
       paint();
-      return Promise.all([...Object.keys(OVERLAYS).map(overlay), showBarbs()]);
+      return Promise.all([...Object.keys(OVERLAYS).map(overlay), showBarbs(), showCounties()]);
     }
     return work("Getting the values…", async (wanted) => {
       const [kinds, data] = await Promise.all([
@@ -605,6 +635,32 @@ async function showPreview(place, file, field, winds, guide, current) {
     const wrong = (error) => (problem.textContent = error.message);
     ask("base", request).then((lines) => key === map.data.key && map.setLines(lines), wrong);
     if (showsLand) ask("land", request).then((land) => key === map.data.key && map.setLand(land), wrong);
+    showCounties();
+  }
+
+  /** Show or hide county lines; they are only downloaded when somebody asks for them. */
+  async function showCounties() {
+    if (!look.counties) {
+      map.setCounties(null);
+      return;
+    }
+    if (map.counties) return; // They are the same for every file.
+    const { key } = map.data;
+    busy("Getting the county lines…");
+    try {
+      const lines = await ask("counties", request);
+      if (key !== map.data.key) return;
+      if (look.counties) map.setCounties(lines);
+      if (!current()) return;
+      busy("");
+      if (!look.counties) return;
+      if (!lines.length) status.textContent = "There are no US counties on this map.";
+      else if (map.across() > WIDE) status.textContent = "Zoom in to see the county lines.";
+    } catch (error) {
+      if (key !== map.data.key || !current()) return;
+      busy("");
+      problem.textContent = error.message;
+    }
   }
 
   // --- Other times ---
@@ -639,11 +695,13 @@ async function showPreview(place, file, field, winds, guide, current) {
           button.click();
         },
       },
+      arrow("newer", "↖", -1, -1, "Same valid time, newer run"),
       arrow("up", "▲", 0, -1, "Newer run"),
       arrow("left", "◀", -1, 0, "Earlier"),
       now,
       arrow("right", "▶", 1, 0, "Later"),
       arrow("down", "▼", 0, 1, "Older run"),
+      arrow("older", "↘", 1, 1, "Same valid time, older run"),
     );
     box.setAttribute("role", "group");
     box.setAttribute("aria-label", "Lead time and run");
@@ -659,7 +717,7 @@ async function showPreview(place, file, field, winds, guide, current) {
       // Not "disabled", which would take the focus away at the end of the grid.
       button.setAttribute("aria-disabled", String(!next));
       button.title = next
-        ? `${words}: ${down ? `${next.run} UTC` : `F${pad(next.step)}`}`
+        ? `${words}: ${[down && `${next.run} UTC`, right && `F${pad(next.step)}`].filter(Boolean).join(", ")}`
         : `${words}: no other file in the grid`;
       button.setAttribute("aria-label", button.title);
     }

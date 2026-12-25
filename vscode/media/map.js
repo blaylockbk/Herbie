@@ -17,6 +17,9 @@ function bytes(text) {
   return found;
 }
 
+/** Views with more kilometers than this have no lines of states and counties. */
+const WIDE = 15_000;
+
 class HerbieMap {
   /**
    * @param {any} data what maps.interactive() in python/maps.py returns
@@ -25,6 +28,7 @@ class HerbieMap {
   constructor(data, onArea) {
     this.onArea = onArea;
     this.lines = [];
+    /** @type {null | { fine: Path2D, coarse: Path2D, box: number[] }[]} */ this.counties = null;
     /** @type {null | { land: Path2D, lakes: Path2D }} */ this.ground = null;
     this.contours = new Map();
     /** @type {any} */ this.wind = null;
@@ -71,6 +75,7 @@ class HerbieMap {
     );
     if (moved) {
       this.lines = [];
+      this.counties = null;
       this.ground = null;
       this.contours.clear();
       this.wind = null;
@@ -137,6 +142,46 @@ class HerbieMap {
       for (const part of parts) path.addPath(HerbieMap.path(part));
       return { path, width: widths[name], fine: name === "states" };
     });
+    this.draw();
+  }
+
+  /** Kilometers from the left to the right of the view, about. */
+  across() {
+    const [x0, x1, y0, y1] = this.data.box;
+    const kilometers = y1 - y0 > 400 ? 0.001 : 111;
+    const view = this.zoom ? this.canvas.clientWidth / this.zoom : Infinity; // Not shown yet.
+    return Math.min(x1 - x0, view) * kilometers;
+  }
+
+  /** Show the borders of counties, or remove them if there are none. */
+  setCounties(parts) {
+    // There are many, so they are in tiles, and only those in view are drawn.
+    const [x0, x1, y0, y1] = this.data.box;
+    const size = Math.max(x1 - x0, y1 - y0) / 16;
+    const gap = size / 80; // Less than a pixel or two on a map of everything.
+    const tiles = new Map();
+    for (const part of parts ?? []) {
+      const key = `${Math.floor(part[0] / size)} ${Math.floor(part[1] / size)}`;
+      let tile = tiles.get(key);
+      if (!tile) {
+        tile = { fine: new Path2D(), coarse: new Path2D(), box: [Infinity, -Infinity, Infinity, -Infinity] };
+        tiles.set(key, tile);
+      }
+      const { box } = tile;
+      const few = part.slice(0, 2);
+      for (let i = 0; i < part.length; i += 2) {
+        const [x, y] = [part[i], part[i + 1]];
+        box[0] = Math.min(box[0], x);
+        box[1] = Math.max(box[1], x);
+        box[2] = Math.min(box[2], y);
+        box[3] = Math.max(box[3], y);
+        const far = Math.hypot(x - few[few.length - 2], y - few[few.length - 1]) > gap;
+        if (far || i === part.length - 2) few.push(x, y);
+      }
+      tile.fine.addPath(HerbieMap.path(part));
+      tile.coarse.addPath(HerbieMap.path(few));
+    }
+    this.counties = parts && [...tiles.values()];
     this.draw();
   }
 
@@ -290,8 +335,18 @@ class HerbieMap {
     context.lineJoin = "round";
     context.strokeStyle = "#1a1a1a";
     // On a map of the world, the borders of states would hide the colors.
-    const [size, kilometers] = [x1 - x0, y1 - y0 > 400 ? 0.001 : 111];
-    const wide = Math.min(size, width / zoom) * kilometers > 15000;
+    const across = this.across();
+    const wide = across > WIDE;
+    if (this.counties && !wide) {
+      // Thin on a map of the whole country, where they are close together.
+      const far = across > 2500;
+      context.lineWidth = (far ? 0.25 : 0.5) / zoom;
+      const [w, h] = [width / zoom / 2, height / zoom / 2];
+      for (const { fine, coarse, box } of this.counties) {
+        const seen = box[0] < this.x + w && box[1] > this.x - w && box[2] < this.y + h && box[3] > this.y - h;
+        if (seen) context.stroke(far ? coarse : fine);
+      }
+    }
     for (const { path, width: line, fine } of this.lines) {
       if (fine && wide) continue;
       context.lineWidth = line / zoom;

@@ -1,6 +1,7 @@
 **
 !package.json
 !CHANGELOG.md
+!ACKNOWLEDGMENTS.md
 !LICENSE
 !dist/extension.js
 !media/**

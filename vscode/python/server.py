@@ -817,6 +817,7 @@ def figure(p: dict) -> dict:
             box=area["box"] if area and area["key"] == one.key else None,
             overlays=overlays,
             wind=wind,
+            counties=p.get("counties", False),
             cmap=p.get("cmap"),
             vmin=p.get("vmin"),
             vmax=p.get("vmax"),
@@ -840,6 +841,15 @@ def base(p: dict) -> dict:
     one, _, _ = map_of(p)
     with _drawing:
         return maps.base_lines(one.crs, one.box)
+
+
+def counties(p: dict) -> list:
+    """Return the borders of US counties for the interactive map."""
+    import maps
+
+    one, _, _ = map_of(p)
+    with _drawing:
+        return maps.county_lines(one.crs, one.box)
 
 
 def land(p: dict) -> dict:
@@ -1611,6 +1621,7 @@ def main() -> None:
         "figure": figure,
         "values": values,
         "base": base,
+        "counties": counties,
         "land": land,
         "contours": contours,
         "barbs": barbs,

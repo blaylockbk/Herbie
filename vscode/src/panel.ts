@@ -27,7 +27,7 @@ interface BulkResult {
 /** What the page may ask of Herbie. */
 const METHODS = new Set([
   ...["grid", "describe", "check", "inventory"],
-  ...["figure", "values", "base", "land", "contours", "barbs", "colorMaps"],
+  ...["figure", "values", "base", "counties", "land", "contours", "barbs", "colorMaps"],
   ...["bulkPlan", "bulkFields"],
   ...["begin", "plan", "series", "moment", "sounding", "fires", "stop"],
 ]);
