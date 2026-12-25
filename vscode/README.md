@@ -16,8 +16,8 @@ put any variable on a map, and download what you need.
 - **See it on a map.** Zoom and pan any variable, and step through lead times and runs.
 - **See what matters.** Specialized plots show red flag conditions, freezing temperatures,
   flight categories, wind thresholds and more.
-- **Add layers.** Wind barbs of any level, and contours of sea level pressure and 500 mb
-  height.
+- **Add layers.** Wind barbs of any level, contours of sea level pressure and 500 mb height,
+  and labels of highs and lows.
 - **Make figures.** Save a map for a paper or a presentation as PNG, PDF or SVG.
 - **Use your units.** °C or °F, m/s, knots or mph, mm or inches.
 - **Download.** Get one variable or the whole file, or copy the `herbie` command that does it.
@@ -136,8 +136,14 @@ distance stays the same when you zoom, so you see more of them close up. *Densit
 *Opacity* change how many there are and how much they cover. A half barb is 5 knots, a
 full one 10 and a flag 50, in all units.
 
-The contours are downloaded only when you turn them on, from another file of the same run
-if the chosen one does not have them. They are smoothed, by about 20 km for fine models,
+**Highs and lows** marks the centers of high and low sea level pressure with H and L and
+their pressure in hPa. A center is shown if the pressure around it is higher (or lower) on
+every side by at least 1.5 hPa, or 2 hPa on a map of the world. Over high mountains and ice
+sheets, sea level pressure is only an estimate, so centers there mean little. Centers
+at the edge of a regional model can be missing.
+
+The contours, highs and lows are downloaded only when you turn them on, from another file
+of the same run if the chosen one does not have them. The contours are smoothed, by about 20 km for fine models,
 so that mountains and storms do not make them unreadable. A few models, such as the NBM,
 have no such fields.
 

@@ -540,3 +540,77 @@ def test_least_precipitation(unit, least):
     )
     assert (one.units, look.hide_below) == (unit, least)
     assert maps.interactive(one, look)["showsLand"]
+
+
+def pressure(centers, box, crs=maps.PLATE, shape=(300, 400)):
+    """Return a field with highs and lows, each as (lon, lat, hPa, km)."""
+    x = maps.centers(box[0], box[1], shape[1])
+    y = maps.centers(box[2], box[3], shape[0])
+    lon, lat = np.meshgrid(x, y)
+    values = np.full(shape, 1013.0)
+    for east, north, change, size in centers:
+        a, b = np.radians(lat), np.radians(north)
+        turn = np.radians(lon - east)
+        cosine = np.sin(a) * np.sin(b) + np.cos(a) * np.cos(b) * np.cos(turn)
+        far = 6371 * np.arccos(np.clip(cosine, -1, 1))
+        values += change * np.exp(-0.5 * (far / size) ** 2)
+    return maps.Layer(np.ma.array(values * 100), box, crs, "Pa")
+
+
+def test_highs_and_lows():
+    """Both are found at their place, with their pressure, the strongest first."""
+    box = (-120.0, -70.0, 25.0, 55.0)
+    one = pressure([(-105, 40, 20, 400), (-85, 42, -30, 400)], box)
+    found = maps.pressure_centers(one, one.crs, box)
+    assert [center["kind"] for center in found] == ["L", "H"]
+    low, high = found
+    assert (low["x"], low["y"]) == pytest.approx((-85, 42), abs=0.5)
+    assert (high["x"], high["y"]) == pytest.approx((-105, 40), abs=0.5)
+    assert low["value"] == pytest.approx(983, abs=2)
+    assert high["value"] == pytest.approx(1033, abs=2)
+
+
+def test_weak_centers_and_edges_do_not_count():
+    """Noise, a slope, and a center that the map cuts off are not marked."""
+    box = (-120.0, -70.0, 25.0, 55.0)
+    for centers in ([(-95, 40, 1, 300)], [(-120, 40, 25, 500)], []):
+        one = pressure(centers, box)
+        one.values[:] += np.linspace(0, 1000, 400)
+        assert maps.pressure_centers(one, one.crs, box) == []
+
+
+def test_low_near_the_edge():
+    """A low counts if most of its surroundings are on the map."""
+    box = (-120.0, -70.0, 25.0, 55.0)
+    one = pressure([(-95, 52.5, -30, 500)], box)
+    (low,) = maps.pressure_centers(one, one.crs, box)
+    assert (low["kind"], low["y"]) == ("L", pytest.approx(52.5, abs=0.5))
+
+
+def test_two_lows_close_together_are_one():
+    """The deeper one is shown."""
+    box = (-120.0, -70.0, 25.0, 55.0)
+    one = pressure([(-97, 40, -20, 120), (-93, 40, -25, 120)], box)
+    (low,) = [c for c in maps.pressure_centers(one, one.crs, box) if c["kind"] == "L"]
+    assert low["x"] == pytest.approx(-93, abs=0.5)
+
+
+def test_low_at_the_date_line():
+    """A map of the world has no edge in the west and the east."""
+    box = (-180.0, 180.0, -90.0, 90.0)
+    one = pressure([(180, 50, -40, 600)], box, shape=(360, 720))
+    found = [c for c in maps.pressure_centers(one, one.crs, box) if c["kind"] == "L"]
+    assert len(found) == 1
+    assert abs(found[0]["x"]) > 179
+
+
+def test_figure_with_highs_and_lows():
+    """They are drawn, also if the figure only shows a part of the map."""
+    box = (-120.0, -70.0, 25.0, 55.0)
+    one = pressure([(-105, 40, 20, 400), (-85, 42, -30, 400)], box)
+    look = maps.Style("viridis")
+    extra = {"overlays": {"centers": one}, "dpi": 50}
+    plain = maps.figure(one, look, "", dpi=50)["image"]
+    assert maps.figure(one, look, "", **extra)["image"] != plain
+    part = (-110.0, -100.0, 35.0, 45.0)
+    assert maps.figure(one, look, "", box=part, **extra)["image"]

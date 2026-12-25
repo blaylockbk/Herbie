@@ -1163,6 +1163,131 @@ def contour_lines(kind: str, source: Layer, crs: Any, box: Box) -> dict[str, Any
 
 
 # ---------------------------------------------------------------------------
+# Highs and lows
+# ---------------------------------------------------------------------------
+
+CENTER_COLORS = {"H": "#1746b0", "L": "#c8102e"}
+RINGS = (150, 250, 350, 500, 700, 900)
+"""Distances in km at which the pressure is compared with that of a center."""
+APART = 450
+"""Two highs, or two lows, that are closer in km are shown as one."""
+
+
+def pressure_centers(source: Layer, crs: Any, box: Box) -> list[dict[str, Any]]:
+    """
+    Return the highs and lows of the sea level pressure, the strongest first.
+
+    A center counts if there is a circle around it where the pressure is higher
+    everywhere (or lower, for a high) by some hPa. The pressure is smoothed like
+    that of the contours, so that the numbers agree with the lines.
+    """
+    x, y, values, _ = contour_grid("mslp", source, crs, box)
+    grid = values.filled(np.nan)
+    around = _degrees(crs) and box[1] - box[0] > 359
+    needed = 2.0 if (box[1] - box[0]) * kilometers(crs) > 15_000 else 1.5
+    angles = np.radians(np.arange(0, 360, 15))
+    found = []
+    for name, sign in (("H", 1), ("L", -1)):
+        field = sign * grid
+        padded = np.pad(field, 1, constant_values=np.nan)
+        if around:
+            padded[1:-1, 0], padded[1:-1, -1] = field[:, -1], field[:, 0]
+        near = np.lib.stride_tricks.sliding_window_view(padded, (3, 3))
+        rows, columns = np.nonzero(field >= near.max(axis=(2, 3)))
+        if not len(rows):
+            continue
+        top = field[rows, columns]
+        place = PLATE.transform_points(crs, x[columns], y[rows])
+        lon, lat = place[:, 0], place[:, 1]
+        depth = np.zeros(len(top))
+        for ring in RINGS:
+            outer_lon, outer_lat = _circle(lon, lat, ring, angles)
+            points = crs.transform_points(PLATE, outer_lon, outer_lat)
+            px, py = points[..., 0], points[..., 1]
+            if around:
+                px = box[0] + (px - box[0]) % (box[1] - box[0])
+            with np.errstate(invalid="ignore"):
+                i = np.floor((px - box[0]) / (box[1] - box[0]) * len(x))
+                j = np.floor((py - box[2]) / (box[3] - box[2]) * len(y))
+                inside = (i >= 0) & (i < len(x)) & (j >= 0) & (j < len(y))
+            i, j = (np.where(inside, k, 0).astype(int) for k in (i, j))
+            outer = np.where(inside, field[j, i], np.nan)
+            # Near the edge of the map a part of the circle is not known.
+            known = np.isfinite(outer)
+            drop = top - np.where(known, outer, -np.inf).max(axis=1)
+            enough = known.mean(axis=1) >= 2 / 3
+            depth = np.where(enough, np.maximum(depth, drop), depth)
+        kept: list[int] = []
+        for n in np.argsort(-top):
+            if depth[n] < needed:
+                continue
+            if all(_distance(lon[n], lat[n], lon[k], lat[k]) > APART for k in kept):
+                kept.append(n)
+        found += [
+            {
+                "kind": name,
+                "x": float(x[columns[n]]),
+                "y": float(y[rows[n]]),
+                "value": round(float(sign * top[n])),
+                "depth": round(float(depth[n]), 1),
+            }
+            for n in kept
+        ]
+    return sorted(found, key=lambda center: -center["depth"])
+
+
+def _circle(lon: Any, lat: Any, ring: float, angles: Any) -> tuple[Any, Any]:
+    """Return the points at a distance in km around each place, on a sphere."""
+    far = ring / 6371
+    north, east = np.radians(lat)[:, None], np.radians(lon)[:, None]
+    up = np.sin(north) * np.cos(far) + np.cos(north) * np.sin(far) * np.cos(angles)
+    side = np.sin(angles) * np.sin(far) * np.cos(north)
+    turn = np.arctan2(side, np.cos(far) - np.sin(north) * up)
+    return np.degrees(east + turn), np.degrees(np.arcsin(np.clip(up, -1, 1)))
+
+
+def _distance(lon1: float, lat1: float, lon2: float, lat2: float) -> float:
+    """Return the distance of two places in km."""
+    a, b = np.radians(lat1), np.radians(lat2)
+    turn = np.radians(lon2 - lon1)
+    cosine = np.sin(a) * np.sin(b) + np.cos(a) * np.cos(b) * np.cos(turn)
+    return float(6371 * np.arccos(np.clip(cosine, -1, 1)))
+
+
+def _draw_centers(ax: Any, centers: list[dict[str, Any]], box: Box, dots: float) -> int:
+    """Write H and L with the pressure below, and return how many there are."""
+    width, height = (box[1] - box[0]), (box[3] - box[2])
+    taken: list[tuple[float, float]] = []
+    for center in centers:
+        across = (center["x"] - box[0]) / width
+        up = (center["y"] - box[2]) / height
+        if not (0.015 < across < 0.985 and 0.03 < up < 0.985):
+            continue
+        spot = across * dots, up * dots * height / width
+        if any(abs(spot[0] - a) < 26 and abs(spot[1] - b) < 28 for a, b in taken):
+            continue
+        taken.append(spot)
+        for text, size, down in (
+            (center["kind"], 17, 0),
+            (str(center["value"]), 8, 13),
+        ):
+            ax.annotate(
+                text,
+                (center["x"], center["y"]),
+                (0, -down),
+                textcoords="offset points",
+                ha="center",
+                va="center",
+                fontsize=size,
+                fontweight="bold",
+                color=CENTER_COLORS[center["kind"]],
+                path_effects=[withStroke(linewidth=2.5, foreground="white")],
+                zorder=6,
+            )
+    return len(taken)
+
+
+# ---------------------------------------------------------------------------
 # Results
 # ---------------------------------------------------------------------------
 
@@ -1419,6 +1544,12 @@ def figure(
 
     notes = []
     for kind, source in (overlays or {}).items():
+        if kind == "centers":
+            # Those of the whole map, so that a part of it shows the same ones.
+            centers = pressure_centers(source, one.crs, one.box)
+            _draw_centers(ax, centers, box, width * 72)
+            notes.append("H, L: sea level pressure in hPa")
+            continue
         kind_of = CONTOURS[kind]
         x, y, z, levels = contour_grid(kind, source, one.crs, box)
         if not len(levels):

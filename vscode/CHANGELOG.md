@@ -11,6 +11,7 @@ First version.
 - Wind speed and direction from U and V
 - Specialized plots, such as red flag conditions, freezing temperature and flight categories
 - Contours of sea level pressure and 500 mb height
+- Labels of highs and lows
 - Gray land below precipitation, reflectivity and other fields with empty areas
 - Buttons on the map to step through lead times and runs
 - Wind barbs with adjustable density and opacity

@@ -399,6 +399,32 @@ class HerbieMap {
     }
   }
 
+  /** Write the highs and lows, the strongest first, and return the places they take. */
+  paintCenters(context) {
+    const { clientWidth: width, clientHeight: height } = this.canvas;
+    const { centers, colors } = this.contours.get("centers") ?? { centers: [] };
+    const taken = [];
+    context.save();
+    for (const { kind, x, y, value } of centers) {
+      const px = width / 2 + (x - this.x) * this.zoom;
+      const py = height / 2 - (y - this.y) * this.zoom;
+      if (px < 14 || px > width - 14 || py < 12 || py > height - 24) continue;
+      if (taken.some(([qx, qy]) => Math.abs(px - qx) < 36 && Math.abs(py - qy) < 38)) continue;
+      taken.push([px, py], [px, py + 17]);
+      context.fillStyle = colors[kind];
+      context.lineWidth = 4;
+      context.font = "bold 24px sans-serif";
+      context.strokeText(kind, px, py);
+      context.fillText(kind, px, py);
+      context.lineWidth = 3;
+      context.font = "bold 12px sans-serif";
+      context.strokeText(String(value), px, py + 18);
+      context.fillText(String(value), px, py + 18);
+    }
+    context.restore();
+    return taken;
+  }
+
   paintLabels(context) {
     const { clientWidth: width, clientHeight: height } = this.canvas;
     context.font = "11px sans-serif";
@@ -406,7 +432,7 @@ class HerbieMap {
     context.textBaseline = "middle";
     context.lineWidth = 3;
     context.strokeStyle = "#ffffffd0";
-    const taken = [];
+    const taken = this.paintCenters(context);
     for (const { lines, color } of this.contours.values()) {
       context.fillStyle = color;
       for (const { level, points } of lines) {

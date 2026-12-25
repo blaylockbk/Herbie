@@ -623,7 +623,7 @@ def find_overlay(p: dict, kind: str, near: dict) -> tuple[dict, dict]:
         )
         if found:
             return choice, found[0]
-    label = {"mslp": "sea level pressure", "z500": "500 mb height"}[kind]
+    label = "500 mb height" if kind == "z500" else "sea level pressure"
     raise ValueError(f"{p['model']} has no {label} for this run and lead time.")
 
 
@@ -727,11 +727,17 @@ def land(p: dict) -> dict:
 
 
 def contours(p: dict) -> dict:
-    """Return contour lines for the interactive map."""
+    """Return contour lines, or highs and lows, for the interactive map."""
     import maps
 
     one, _, _ = map_of(p)
     source = _layers.get(*find_overlay(p, p["kind"], p["field"]))
+    if p["kind"] == "centers":
+        return {
+            "lines": [],
+            "colors": maps.CENTER_COLORS,
+            "centers": maps.pressure_centers(source, one.crs, one.box),
+        }
     return maps.contour_lines(p["kind"], source, one.crs, one.box)
 
 

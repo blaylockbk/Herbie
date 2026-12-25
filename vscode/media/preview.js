@@ -3,7 +3,11 @@
 // The preview of one field: a finished figure, or an interactive map.
 "use strict";
 
-const OVERLAYS = { mslp: "Sea level pressure", z500: "500 mb height" };
+const OVERLAYS = {
+  mslp: "Sea level pressure",
+  z500: "500 mb height",
+  centers: "Highs and lows",
+};
 
 /** What the user chose. It stays for the next field and the next file. */
 const look = {
@@ -217,7 +221,7 @@ async function showPreview(place, file, field, winds, guide, current) {
       el("label", { className: "check" }, reverse, "Reverse"),
       limit("vmin", "Lowest color"),
       limit("vmax", "Highest color"),
-      el("div", { className: "checks" }, el("span", { className: "dim" }, "Contours"), ...boxes),
+      el("div", { className: "checks" }, el("span", { className: "dim" }, "Overlays"), ...boxes),
       ...(winds.length ? [labeled("Wind barbs", levels), ...barbStyle] : []),
     ),
     el("div", { className: "buttons" }, select, useView, whole, save),
