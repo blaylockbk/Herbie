@@ -23,8 +23,6 @@ uv run ty check src/herbie/v2 src/_herbie_cli
 
 CI runs the same checks. The v1 tests (`tests/test_*.py`) download large files and take long; run them if you changed v1.
 
-`herbie.toml` in the root of the repository is read by every command that you start there. It changes the defaults of `GFS`. Tests ignore it.
-
 ## Where things are
 
 | Path | What it is |
