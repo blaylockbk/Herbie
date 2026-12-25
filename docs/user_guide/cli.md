@@ -75,6 +75,49 @@ herbie inventory -m rrfs --latest --product 2dfld --domain ak
 
 A few models are not in Herbie v2 yet. The command passes those on to the older tool and says so.
 
+### Ranges of lead times and dates
+
+`-f` and `-d` take lists. For a range, let your shell write the list:
+
+`````{tab-set}
+
+````{tab-item} Bash
+```bash
+# Every hour from 0 to 6, and every third hour from 0 to 18
+herbie data -m hrrr -d 2026-12-20 -f {0..6}
+herbie data -m hrrr -d 2026-12-20 -f {0..18..3}
+
+# Four days, and four runs of one day
+herbie data -m hrrr -d 2026-12-{20..23} -f 1
+herbie data -m hrrr -d 2026-12-20T{00..18..6}:00 -f 1
+
+# Days in two months
+herbie data -m hrrr -d 2026-11-{29..30} 2026-12-{01..02} -f 1
+```
+
+These also work in Zsh. The Bash that comes with macOS is too old for steps such as `{0..18..3}`; use `$(seq 0 3 18)` there.
+````
+
+````{tab-item} PowerShell
+```powershell
+# Every hour from 0 to 6, and every third hour from 0 to 18
+herbie data -m hrrr -d 2026-12-20 -f (0..6)
+herbie data -m hrrr -d 2026-12-20 -f (0..6 | % { $_ * 3 })
+
+# Four days, and four runs of one day
+herbie data -m hrrr -d (20..23 | % { "2026-12-$_" }) -f 1
+herbie data -m hrrr -d (0..3 | % { "2026-12-20T{0:00}:00" -f ($_ * 6) }) -f 1
+
+# Days in two months
+$days = 0..3 | % { (Get-Date 2026-11-29).AddDays($_).ToString("yyyy-MM-dd") }
+herbie data -m hrrr -d $days -f 1
+```
+````
+
+`````
+
+With several dates and lead times, you get every combination.
+
 ## Choosing fields
 
 `inventory` and `download` accept two kinds of filters. A field must match all of them.
