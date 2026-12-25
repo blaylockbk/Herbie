@@ -79,6 +79,12 @@ if TYPE_CHECKING:
 _NOT_CHECKED = _http.Check("unknown", detail="not checked")
 
 
+def clock(time: datetime, beside: datetime | None = None) -> str:
+    """Write a time with only the parts that say something."""
+    date = "" if beside and beside.date() == time.date() else "%Y-%m-%d "
+    return f"{time:{date}%H:%M{':%S' if time.second else ''}}"
+
+
 def spans(steps: Sequence[int]) -> str:
     """Write ``[0, 1, 2, 3, 6, 9]`` as ``0–3, 6–9 every 3``."""
     parts = []
@@ -199,17 +205,25 @@ class HerbieModel(ABC):
                 f"step={self.step} is not possible."
             )
 
-        self._all_sources: dict[str, Source] = dict(self._build_sources())
+        self.priority: list[str] = []
+        self._set_sources()
         self.priority = self._check_priority(priority, settings["priority"])
-        self.SOURCES: dict[str, Source] = {
-            name: self._all_sources[name] for name in self.priority
-        }
+        self._set_sources()
 
         # What has been learned so far. Only files that were found are kept, so
         # asking again later can discover data that was published meanwhile.
         self._checks: dict[str, _http.Check] = {}
         self._grib: tuple[str, str] | None = None
         self._index: tuple[str, str] | None = None
+
+    file_time: datetime | None = None
+    """The time in the file name, if it differs from ``date`` and is known."""
+
+    def _set_sources(self) -> None:
+        self._all_sources: dict[str, Source] = dict(self._build_sources())
+        self.SOURCES: dict[str, Source] = {
+            name: self._all_sources[name] for name in self.priority
+        }
 
     @property
     def valid_date(self) -> datetime:
@@ -601,7 +615,9 @@ class HerbieModel(ABC):
         """
         main = next(iter(self._all_sources.values()))
         # Windows does not allow a colon, which a few archives have in their names.
-        path = self.save_dir / urlparse(main.url).path.strip("/").replace(":", "-")
+        name = urlparse(main.url).path.strip("/").replace(":", "-")
+        # Compressed files are unpacked while they are downloaded.
+        path = self.save_dir / name.removesuffix(".gz")
         if isinstance(main, DirectorySource):
             # The source is a folder of one-field files, joined into one file.
             path /= f"{self.MODEL_NAME}.{self.date:%Y%m%d%H}.f{self.step:03d}.grib2"
@@ -615,6 +631,19 @@ class HerbieModel(ABC):
         return full.with_name(f"{full.name}__subset-{search_key(search)}")
 
     # ── Looking for files ──────────────────────────────────────────────────
+
+    def _locate(self) -> None:
+        """
+        Find out the name of the file, if the date is not enough to know it.
+
+        It is called before anything is looked up, so it must do nothing once the
+        name is known. See ``_listing.py`` for the models that need it.
+        """
+
+    @property
+    def _is_located(self) -> bool:
+        """False if the addresses are a guess until the servers are asked."""
+        return True
 
     @property
     def _has_index(self) -> bool:
@@ -636,12 +665,13 @@ class HerbieModel(ABC):
 
     def _find_grib(self) -> tuple[str, str] | None:
         """Return ``(source, url or path)`` of the first file that exists."""
+        self._locate()
         if self._grib is None:
             if self.local_path.is_file() and not self.overwrite:
                 self._grib = ("local", str(self.local_path))
             else:
                 for name, source in self.SOURCES.items():
-                    if self._check(source.url):
+                    if self._known(source.url).exists or self._check(source.url):
                         self._grib = (name, source.url)
                         break
         return self._grib
@@ -670,6 +700,7 @@ class HerbieModel(ABC):
 
     def _find_index(self) -> tuple[str, str] | None:
         """Return ``(source, url or path)`` of the first index that exists."""
+        self._locate()
         if self._index is None:
             if local := self._local_index():
                 self._index = ("local", str(local))
@@ -742,6 +773,7 @@ class HerbieModel(ABC):
         >>> HRRR("2025-01-01").resolve("all").status()
         >>> H.resolve("nomads")  # switch to another source
         """
+        self._locate()
         if not sources:
             self._find_grib()
             self._find_index()
@@ -783,6 +815,7 @@ class HerbieModel(ABC):
     @functools.cached_property
     def _index_df(self) -> pl.DataFrame:
         """The full inventory, read once."""
+        self._locate()
         folders = [s for s in self.SOURCES.values() if isinstance(s, DirectorySource)]
         if folders:
             return self._read_folders(folders)
@@ -1038,6 +1071,7 @@ class HerbieModel(ABC):
                 f"Source {source!r} not found. Available: {list(self.SOURCES)}"
             )
 
+        self._locate()
         dest = self._subset_path(search)
         if dest.is_file() and not overwrite:
             if verbose:
@@ -1097,7 +1131,9 @@ class HerbieModel(ABC):
         if self.grib_source == "local":
             self._grib = None
         for name, item in self.SOURCES.items():
-            if self._grib is None and self._check(item.url):
+            if self._grib is None and (
+                self._known(item.url).exists or self._check(item.url)
+            ):
                 self._grib = (name, item.url)
         if self._grib is None:
             raise self._not_found("GRIB file", [s.url for s in self.SOURCES.values()])
@@ -1159,6 +1195,7 @@ class HerbieModel(ABC):
         if isinstance(first, ZarrSource):
             return _xarray.open_zarr(first)
 
+        self._locate()
         local = self._subset_path(search)
         existed = local.is_file()
         if overwrite or not existed:
@@ -1190,9 +1227,12 @@ class HerbieModel(ABC):
         """Return a short description of the object."""
         params = "".join(f", {k}={v!r}" for k, v in self.params.items())
         source = f", source={self.grib_source!r}" if self.grib_source else ""
+        file = ""
+        if self.file_time not in (None, self.date):
+            file = f", file={clock(self.file_time, self.date)}"
         return (
-            f"{self.MODEL_NAME}({self.date:%Y-%m-%d %H:%M UTC}, "
-            f"F{self.step:02d}{params}{source})"
+            f"{self.MODEL_NAME}({clock(self.date)} UTC, "
+            f"F{self.step:02d}{params}{file}{source})"
         )
 
     def __rich__(self) -> Panel:

@@ -15,6 +15,7 @@ from typing import TYPE_CHECKING
 
 from herbie.v2._contents import format_size, plural
 from herbie.v2._display import (
+    LOOKED_UP,
     SYMBOLS,
     WORDS,
     CollectionView,
@@ -209,7 +210,7 @@ def _sources(item: ModelView) -> str:
                 f"<b>{name}</b> (in use)" if source.active else name,
                 escape(WORDS[source.state]),
                 format_size(source.size),
-                _link(source.kind, source.url),
+                _link(source.kind, source.url) if source.url else LOOKED_UP,
                 " ".join(indexes) or "none",
             ]
         )

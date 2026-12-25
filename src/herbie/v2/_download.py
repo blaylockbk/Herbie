@@ -11,6 +11,7 @@ from __future__ import annotations
 import os
 import time
 import uuid
+import zlib
 from collections.abc import Sequence
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
@@ -61,7 +62,9 @@ class ByteRange:
 def download_file(
     url: str, dest: Path, *, max_workers: int = 5, verbose: bool = True
 ) -> Path:
-    """Download a complete remote file to *dest*."""
+    """Download a complete remote file to *dest*, and unpack it if it is gzipped."""
+    if _http.is_packed(url):
+        return _stream(url, dest, verbose=verbose)
     info = _http.check(url)
     if info.size and info.ranges:
         whole = ByteRange(url, 0, info.size - 1)
@@ -182,7 +185,7 @@ def _write(
 
 
 def _stream(url: str, dest: Path, *, verbose: bool) -> Path:
-    """Download a file from a server without partial downloads."""
+    """Download a file in one piece, and unpack it if it is gzipped."""
     started = time.monotonic()
     part = _part_path(dest)
     problem = ""
@@ -196,16 +199,23 @@ def _stream(url: str, dest: Path, *, verbose: bool) -> Path:
                 _http.raise_for_status(response, url)
                 expected = int(response.headers.get("Content-Length", 0)) or None
                 task = progress.add_task(dest.name, total=expected)
+                unpacker = zlib.decompressobj(31) if _http.is_packed(url) else None
+                received = 0
                 try:
                     for chunk in response.iter_content(CHUNK):
-                        file.write(chunk)
+                        received += len(chunk)
+                        file.write(unpacker.decompress(chunk) if unpacker else chunk)
                         progress.advance(task, len(chunk))
                 except _http.RETRY_ERRORS as error:
                     problem = type(error).__name__
+                except zlib.error as error:
+                    raise DownloadError(f"{url} is damaged: {error}") from None
                 else:
-                    if expected in (None, file.tell()):
+                    whole = unpacker is None or unpacker.eof
+                    if expected in (None, received) and whole:
                         break
-                    problem = f"got {file.tell():,} of {expected:,} bytes"
+                    size = "all" if expected is None else f"{expected:,}"
+                    problem = f"got {received:,} of {size} bytes"
             _http.pause(attempt)
         else:
             raise SourceUnavailableError(
@@ -244,6 +254,8 @@ def _with_end(item: ByteRange) -> ByteRange:
 def _split(item: ByteRange, offset: int) -> list[tuple[ByteRange, int]]:
     """Cut a long range into pieces, each with its place in the output."""
     assert item.end is not None
+    if _http.is_packed(item.source):
+        return [(item, offset)]
     return [
         (
             ByteRange(item.source, start, min(start + PIECE - 1, item.end)),
@@ -271,6 +283,15 @@ def _fetch(
                     left -= len(chunk)
             if left:
                 raise DownloadError(f"{item.source} is shorter than its index says.")
+            return
+
+        if _http.is_packed(item.source):
+            # The range is that of the unpacked file, which must be read in full.
+            data = _http.get_unpacked(item.source)[item.start : item.end + 1]
+            if len(data) != item.length:
+                raise DownloadError(f"{item.source} is shorter than its index says.")
+            out.write(data)
+            progress.advance(task, len(data))
             return
 
         done, problem = 0, ""

@@ -67,9 +67,22 @@
 | `NBM` | NOAA National Blend of Models | 7 products | NOMADS, AWS | Since 2020-05 |
 | `NBMQMD` | NOAA National Blend of Models, QMD | 6 products | NOMADS, AWS | Archive |
 | `LAMP` | Localized Aviation MOS Program | 8 products, `domain`, `variable`, `minute` | NOMADS | Last few days |
+| `NDFD` | National Digital Forecast Database | 72 products, `domain`, `period`, `grid` | AWS | Since 2020-04 |
 | `DAFS` | Domestic Aviation Forecast System: turbulence and icing | 2 products, `domain` | NOMADS | Last few days |
 | `SPCPost` | Thunder and severe weather guidance of the SPC | 14 products | NOMADS | Last few days |
 | `UVI` | Global forecast of the UV index | 4 products | NOMADS | Last few days |
+
+**Gridded observations**
+
+| Class | Model | Options | Sources | Runs |
+|---|---|---|---|---|
+| `MRMS` | Multi-Radar/Multi-Sensor observations | 145 products, `level`, `domain` | AWS, NCEP | Since 2020-10 |
+| `StageIV` | Stage IV precipitation analysis | 3 products, `domain` | NOMADS | Last few days |
+| `CCPA` | Climatology-Calibrated Precipitation Analysis | 3 products, `grid` | NOMADS | Last few days |
+| `NSST` | Sea surface temperature analysis | 3 products | NOMADS | Last few days |
+| `SeaIce` | Sea ice concentration analysis | 7 products | NOMADS | Last few days |
+| `CIP` | Current Icing Product |  | NOMADS | Last few days |
+| `GTGN` | Graphical Turbulence Guidance Nowcast |  | NOMADS | Last few days |
 
 **Canada**
 

@@ -8,7 +8,8 @@ missing.
 
 from herbie.v2.models.ai import AIGEFS, AIGFS, HGEFS, FourCastNetGFS, GraphCastGFS
 from herbie.v2.models.airquality import AQM, Dust, Smoke
-from herbie.v2.models.aviation import DAFS
+from herbie.v2.models.analyses import CCPA, NSST, SeaIce, StageIV
+from herbie.v2.models.aviation import CIP, DAFS, GTGN
 from herbie.v2.models.canada import GDPS, HRDPS, RDPS
 from herbie.v2.models.cfs import CFS
 from herbie.v2.models.ecmwf import AIFS, IFS
@@ -20,10 +21,12 @@ from herbie.v2.models.hrrr import HRRR, HRRRAK
 from herbie.v2.models.hurricane import HAFSA, HAFSB, HWRF
 from herbie.v2.models.lamp import LAMP
 from herbie.v2.models.land import NLDAS
+from herbie.v2.models.mrms import MRMS
 from herbie.v2.models.naefs import CMCE, FENS, GEFS_BC, NAEFS
 from herbie.v2.models.nam import NAM
 from herbie.v2.models.navy import NAVGEM, NAVGEM_GODAE
 from herbie.v2.models.nbm import NBM, NBMQMD
+from herbie.v2.models.ndfd import NDFD
 from herbie.v2.models.ocean import RTOFS
 from herbie.v2.models.rap import RAP, RAPHistorical
 from herbie.v2.models.reanalysis import CORe
@@ -39,7 +42,9 @@ __all__ = [
     "AIGEFS",
     "AIGFS",
     "AQM",
+    "CCPA",
     "CFS",
+    "CIP",
     "CMCE",
     "DAFS",
     "ETSS",
@@ -51,6 +56,7 @@ __all__ = [
     "GEFS_BC",
     "GFS",
     "GLWU",
+    "GTGN",
     "HAFSA",
     "HAFSB",
     "HGEFS",
@@ -62,13 +68,16 @@ __all__ = [
     "HWRF",
     "IFS",
     "LAMP",
+    "MRMS",
     "NAEFS",
     "NAM",
     "NAVGEM",
     "NAVGEM_GODAE",
     "NBM",
     "NBMQMD",
+    "NDFD",
     "NLDAS",
+    "NSST",
     "NWPS",
     "PETSS",
     "RAP",
@@ -95,5 +104,7 @@ __all__ = [
     "RAPHistorical",
     "RRFSFireWx",
     "SPCPost",
+    "SeaIce",
     "Smoke",
+    "StageIV",
 ]

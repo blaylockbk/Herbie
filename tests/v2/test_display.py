@@ -261,7 +261,7 @@ def test_every_model_can_be_shown(name, capsys):
     assert model.MODEL_NAME in page.text
     assert "Not checked yet" in page.text
     for source in model.SOURCES.values():
-        assert ("href", source.url) in page.attributes
+        assert (("href", source.url) in page.attributes) is model._is_located
 
     # Every option can be seen, with all that it can be set to.
     options = {o.name: o for o in (*view(model).options, *view(model).common)}

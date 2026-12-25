@@ -335,6 +335,9 @@ def _save(args: argparse.Namespace) -> int:
 
 def _sources(args: argparse.Namespace) -> int:
     for model in _objects(args):
+        model._locate()
+        if not model._is_located:
+            raise model._not_found("GRIB file", [])
         urls = {name: source.url for name, source in model.SOURCES.items()}
         print(json.dumps(urls, indent=2))
     return 0

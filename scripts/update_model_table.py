@@ -23,8 +23,9 @@ FAMILIES = {
     "AI models": "AIGFS AIGEFS HGEFS GraphCastGFS FourCastNetGFS",
     "Regional": "HRRR HRRRAK RRFS RRFSFireWx REFS RAP RAPHistorical NAM HIRESW HREF",
     "Analyses, blends and guidance": (
-        "RTMA RTMA_AK RTMA_RU URMA CORe NLDAS NBM NBMQMD LAMP DAFS SPCPost UVI"
+        "RTMA RTMA_AK RTMA_RU URMA CORe NLDAS NBM NBMQMD LAMP NDFD DAFS SPCPost UVI"
     ),
+    "Gridded observations": "MRMS StageIV CCPA NSST SeaIce CIP GTGN",
     "Canada": "GDPS RDPS HRDPS",
     "Hurricanes": "HAFSA HAFSB HWRF",
     "Air quality": "AQM Smoke Dust",
@@ -36,6 +37,7 @@ SOURCES = {
     "google": "Google",
     "azure": "Azure",
     "nomads": "NOMADS",
+    "ncep": "NCEP",
     "ecmwf": "ECMWF",
     "msc": "MSC Datamart",
     "ncei": "NCEI",

@@ -25,7 +25,7 @@ from rich.panel import Panel
 from rich.table import Table
 from rich.text import Text
 
-from herbie.v2._base import spans
+from herbie.v2._base import clock, spans
 from herbie.v2._console import console
 from herbie.v2._contents import Contents, format_size, plural
 from herbie.v2._inventory import read_index
@@ -60,6 +60,7 @@ _COLOURS: dict[State, str] = {
     "unchecked": "dim",
 }
 
+LOOKED_UP = "looked up when it is needed"
 
 # ---------------------------------------------------------------------------
 # One file
@@ -73,6 +74,7 @@ class SourceView:
     name: str
     kind: str
     url: str
+    """Empty if the name of the file is not known yet."""
     state: State
     size: int | None
     indexes: tuple[tuple[str, str, State], ...]
@@ -163,7 +165,7 @@ def _source_view(model: HerbieModel, name: str) -> SourceView:
     return SourceView(
         name=name,
         kind=kind,
-        url=source.url,
+        url=source.url if model._is_located else "",
         state=state,
         size=model._known(source.url).size,
         indexes=tuple(indexes),
@@ -270,6 +272,8 @@ def _common_options(model: HerbieModel) -> tuple[OptionView, ...]:
 
 def _schedule(model: HerbieModel) -> tuple[tuple[str, str], ...]:
     rows = [("Runs", model.run_times.removeprefix("at "))]
+    if model.file_time is not None:
+        rows.insert(0, ("This file", f"{clock(model.file_time)} UTC"))
     if model.steps == [0]:
         rows.append(("Lead times", "none, this is an analysis"))
     elif model.steps:
@@ -308,7 +312,7 @@ def _known_inventory(model: HerbieModel) -> pl.DataFrame | None:
 
 def _constructor(model: HerbieModel) -> str:
     """Return the code that makes this object."""
-    parts = [f'"{model.date:%Y-%m-%d %H:%M}"']
+    parts = [f'"{clock(model.date)}"']
     if model.steps != [0]:
         parts.append(f"step={model.step}")
     parts += [
@@ -578,7 +582,9 @@ def print_status(model: HerbieModel) -> None:
 
     table = _simple_table("Sources", "Source", "", "Size", "Address")
     for source in item.sources:
-        address = Text(source.url, style=f"link {source.url}")
+        address = Text(LOOKED_UP, "dim")
+        if source.url:
+            address = Text(source.url, style=f"link {source.url}")
         for ending, url, state in source.indexes:
             if state != "missing":
                 address.append(f" {ending}", style=f"cyan link {url}")

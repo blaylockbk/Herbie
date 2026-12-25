@@ -371,8 +371,8 @@ ndfd	wx	Weather, as a number for each text in the file	1
 ndfd	ppi	Probability of precipitation in one hour	%
 ndfd	minrh	Minimum relative humidity	%
 ndfd	conhazo	Severe thunderstorm outlook category	1
-ndfd	critfireo	Critical fire weather outlook	%
-ndfd	dryfireo	Dry thunderstorm outlook	%
+ndfd	critfireo	Probability of critical fire weather	%
+ndfd	dryfireo	Probability of dry thunderstorms	%
 ndfd	heatrisk	HeatRisk category	1
 ndfd	iceaccum	Ice accumulation	kg m-2
 ndfd	ptornado	Probability of tornadoes	%
