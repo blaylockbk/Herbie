@@ -130,7 +130,7 @@ class CFS(HerbieModel):
         Kind of file, for ``'6_hourly'`` and ``'monthly_means'``. ``'ocnh'``
         only exists as monthly means.
     variable : str, default 'tmp2m'
-        Name of the variable, for ``'time_series'``; ``herbie models cfs``
+        Name of the variable, for ``'time_series'``; ``herbie list cfs``
         lists them.
     month : int, default 1
         For ``'monthly_means'``: 1 is the month of the run, 2 the next one.

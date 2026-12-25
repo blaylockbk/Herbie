@@ -48,8 +48,9 @@ Examples:
   herbie download -m hrrr -d 2026-12-23 -f 1 3 6 --subset ":TMP:2 m" \\
       --combine temperature.grib2
 
-  # Options of the model itself
-  herbie models gefs
+  # All models, and the options of one model
+  herbie list
+  herbie list gefs
   herbie download -m gefs -d 2026-12-23 --member 5 --where variable=TMP
 """
 
@@ -93,7 +94,7 @@ def _parser() -> argparse.ArgumentParser:
         "-m",
         "--model",
         default="hrrr",
-        help="model name, in any letter case; see 'herbie models' (default: hrrr)",
+        help="model name, in any letter case; see 'herbie list' (default: hrrr)",
     )
     shared.add_argument("--product", help="which file of the model (default: its own)")
     shared.add_argument(
@@ -146,7 +147,7 @@ def _parser() -> argparse.ArgumentParser:
             description=text + ".",
             parents=parents,
             epilog="The model's own options, such as --member, can be added too; "
-            "'herbie models NAME' lists them."
+            "'herbie list NAME' shows them."
             if parents
             else None,
         )
@@ -180,7 +181,7 @@ def _parser() -> argparse.ArgumentParser:
     )
     add("sources", "Print every possible address as JSON", _sources, shared)
     add("status", "Check every source and show which has the file", _status, shared)
-    models = add("models", "List the models, or the options of one model", _models)
+    models = add("list", "List the models, or the options of one model", _list)
     models.add_argument("name", nargs="?", help="model name")
     text = "Show the versions of Herbie and the packages it can use"
     add("show-versions", text, _show_versions)
@@ -354,7 +355,7 @@ def _status(args: argparse.Namespace) -> int:
     return int(missing)
 
 
-def _models(args: argparse.Namespace) -> int:
+def _list(args: argparse.Namespace) -> int:
     out = Console()
     if args.name is None:
         table = Table(box=box.SIMPLE_HEAD)

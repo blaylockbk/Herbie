@@ -164,14 +164,14 @@ def test_sources_is_json(command):
     assert list(json.loads(out)) == ["main", "backup"]
 
 
-def test_status_and_models(command, ncep_file):
+def test_status_and_list(command, ncep_file):
     """Both are meant for reading, and are on stdout."""
     code, out, _ = command("status", *RUN)
     assert code == 0
     assert "backup" in out
-    assert "HRRR" in command("models")[1]
-    assert "spread" in command("models", "gefs")[1]
-    assert command("models", "nothing")[0] == 2
+    assert "HRRR" in command("list")[1]
+    assert "spread" in command("list", "gefs")[1]
+    assert command("list", "nothing")[0] == 2
 
 
 def test_model_options_and_old_names():

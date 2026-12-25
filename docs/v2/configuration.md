@@ -70,7 +70,7 @@ member = "avg"
 save_dir = "/big-disk/ensembles"
 ```
 
-`herbie models rtma` lists the options of a model and their values. A value that is not possible is ignored with a warning.
+`herbie list rtma` lists the options of a model and their values. A value that is not possible is ignored with a warning.
 
 ## In code
 

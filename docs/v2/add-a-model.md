@@ -85,7 +85,7 @@ Each entry of `PARAMS` is an argument of the class.
 | `default` | The value if the user gives none |
 | `valid` | All possible values. Without it, everything is accepted |
 | `aliases` | Other names for a value |
-| `descriptions` | What each value means, for the notebook view and `herbie models` |
+| `descriptions` | What each value means, for the notebook view and `herbie list` |
 | `help` | What the option is for |
 
 Override `_validate_params()` if some combinations of options are not possible.

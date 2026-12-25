@@ -74,7 +74,7 @@ uv run python scripts/benchmark_v1_v2.py
 
 ## Supported Models
 
-Herbie v2 has a class for each of these 69 models and products. `herbie models` lists them in a terminal, and `herbie models gefs` shows every option of one model.
+Herbie v2 has a class for each of these 69 models and products. `herbie list` shows them in a terminal, and `herbie list gefs` shows every option of one model.
 
 *Runs* are the dates that can be downloaded. NOMADS and the MSC Datamart delete files after a few days; the cloud archives keep them.
 
@@ -356,7 +356,7 @@ See [Zarr stores](example_zarr.ipynb).
 
 ## Command Line
 
-The `herbie` command uses v2 when the `[v2]` extra is installed. All v1 options still work. New are `herbie status`, `herbie models` and `herbie show-versions`, filters on columns, and joining many files into one. See [the page about the command](../user_guide/cli.md).
+The `herbie` command uses v2 when the `[v2]` extra is installed. All v1 options still work. New are `herbie status`, `herbie list` and `herbie show-versions`, filters on columns, and joining many files into one. See [the page about the command](../user_guide/cli.md).
 
 ## Behavior That Changed
 

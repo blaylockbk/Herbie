@@ -27,7 +27,7 @@ class NAM(HerbieModel):
     step : int, default 0
         Forecast lead time in hours (0–84, or 0–60 for the nests).
     product : str, default 'conusnest.hiresf'
-        Output domain and type.  Key options (``herbie models nam`` lists all):
+        Output domain and type.  Key options (``herbie list nam`` lists all):
 
         ``'conusnest.hiresf'``    CONUS 5-km.
         ``'firewxnest.hiresf'``   Fire Weather 1.33-km.

@@ -27,7 +27,7 @@ The command uses the Herbie v2 API. Without the `[v2]` extra, the older command 
 | `download`  | Download a file or part of it                           |
 | `sources`   | Print every possible address as JSON                    |
 | `status`    | Check every source and show which has the file          |
-| `models`    | List the models, or the options of one model            |
+| `list`      | List the models, or the options of one model            |
 | `plot`      | Not available yet                                       |
 
 `herbie --help` and `herbie COMMAND --help` show all options.
@@ -66,7 +66,7 @@ herbie data -m hrrr -d 2023-03-15 -f 0 -p google
 
 Dates start with the year: `2023031512`, `2023-03-15`, `2023-03-15T12:00` or `"2023-03-15 12:00"`. Times are UTC.
 
-`herbie models` lists all models. `herbie models gefs` lists the options of one model, which you can use like any other option:
+`herbie list` shows all models. `herbie list gefs` shows the options of one model, which you can use like any other option:
 
 ```bash
 herbie download -m gefs -d 2023-03-15 -f 12 --member 5 --subset ":TMP:2 m"
