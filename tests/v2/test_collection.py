@@ -337,6 +337,63 @@ def test_xarray_keeps_files_that_already_existed(runs):
     assert path.exists()
 
 
+def data_requests(server) -> list:
+    """Return the requests for GRIB files, and not for their indexes."""
+    return [r for r in server.requests if r[1].endswith(".grib2")]
+
+
+def test_downloaded_files_are_used_again(runs, server, tmp_path):
+    """Joining copies the fields from the files that are already here."""
+    search = "TMP|GRD"  # With a gap between the fields.
+    separate = b"".join(p.read_bytes() for p in runs.download(search, verbose=False))
+    server.requests.clear()
+    with patch("herbie.v2._xarray.load_xarray"):
+        runs.xarray(search, verbose=False)
+    joined = runs.download(search, write_to=tmp_path / "all.grib2", verbose=False)
+    parts = runs.download(search, partition_by=["date", "variable"], verbose=False)
+    assert not data_requests(server)
+    assert joined.read_bytes() == separate
+    # Every field is still itself: the same as when it is downloaded.
+    again = runs.download(
+        search, partition_by=["date", "variable"], overwrite=True, verbose=False
+    )
+    assert data_requests(server)
+    assert parts == again
+
+
+def test_saved_fields_are_the_right_ones(runs, server, tmp_path):
+    """Each variable gets its own bytes, from here or from the server."""
+
+    def split(name, **options):
+        paths = runs.download(
+            "TMP|GRD",
+            write_to=tmp_path / name,
+            partition_by=["date", "variable"],
+            verbose=False,
+            **options,
+        )
+        return [path.read_bytes() for path in paths]
+
+    remote = split("remote.grib2")
+    runs.download("TMP|GRD", verbose=False)
+    server.requests.clear()
+    assert split("local.grib2") == remote
+    assert not data_requests(server)
+
+
+def test_only_what_is_missing_is_downloaded(runs, server, tmp_path):
+    """A file that is not here, or is damaged, comes from the server."""
+    expected = b"".join(p.read_bytes() for p in runs.download("TMP", verbose=False))
+    first, second = (m._subset_path("TMP") for m in runs)
+    first.unlink()
+    server.requests.clear()
+    one = runs.download("TMP", write_to=tmp_path / "1.grib2", verbose=False)
+    assert {"2026122212" in r[1] for r in data_requests(server)} == {True}
+    second.write_bytes(second.read_bytes()[:-1])
+    two = runs.download("TMP", write_to=tmp_path / "2.grib2", verbose=False)
+    assert one.read_bytes() == two.read_bytes() == expected
+
+
 def test_xarray_passes_the_engine_on(runs):
     """``engine`` works for several files just as it does for one."""
     with patch("herbie.v2._xarray.load_xarray") as load:

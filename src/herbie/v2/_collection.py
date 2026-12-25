@@ -35,11 +35,12 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Literal
+from typing import TYPE_CHECKING, Any, BinaryIO, Literal
 
 import polars as pl
 from rich.progress import track
 
+from herbie.v2 import _http
 from herbie.v2._base import HerbieModel
 from herbie.v2._console import console
 from herbie.v2._contents import Contents, example_search, format_size, plural
@@ -448,6 +449,8 @@ class HerbieCollection:
 
         folder = self.objects[0].save_dir
         stem = self._stem(df, search)
+        if not overwrite:
+            df = self._use_saved(df, search)
         outputs: list[tuple[Path, pl.DataFrame]]
         if partition_by is None:
             outputs = [(target or folder / f"{stem}.grib2", df)]
@@ -492,8 +495,10 @@ class HerbieCollection:
                 continue
             groups = create_download_groups(rows)
             if verbose:
+                remote = any(_http.is_remote(source) for source in groups["source"])
                 console.print(
-                    f"[bold]Downloading[/bold] {plural(rows.height, 'field')} from "
+                    f"[bold]{'Downloading' if remote else 'Joining'}[/bold] "
+                    f"{plural(rows.height, 'field')} from "
                     f"{plural(rows['source'].n_unique(), 'file')} "
                     f"in {plural(groups.height, 'range')} "
                     f"→ [yellow]{path.name}[/yellow]"
@@ -502,6 +507,44 @@ class HerbieCollection:
             self._add_index(path, verbose=verbose)
             written.append((path, True))
         return written
+
+    def _use_saved(self, df: pl.DataFrame, search: Search | None) -> pl.DataFrame:
+        """Take fields from the files that ``download(search)`` made, if any."""
+        saved: list[pl.DataFrame] = []
+        done: set[str] = set()
+        for model in self.objects:
+            index = model.__dict__.get("_index_df")
+            if index is None:
+                continue
+            sources = set(index["source"])
+            path = model._subset_path(search)
+            if sources & done or not path.is_file():
+                continue
+            if places := _places_in_subset(
+                df.filter(pl.col("source").is_in(sources)), path
+            ):
+                saved.append(pl.DataFrame(places, schema=_PLACES, orient="row"))
+                done |= sources
+        if not saved:
+            return df
+        here = pl.col("saved").is_not_null()
+        return (
+            df.join(
+                pl.concat(saved),
+                on=["source", "start_byte"],
+                how="left",
+                maintain_order="left",
+            )
+            .with_columns(
+                pl.when(here).then("saved").otherwise("source").alias("source"),
+                pl.when(here)
+                .then("saved_start")
+                .otherwise("start_byte")
+                .alias("start_byte"),
+                pl.when(here).then("saved_end").otherwise("end_byte").alias("end_byte"),
+            )
+            .drop("saved", "saved_start", "saved_end")
+        )
 
     def _add_index(self, path: Path, *, verbose: bool) -> None:
         """Write an index next to a new file. The file is fine without one."""
@@ -672,6 +715,57 @@ class HerbieCollection:
         if partition_by is None and not overwrite:
             _refuse_existing([path])
         return path
+
+
+_PLACES = {
+    "source": pl.String,
+    "start_byte": pl.Int64,
+    "saved": pl.String,
+    "saved_start": pl.Int64,
+    "saved_end": pl.Int64,
+}
+
+
+def _places_in_subset(
+    rows: pl.DataFrame, path: Path
+) -> list[tuple[str, int, str, int, int]]:
+    """
+    Return where each message of *rows* is in *path*, a subset made from them.
+
+    The result is empty if the file does not hold exactly these messages.
+    """
+    if rows.is_empty():
+        return []
+    messages = rows.select("source", "start_byte", "end_byte").unique()
+    places = []
+    position = 0
+    with path.open("rb") as file:
+        # A subset is written in the order of these groups.
+        for _, source, first, last in create_download_groups(rows).iter_rows():
+            inside = messages.filter(
+                pl.col("source") == source,
+                pl.col("start_byte") >= first,
+                True if last is None else pl.col("start_byte") <= last,
+            ).sort("start_byte")
+            for _, start, end in inside.iter_rows():
+                length = _message_length(file, position)
+                # An index does not tell where the last message of a file ends.
+                if length is None or (end is not None and length != end - start + 1):
+                    return []
+                places.append(
+                    (source, start, str(path), position, position + length - 1)
+                )
+                position += length
+    return places if path.stat().st_size == position else []
+
+
+def _message_length(file: BinaryIO, position: int) -> int | None:
+    """Return the length that a GRIB message gives itself, or None if it is none."""
+    file.seek(position)
+    head = file.read(16)
+    if len(head) < 16 or head[:4] != b"GRIB":
+        return None
+    return int.from_bytes(head[8:16] if head[7] == 2 else head[4:7], "big")
 
 
 def _refuse_existing(paths: Sequence[Path]) -> None:
