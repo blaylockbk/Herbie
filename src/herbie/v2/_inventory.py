@@ -156,7 +156,7 @@ def _named(variable: str) -> str:
     match = _INTERNATIONAL.fullmatch(variable)
     if match is None or int(match[3]) >= 192:
         return variable
-    return _abbreviations().get("-".join(match.groups()), variable)
+    return abbreviation("-".join(match.groups())) or variable
 
 
 def _read_eccodes(raw: str, source_url: str) -> pl.DataFrame:
@@ -505,12 +505,39 @@ def _import_eccodes() -> Any:
     return eccodes
 
 
+_OWN_NUMBERS = {"cwao", "ecmf", "edzw", "egrr", "fnmo", "lfpw", "rjtd"}
+"""Weather services whose numbers from 192 on are not those of NCEP."""
+
+
 @functools.cache
-def _abbreviations() -> dict[str, str]:
-    """Return NCEP's ``{"discipline-category-number": abbreviation}``."""
+def _abbreviations(table: str) -> dict[str, str]:
+    """Return ``{"discipline-category-number": abbreviation}``."""
     text = files("herbie.v2").joinpath("_variables.tsv").read_text(encoding="utf-8")
     rows = (line.split("\t") for line in text.splitlines())
-    return {row[1]: row[2] for row in rows if row[0] == "number"}
+    return {row[1]: row[2] for row in rows if row[0] == table}
+
+
+def abbreviation(number: str, centre: str | None = None) -> str | None:
+    """
+    Return the short name of a variable from its GRIB2 numbers.
+
+    Parameters
+    ----------
+    number
+        Discipline, category and number, such as ``"0-16-196"``.
+    centre
+        Who made the file, as ecCodes says it. Each may give its own meaning to
+        the numbers from 192 on. The offices of the National Weather Service (8)
+        do so for their forecasts.
+    """
+    if number.startswith("209-"):  # The radar products of MRMS.
+        return _abbreviations("number-mrms").get(number)
+    local = any(part.isdigit() and int(part) >= 192 for part in number.split("-"))
+    if local and centre == "8":
+        return _abbreviations("number-ndfd").get(number)
+    if local and centre in _OWN_NUMBERS:
+        return None
+    return _abbreviations("number").get(number)
 
 
 def _describe(eccodes: Any, handle: int) -> dict[str, str]:
@@ -527,7 +554,7 @@ def _describe(eccodes: Any, handle: int) -> dict[str, str]:
     param, name, units = get("shortName"), get("name"), get("units")
     keys = ("discipline", "parameterCategory", "parameterNumber")
     number = "-".join(get(key) or "" for key in keys)
-    variable = _abbreviations().get(number)
+    variable = abbreviation(number, get("centre"))
     if param is None:
         # Many of NCEP's own variables have no name in ecCodes.
         param = variable or number
@@ -535,7 +562,8 @@ def _describe(eccodes: Any, handle: int) -> dict[str, str]:
     record = {
         "domain": get("domain"),
         "date": get("dataDate"),
-        "time": (get("dataTime") or "0").zfill(4),
+        # Asking for "dataTime" makes ecCodes complain about seconds.
+        "time": (get("hour") or "0").zfill(2) + (get("minute") or "0").zfill(2),
         "expver": get("expver"),
         "class": get("class"),
         "type": get("type"),
@@ -549,7 +577,7 @@ def _describe(eccodes: Any, handle: int) -> dict[str, str]:
         "level": _level_text(get, level_type),
         "typeOfLevel": level_type,
         "percentile": get("percentileValue"),
-        "threshold": _threshold(get),
+        "threshold": threshold(get),
         "name": name,
         "units": units,
     }
@@ -607,7 +635,7 @@ _MISSING = {-127, 255, 2**31 - 1, 1 - 2**31, 2**32 - 1}
 """Numbers that mean "no value" in GRIB2, in one byte or four."""
 
 
-def _threshold(get: Callable[[str], str | None]) -> str | None:
+def threshold(get: Callable[[str], str | None]) -> str | None:
     """Return the condition of a probability, for example ``> 0.0254``."""
     kind = get("probabilityType")
     if kind is None or not kind.isdigit():

@@ -218,6 +218,352 @@ wgrib2	CLWMR	Cloud mixing ratio	kg kg-1
 wgrib2	RadarQualityIndex	Radar quality index	
 wgrib2	SOILM	Soil moisture content	kg m-2
 wgrib2	SOIL_M	Soil moisture	kg m-3
+mrms	NLDN_CG_001min_AvgDensity	CG Average Lightning Density 1-min - NLDN	km-2 min-1
+mrms	NLDN_CG_005min_AvgDensity	CG Average Lightning Density 5-min - NLDN	km-2 min-1
+mrms	NLDN_CG_015min_AvgDensity	CG Average Lightning Density 15-min - NLDN	km-2 min-1
+mrms	NLDN_CG_030min_AvgDensity	CG Average Lightning Density 30-min - NLDN	km-2 min-1
+mrms	LightningProbabilityNext30minGrid	Lightning Probability 0-30 minutes - NLDN	%
+mrms	LightningProbabilityNext60minGrid	Lightning Probability 0-60 minutes - NLDN	%
+mrms	LtgJumpGrid	Rapid lightning increases and decreases	1
+mrms	LtgJumpGrid_Max_005min	Rapid lightning increases and decreases over 5-minutes	1
+mrms	MergedAzShear_0-2kmAGL	Azimuth Shear 0-2km AGL	0.001 s-1
+mrms	MergedAzShear_3-6kmAGL	Azimuth Shear 3-6km AGL	0.001 s-1
+mrms	RotationTrack30min	Rotation Track 0-2km AGL 30-min	0.001 s-1
+mrms	RotationTrack60min	Rotation Track 0-2km AGL 60-min	0.001 s-1
+mrms	RotationTrack120min	Rotation Track 0-2km AGL 120-min	0.001 s-1
+mrms	RotationTrack240min	Rotation Track 0-2km AGL 240-min	0.001 s-1
+mrms	RotationTrack360min	Rotation Track 0-2km AGL 360-min	0.001 s-1
+mrms	RotationTrack1440min	Rotation Track 0-2km AGL 1440-min	0.001 s-1
+mrms	RotationTrackML30min	Rotation Track 3-6km AGL 30-min	0.001 s-1
+mrms	RotationTrackML60min	Rotation Track 3-6km AGL 60-min	0.001 s-1
+mrms	RotationTrackML120min	Rotation Track 3-6km AGL 120-min	0.001 s-1
+mrms	RotationTrackML240min	Rotation Track 3-6km AGL 240-min	0.001 s-1
+mrms	RotationTrackML360min	Rotation Track 3-6km AGL 360-min	0.001 s-1
+mrms	RotationTrackML1440min	Rotation Track 3-6km AGL 1440-min	0.001 s-1
+mrms	SHI	Severe Hail Index	1
+mrms	POSH	Probability of Severe Hail	%
+mrms	MESH	Maximum Estimated Size of Hail (MESH)	mm
+mrms	MESH_Max_30min	Hail swath (MESH), 30-min	mm
+mrms	MESH_Max_60min	Hail swath (MESH), 60-min	mm
+mrms	MESH_Max_120min	Hail swath (MESH), 120-min	mm
+mrms	MESH_Max_240min	Hail swath (MESH), 240-min	mm
+mrms	MESH_Max_360min	Hail swath (MESH), 360-min	mm
+mrms	MESH_Max_1440min	Hail swath (MESH), 1440-min	mm
+mrms	VIL_Max_120min	VIL Swath 120-min	kg m-2
+mrms	VIL_Max_1440min	VIL Swath 1440-min	kg m-2
+mrms	VIL	Vertically Integrated Liquid	kg m-2
+mrms	VIL_Density	Vertically Integrated Liquid Density	g m-3
+mrms	VII	Vertically Integrated Ice	kg m-2
+mrms	EchoTop_18	Echo Top - 18 dBZ, above sea level	km
+mrms	EchoTop_30	Echo Top - 30 dBZ, above sea level	km
+mrms	EchoTop_50	Echo Top - 50 dBZ, above sea level	km
+mrms	EchoTop_60	Echo Top - 60 dBZ, above sea level	km
+mrms	H50_Above_-20C	Thickness [50 dBZ top - (-20C)]	km
+mrms	H50_Above_0C	Thickness [50 dBZ top - 0C]	km
+mrms	H60_Above_-20C	Thickness [60 dBZ top - (-20C)]	km
+mrms	H60_Above_0C	Thickness [60 dBZ top - 0C]	km
+mrms	Reflectivity_0C	Isothermal Reflectivity at 0C	dBZ
+mrms	Reflectivity_-5C	Isothermal Reflectivity at -5C	dBZ
+mrms	Reflectivity_-10C	Isothermal Reflectivity at -10C	dBZ
+mrms	Reflectivity_-15C	Isothermal Reflectivity at -15C	dBZ
+mrms	Reflectivity_-20C	Isothermal Reflectivity at -20C	dBZ
+mrms	ReflectivityAtLowestAltitude	Reflectivity at Lowest Altitude	dBZ
+mrms	MergedReflectivityAtLowestAltitude	Non Quality Controlled Reflectivity At Lowest Altitude	dBZ
+mrms	PrecipFlag	Surface Precipitation Type (Convective, Stratiform, Tropical, Hail, Snow)	1
+mrms	PrecipRate	Radar Precipitation Rate	mm h-1
+mrms	RadarOnly_QPE_01H	Radar precipitation accumulation 1-hour	mm
+mrms	RadarOnly_QPE_03H	Radar precipitation accumulation 3-hour	mm
+mrms	RadarOnly_QPE_06H	Radar precipitation accumulation 6-hour	mm
+mrms	RadarOnly_QPE_12H	Radar precipitation accumulation 12-hour	mm
+mrms	RadarOnly_QPE_24H	Radar precipitation accumulation 24-hour	mm
+mrms	RadarOnly_QPE_48H	Radar precipitation accumulation 48-hour	mm
+mrms	RadarOnly_QPE_72H	Radar precipitation accumulation 72-hour	mm
+mrms	MultiSensor_QPE_01H_Pass1	Multi-sensor accumulation 1-hour (1-hour latency)	mm
+mrms	MultiSensor_QPE_03H_Pass1	Multi-sensor accumulation 3-hour (1-hour latency)	mm
+mrms	MultiSensor_QPE_06H_Pass1	Multi-sensor accumulation 6-hour (1-hour latency)	mm
+mrms	MultiSensor_QPE_12H_Pass1	Multi-sensor accumulation 12-hour (1-hour latency)	mm
+mrms	MultiSensor_QPE_24H_Pass1	Multi-sensor accumulation 24-hour (1-hour latency)	mm
+mrms	MultiSensor_QPE_48H_Pass1	Multi-sensor accumulation 48-hour (1-hour latency)	mm
+mrms	MultiSensor_QPE_72H_Pass1	Multi-sensor accumulation 72-hour (1-hour latency)	mm
+mrms	MultiSensor_QPE_01H_Pass2	Multi-sensor accumulation 1-hour (2-hour latency)	mm
+mrms	MultiSensor_QPE_03H_Pass2	Multi-sensor accumulation 3-hour (2-hour latency)	mm
+mrms	MultiSensor_QPE_06H_Pass2	Multi-sensor accumulation 6-hour (2-hour latency)	mm
+mrms	MultiSensor_QPE_12H_Pass2	Multi-sensor accumulation 12-hour (2-hour latency)	mm
+mrms	MultiSensor_QPE_24H_Pass2	Multi-sensor accumulation 24-hour (2-hour latency)	mm
+mrms	MultiSensor_QPE_48H_Pass2	Multi-sensor accumulation 48-hour (2-hour latency)	mm
+mrms	MultiSensor_QPE_72H_Pass2	Multi-sensor accumulation 72-hour (2-hour latency)	mm
+mrms	SyntheticPrecipRateID	Method IDs for blended single and dual-pol derived precip rates	1
+mrms	RadarOnly_QPE_15M	Radar precipitation accumulation 15-minute	mm
+mrms	RadarOnly_QPE_Since12Z	Radar precipitation accumulation since 12Z	mm
+mrms	Model_SurfaceTemp	Model Surface temperature	degC
+mrms	Model_WetBulbTemp	Model Surface wet bulb temperature	degC
+mrms	WarmRainProbability	Probability of warm rain	%
+mrms	Model_0degC_Height	Model Freezing Level Height, above sea level	m
+mrms	BrightBandTopHeight	Brightband Top Height, above ground	m
+mrms	BrightBandBottomHeight	Brightband Bottom Height, above ground	m
+mrms	RadarQualityIndex	Radar Quality Index	1
+mrms	GaugeInflIndex_01H_Pass1	Gauge Influence Index for 1-hour QPE (1-hour latency)	1
+mrms	GaugeInflIndex_03H_Pass1	Gauge Influence Index for 3-hour QPE (1-hour latency)	1
+mrms	GaugeInflIndex_06H_Pass1	Gauge Influence Index for 6-hour QPE (1-hour latency)	1
+mrms	GaugeInflIndex_12H_Pass1	Gauge Influence Index for 12-hour QPE (1-hour latency)	1
+mrms	GaugeInflIndex_24H_Pass1	Gauge Influence Index for 24-hour QPE (1-hour latency)	1
+mrms	GaugeInflIndex_48H_Pass1	Gauge Influence Index for 48-hour QPE (1-hour latency)	1
+mrms	GaugeInflIndex_72H_Pass1	Gauge Influence Index for 72-hour QPE (1-hour latency)	1
+mrms	SeamlessHSR	Seamless Hybrid Scan Reflectivity with VPR correction	dBZ
+mrms	SeamlessHSRHeight	Height of Seamless Hybrid Scan Reflectivity, above ground	km
+mrms	RadarAccumulationQualityIndex_01H	Radar 1-hour QPE Accumulation Quality	1
+mrms	RadarAccumulationQualityIndex_03H	Radar 3-hour QPE Accumulation Quality	1
+mrms	RadarAccumulationQualityIndex_06H	Radar 6-hour QPE Accumulation Quality	1
+mrms	RadarAccumulationQualityIndex_12H	Radar 12-hour QPE Accumulation Quality	1
+mrms	RadarAccumulationQualityIndex_24H	Radar 24-hour QPE Accumulation Quality	1
+mrms	RadarAccumulationQualityIndex_48H	Radar 48-hour QPE Accumulation Quality	1
+mrms	RadarAccumulationQualityIndex_72H	Radar 72-hour QPE Accumulation Quality	1
+mrms	GaugeInflIndex_01H_Pass2	Gauge Influence Index for 1-hour QPE (2-hour latency)	1
+mrms	GaugeInflIndex_03H_Pass2	Gauge Influence Index for 3-hour QPE (2-hour latency)	1
+mrms	GaugeInflIndex_06H_Pass2	Gauge Influence Index for 6-hour QPE (2-hour latency)	1
+mrms	GaugeInflIndex_12H_Pass2	Gauge Influence Index for 12-hour QPE (2-hour latency)	1
+mrms	GaugeInflIndex_24H_Pass2	Gauge Influence Index for 24-hour QPE (2-hour latency)	1
+mrms	GaugeInflIndex_48H_Pass2	Gauge Influence Index for 48-hour QPE (2-hour latency)	1
+mrms	GaugeInflIndex_72H_Pass2	Gauge Influence Index for 72-hour QPE (2-hour latency)	1
+mrms	MergedReflectivityQC	3D Reflectivity Mosaic - 33 CAPPIs (500-19000m)	dBZ
+mrms	MergedRhoHV	3D RhoHV Mosaic - 33 CAPPIs (500-19000m)	1
+mrms	MergedZdr	3D Zdr Mosaic - 33 CAPPIs (500-19000m)	dB
+mrms	MergedReflectivityQCComposite	Composite Reflectivity Mosaic (optimal method)	dBZ
+mrms	HeightCompositeReflectivity	Height of Composite Reflectivity Mosaic (optimal method), above sea level	m
+mrms	LowLevelCompositeReflectivity	Low-Level Composite Reflectivity Mosaic (0-4km)	dBZ
+mrms	HeightLowLevelCompositeReflectivity	Height of Low-Level Composite Reflectivity Mosaic (0-4km), above sea level	m
+mrms	LayerCompositeReflectivity_Low	Layer Composite Reflectivity Mosaic 0-24 kft (low altitude)	dBZ
+mrms	LayerCompositeReflectivity_High	Layer Composite Reflectivity Mosaic 24-60 kft (highest altitude)	dBZ
+mrms	LayerCompositeReflectivity_Super	Layer Composite Reflectivity Mosaic 33-60 kft (super high altitude)	dBZ
+mrms	CREF_1HR_MAX	Composite Reflectivity Hourly Maximum	dBZ
+mrms	LayerCompositeReflectivity_ANC	Layer Composite Reflectivity Mosaic (2-4.5km) (for ANC)	dBZ
+mrms	BREF_1HR_MAX	Base Reflectivity Hourly Maximum	dBZ
+mrms	MergedBaseReflectivityQC	Base Reflectivity Mosaic (optimal method)	dBZ
+mrms	MergedReflectivityComposite	Raw Composite Reflectivity Mosaic (max ref)	dBZ
+mrms	MergedReflectivityQComposite	Composite Reflectivity Mosaic (max ref)	dBZ
+mrms	MergedBaseReflectivity	Raw Base Reflectivity Mosaic (optimal method)	dBZ
+mrms	Merged_LVL3_BaseDHC	Level III Digital Hydrometeor Classification mosaic	1
+mrms	FLASH_CREST_MAXUNITSTREAMFLOW	FLASH QPE-CREST Unit Streamflow	m3 s-1 km-2
+mrms	FLASH_CREST_MAXSTREAMFLOW	FLASH QPE-CREST Streamflow	m3 s-1
+mrms	FLASH_CREST_MAXSOILSAT	FLASH QPE-CREST Soil Saturation	%
+mrms	FLASH_SAC_MAXUNITSTREAMFLOW	FLASH QPE-SAC Unit Streamflow	m3 s-1 km-2
+mrms	FLASH_SAC_MAXSTREAMFLOW	FLASH QPE-SAC Streamflow	m3 s-1
+mrms	FLASH_SAC_MAXSOILSAT	FLASH QPE-SAC Soil Saturation	%
+mrms	FLASH_QPE_ARI30M	FLASH QPE Average Recurrence Interval 30-min	years
+mrms	FLASH_QPE_ARI01H	FLASH QPE Average Recurrence Interval 01H	years
+mrms	FLASH_QPE_ARI03H	FLASH QPE Average Recurrence Interval 03H	years
+mrms	FLASH_QPE_ARI06H	FLASH QPE Average Recurrence Interval 06H	years
+mrms	FLASH_QPE_ARI12H	FLASH QPE Average Recurrence Interval 12H	years
+mrms	FLASH_QPE_ARI24H	FLASH QPE Average Recurrence Interval 24H	years
+mrms	FLASH_QPE_ARIMAX	FLASH QPE Average Recurrence Interval Maximum	years
+mrms	FLASH_QPE_FFG01H	FLASH QPE-to-FFG Ratio 01H	1
+mrms	FLASH_QPE_FFG03H	FLASH QPE-to-FFG Ratio 03H	1
+mrms	FLASH_QPE_FFG06H	FLASH QPE-to-FFG Ratio 06H	1
+mrms	FLASH_QPE_FFGMAX	FLASH QPE-to-FFG Ratio Maximum	1
+mrms	FLASH_HP_MAXUNITSTREAMFLOW	FLASH QPE-Hydrophobic Unit Streamflow	m3 s-1 km-2
+mrms	FLASH_HP_MAXSTREAMFLOW	FLASH QPE-Hydrophobic Streamflow	m3 s-1
+mrms	ANC_ConvectiveLikelihood	Likelihood of convection over the next 01H	1
+mrms	ANC_FinalForecast	01H reflectivity forecast	dBZ
+mrms	LVL3_HREET	Level III High Resolution Enhanced Echo Top mosaic	kft
+mrms	LVL3_HighResVIL	Level III High Resolution VIL mosaic	kg m-2
+ndfd	apt	Apparent temperature	K
+ndfd	wx	Weather, as a number for each text in the file	1
+ndfd	ppi	Probability of precipitation in one hour	%
+ndfd	minrh	Minimum relative humidity	%
+ndfd	conhazo	Severe thunderstorm outlook category	1
+ndfd	critfireo	Critical fire weather outlook	%
+ndfd	dryfireo	Dry thunderstorm outlook	%
+ndfd	heatrisk	HeatRisk category	1
+ndfd	iceaccum	Ice accumulation	kg m-2
+ndfd	ptornado	Probability of tornadoes	%
+ndfd	phail	Probability of large hail	%
+ndfd	ptstmwinds	Probability of damaging thunderstorm winds	%
+ndfd	pxtornado	Probability of strong tornadoes	%
+ndfd	pxhail	Probability of very large hail	%
+ndfd	pxtstmwinds	Probability of extreme thunderstorm winds	%
+ndfd	ptotsvrtstm	Total probability of severe thunderstorms	%
+ndfd	ptotxsvrtstm	Total probability of extreme severe thunderstorms	%
+ndfd	snowratio	Snow to liquid ratio	1
+ndfd	snowlevel	Snow level	m
+ndfd	tcfrt	Tropical cyclone flooding rain threat	1
+ndfd	tcsst	Tropical cyclone storm surge threat	1
+ndfd	tctt	Tropical cyclone tornado threat	1
+ndfd	tcwt	Tropical cyclone wind threat	1
+ndfd	wbgt	Wet bulb globe temperature	K
+ndfd	wwa	Watches, warnings and advisories, as a number for each text in the file	1
+number-mrms	209-2-0	NLDN_CG_001min_AvgDensity	
+number-mrms	209-2-1	NLDN_CG_005min_AvgDensity	
+number-mrms	209-2-2	NLDN_CG_015min_AvgDensity	
+number-mrms	209-2-3	NLDN_CG_030min_AvgDensity	
+number-mrms	209-2-5	LightningProbabilityNext30minGrid	
+number-mrms	209-2-6	LightningProbabilityNext60minGrid	
+number-mrms	209-2-7	LtgJumpGrid	
+number-mrms	209-2-8	LtgJumpGrid_Max_005min	
+number-mrms	209-3-0	MergedAzShear_0-2kmAGL	
+number-mrms	209-3-1	MergedAzShear_3-6kmAGL	
+number-mrms	209-3-2	RotationTrack30min	
+number-mrms	209-3-3	RotationTrack60min	
+number-mrms	209-3-4	RotationTrack120min	
+number-mrms	209-3-5	RotationTrack240min	
+number-mrms	209-3-6	RotationTrack360min	
+number-mrms	209-3-7	RotationTrack1440min	
+number-mrms	209-3-14	RotationTrackML30min	
+number-mrms	209-3-15	RotationTrackML60min	
+number-mrms	209-3-16	RotationTrackML120min	
+number-mrms	209-3-17	RotationTrackML240min	
+number-mrms	209-3-18	RotationTrackML360min	
+number-mrms	209-3-19	RotationTrackML1440min	
+number-mrms	209-3-26	SHI	
+number-mrms	209-3-27	POSH	
+number-mrms	209-3-28	MESH	
+number-mrms	209-3-29	MESH_Max_30min	
+number-mrms	209-3-30	MESH_Max_60min	
+number-mrms	209-3-31	MESH_Max_120min	
+number-mrms	209-3-32	MESH_Max_240min	
+number-mrms	209-3-33	MESH_Max_360min	
+number-mrms	209-3-34	MESH_Max_1440min	
+number-mrms	209-3-37	VIL_Max_120min	
+number-mrms	209-3-40	VIL_Max_1440min	
+number-mrms	209-3-41	VIL	
+number-mrms	209-3-42	VIL_Density	
+number-mrms	209-3-43	VII	
+number-mrms	209-3-44	EchoTop_18	
+number-mrms	209-3-45	EchoTop_30	
+number-mrms	209-3-46	EchoTop_50	
+number-mrms	209-3-47	EchoTop_60	
+number-mrms	209-3-48	H50_Above_-20C	
+number-mrms	209-3-49	H50_Above_0C	
+number-mrms	209-3-50	H60_Above_-20C	
+number-mrms	209-3-51	H60_Above_0C	
+number-mrms	209-3-52	Reflectivity_0C	
+number-mrms	209-3-53	Reflectivity_-5C	
+number-mrms	209-3-54	Reflectivity_-10C	
+number-mrms	209-3-55	Reflectivity_-15C	
+number-mrms	209-3-56	Reflectivity_-20C	
+number-mrms	209-3-57	ReflectivityAtLowestAltitude	
+number-mrms	209-3-58	MergedReflectivityAtLowestAltitude	
+number-mrms	209-6-0	PrecipFlag	
+number-mrms	209-6-1	PrecipRate	
+number-mrms	209-6-2	RadarOnly_QPE_01H	
+number-mrms	209-6-3	RadarOnly_QPE_03H	
+number-mrms	209-6-4	RadarOnly_QPE_06H	
+number-mrms	209-6-5	RadarOnly_QPE_12H	
+number-mrms	209-6-6	RadarOnly_QPE_24H	
+number-mrms	209-6-7	RadarOnly_QPE_48H	
+number-mrms	209-6-8	RadarOnly_QPE_72H	
+number-mrms	209-6-30	MultiSensor_QPE_01H_Pass1	
+number-mrms	209-6-31	MultiSensor_QPE_03H_Pass1	
+number-mrms	209-6-32	MultiSensor_QPE_06H_Pass1	
+number-mrms	209-6-33	MultiSensor_QPE_12H_Pass1	
+number-mrms	209-6-34	MultiSensor_QPE_24H_Pass1	
+number-mrms	209-6-35	MultiSensor_QPE_48H_Pass1	
+number-mrms	209-6-36	MultiSensor_QPE_72H_Pass1	
+number-mrms	209-6-37	MultiSensor_QPE_01H_Pass2	
+number-mrms	209-6-38	MultiSensor_QPE_03H_Pass2	
+number-mrms	209-6-39	MultiSensor_QPE_06H_Pass2	
+number-mrms	209-6-40	MultiSensor_QPE_12H_Pass2	
+number-mrms	209-6-41	MultiSensor_QPE_24H_Pass2	
+number-mrms	209-6-42	MultiSensor_QPE_48H_Pass2	
+number-mrms	209-6-43	MultiSensor_QPE_72H_Pass2	
+number-mrms	209-6-44	SyntheticPrecipRateID	
+number-mrms	209-6-45	RadarOnly_QPE_15M	
+number-mrms	209-6-46	RadarOnly_QPE_Since12Z	
+number-mrms	209-7-0	Model_SurfaceTemp	
+number-mrms	209-7-1	Model_WetBulbTemp	
+number-mrms	209-7-2	WarmRainProbability	
+number-mrms	209-7-3	Model_0degC_Height	
+number-mrms	209-7-4	BrightBandTopHeight	
+number-mrms	209-7-5	BrightBandBottomHeight	
+number-mrms	209-8-0	RadarQualityIndex	
+number-mrms	209-8-1	GaugeInflIndex_01H_Pass1	
+number-mrms	209-8-2	GaugeInflIndex_03H_Pass1	
+number-mrms	209-8-3	GaugeInflIndex_06H_Pass1	
+number-mrms	209-8-4	GaugeInflIndex_12H_Pass1	
+number-mrms	209-8-5	GaugeInflIndex_24H_Pass1	
+number-mrms	209-8-6	GaugeInflIndex_48H_Pass1	
+number-mrms	209-8-7	GaugeInflIndex_72H_Pass1	
+number-mrms	209-8-8	SeamlessHSR	
+number-mrms	209-8-9	SeamlessHSRHeight	
+number-mrms	209-8-10	RadarAccumulationQualityIndex_01H	
+number-mrms	209-8-11	RadarAccumulationQualityIndex_03H	
+number-mrms	209-8-12	RadarAccumulationQualityIndex_06H	
+number-mrms	209-8-13	RadarAccumulationQualityIndex_12H	
+number-mrms	209-8-14	RadarAccumulationQualityIndex_24H	
+number-mrms	209-8-15	RadarAccumulationQualityIndex_48H	
+number-mrms	209-8-16	RadarAccumulationQualityIndex_72H	
+number-mrms	209-8-17	GaugeInflIndex_01H_Pass2	
+number-mrms	209-8-18	GaugeInflIndex_03H_Pass2	
+number-mrms	209-8-19	GaugeInflIndex_06H_Pass2	
+number-mrms	209-8-20	GaugeInflIndex_12H_Pass2	
+number-mrms	209-8-21	GaugeInflIndex_24H_Pass2	
+number-mrms	209-8-22	GaugeInflIndex_48H_Pass2	
+number-mrms	209-8-23	GaugeInflIndex_72H_Pass2	
+number-mrms	209-9-0	MergedReflectivityQC	
+number-mrms	209-9-3	MergedRhoHV	
+number-mrms	209-9-4	MergedZdr	
+number-mrms	209-10-0	MergedReflectivityQCComposite	
+number-mrms	209-10-1	HeightCompositeReflectivity	
+number-mrms	209-10-2	LowLevelCompositeReflectivity	
+number-mrms	209-10-3	HeightLowLevelCompositeReflectivity	
+number-mrms	209-10-4	LayerCompositeReflectivity_Low	
+number-mrms	209-10-5	LayerCompositeReflectivity_High	
+number-mrms	209-10-6	LayerCompositeReflectivity_Super	
+number-mrms	209-10-7	CREF_1HR_MAX	
+number-mrms	209-10-9	LayerCompositeReflectivity_ANC	
+number-mrms	209-10-10	BREF_1HR_MAX	
+number-mrms	209-11-0	MergedBaseReflectivityQC	
+number-mrms	209-11-1	MergedReflectivityComposite	
+number-mrms	209-11-2	MergedReflectivityQComposite	
+number-mrms	209-11-3	MergedBaseReflectivity	
+number-mrms	209-11-4	Merged_LVL3_BaseDHC	
+number-mrms	209-12-0	FLASH_CREST_MAXUNITSTREAMFLOW	
+number-mrms	209-12-1	FLASH_CREST_MAXSTREAMFLOW	
+number-mrms	209-12-2	FLASH_CREST_MAXSOILSAT	
+number-mrms	209-12-4	FLASH_SAC_MAXUNITSTREAMFLOW	
+number-mrms	209-12-5	FLASH_SAC_MAXSTREAMFLOW	
+number-mrms	209-12-6	FLASH_SAC_MAXSOILSAT	
+number-mrms	209-12-14	FLASH_QPE_ARI30M	
+number-mrms	209-12-15	FLASH_QPE_ARI01H	
+number-mrms	209-12-16	FLASH_QPE_ARI03H	
+number-mrms	209-12-17	FLASH_QPE_ARI06H	
+number-mrms	209-12-18	FLASH_QPE_ARI12H	
+number-mrms	209-12-19	FLASH_QPE_ARI24H	
+number-mrms	209-12-20	FLASH_QPE_ARIMAX	
+number-mrms	209-12-26	FLASH_QPE_FFG01H	
+number-mrms	209-12-27	FLASH_QPE_FFG03H	
+number-mrms	209-12-28	FLASH_QPE_FFG06H	
+number-mrms	209-12-29	FLASH_QPE_FFGMAX	
+number-mrms	209-12-39	FLASH_HP_MAXUNITSTREAMFLOW	
+number-mrms	209-12-40	FLASH_HP_MAXSTREAMFLOW	
+number-mrms	209-13-0	ANC_ConvectiveLikelihood	
+number-mrms	209-13-1	ANC_FinalForecast	
+number-mrms	209-14-0	LVL3_HREET	
+number-mrms	209-14-1	LVL3_HighResVIL	
+number-ndfd	0-0-193	apt	
+number-ndfd	0-1-192	wx	
+number-ndfd	0-1-193	ppi	
+number-ndfd	0-1-198	minrh	
+number-ndfd	0-19-194	conhazo	
+number-ndfd	0-192-192	critfireo	
+number-ndfd	0-192-194	dryfireo	
+number-ndfd	0-19-240	heatrisk	
+number-ndfd	0-1-227	iceaccum	
+number-ndfd	0-19-197	ptornado	
+number-ndfd	0-19-198	phail	
+number-ndfd	0-19-199	ptstmwinds	
+number-ndfd	0-19-200	pxtornado	
+number-ndfd	0-19-201	pxhail	
+number-ndfd	0-19-202	pxtstmwinds	
+number-ndfd	0-19-215	ptotsvrtstm	
+number-ndfd	0-19-216	ptotxsvrtstm	
+number-ndfd	0-1-233	snowratio	
+number-ndfd	0-19-246	snowlevel	
+number-ndfd	0-19-238	tcfrt	
+number-ndfd	0-19-236	tcsst	
+number-ndfd	0-19-239	tctt	
+number-ndfd	0-19-235	tcwt	
+number-ndfd	0-0-205	wbgt	
+number-ndfd	0-19-217	wwa	
 ncep	4LFTX	Best (4 layer) lifted index	K
 ncep	5WAVA	5-wave geopotential height anomaly	gpm
 ncep	5WAVH	5-wave geopotential height	gpm
