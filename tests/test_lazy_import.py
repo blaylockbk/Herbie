@@ -1,5 +1,6 @@
 """``import herbie`` is quick, and still offers everything it did."""
 
+import os
 import subprocess
 import sys
 
@@ -82,3 +83,50 @@ def test_every_public_name_is_still_there():
         "assert herbie.Herbie is herbie.core.Herbie\n"
     )
     python("from herbie import *; Herbie, FastHerbie, HerbieLatest, config, wgrib2")
+
+
+def _run(code, folder, **env):
+    """Run code with its settings in ``folder``, and return what it prints."""
+    done = subprocess.run(
+        [sys.executable, "-X", "utf8", "-c", code],
+        capture_output=True,
+        encoding="utf-8",
+        env=os.environ | {"HERBIE_CONFIG_PATH": str(folder)} | env,
+        check=False,
+    )
+    assert done.returncode == 0, done.stderr
+    return done.stdout
+
+
+def test_v2_does_not_touch_the_v1_settings(tmp_path):
+    """It has its own file, so it creates none for v1 and prints nothing."""
+    pytest.importorskip("polars", reason="herbie.v2 needs the [v2] extra")
+    code = "from herbie.v2 import HRRR; import xarray; xarray.Dataset().herbie"
+    assert _run(code, tmp_path / "new", HERBIE_SAVE_DIR=str(tmp_path)) == ""
+    assert not (tmp_path / "new").exists()
+
+
+@pytest.mark.parametrize(
+    "code",
+    [
+        "from herbie import Herbie",
+        "from herbie import config",
+        "import herbie; herbie.config",
+        "import herbie.core",
+        "from herbie import *; config",
+    ],
+)
+def test_v1_creates_its_settings_as_before(tmp_path, code):
+    """The first use of v1 creates the files and says so, the second does not."""
+    folder = tmp_path / "new"
+    assert "Created a default config file" in _run(code, folder)
+    assert {"config.toml", "__init__.py", "custom_template.py"} <= {
+        file.name for file in folder.iterdir()
+    }
+    assert "Created a default config file" not in _run(code, folder)
+    assert "Overriding the configured save_dir" in _run(
+        f"{code}; import herbie; assert str(herbie.config['default']['save_dir']) == "
+        f"{str(tmp_path)!r}",
+        folder,
+        HERBIE_SAVE_DIR=str(tmp_path),
+    )

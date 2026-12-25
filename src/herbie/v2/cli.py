@@ -8,6 +8,7 @@ and errors go to stderr. The exit code is 0 only if everything succeeded.
 from __future__ import annotations
 
 import argparse
+import contextlib
 import io
 import json
 import sys
@@ -424,7 +425,9 @@ def _unknown_model(name: str) -> str:
 
 def _use_v1(name: str) -> bool:
     """Return True if only Herbie v1 has this model."""
-    import herbie.models
+    # It may print a notice about its settings, which is not a result.
+    with contextlib.redirect_stdout(sys.stderr):
+        import herbie.models
 
     return name.isidentifier() and hasattr(herbie.models, name.lower())
 

@@ -211,10 +211,12 @@ def test_show_versions(monkeypatch, capsys, spelling, v2):
     assert "---- OPTIONAL [v2]" in capsys.readouterr().out
 
 
-def test_notices_from_the_package_stay_out_of_the_output(tmp_path):
-    """The boxes that v1 prints when it is imported do not break a pipe."""
+@pytest.mark.parametrize("model", ["hrrr", "nonsense"])
+def test_notices_from_the_package_stay_out_of_the_output(tmp_path, model):
+    """The boxes that v1 prints do not break a pipe, and v2 does not print them."""
+    command = ["sources", "-d", "2026-12-22", "-m", model]
     result = subprocess.run(
-        [sys.executable, "-m", "_herbie_cli", "sources", "-d", "2026-12-22"],
+        [sys.executable, "-m", "_herbie_cli", *command],
         capture_output=True,
         encoding="utf-8",
         env=os.environ
@@ -223,7 +225,11 @@ def test_notices_from_the_package_stay_out_of_the_output(tmp_path):
             "HERBIE_SAVE_DIR": str(tmp_path),
             "PYTHONIOENCODING": "utf-8",
         },
-        check=True,
+        check=False,
     )
-    assert "aws" in json.loads(result.stdout)
-    assert "HERBIE_SAVE_DIR" in result.stderr
+    if model == "hrrr":
+        assert "aws" in json.loads(result.stdout)
+        assert result.stderr == ""
+    else:  # It looks if v1 has this model.
+        assert result.stdout == ""
+        assert "HERBIE_SAVE_DIR" in result.stderr
