@@ -59,6 +59,7 @@ from herbie.v2._inventory import (
     filter_inventory,
     generate_local_index,
     search_key,
+    show_search,
 )
 from herbie.v2._typing import DateLike, StepLike
 
@@ -188,7 +189,8 @@ class FastHerbie:
         ----------
         search
             Same as for a single model object: a search string, a Polars
-            expression, or a list of them.
+            expression, or a list of them. Expressions can also use the columns
+            ``model_init_time`` and ``step``.
         errors
             What to do if a file cannot be read. ``"warn"`` leaves it out and
             always says so; ``"raise"`` stops.
@@ -206,14 +208,19 @@ class FastHerbie:
                 df = model._index_df
             except HerbieError as error:
                 return error
-            found, translations = filter_inventory(df, search, translate=translate)
+            found, translations = filter_inventory(
+                df,
+                search,
+                translate=translate,
+                extra={
+                    "model_init_time": pl.lit(model.date, pl.Datetime("us")),
+                    "step": pl.lit(model.step, pl.Int32),
+                },
+            )
             for item in translations:
                 # Said once below instead of once for every file.
                 notices.update(dict.fromkeys(item.notes))
-            return found.with_columns(
-                pl.lit(model.date, pl.Datetime("us")).alias("model_init_time"),
-                pl.lit(model.step, pl.Int32).alias("step"),
-            )
+            return found
 
         with ThreadPoolExecutor(max_workers=max_workers) as pool:
             results = list(
@@ -251,11 +258,12 @@ class FastHerbie:
             if errors == "raise":
                 raise type(failed[0][1])(text) from failed[0][1]
             warnings.warn(text, UserWarning, stacklevel=2)
-        if empty and frames:
+        # A search for some runs or steps leaves files out on purpose.
+        if empty and frames and not _chooses_files(search):
             warnings.warn(
                 _summary(
                     f"{len(empty)} of {len(self)} files have no field that matches "
-                    f"search={search!r}",
+                    f"{show_search(search)}",
                     [repr(model) for model in empty],
                 ),
                 UserWarning,
@@ -396,7 +404,7 @@ class FastHerbie:
         )
         if df.is_empty():
             raise DataNotFoundError(
-                f"No fields matched search={search!r} in {len(self)} "
+                f"No fields matched {show_search(search)} in {len(self)} "
                 f"{self.model_cls.MODEL_NAME} files. Use .inventory() without a "
                 "search to see what is available."
             )
@@ -437,8 +445,9 @@ class FastHerbie:
             groups = create_download_groups(rows)
             if verbose:
                 console.print(
-                    f"[bold]Downloading[/bold] {rows.height:,} fields from "
-                    f"{rows['source'].n_unique():,} files in {groups.height:,} ranges "
+                    f"[bold]Downloading[/bold] {plural(rows.height, 'field')} from "
+                    f"{plural(rows['source'].n_unique(), 'file')} "
+                    f"in {plural(groups.height, 'range')} "
                     f"→ [yellow]{path.name}[/yellow]"
                 )
             download_groups(groups, path, max_workers=max_workers, verbose=verbose)
@@ -560,6 +569,16 @@ def _as_list(value: Any) -> list[Any]:
     if isinstance(value, (str, Date)) or not isinstance(value, Iterable):
         return [value]
     return list(value)
+
+
+def _chooses_files(search: Search | None) -> bool:
+    """Return True if an expression in *search* is about the run or the step."""
+    items = [search] if isinstance(search, (str, pl.Expr)) else search or []
+    return any(
+        not {"model_init_time", "step"}.isdisjoint(item.meta.root_names())
+        for item in items
+        if isinstance(item, pl.Expr)
+    )
 
 
 def _summary(title: str, lines: list[str], limit: int = 5) -> str:

@@ -66,14 +66,14 @@ class GFS(HerbieModel):
 
     *pgrb2full* (concatenation of pgrb2 + pgrb2b at 0.50 deg):
 
-    +-------------------+----------------------------------------------------+
-    | ``pgrb2full.0p50``| All fields combined, 0.50 deg lat-lon              |
-    +-------------------+----------------------------------------------------+
+    +--------------------+---------------------------------------+
+    | ``pgrb2full.0p50`` | All fields combined, 0.50 deg lat-lon |
+    +--------------------+---------------------------------------+
 
     *sfluxgrb* (surface flux on the native T1534 semi-Lagrangian grid):
 
     +----------------+--------------------------------------------------------+
-    | ``sfluxgrb``   | Surface flux fields; native Gaussian grid               |
+    | ``sfluxgrb``   | Surface flux fields; native Gaussian grid              |
     +----------------+--------------------------------------------------------+
 
     *goessimpgrb2* (what the GOES satellites would see):
@@ -84,25 +84,25 @@ class GFS(HerbieModel):
 
     Handy aliases for ``product``:
 
-    +------------------+-------------------+
-    | ``'quarter'``    | ``pgrb2.0p25``    |
-    | ``'half'``       | ``pgrb2.0p50``    |
-    | ``'one'``        | ``pgrb2.1p00``    |
-    | ``'0p25'``       | ``pgrb2.0p25``    |
-    | ``'0p50'``       | ``pgrb2.0p50``    |
-    | ``'1p00'``       | ``pgrb2.1p00``    |
-    | ``'b0p25'``      | ``pgrb2b.0p25``   |
-    | ``'b0p50'``      | ``pgrb2b.0p50``   |
-    | ``'b1p00'``      | ``pgrb2b.1p00``   |
-    | ``'full'``       | ``pgrb2full.0p50``|
-    | ``'sflux'``      | ``sfluxgrb``      |
-    | ``'goes'``       | ``goessimpgrb2.0p25`` |
-    +------------------+-------------------+
+    +---------------+-----------------------+
+    | ``'quarter'`` | ``pgrb2.0p25``        |
+    | ``'half'``    | ``pgrb2.0p50``        |
+    | ``'one'``     | ``pgrb2.1p00``        |
+    | ``'0p25'``    | ``pgrb2.0p25``        |
+    | ``'0p50'``    | ``pgrb2.0p50``        |
+    | ``'1p00'``    | ``pgrb2.1p00``        |
+    | ``'b0p25'``   | ``pgrb2b.0p25``       |
+    | ``'b0p50'``   | ``pgrb2b.0p50``       |
+    | ``'b1p00'``   | ``pgrb2b.1p00``       |
+    | ``'full'``    | ``pgrb2full.0p50``    |
+    | ``'sflux'``   | ``sfluxgrb``          |
+    | ``'goes'``    | ``goessimpgrb2.0p25`` |
+    +---------------+-----------------------+
 
     Sources
     -------
     +-----------+--------------------------------------------------------------+
-    | aws       | NOAA Big Data Program S3 (noaa-gfs-bdp-pds) -- recommended  |
+    | aws       | NOAA Big Data Program S3 (noaa-gfs-bdp-pds) -- recommended   |
     | nomads    | NCEP NOMADS HTTPS -- authoritative, ~2 days retention        |
     | ftpprd    | NCEP FTPPRD -- same data as NOMADS, alternate host           |
     | google    | Google Public Data (global-forecast-system GCS bucket)       |
@@ -535,8 +535,7 @@ class GFSWave(HerbieModel):
 
     References
     ----------
-    NCO Products Inventory (Wave section):
-        https://www.nco.ncep.noaa.gov/pmb/products/gfs/
+    * https://www.nco.ncep.noaa.gov/pmb/products/gfs/ (wave section)
 
     Examples
     --------

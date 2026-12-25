@@ -674,6 +674,13 @@ def plain_text(item: Any) -> str:
     """Return what a terminal would show, without colours."""
     buffer = StringIO()
     width = max(console.width, 80)
-    Console(file=buffer, width=width, color_system=None, highlight=False).print(item)
+    # In a notebook, Rich would show the item instead of writing it to the buffer.
+    Console(
+        file=buffer,
+        width=width,
+        color_system=None,
+        highlight=False,
+        force_jupyter=False,
+    ).print(item)
     lines = [line.rstrip() for line in buffer.getvalue().splitlines()]
     return "\n".join(lines).strip("\n")

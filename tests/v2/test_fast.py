@@ -5,6 +5,7 @@ from __future__ import annotations
 from datetime import datetime
 from unittest.mock import patch
 
+import polars as pl
 import pytest
 
 from herbie.v2 import FastHerbie
@@ -40,6 +41,19 @@ def test_partition_by_variable(bulk):
     paths = bulk().download("2 m", partition_by="variable", verbose=False)
     assert len(paths) == 2
     assert all(p.read_bytes().count(b"GRIB") == 2 for p in paths)
+
+
+def test_expressions_can_use_the_run_and_the_step(bulk):
+    """They are columns of the result, so it must be possible to filter on them."""
+    found = bulk().inventory(
+        ["TMP", pl.col("model_init_time") == datetime(2026, 12, 22, 18)], verbose=False
+    )
+    assert set(found["model_init_time"]) == {datetime(2026, 12, 22, 18)}
+    assert found.equals(
+        bulk("2026-12-22 18:00").inventory(["TMP", pl.col("step") == 6], verbose=False)
+    )
+    # Search strings are matched as for a single file, so without these columns.
+    assert bulk().inventory(":6:$", verbose=False).is_empty()
 
 
 def test_a_missing_run_is_always_reported(bulk):

@@ -114,6 +114,14 @@ def test_hints_name_the_levels_that_exist():
         hrrr.download("TMP:600 mb")
 
 
+def test_hints_leave_the_words_of_a_level_alone():
+    """The level is right here, so only the variable needs a hint."""
+    hrrr = load("hrrr_sfc_f06.idx")
+    assert suggest(hrrr, "TEMP:2 m above ground") == [
+        "TEMP is not in this file; similar: TMP"
+    ]
+
+
 def test_hints_translate_the_variable():
     """In an ECMWF file, a NOAA name is explained by its ECMWF fields."""
     (hint,) = suggest(load(IFS_INDEX), "TMP:640 mb")

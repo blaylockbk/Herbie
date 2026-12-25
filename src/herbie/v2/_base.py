@@ -37,6 +37,7 @@ from urllib.parse import urlparse
 
 import polars as pl
 from rich import box
+from rich.markup import escape
 from rich.table import Table
 
 from herbie.v2 import _http
@@ -53,6 +54,7 @@ from herbie.v2._inventory import (
     read_index,
     read_remote_headers,
     search_key,
+    show_search,
     style_of,
 )
 from herbie.v2._search_map import Translation, suggest
@@ -930,7 +932,8 @@ class HerbieModel(ABC):
         found, translations = filter_inventory(df, search, translate=translate)
         self._report(translations)
         if found.is_empty() and not df.is_empty() and self.verbose:
-            console.print(f"[yellow]⚠ No fields matched search={search!r}[/yellow]")
+            what = escape(show_search(search))
+            console.print(f"[yellow]⚠ No fields matched {what}[/yellow]")
             hints = self._hints(search)
             for hint in hints:
                 console.print(f"  {hint}", markup=False)
@@ -1023,6 +1026,7 @@ class HerbieModel(ABC):
         pathlib.Path
             The local file.
         """
+        from herbie.v2._contents import plural
         from herbie.v2._download import download_file, download_groups
 
         if overwrite is None:
@@ -1063,7 +1067,7 @@ class HerbieModel(ABC):
         self._report(translations)
         if df.is_empty():
             raise DataNotFoundError(
-                f"No fields matched search={search!r} in {self!r}. "
+                f"No fields matched {show_search(search)} in {self!r}. "
                 + "".join(f"{hint}. " for hint in self._hints(search))
                 + "Use H.inventory() to see what is available."
             )
@@ -1073,8 +1077,9 @@ class HerbieModel(ABC):
         groups = create_download_groups(df)
         if verbose:
             console.print(
-                f"[bold]Downloading[/bold] {df.height} fields of {self.MODEL_NAME} "
-                f"in {groups.height} ranges from {self._describe(df['source'][0])} "
+                f"[bold]Downloading[/bold] {plural(df.height, 'field')} of "
+                f"{self.MODEL_NAME} in {plural(groups.height, 'range')} "
+                f"from {self._describe(df['source'][0])} "
                 f"→ [yellow]{dest.name}[/yellow]"
             )
             if extra := count_extra_fields(self._index_df, df):

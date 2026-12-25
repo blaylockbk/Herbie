@@ -37,7 +37,7 @@ import json
 import logging
 import re
 import subprocess
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from importlib.resources import files
 from io import StringIO
 from pathlib import Path
@@ -335,7 +335,11 @@ def _as_list(search: Search | None) -> list[str | pl.Expr]:
 
 
 def filter_inventory(
-    df: pl.DataFrame, search: Search | None, *, translate: bool = True
+    df: pl.DataFrame,
+    search: Search | None,
+    *,
+    translate: bool = True,
+    extra: Mapping[str, pl.Expr] | None = None,
 ) -> tuple[pl.DataFrame, list[_search_map.Translation]]:
     """
     Return the rows that match every part of *search*.
@@ -343,10 +347,14 @@ def filter_inventory(
     Expressions are applied exactly as written. A string that matches nothing
     is tried again with the names used by the other centre, NOAA or ECMWF; the
     second result says for which strings that was needed.
+
+    *extra* holds more columns for the result. Expressions can use them too, but
+    strings are matched without them.
     """
     items = _as_list(search)
+    more = extra or {}
     if not items or df.is_empty():
-        return df, []
+        return df.with_columns(**more), []
 
     translations: list[_search_map.Translation] = []
     keep = pl.lit(True)
@@ -362,7 +370,13 @@ def filter_inventory(
                 translations.append(translation)
                 matches = pl.Series(range(df.height)).is_in(translation.rows)
         keep &= pl.lit(matches)
-    return df.filter(keep), translations
+    return df.with_columns(**more).filter(keep), translations
+
+
+def show_search(search: Search | None) -> str:
+    """Return a search as text for a message."""
+    items = [i if isinstance(i, str) else str(i) for i in _as_list(search)]
+    return repr(items[0]) if len(items) == 1 else repr(items)
 
 
 def search_key(search: Search) -> str:

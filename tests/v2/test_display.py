@@ -107,6 +107,13 @@ def test_contents_account_for_every_field(name):
     assert str(contents.fields) in repr(contents)
 
 
+def test_a_notebook_shows_the_contents_once(monkeypatch):
+    """Rich shows things directly in a notebook, also when only text is wanted."""
+    monkeypatch.setattr("rich.console._is_jupyter", lambda: True)
+    monkeypatch.setattr("rich.jupyter.display", lambda *_: pytest.fail("shown twice"))
+    assert "Variable" in repr(Contents(read_index(FIXTURES / INDEXES[0]), "HRRR"))
+
+
 @pytest.mark.parametrize("name", INDEXES)
 def test_the_suggested_search_finds_something(name):
     """The code shown in a notebook works when it is copied."""
