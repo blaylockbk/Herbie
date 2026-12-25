@@ -12,8 +12,10 @@
 # documentation root, use os.path.abspath to make it absolute, like shown here.
 #
 import os
+import re
 import sys
 import datetime
+from pathlib import Path
 
 import pydata_sphinx_theme
 
@@ -26,6 +28,8 @@ import herbie.fast
 import herbie.latest
 
 sys.path.insert(0, os.path.abspath("../.."))
+
+_docs = Path(__file__).parent
 
 # The full version, including alpha/beta/rc/post tags
 release = herbie.__version__
@@ -89,6 +93,13 @@ source_suffix = {
 # Add any paths that contain templates here, relative to this directory.
 templates_path = ["_templates"]
 
+# Pages about v2 have headings such as "Download" that other pages have as well.
+# Nothing links to these headings by name.
+suppress_warnings = [
+    f"autosectionlabel.{page.relative_to(_docs).with_suffix('').as_posix()}"
+    for page in (_docs / "v2").rglob("*.*")
+]
+
 # List of patterns, relative to source directory, that match files and
 # directories to ignore when looking for source files.
 # This pattern also affects html_static_path and html_extra_path.
@@ -98,6 +109,9 @@ exclude_patterns = [
     ".DS_Store",
     ".ipynb_checkpoints",
     ".vscode",
+    # Notes for developers
+    "v2/next_prompt.md",
+    "v2/CHANGELOG.md",
 ]
 
 # ======================================================================
@@ -179,6 +193,9 @@ autodoc_default_options = {
     "special-members": "__init__",
 }
 
+# Sections of the docstrings of v2 models that napoleon does not know.
+napoleon_custom_sections = ["Products", "Product table", "Sources"]
+
 autodoc_mock_imports = [
     "xesmf",
     "numpy",
@@ -190,3 +207,32 @@ autodoc_mock_imports = [
     "imageio",
     "siphon",
 ]
+
+
+# The docstrings of the v2 models list the values of an option like this:
+#
+#     ``'sfc'``   Surface fields
+#     ``'prs'``   Pressure levels
+#
+# That is easy to read in an editor, but reStructuredText would make one
+# paragraph of it. This makes each value a line of its own.
+def _one_line_per_option(app, what, name, obj, options, lines):
+    if not name.startswith("herbie.v2"):
+        return
+    # One or more values, at least two spaces, and the description.
+    option = re.compile(r"(\s*)(``'[^`]*'``(?:, ``'[^`]*'``)*\s{2,}\S.*)")
+    indent = None  # of the list that this line is in
+    for i, line in enumerate(lines):
+        if match := option.fullmatch(line):
+            indent = match[1]
+            lines[i] = f"{indent}| {match[2]}"
+        elif indent is not None:
+            if line.strip() and line.startswith(indent):  # more of the description
+                lines[i] = f"{indent}  {line.strip()}"
+            else:
+                indent = None
+
+
+def setup(app):
+    # Before napoleon, which has the default priority of 500.
+    app.connect("autodoc-process-docstring", _one_line_per_option, priority=400)

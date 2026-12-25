@@ -1,5 +1,9 @@
 # 🛠 Configure
 
+```{note}
+This page is about the v1 API. Herbie v2 has [its own settings](../v2/configuration.md).
+```
+
 Herbie's default behavior is set in Herbie's configuration file:
 
 ```bash
