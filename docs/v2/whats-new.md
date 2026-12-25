@@ -15,7 +15,7 @@ Herbie v2 introduces:
 - faster inventory processing with **Polars**
 - improved CLI and terminal output via **Rich**
 - a redesigned **model template system**
-- new **FastHerbie custom GRIB building**
+- **many files at once** from the same class, as separate files or joined into one
 - better **parallel downloads**
 - improved **Jupyter notebook display**
 - support for **Zarr model sources**
@@ -277,7 +277,7 @@ H.contents(":500 mb:")     # a search string
 H.contents().to_polars()   # as a DataFrame
 ```
 
-In a notebook, `H` by itself shows the run, where it is available, its contents once they have been read, the model's options, and code to copy for the next step. Displaying an object never uses the network. `FastHerbie` objects have the same view, with a table of the runs and lead times that were found.
+In a notebook, `H` by itself shows the run, where it is available, its contents once they have been read, the model's options, and code to copy for the next step. Displaying an object never uses the network. An object for [many files](many-files.ipynb) has the same view, with a table of the runs and lead times that were found.
 
 ## Where Is My File?
 
@@ -314,29 +314,31 @@ H.resolve('google')
 H.resolve('all')
 ```
 
-## FastHerbie (Major New Feature)
+## Many Files at Once (Major New Feature)
 
-`FastHerbie` has been completely redesigned.
+`FastHerbie` is gone. Give the model class several dates, lead times, members or other options instead, and use the result like any other Herbie object.
 
-It now enables **building custom GRIB files** by combining fields from many model files.
+It also enables **building custom GRIB files** by combining fields from many model files.
 
 ```python
-from herbie.v2 import HRRR, FastHerbie
+from herbie.v2 import HRRR
 
-FH = FastHerbie(["2025-01-01", "2025-01-02"], model=HRRR, step=[0, 6, 12])
+H = HRRR(["2025-01-01", "2025-01-02"], step=[0, 6, 12])
 
-FH.download(":TMP:2 m")                             # everything in one file
-FH.download(":TMP:2 m", partition_by=["step"])      # one file for each lead time
-FH.xarray(":TMP:2 m")                               # one dataset
+H.download(":TMP:2 m")                              # 6 files
+H.download(":TMP:2 m", write_to="t2m.grib2")        # everything in one file
+H.download(":TMP:2 m", write_to="t2m.grib2", partition_by="step")
+# one file for each lead time: t2m__step-0.grib2, t2m__step-6.grib2, ...
+H.xarray(":TMP:2 m")                                # one dataset
 ```
 
 **How it works**
 
 1. The inventories of all files become one table
 2. The fields you choose are downloaded in parallel
-3. They are written to one new GRIB file, or to several
+3. They are written to a file for each original, or to one new GRIB file
 
-See [FastHerbie](example_fast.ipynb).
+See [Many files at once](many-files.ipynb).
 
 ## Zarr Support
 

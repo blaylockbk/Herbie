@@ -37,6 +37,7 @@ if _missing:
 
 from herbie.v2 import models
 from herbie.v2._base import HerbieModel
+from herbie.v2._collection import HerbieCollection
 from herbie.v2._errors import (
     DataNotFoundError,
     DownloadError,
@@ -44,7 +45,6 @@ from herbie.v2._errors import (
     SourceUnavailableError,
 )
 from herbie.v2._namespace import Herbie, load_plugins
-from herbie.v2.fast import FastHerbie
 from herbie.v2.models import *
 
 globals().update(load_plugins())
@@ -52,8 +52,8 @@ globals().update(load_plugins())
 __all__ = [
     "DataNotFoundError",
     "DownloadError",
-    "FastHerbie",
     "Herbie",
+    "HerbieCollection",
     "HerbieError",
     "HerbieModel",
     "SourceUnavailableError",

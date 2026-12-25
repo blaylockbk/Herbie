@@ -81,7 +81,7 @@ def run_v1(case: str, folder: str) -> tuple[float, int, int]:
 
 def run_v2(case: str, folder: str) -> tuple[float, int, int]:
     """Do *case* with v2; return seconds, bytes and number of fields."""
-    from herbie.v2 import HRRR, FastHerbie
+    from herbie.v2 import HRRR
 
     options = {"priority": "aws", "save_dir": folder, "verbose": False}
     start = time.perf_counter()
@@ -92,9 +92,9 @@ def run_v2(case: str, folder: str) -> tuple[float, int, int]:
     elif case == "whole file":
         files = [HRRR(RUN, **options).download()]
     elif case == "a day":
-        files = [FastHerbie(DAY, model=HRRR, **options).download(T2M, verbose=False)]
+        files = HRRR(DAY, **options).download(T2M, verbose=False)
     else:
-        table = FastHerbie(DAY, model=HRRR, **options).inventory(verbose=False)
+        table = HRRR(DAY, **options).inventory(verbose=False)
         return time.perf_counter() - start, 0, table.height
     seconds = time.perf_counter() - start
     return seconds, *measure(files)

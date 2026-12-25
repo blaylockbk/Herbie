@@ -28,7 +28,7 @@ Main classes
    :template: autosummary/api.rst
 
    HerbieModel
-   FastHerbie
+   HerbieCollection
 
 Models
 ------

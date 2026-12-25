@@ -122,6 +122,80 @@ def _make_datatree(datasets: list[xr.Dataset]) -> xr.DataTree:
     return xr.DataTree.from_dict(mapping)
 
 
+def join_options(
+    names: list[str], parts: dict[tuple, xr.Dataset | xr.DataTree]
+) -> xr.Dataset | xr.DataTree:
+    """
+    Join data that differs in the model options *names*.
+
+    Values of one option, with the same fields on the same grid, become a
+    dimension. Anything else becomes a DataTree with a branch for each.
+    """
+    datasets = [
+        ds.drop_vars("number", errors="ignore")
+        for ds in parts.values()
+        if isinstance(ds, xr.Dataset)
+    ]
+    if len(names) == 1 and len(datasets) == len(parts) and _same_shape(datasets):
+        values = [key[0] for key in parts]
+        if len({type(value) for value in values}) > 1:
+            values = [str(value) for value in values]
+        joined = xr.concat(
+            datasets,
+            dim=xr.DataArray(values, dims=names[0], name=names[0]),
+            join="outer",
+            coords="minimal",
+            compat="override",
+            combine_attrs="drop_conflicts",
+        )
+        # A run or step that the first part lacks has no valid time yet.
+        if {"valid_time", "time", "step"} <= set(joined.coords):
+            attrs = joined["valid_time"].attrs
+            joined = joined.assign_coords(valid_time=joined["time"] + joined["step"])
+            joined["valid_time"].attrs = attrs
+        return joined
+
+    branches: dict[str, xr.Dataset] = {}
+    for key, ds in parts.items():
+        branch = "__".join(
+            str(value) if len(names) == 1 else f"{name}={value}"
+            for name, value in zip(names, key, strict=True)
+        ).replace("/", "-")
+        if isinstance(ds, xr.Dataset):
+            branches[branch] = ds
+        else:
+            for node in ds.subtree:
+                branches[f"{branch}/{node.path.strip('/')}".rstrip("/")] = (
+                    node.to_dataset()
+                )
+    return xr.DataTree.from_dict(branches)
+
+
+def _same_shape(datasets: list[xr.Dataset]) -> bool:
+    """Return True if all have the same fields, levels and grid."""
+
+    def fixed(ds: xr.Dataset) -> dict[str, xr.DataArray]:
+        skip = {"time", "step", "valid_time", "gribfile_projection"}
+        return {str(k): c.variable for k, c in ds.coords.items() if k not in skip}
+
+    first = datasets[0]
+    # A lone run or step is a plain coordinate, which can only be shared.
+    alone = [name for name in ("time", "step") if name not in first.dims]
+    return all(
+        set(ds.data_vars) == set(first.data_vars)
+        and fixed(ds).keys() == fixed(first).keys()
+        and all(c.equals(fixed(first)[k]) for k, c in fixed(ds).items())
+        and all(
+            name not in ds.dims
+            and (name in ds.coords) == (name in first.coords)
+            and (name not in ds.coords or ds[name].equals(first[name]))
+            for name in alone
+        )
+        and all(name in ds.dims for name in ("time", "step") if name not in alone)
+        for ds in datasets
+    )
+
+
 def load_xarray(
     local_file: Path,
     *,

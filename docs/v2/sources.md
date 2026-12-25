@@ -31,7 +31,7 @@ H = HRRR.latest(priority="nomads")
 
 ## NOMADS and its limits
 
-NOMADS asks users not to send too many requests. Herbie waits between requests to NOMADS, also when `FastHerbie` works with many files, so downloads from there are slower than from a cloud archive. This limit counts for one Python process. Do not run several at the same time.
+NOMADS asks users not to send too many requests. Herbie waits between requests to NOMADS, also when you ask for [many files at once](many-files.ipynb), so downloads from there are slower than from a cloud archive. This limit counts for one Python process. Do not run several at the same time.
 
 If you see an error that NOMADS refuses requests, wait before you try again, or use another source.
 

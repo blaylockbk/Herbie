@@ -46,7 +46,7 @@ At a Glance
      - One ``xarray.DataTree``
    * - Many files
      - ``FastHerbie(dates, model="hrrr", fxx=...)``
-     - ``FastHerbie(dates, model=HRRR, step=...)``
+     - ``HRRR(dates, step=[...])``
    * - Save folder
      - ``~/data``
      - ``~/herbie-data``
@@ -226,23 +226,25 @@ Many files
 
       .. code-block:: python
 
-         from herbie.v2 import HRRR, FastHerbie
+         from herbie.v2 import HRRR
 
-         FH = FastHerbie(
+         H = HRRR(
              ["2025-01-01", "2025-01-02"],
-             model=HRRR,
              step=[0, 6],
          )
-         file = FH.download(":TMP:2 m")
+         files = H.download(":TMP:2 m")
 
-v1 makes one file for each run and lead time. v2 joins them into **one** file. To
-get several, name the columns to divide by:
+There is no ``FastHerbie`` in v2: a model class takes one value or several. Both
+versions make one file for each run and lead time. v2 can also join them into one:
 
 .. code-block:: python
 
-   files = FH.download(":TMP:2 m", partition_by=["model_init_time", "step"])
+   file = H.download(":TMP:2 m", write_to="temperature.grib2")
 
-See :doc:`FastHerbie <example_fast>`.
+   # temperature__step-0.grib2 and temperature__step-6.grib2
+   files = H.download(":TMP:2 m", write_to="temperature.grib2", partition_by="step")
+
+See :doc:`Many files at once <many-files>`.
 
 Stricter Than v1
 ----------------

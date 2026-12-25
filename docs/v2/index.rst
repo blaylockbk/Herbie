@@ -133,7 +133,7 @@ Prefer a terminal? See :doc:`the herbie command </user_guide/cli>`.
    search
    example_step
    example_status
-   example_fast
+   many-files
    example_datatree
    example_zarr
    configuration

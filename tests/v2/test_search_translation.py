@@ -129,17 +129,14 @@ def test_hints_translate_the_variable():
     assert "2t:sfc" in hint
 
 
-def test_bulk_requests_translate_too(fake, ecmwf_file):
-    """FastHerbie finds ECMWF fields by their NOAA name."""
-    from herbie.v2 import FastHerbie
-
-    model = type(fake.ecmwf())
-    fast = FastHerbie(
-        "2026-12-22 12:00", model=model, step=6, save_dir=fake.save_dir, verbose=False
+def test_several_files_translate_too(fake, ecmwf_file):
+    """A collection finds ECMWF fields by their NOAA name."""
+    H = type(fake.ecmwf())(
+        ["2026-12-22 12:00"], step=6, save_dir=fake.save_dir, verbose=False
     )
-    path = fast.download("TMP:(?:2 m|500 mb)|UGRD:10 m", verbose=False)
+    (path,) = H.download("TMP:(?:2 m|500 mb)|UGRD:10 m", verbose=False)
     assert path.read_bytes() == ecmwf_file
-    assert fast.inventory("TMP:2 m", translate=False, verbose=False).is_empty()
+    assert H.inventory("TMP:2 m", translate=False, verbose=False).is_empty()
 
 
 def test_the_table_uses_names_that_exist():

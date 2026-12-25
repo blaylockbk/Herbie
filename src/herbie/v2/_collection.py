@@ -1,0 +1,779 @@
+"""
+Several files of one model, treated as one.
+
+A model that is given several values makes a :class:`HerbieCollection`, with one
+object for each combination of date, lead time and other options:
+
+1. **Inventory** — all index files are read at the same time and joined into
+   one DataFrame. Each row knows its file and its byte range.
+2. **Filter** — with a search string, Polars expressions, or both.
+3. **Download** — many files at a time, each to its own file. Or the byte
+   ranges are joined into one GRIB file: GRIB messages stand on their own, so
+   the result is a normal file for wgrib2, cfgrib and others.
+4. **Partition** — or into one file per variable, run, lead time, or any other
+   column of the inventory.
+
+Examples
+--------
+>>> from herbie.v2 import HRRR
+>>> H = HRRR(["2024-06-01", "2024-06-02"], step=[0, 1, 3, 6])
+>>> H.inventory("TMP:2 m above ground")
+>>> H.download("TMP:2 m above ground")
+>>> H.download("TMP:2 m above ground", write_to="june.grib2")
+>>> H.download("TMP|RH", partition_by=["variable", "model_init_time"])
+>>> H.xarray("TMP:2 m above ground")
+"""
+
+from __future__ import annotations
+
+import hashlib
+import itertools
+import re
+import warnings
+from collections.abc import Iterator, Mapping, Sequence
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass
+from datetime import datetime, timedelta
+from pathlib import Path
+from typing import TYPE_CHECKING, Any, Literal
+
+import polars as pl
+from rich.progress import track
+
+from herbie.v2._base import HerbieModel
+from herbie.v2._console import console
+from herbie.v2._contents import Contents, example_search, format_size, plural
+from herbie.v2._errors import DataNotFoundError, HerbieError
+from herbie.v2._inventory import (
+    Search,
+    create_download_groups,
+    filter_inventory,
+    generate_local_index,
+    search_key,
+    show_search,
+)
+from herbie.v2._times import is_several
+
+if TYPE_CHECKING:
+    import xarray as xr
+    from rich.panel import Panel
+
+
+OnError = Literal["warn", "raise"]
+Engine = Literal["cfgrib", "gribberish"]
+
+
+@dataclass(frozen=True)
+class _Selection:
+    """What the last search found, for display."""
+
+    text: str
+    example: str | None
+
+
+class HerbieCollection:
+    """
+    Several files of one model, made by giving a model several values.
+
+    It has the methods of a single object, and applies them to every file::
+
+        H = HRRR("2024-06-15", step=range(19))
+        H.inventory("TMP:2 m")  # one table
+        H.download("TMP:2 m")  # 19 files
+        H.download("TMP:2 m", write_to="t2m.grib2")  # one file
+        H.xarray("TMP:2 m")  # one Dataset
+
+    Go through it, or use ``H[0]``, for the objects themselves.
+    """
+
+    def __init__(self, objects: Sequence[HerbieModel]) -> None:
+        self.objects = list(objects)
+        self.model_cls = type(self.objects[0])
+        self.index_fallback_method = self.objects[0].index_fallback_method
+        self._selection: _Selection | None = None
+
+    def __len__(self) -> int:
+        """Return the number of model files."""
+        return len(self.objects)
+
+    def __iter__(self) -> Iterator[HerbieModel]:
+        """Go through the model objects."""
+        return iter(self.objects)
+
+    def __repr__(self) -> str:
+        """Return a short description."""
+        return f"HerbieCollection({self.model_cls.MODEL_NAME}, {len(self)} files)"
+
+    def __getitem__(self, position: int) -> HerbieModel:
+        """Return one of the model objects."""
+        return self.objects[position]
+
+    # ── Display ────────────────────────────────────────────────────────────
+
+    def status(self) -> None:
+        """Print which files were found so far, without using the network."""
+        from herbie.v2._display import collection_panel
+
+        console.print(collection_panel(self))
+
+    def _varying(self) -> list[str]:
+        """Return the model options that are not the same for every file."""
+        names = dict.fromkeys(name for m in self.objects for name in m.params)
+        return [n for n in names if len({m.params.get(n) for m in self.objects}) > 1]
+
+    def _colliding(self) -> list[str]:
+        """
+        Return the options that differ between files for the same run and step.
+
+        GRIB messages do not always say which option they belong to: the mean
+        and the spread of an ensemble look the same to cfgrib, which would
+        keep only one of them without a word.
+        """
+        same: dict[tuple[datetime, int], list[HerbieModel]] = {}
+        for model in self.objects:
+            same.setdefault((model.date, model.step), []).append(model)
+        return [
+            name
+            for name in self._varying()
+            if any(len({m.params.get(name) for m in ms}) > 1 for ms in same.values())
+        ]
+
+    def __rich__(self) -> Panel:
+        """Return the short Rich view."""
+        from herbie.v2._display import collection_panel
+
+        return collection_panel(self, grid=False)
+
+    def _repr_html_(self) -> str:
+        from herbie.v2._html import collection_html
+
+        return collection_html(self)
+
+    # ── Inventory ──────────────────────────────────────────────────────────
+
+    def inventory(
+        self,
+        search: Search | None = None,
+        *,
+        errors: OnError = "warn",
+        translate: bool = True,
+        max_workers: int = 20,
+        verbose: bool = True,
+    ) -> pl.DataFrame:
+        """
+        Read all index files in parallel and return them as one DataFrame.
+
+        Besides the columns of a single inventory it has ``model_init_time``
+        and ``step``, and the options that differ, such as ``member``. Rows are
+        in the order of the files.
+
+        Parameters
+        ----------
+        search
+            Same as for a single model object: a search string, a Polars
+            expression, or a list of them. Expressions can also use the columns
+            ``model_init_time``, ``step`` and those of the options that differ.
+        errors
+            What to do if a file cannot be read. ``"warn"`` leaves it out and
+            always says so; ``"raise"`` stops.
+        translate
+            Same as for a single model object.
+        max_workers
+            Maximum simultaneous requests.
+        verbose
+            Show a progress bar.
+        """
+        notices: dict[str, None] = {}
+        varying = self._varying()
+        # A member can be a number in one file and "avg" in the next.
+        mixed = {
+            name
+            for name in varying
+            if len({type(m.params.get(name)) for m in self.objects}) > 1
+        }
+
+        def read(model: HerbieModel) -> pl.DataFrame | HerbieError:
+            try:
+                df = model._index_df
+            except HerbieError as error:
+                return error
+            extra = {
+                "model_init_time": pl.lit(model.date, pl.Datetime("us")),
+                "step": pl.lit(model.step, pl.Int32),
+            }
+            for name in varying:
+                value = model.params.get(name)
+                if name not in df.columns:
+                    extra[name] = pl.lit(str(value) if name in mixed else value)
+            found, translations = filter_inventory(
+                df, search, translate=translate, extra=extra
+            )
+            for item in translations:
+                # Said once below instead of once for every file.
+                notices.update(dict.fromkeys(item.notes))
+            return found
+
+        with ThreadPoolExecutor(max_workers=max_workers) as pool:
+            results = list(
+                track(
+                    pool.map(read, self.objects),
+                    description=f"[cyan]Reading {self.model_cls.MODEL_NAME} indexes",
+                    total=len(self),
+                    console=console,
+                    transient=True,
+                    disable=not verbose,
+                )
+            )
+
+        for note in notices:
+            warnings.warn(
+                f"{self.model_cls.MODEL_NAME}: {note}.", UserWarning, stacklevel=2
+            )
+
+        frames: list[pl.DataFrame] = []
+        failed: list[tuple[HerbieModel, HerbieError]] = []
+        empty: list[HerbieModel] = []
+        for model, result in zip(self.objects, results, strict=True):
+            if isinstance(result, HerbieError):
+                failed.append((model, result))
+            elif result.is_empty():
+                empty.append(model)
+            else:
+                frames.append(result)
+
+        if failed:
+            text = _summary(
+                f"{len(failed)} of {len(self)} files could not be read",
+                [f"{model!r}: {str(e).splitlines()[0]}" for model, e in failed],
+            )
+            if errors == "raise":
+                raise type(failed[0][1])(text) from failed[0][1]
+            warnings.warn(text, UserWarning, stacklevel=2)
+        # A search for some runs or steps leaves files out on purpose.
+        if empty and frames and not _chooses_files(search, varying):
+            warnings.warn(
+                _summary(
+                    f"{len(empty)} of {len(self)} files have no field that matches "
+                    f"{show_search(search)}",
+                    [repr(model) for model in empty],
+                ),
+                UserWarning,
+                stacklevel=2,
+            )
+        df = pl.concat(frames, how="diagonal_relaxed") if frames else pl.DataFrame()
+        self._selection = self._describe(df, search)
+        return df
+
+    @staticmethod
+    def _describe(df: pl.DataFrame, search: Search | None) -> _Selection | None:
+        if df.is_empty():
+            return None
+        sizes = df.unique(["source", "start_byte"]).select(
+            pl.col("end_byte") - pl.col("start_byte") + 1
+        )
+        what = f"search {search!r}" if isinstance(search, str) else "selection"
+        text = (
+            f"Last {what if search is not None else 'inventory'}: "
+            f"{plural(df.height, 'field')} in {plural(df['source'].n_unique(), 'file')}"
+        )
+        if size := int(sizes.to_series().sum()):
+            text += f", {format_size(size)}"
+        example = search if isinstance(search, str) else example_search(df)
+        return _Selection(text, example)
+
+    def contents(
+        self,
+        search: Search | None = None,
+        *,
+        errors: OnError = "warn",
+        translate: bool = True,
+        max_workers: int = 20,
+        verbose: bool = True,
+    ) -> Contents:
+        """
+        List the variables in all files together, with levels and sizes.
+
+        Same as :meth:`HerbieModel.contents`, with the parameters of
+        :meth:`inventory`.
+        """
+        df = self.inventory(
+            search,
+            errors=errors,
+            translate=translate,
+            max_workers=max_workers,
+            verbose=verbose,
+        )
+        return Contents(df, repr(self))
+
+    # ── Download ───────────────────────────────────────────────────────────
+
+    def download(
+        self,
+        search: Search | None = None,
+        *,
+        write_to: Path | str | bool | None = None,
+        partition_by: str | Sequence[str] | None = None,
+        errors: OnError = "warn",
+        translate: bool = True,
+        max_workers: int = 10,
+        overwrite: bool | None = None,
+        verbose: bool = True,
+    ) -> Path | list[Path]:
+        """
+        Download every file, or the fields in them that match *search*.
+
+        Parameters
+        ----------
+        search
+            Same as for :meth:`inventory`.
+        write_to
+            Join everything into this one GRIB file. An existing file is only
+            replaced with ``overwrite=True``. ``True`` makes up a name, in
+            ``save_dir``, that is unique to the search and the files.
+        partition_by
+            Join into one file for each value of these inventory columns, such
+            as ``"step"``, ``"date"`` or ``["variable", "member"]``. The value
+            is added to the name: ``write_to="t2m.grib2"`` with
+            ``partition_by="step"`` makes ``t2m__step-0.grib2``,
+            ``t2m__step-6.grib2`` and so on.
+        errors
+            What to do if a file cannot be had. ``"warn"`` leaves it out and
+            always says so; ``"raise"`` stops.
+        translate
+            Same as for :meth:`inventory`.
+        max_workers
+            Maximum files, or with ``write_to`` byte ranges, at the same time.
+        overwrite
+            Download again what is already here.
+        verbose
+            Show progress.
+
+        Returns
+        -------
+        list[Path] or Path
+            One path with only ``write_to``, otherwise a list.
+        """
+        if write_to or partition_by is not None:
+            if overwrite is None:
+                overwrite = self.objects[0].overwrite
+            written = self._join(
+                search,
+                target=self._target(write_to, partition_by, overwrite=overwrite),
+                partition_by=partition_by,
+                errors=errors,
+                translate=translate,
+                max_workers=max_workers,
+                overwrite=overwrite,
+                verbose=verbose,
+            )
+            paths = [path for path, _ in written]
+            return paths[0] if partition_by is None else paths
+
+        def get(model: HerbieModel) -> Path | HerbieError:
+            try:
+                return model.download(
+                    search,
+                    # Files share the work; a large one is still split a little.
+                    max_workers=3,
+                    overwrite=overwrite,
+                    verbose=False,
+                    translate=translate,
+                )
+            except HerbieError as error:
+                return error
+
+        with ThreadPoolExecutor(max_workers=max_workers) as pool:
+            results = list(
+                track(
+                    pool.map(get, self.objects),
+                    description=f"[cyan]Downloading {self.model_cls.MODEL_NAME} files",
+                    total=len(self),
+                    console=console,
+                    transient=True,
+                    disable=not verbose,
+                )
+            )
+        paths = [r for r in results if isinstance(r, Path)]
+        failed = [
+            (m, r)
+            for m, r in zip(self.objects, results, strict=True)
+            if isinstance(r, HerbieError)
+        ]
+        if failed:
+            text = _summary(
+                f"{len(failed)} of {len(self)} files could not be downloaded",
+                [f"{m!r}: {str(e).splitlines()[0]}" for m, e in failed],
+            )
+            if errors == "raise" or not paths:
+                raise type(failed[0][1])(text) from failed[0][1]
+            warnings.warn(text, UserWarning, stacklevel=2)
+        if verbose:
+            console.print(
+                f"[bold green]✓ Done[/bold green] {plural(len(paths), 'file')} "
+                f"→ [yellow]{paths[0].parent}[/yellow]"
+            )
+        return paths
+
+    def _join(
+        self,
+        search: Search | None,
+        *,
+        target: Path | None = None,
+        partition_by: str | Sequence[str] | None = None,
+        errors: OnError,
+        translate: bool,
+        max_workers: int,
+        overwrite: bool,
+        verbose: bool,
+    ) -> list[tuple[Path, bool]]:
+        """
+        Join matching fields from every file into one file, or a few.
+
+        Returns ``(path, True if this call made the file)`` for each output.
+        """
+        from herbie.v2._download import download_groups
+
+        df = self.inventory(
+            search,
+            errors=errors,
+            translate=translate,
+            verbose=verbose,
+        )
+        if df.is_empty():
+            raise DataNotFoundError(
+                f"No fields matched {show_search(search)} in {len(self)} "
+                f"{self.model_cls.MODEL_NAME} files. Use .inventory() without a "
+                "search to see what is available."
+            )
+
+        folder = self.objects[0].save_dir
+        stem = self._stem(df, search)
+        outputs: list[tuple[Path, pl.DataFrame]]
+        if partition_by is None:
+            outputs = [(target or folder / f"{stem}.grib2", df)]
+        else:
+            names = (
+                [partition_by] if isinstance(partition_by, str) else list(partition_by)
+            )
+            # An option with the same value for every file has no column yet.
+            same = self.objects[0].params
+            df = df.with_columns(
+                pl.lit(same[name]).alias(name)
+                for name in names
+                if name in same and name not in df.columns
+            )
+            columns = ["model_init_time" if name == "date" else name for name in names]
+            missing = [c for c in columns if c not in df.columns]
+            if missing:
+                raise ValueError(
+                    f"No column {missing} in the inventory. Available: {df.columns}"
+                )
+            base = target or folder / f"{stem}.grib2"
+            outputs = [
+                (_with_values(base, names, part.row(0)), rows)
+                for rows in df.partition_by(columns, maintain_order=True)
+                for part in [rows.select(columns)]
+            ]
+            paths = [path for path, _ in outputs]
+            # Some systems take "a" and "A" for the same file.
+            if len({str(path).lower() for path in paths}) < len(paths):
+                raise ValueError(
+                    f"Values of {names} are too similar to make file names from."
+                )
+            if target is not None and not overwrite:
+                _refuse_existing(paths)
+
+        written: list[tuple[Path, bool]] = []
+        for path, rows in outputs:
+            if path.is_file() and not overwrite:
+                if verbose:
+                    console.print(f"[dim]Already exists → {path}[/dim]")
+                written.append((path, False))
+                continue
+            groups = create_download_groups(rows)
+            if verbose:
+                console.print(
+                    f"[bold]Downloading[/bold] {plural(rows.height, 'field')} from "
+                    f"{plural(rows['source'].n_unique(), 'file')} "
+                    f"in {plural(groups.height, 'range')} "
+                    f"→ [yellow]{path.name}[/yellow]"
+                )
+            download_groups(groups, path, max_workers=max_workers, verbose=verbose)
+            self._add_index(path, verbose=verbose)
+            written.append((path, True))
+        return written
+
+    def _add_index(self, path: Path, *, verbose: bool) -> None:
+        """Write an index next to a new file. The file is fine without one."""
+        try:
+            generate_local_index(path, self.index_fallback_method, overwrite=True)
+        except (ImportError, OSError, RuntimeError) as error:
+            if verbose:
+                console.print(f"[dim]No index was made for {path.name}: {error}[/dim]")
+
+    # ── xarray ─────────────────────────────────────────────────────────────
+
+    def xarray(
+        self,
+        search: Search | None = None,
+        *,
+        write_to: Path | str | bool | None = None,
+        partition_by: str | Sequence[str] | None = None,
+        engine: Engine = "cfgrib",
+        backend_kwargs: dict[str, Any] | None = None,
+        remove_grib: bool = True,
+        errors: OnError = "warn",
+        translate: bool = True,
+        max_workers: int = 10,
+        overwrite: bool = False,
+        verbose: bool = True,
+    ) -> xr.Dataset | xr.DataTree | list[xr.Dataset | xr.DataTree]:
+        """
+        Download matching fields from every file and open them as one.
+
+        Parameters
+        ----------
+        write_to
+            Same as for :meth:`download`; the file is kept. Without it a
+            temporary file is used.
+        engine, backend_kwargs
+            Same as for a single model object.
+        remove_grib
+            Delete files made by this call once they are in memory. Files that
+            were already here are always kept.
+        search, partition_by, errors, translate, max_workers, overwrite, verbose
+            Same as for :meth:`download`.
+
+        Returns
+        -------
+        Dataset, DataTree, or a list of them
+            A list, with one item per file, if ``partition_by`` is given.
+            Several values of an option, such as ``member``, become a dimension
+            with that name, or branches of a DataTree if the grids or fields
+            are not the same.
+        """
+        target = self._target(write_to, partition_by, overwrite=overwrite)
+        columns = [partition_by] if isinstance(partition_by, str) else partition_by
+        if mixed := [n for n in self._colliding() if n not in (columns or [])]:
+            if columns is not None or write_to:
+                raise ValueError(
+                    f"Files with different {' and '.join(mixed)} cannot be told apart "
+                    "once they are joined. Open them without write_to and "
+                    f"partition_by, or use partition_by={[*(columns or []), *mixed]}."
+                )
+            return self._xarray_by_option(
+                mixed,
+                search,
+                engine=engine,
+                backend_kwargs=backend_kwargs,
+                errors=errors,
+                translate=translate,
+                max_workers=max_workers,
+                overwrite=overwrite,
+                remove_grib=remove_grib,
+                verbose=verbose,
+            )
+
+        written = self._join(
+            search,
+            target=target,
+            partition_by=partition_by,
+            errors=errors,
+            translate=translate,
+            max_workers=max_workers,
+            overwrite=overwrite,
+            verbose=verbose,
+        )
+        remove = remove_grib and not write_to
+        opened = [
+            _open(path, engine, backend_kwargs, remove=created and remove)
+            for path, created in written
+        ]
+        return opened[0] if partition_by is None else opened
+
+    def _xarray_by_option(
+        self,
+        names: list[str],
+        search: Search | None,
+        *,
+        engine: Engine,
+        backend_kwargs: dict[str, Any] | None,
+        errors: OnError,
+        translate: bool,
+        max_workers: int,
+        overwrite: bool,
+        remove_grib: bool,
+        verbose: bool,
+    ) -> xr.Dataset | xr.DataTree:
+        """Open the files of each option value on their own, then join them."""
+        from herbie.v2 import _xarray
+
+        # Reads every index at once, and reports what is missing in one go.
+        found = self.inventory(
+            search,
+            errors=errors,
+            translate=translate,
+            verbose=verbose,
+        )
+        parts: dict[tuple, list[HerbieModel]] = {}
+        sources = set() if found.is_empty() else set(found["source"])
+        for model in self.objects:
+            index = model.__dict__.get("_index_df")
+            if index is not None and not sources.isdisjoint(index["source"]):
+                key = tuple(model.params.get(name) for name in names)
+                parts.setdefault(key, []).append(model)
+        if not parts:
+            raise DataNotFoundError(
+                f"No fields matched search={search!r} in {len(self)} "
+                f"{self.model_cls.MODEL_NAME} files."
+            )
+
+        def get(models: list[HerbieModel]) -> tuple[Path, bool]:
+            return HerbieCollection(models)._join(
+                search,
+                errors=errors,
+                translate=translate,
+                max_workers=3,
+                overwrite=overwrite,
+                verbose=False,
+            )[0]
+
+        with ThreadPoolExecutor(max_workers=max_workers) as pool:
+            written = list(pool.map(get, parts.values()))
+        opened = [
+            _open(path, engine, backend_kwargs, remove=created and remove_grib)
+            for path, created in written
+        ]
+        return _xarray.join_options(names, dict(zip(parts, opened, strict=True)))
+
+    # ── File names ─────────────────────────────────────────────────────────
+
+    def _stem(self, df: pl.DataFrame, search: Search | None) -> str:
+        """Return a file name that is unique to the search and the source files."""
+        sources = "|".join(df["source"].unique().sort())
+        key = ("" if search is None else search_key(search)) + "|" + sources
+        code = hashlib.blake2b(key.encode(), digest_size=6).hexdigest()
+        return f"{self.model_cls.MODEL_NAME}__bulk_n{len(self)}__{code}"
+
+    @staticmethod
+    def _target(
+        write_to: Path | str | bool | None,
+        partition_by: str | Sequence[str] | None,
+        *,
+        overwrite: bool | None,
+    ) -> Path | None:
+        """Return the file that the user named, if it may be written."""
+        if not write_to or write_to is True:
+            return None
+        path = Path(write_to).expanduser()
+        if path.is_dir():
+            raise IsADirectoryError(f"write_to={str(path)!r} is a folder, not a file.")
+        # The names with partition_by are only known after reading the indexes.
+        if partition_by is None and not overwrite:
+            _refuse_existing([path])
+        return path
+
+
+def _refuse_existing(paths: Sequence[Path]) -> None:
+    """
+    Raise an error if a file that the user named is already there.
+
+    Nothing tells which search it was made with, so it cannot be returned as if
+    it were the answer.
+    """
+    if existing := [path for path in paths if path.exists()]:
+        more = f" and {len(existing) - 1} more" if len(existing) > 1 else ""
+        verb, them = ("exist", "them") if more else ("exists", "it")
+        raise FileExistsError(
+            f"{existing[0]}{more} already {verb}. Use overwrite=True to replace {them}."
+        )
+
+
+_GRIB_ENDINGS = (".grib2", ".grib", ".grb2", ".grb", ".gb2")
+
+
+def _with_values(path: Path, names: Sequence[str], values: Sequence[Any]) -> Path:
+    """Add values to a file name, as in ``t2m__step-6.grib2``."""
+    # The dots in a name such as "hrrr.t00z" are not the start of an ending.
+    ending = path.suffix if path.suffix.lower() in _GRIB_ENDINGS else ""
+    parts = [
+        f"{name}-{_name_part(value)}" for name, value in zip(names, values, strict=True)
+    ]
+    return path.with_name("__".join([path.name.removesuffix(ending), *parts]) + ending)
+
+
+def _open(
+    path: Path,
+    engine: Engine,
+    backend_kwargs: dict[str, Any] | None,
+    *,
+    remove: bool,
+) -> xr.Dataset | xr.DataTree:
+    """Open a file, and delete it once it is in memory if *remove* is set."""
+    from herbie.v2 import _xarray
+
+    ds = _xarray.load_xarray(path, engine=engine, backend_kwargs=backend_kwargs)
+    if remove:
+        ds = ds.load()
+        ds.close()
+        for file in (path, *(path.with_name(path.name + s) for s in _INDEXES)):
+            file.unlink(missing_ok=True)
+    return ds
+
+
+_INDEXES = (".idx", ".index")
+
+
+def _name_part(value: object) -> str:
+    """Return a value as text that is safe in a file name on every system."""
+    if value is None:
+        return "none"
+    if isinstance(value, datetime):
+        return f"{value:%Y%m%dT%H%MZ}"
+    if isinstance(value, timedelta):
+        return f"{value / timedelta(hours=1):g}h"
+    text = str(value).replace(">", "gt").replace("<", "lt")
+    return re.sub(r"[^\w.+=-]+", "_", text).strip("_")
+
+
+def expand(model: type[HerbieModel], options: Mapping[str, Any]) -> list[HerbieModel]:
+    """
+    Make one object for every combination of the values in *options*.
+
+    ``priority`` is a list by nature, and is passed on as it is.
+    """
+    # Dates change slowest, then steps, whatever order they were given in.
+    names = sorted(options, key=lambda n: {"date": 0, "step": 1}.get(n, 2))
+    values = [
+        list(options[name])
+        if name != "priority" and is_several(options[name])
+        else [options[name]]
+        for name in names
+    ]
+    for name, several in zip(names, values, strict=True):
+        if not several:
+            raise ValueError(f"{model.__name__} needs at least one {name}.")
+    objects: dict[tuple, HerbieModel] = {}
+    for combination in itertools.product(*values):
+        item = model(**dict(zip(names, combination, strict=True)))
+        # Two spellings of the same value, such as 0 and "control", are one file.
+        objects.setdefault((item.date, item.step, *item.params.items()), item)
+    return list(objects.values())
+
+
+def _chooses_files(search: Search | None, options: Sequence[str]) -> bool:
+    """Return True if an expression in *search* is about the run, step or options."""
+    items = [search] if isinstance(search, (str, pl.Expr)) else search or []
+    return any(
+        not {"model_init_time", "step", *options}.isdisjoint(item.meta.root_names())
+        for item in items
+        if isinstance(item, pl.Expr)
+    )
+
+
+def _summary(title: str, lines: list[str], limit: int = 5) -> str:
+    """Return a title followed by the first few lines."""
+    shown = [f"  {line}" for line in lines[:limit]]
+    if len(lines) > limit:
+        shown.append(f"  … and {len(lines) - limit} more")
+    return "\n".join([f"{title}:", *shown])

@@ -102,7 +102,13 @@ herbie download -m hrrr -d 2023-03-15 -f 0 1 2 3 --subset ":TMP:2 m" --combine t
 herbie download -m hrrr -d 2023-03-15 -f 0 1 2 3 --subset ":(TMP|RH):2 m" --partition-by variable
 ```
 
-Both stop with an error if one of the requested files is missing, so a combined file is always complete.
+Use both to choose the names. This makes `temperature__step-0.grib2`, `temperature__step-1.grib2` and so on:
+
+```bash
+herbie download -m hrrr -d 2023-03-15 -f 0 1 2 3 --subset ":TMP:2 m" --combine temperature.grib2 --partition-by step
+```
+
+Both stop with an error if one of the requested files is missing, so a combined file is always complete. `--combine` does not replace a file that already exists, unless you add `--overwrite`.
 
 ## Use in scripts
 

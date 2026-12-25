@@ -12,7 +12,7 @@ from __future__ import annotations
 
 from collections import Counter
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime
 from io import StringIO
 from pathlib import Path
@@ -33,7 +33,7 @@ from herbie.v2._sources import DirectorySource, GribSource
 
 if TYPE_CHECKING:
     from herbie.v2._base import HerbieModel
-    from herbie.v2.fast import FastHerbie
+    from herbie.v2._collection import HerbieCollection
 
 
 State = Literal["saved", "found", "missing", "unsure", "unchecked"]
@@ -413,16 +413,17 @@ def view(model: HerbieModel) -> ModelView:
 
 @dataclass(frozen=True)
 class CollectionView:
-    """Everything there is to show about a FastHerbie object."""
+    """Everything there is to show about several files."""
 
     name: str
     description: str
-    label: str
     runs: tuple[datetime, ...]
     steps: tuple[int, ...]
     options: tuple[OptionView, ...]
     common: tuple[OptionView, ...]
+    files: tuple[State, ...]
     states: dict[tuple[datetime, int], State]
+    """For each run and lead time; "unsure" if its files, such as members, differ."""
     selection: str
     """What the last search found, or nothing."""
     code: tuple[tuple[str, str], ...]
@@ -430,14 +431,14 @@ class CollectionView:
     @property
     def counts(self) -> list[tuple[State, int]]:
         """How many files are in each state."""
-        counts = Counter(self.states.values())
+        counts = Counter(self.files)
         return [(state, counts[state]) for state in SYMBOLS if counts[state]]
 
     @property
     def status(self) -> str:
         """The counts in words."""
         parts = [f"{count:,} {WORDS[state]}" for state, count in self.counts]
-        return f"{plural(len(self.states), 'file')}: {', '.join(parts)}"
+        return f"{plural(len(self.files), 'file')}: {', '.join(parts)}"
 
     @property
     def run_text(self) -> str:
@@ -458,36 +459,50 @@ class CollectionView:
     @property
     def checked(self) -> bool:
         """False if nothing is known about any file."""
-        return set(self.states.values()) != {"unchecked"}
+        return set(self.files) != {"unchecked"}
 
 
-def collection_view(collection: FastHerbie) -> CollectionView:
+def collection_view(collection: HerbieCollection) -> CollectionView:
     """Gather what is known about the files, without using the network."""
     objects = collection.objects
     first = objects[0]
+    files = [file_state(model)[0] for model in objects]
+    states: dict[tuple[datetime, int], State] = {}
+    for model, state in zip(objects, files, strict=True):
+        key = (model.date, model.step)
+        states[key] = state if states.get(key, state) == state else "unsure"
+    varying = {
+        name: ", ".join(dict.fromkeys(str(m.params.get(name)) for m in objects))
+        for name in collection._varying()
+    }
     selection, search = "", None
     if found := collection._selection:
         selection, search = found.text, found.example
     example = _quoted(search) if search else '":TMP:2 m above ground:"'
     code = [
-        ("FH.contents()", "list what is in the files"),
-        (f"FH.inventory({example})", "look up fields in every file"),
-        (f"FH.download({example})", "download them into one GRIB file"),
+        ("H.contents()", "list what is in the files"),
+        (f"H.inventory({example})", "look up fields in every file"),
+        (f"H.download({example})", "download them, one file for each"),
         (
-            f'FH.download({example}, partition_by="step")',
-            "or into one file per lead time",
+            f'H.download({example}, write_to="my.grib2")',
+            "or join them into one GRIB file",
         ),
-        (f"ds = FH.xarray({example})", "open them with xarray"),
+        (f"ds = H.xarray({example})", "open them with xarray"),
     ]
     return CollectionView(
         name=first.MODEL_NAME,
         description=first.MODEL_DESCRIPTION,
-        label=collection.label or "",
         runs=tuple(dict.fromkeys(model.date for model in objects)),
         steps=tuple(sorted({model.step for model in objects})),
-        options=_options(first),
+        options=tuple(
+            replace(o, value=varying[o.name], description="")
+            if o.name in varying
+            else o
+            for o in _options(first)
+        ),
         common=_common_options(first),
-        states={(m.date, m.step): file_state(m)[0] for m in objects},
+        files=tuple(files),
+        states=states,
         selection=selection,
         code=tuple(code if search else code[:3]),
     )
@@ -635,15 +650,14 @@ MAX_RUNS = 20
 MAX_STEPS = 30
 
 
-def collection_panel(collection: FastHerbie, *, grid: bool = True) -> Panel:
-    """Return the terminal view of a FastHerbie object."""
+def collection_panel(collection: HerbieCollection, *, grid: bool = True) -> Panel:
+    """Return the terminal view of several files."""
     item = collection_view(collection)
-    label = f"  label={item.label}" if item.label else ""
     options = _inline(item.options)
     content: list[RenderableType] = [
         Text.assemble(("Runs ", "bold"), (item.run_text, "green")),
         Text.assemble(("Lead times ", "bold"), (item.step_text, "green")),
-        Text(options + label, style="cyan"),
+        Text(options, style="cyan"),
         Text(item.status),
     ]
     if item.selection:
@@ -672,7 +686,7 @@ def collection_panel(collection: FastHerbie, *, grid: bool = True) -> Panel:
         key = "  ".join(f"{SYMBOLS[state]} {WORDS[state]}" for state, _ in item.counts)
         content.append(Text(key, style="dim"))
     return _panel(
-        f"{item.name}, {plural(len(item.states), 'file')}", item.description, content
+        f"{item.name}, {plural(len(item.files), 'file')}", item.description, content
     )
 
 

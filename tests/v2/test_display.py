@@ -10,7 +10,7 @@ from io import StringIO
 import polars as pl
 import pytest
 
-from herbie.v2 import AIFS, GFS, HRRR, IFS, FastHerbie, models
+from herbie.v2 import AIFS, GFS, HRRR, IFS, models
 from herbie.v2._contents import (
     Contents,
     _level,
@@ -350,12 +350,10 @@ def test_the_code_shown_makes_the_same_object(model):
 
 
 def test_text_from_the_user_is_escaped(fake, tmp_path):
-    """Names of folders and labels cannot add HTML."""
+    """Names of folders cannot add HTML."""
     bad = "<b onclick=x>&"
     model = fake.ncep(save_dir=f"{tmp_path}/{bad}")
     assert bad in check_page(model._repr_html_()).text.replace("\\", "/")
-    fast = FastHerbie("2026-12-22 12:00", model=fake.ncep_class(), step=6, label=bad)
-    assert bad in check_page(fast._repr_html_()).text
 
 
 # ── Many files ─────────────────────────────────────────────────────────────
@@ -365,12 +363,7 @@ def test_text_from_the_user_is_escaped(fake, tmp_path):
 def fast(fake, server, ncep_file):
     """Three lead times, of which one is not published."""
     fake.add_ncep("/main/fake.2026122212.f07.grib2")
-    return FastHerbie(
-        "2026-12-22 12:00",
-        model=fake.ncep_class(),
-        step=[6, 7, 8],
-        **fake._defaults({}),
-    )
+    return fake.ncep_class()("2026-12-22 12:00", step=[6, 7, 8], **fake._defaults({}))
 
 
 def test_a_collection_shows_which_files_exist(fast, server, capsys):
@@ -404,7 +397,7 @@ def test_a_large_collection_stays_small():
     days = pl.datetime_range(
         pl.datetime(2024, 1, 1), pl.datetime(2024, 12, 31, 23), "1h", eager=True
     )
-    fast = FastHerbie(days, model=HRRR)
+    fast = HRRR(days)
     model = fast.objects[0]
     from herbie.v2._http import Check
 

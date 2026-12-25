@@ -22,12 +22,12 @@ from rich import box
 from rich.console import Console
 from rich.table import Table
 
+from herbie.v2._collection import HerbieCollection
 from herbie.v2._console import console
 from herbie.v2._errors import HerbieError
 from herbie.v2._inventory import Search
 from herbie.v2._namespace import Herbie
 from herbie.v2._times import parse_date
-from herbie.v2.fast import FastHerbie
 
 if TYPE_CHECKING:
     from herbie.v2._base import HerbieModel
@@ -168,15 +168,15 @@ def _parser() -> argparse.ArgumentParser:
     download.add_argument(
         "--overwrite", action="store_true", help="download again what is already here"
     )
-    output = download.add_mutually_exclusive_group()
-    output.add_argument(
+    download.add_argument(
         "--combine", type=Path, metavar="FILE", help="join everything into one file"
     )
-    output.add_argument(
+    download.add_argument(
         "--partition-by",
         nargs="+",
         metavar="COLUMN",
-        help="make one file for each value of these inventory columns",
+        help="make one file for each value of these inventory columns, such as step, "
+        "member, variable or date; --combine FILE sets the start of their names",
     )
     add("sources", "Print every possible address as JSON", _sources, shared)
     add("status", "Check every source and show which has the file", _status, shared)
@@ -237,7 +237,7 @@ def _objects(args: argparse.Namespace) -> list[HerbieModel]:
     }
     if args.latest:
         return [args.cls.latest(step, **options) for step in args.step or [None]]
-    return FastHerbie(args.date, model=args.cls, step=args.step, **options).objects
+    return list(args.cls(args.date, step=args.step, **options))
 
 
 def _search(args: argparse.Namespace) -> Search | None:
@@ -316,18 +316,18 @@ def _save(args: argparse.Namespace) -> int:
     if search is None:
         raise _UsageError("--combine and --partition-by need --subset or --where")
 
-    models = _objects(args)
-    fast = FastHerbie(models[0].date, model=args.cls)
-    fast.objects = models
-    paths = fast.download(
-        search,
-        dest=args.combine,
-        dest_dir=args.save_dir,
-        partition_by=args.partition_by,
-        overwrite=args.overwrite,
-        # A file that lacks some of the requested runs must not look complete.
-        errors="raise",
-    )
+    try:
+        paths = HerbieCollection(_objects(args)).download(
+            search,
+            write_to=args.combine,
+            partition_by=args.partition_by,
+            overwrite=args.overwrite,
+            # A file that lacks some of the requested runs must not look complete.
+            errors="raise",
+        )
+    except FileExistsError as error:
+        text = str(error).replace("overwrite=True", "--overwrite")
+        raise _UsageError(text) from None
     for path in paths if isinstance(paths, list) else [paths]:
         print(path)
     return 0

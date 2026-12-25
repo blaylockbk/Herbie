@@ -128,9 +128,21 @@ def test_combine_and_partition(command, three_files, tmp_path):
     code, out, _ = command("download", *many, "--combine", str(target))
     assert (code, out.strip()) == (0, str(target))
     assert target.read_bytes().count(b"GRIB") == 9
+    # Nothing tells which search the file was made with.
+    code, out, err = command("download", *many, "--combine", str(target))
+    assert (code, out) == (2, "")
+    assert "--overwrite" in err
+    assert command("download", *many, "--combine", str(target), "--overwrite")[0] == 0
     code, out, _ = command("download", *many, "--partition-by", "variable")
     assert code == 0
     assert len(out.splitlines()) == 2
+    named = [*many, "--combine", str(tmp_path / "t.grib2"), "--partition-by", "step"]
+    code, out, _ = command("download", *named)
+    assert code == 0
+    assert [line[-15:] for line in out.splitlines()] == [
+        f"t__step-{step}.grib2"[-15:] for step in (0, 3, 6)
+    ]
+    assert command("download", *named)[0] == 2
 
 
 def test_combine_refuses_an_incomplete_result(command, three_files, tmp_path):
