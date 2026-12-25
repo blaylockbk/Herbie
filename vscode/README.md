@@ -292,5 +292,6 @@ The extension is made possible by open-source packages and by the weather center
 data. See the [acknowledgments](https://github.com/blaylockbk/Herbie/blob/main/vscode/ACKNOWLEDGMENTS.md),
 also in the **…** menu of the side bar.
 
-Report problems with the extension or with Herbie
-[on GitHub](https://github.com/blaylockbk/Herbie/issues).
+Herbie and this extension are open source. You can find them
+[on GitHub](https://github.com/blaylockbk/Herbie), where you can also
+[report problems](https://github.com/blaylockbk/Herbie/issues), contribute, or leave a star.

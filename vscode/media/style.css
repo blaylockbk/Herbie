@@ -125,7 +125,11 @@ button[aria-pressed="true"] { outline: 2px solid var(--red); }
 .scale .ticks { position: relative; height: 1.5em; }
 .ticks span { position: absolute; transform: translateX(-50%); }
 .versions { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; min-width: 0; }
-#version { font-size: 0.9em; overflow-wrap: anywhere; text-align: right; }
+.versions .link { margin: 0; }
+.versions .dim { font-size: 0.9em; overflow-wrap: anywhere; text-align: right; }
+.versions a { color: var(--vscode-textLink-foreground); text-decoration: none; white-space: nowrap; }
+.versions a:hover { text-decoration: underline; }
+.versions svg { width: 13px; height: 13px; margin: 0 4px 0 2px; vertical-align: -2px; fill: currentColor; }
 .categories { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 4px 16px; max-width: 1500px; margin: 10px 0; font-size: 0.9em; }
 .categories span { display: flex; align-items: center; gap: 7px; }
 .categories i { flex: none; width: 16px; height: 11px; border: 1px solid #0008; }

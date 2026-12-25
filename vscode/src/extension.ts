@@ -61,6 +61,7 @@ export function activate(context: vscode.ExtensionContext) {
     installUv: () => vscode.env.openExternal(vscode.Uri.parse(INSTALL_UV)),
     restart: () => herbie.restart(),
     showLog: () => log.show(),
+    openGitHub: () => vscode.env.openExternal(vscode.Uri.parse("https://github.com/blaylockbk/Herbie")),
     acknowledgments: () =>
       vscode.commands.executeCommand(
         "markdown.showPreview",

@@ -31,5 +31,6 @@ First version.
 - Buttons on the map to step through lead times and runs, also with the same valid time
 - Wind barbs with adjustable density and opacity
 - Panel with a description of the model, links, and the addresses of a file
+- Links to Herbie on GitHub, at the top of each app and in the menu of the side bar
 - Side bar with a search box, and pins for apps and models
 - Warning with a link to the installation page if uv is missing
