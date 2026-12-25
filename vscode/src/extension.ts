@@ -1,7 +1,9 @@
 import * as vscode from "vscode";
+import { APPS } from "./apps";
 import { Herbie } from "./herbie";
 import { Panel, UNITS } from "./panel";
 import { Pins } from "./pins";
+import { Places } from "./places";
 import { Sidebar } from "./sidebar";
 import { herbieSource } from "./uvx";
 
@@ -12,7 +14,9 @@ export function activate(context: vscode.ExtensionContext) {
   const log = vscode.window.createOutputChannel("Herbie", { log: true });
   const herbie = new Herbie(context.extensionUri, log);
   const pins = new Pins(context.globalState);
-  context.globalState.setKeysForSync([Pins.key, UNITS]);
+  const appPins = new Pins(context.globalState, Pins.apps);
+  const places = new Places(context.globalState);
+  context.globalState.setKeysForSync([Pins.models, Pins.apps, Places.key, UNITS]);
   const settings = () => vscode.workspace.getConfiguration("herbie");
 
   const chooseFolder = async (title: string, start?: string) => {
@@ -28,9 +32,12 @@ export function activate(context: vscode.ExtensionContext) {
   };
 
   const commands: Record<string, (...words: never[]) => unknown> = {
-    open: (model?: string) => {
-      Panel.show(context, herbie, pins, model);
-    },
+    ...Object.fromEntries(
+      APPS.map((app) => [
+        app.command,
+        (model?: string) => Panel.show(context, herbie, pins, places, app, model ? { shared: { model } } : undefined),
+      ]),
+    ),
     chooseSaveDirectory: async () => {
       const folder = await chooseFolder("Folder for Downloads", herbie.saveDir);
       if (folder) {
@@ -62,7 +69,7 @@ export function activate(context: vscode.ExtensionContext) {
   };
 
   const media = vscode.Uri.joinPath(context.extensionUri, "media");
-  const sidebar = new Sidebar(media, herbie, pins);
+  const sidebar = new Sidebar(media, herbie, pins, appPins);
   context.subscriptions.push(
     log,
     herbie,
@@ -76,5 +83,5 @@ export function activate(context: vscode.ExtensionContext) {
       vscode.commands.registerCommand(`herbie.${name}`, run),
     ),
   );
-  return { herbie, pins }; // For the test.
+  return { herbie, pins, places }; // For the test.
 }

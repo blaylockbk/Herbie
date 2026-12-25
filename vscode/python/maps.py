@@ -36,6 +36,7 @@ from matplotlib.transforms import Bbox
 mpl.use("Agg")  # Herbie Paint loads pyplot, which must not look for a screen.
 from special import SPECIALS
 from special import make as make_special
+from storms import CATEGORIES
 
 from herbie import paint
 
@@ -1445,6 +1446,95 @@ def interactive(one: Layer, look: Style) -> dict[str, Any]:
 
 
 @dataclass(frozen=True)
+class Track:
+    """The best track of a storm for a figure."""
+
+    name: str
+    #: Longitude, latitude and the color of the strength.
+    points: list[tuple[float, float, str]]
+    #: Where the storm was at the time of the forecast.
+    now: tuple[float, float] | None
+
+
+def track_on(crs: Any, box: Box, lon: Any, lat: Any) -> tuple[np.ndarray, np.ndarray]:
+    """Return the places of a track on a map; NaN if the map cannot show them."""
+    placed = crs.transform_points(PLATE, np.asarray(lon, float), np.asarray(lat, float))
+    x, y = placed[:, 0], placed[:, 1]
+    if _degrees(crs):
+        x = box[0] + (x - box[0]) % 360
+    lost = ~(np.isfinite(x) & np.isfinite(y))
+    return np.where(lost, np.nan, x), np.where(lost, np.nan, y)
+
+
+def _draw_track(ax: Any, track: Track, one: Layer, box: Box) -> bool:
+    """Draw a best track, and tell whether it crosses the map."""
+    lon, lat, colors = zip(*track.points, strict=True)
+    x, y = track_on(one.crs, one.box, lon, lat)
+    inside = (x >= box[0]) & (x <= box[1]) & (y >= box[2]) & (y <= box[3])
+    if not inside.any():
+        return False
+    # A line across the whole map means that the track left on the other side.
+    jumps = np.flatnonzero(np.abs(np.diff(x)) > (one.box[1] - one.box[0]) / 2) + 1
+    ax.plot(
+        np.insert(x, jumps, np.nan),
+        np.insert(y, jumps, np.nan),
+        color="#1a1a1a",
+        linewidth=1.6,
+        path_effects=[withStroke(linewidth=3.2, foreground="white")],
+        zorder=7,
+    )
+    ax.scatter(
+        *(x[inside], y[inside]),
+        s=13,
+        c=[color for color, seen in zip(colors, inside, strict=True) if seen],
+        edgecolors="#1a1a1a",
+        linewidths=0.6,
+        zorder=8,
+    )
+    if track.now:
+        here = track_on(one.crs, one.box, [track.now[0]], [track.now[1]])
+        ax.scatter(
+            *here,
+            s=110,
+            facecolors="none",
+            edgecolors="white",
+            linewidths=3.4,
+            zorder=9,
+        )
+        ax.scatter(
+            *here,
+            s=110,
+            facecolors="none",
+            edgecolors="black",
+            linewidths=1.6,
+            zorder=9,
+        )
+    seen = {color for color, shown in zip(colors, inside, strict=True) if shown}
+    # Several names have the gray of what is not a tropical cyclone.
+    kinds = {color: "Other" for _, color in CATEGORIES.values() if color in seen}
+    kinds |= {
+        color: name
+        for number, (name, color) in CATEGORIES.items()
+        if color in seen and number > -3
+    }
+    legend = ax.legend(
+        handles=[
+            Patch(facecolor=color, edgecolor="#1a1a1a", linewidth=0.5, label=name)
+            for color, name in kinds.items()
+        ],
+        title=f"Best track of {track.name}",
+        loc="upper right",
+        fontsize=6.5,
+        title_fontsize=7,
+        handlelength=1,
+        handleheight=1,
+        framealpha=0.85,
+    )
+    legend.set_zorder(10)
+    return True
+
+
+@dataclass(frozen=True)
 class Barbs:
     """Wind barbs to draw on a figure."""
 
@@ -1581,6 +1671,7 @@ def figure(
     box: Box | None = None,
     overlays: dict[str, Layer] | None = None,
     wind: Barbs | None = None,
+    track: Track | None = None,
     counties: bool = False,
     cmap: str | None = None,
     vmin: float | None = None,
@@ -1699,6 +1790,9 @@ def figure(
     if wind:
         _draw_barbs(ax, wind, one, box, width)
         notes.append(f"Wind barbs: {wind.level}, full barb 10 kt")
+    if track and _draw_track(ax, track, one, box):
+        where = "; the circle is its place at the valid time" if track.now else ""
+        notes.append(f"Best track: IBTrACS{where}")
     if names:
         _legend(ax, values, norm, color_map(colors), names, (width, height))
         used = 0.0

@@ -4,6 +4,8 @@
 
 First version.
 
+- Six apps in the side bar, each in its own tab: Explore & Map, Time Series, Skew-T, Active Fires,
+  Hurricanes & Typhoons and Bulk Download. They share the model, the date and the points.
 - Grid of the available runs and lead times for each model and provider
 - Calendar to go to any date of the archive
 - The selected box in orange, and an outline around those with the same valid time
@@ -17,8 +19,10 @@ First version.
 - Specialized plots for wind and solar power
 - Change since the run before, for every variable
 - Time series at points, of one run or as time-lagged ensembles, with a map that follows
+- Saved places, such as your home or a ski resort, for time series and skew-T diagrams
 - Skew-T diagrams with a hodograph and indices
-- Active wildfires in the United States as points
+- Forecasts at the active wildfires in the United States
+- Forecasts for hurricanes and typhoons since 2014, with their best tracks from IBTrACS
 - "Made by Herbie" on all figures
 - Contours of sea level pressure and 500 mb height
 - Labels of highs and lows
@@ -27,5 +31,5 @@ First version.
 - Buttons on the map to step through lead times and runs, also with the same valid time
 - Wind barbs with adjustable density and opacity
 - Panel with a description of the model, links, and the addresses of a file
-- Side bar with a search box and pinned models
+- Side bar with a search box, and pins for apps and models
 - Warning with a link to the installation page if uv is missing

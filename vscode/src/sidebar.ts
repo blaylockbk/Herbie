@@ -1,4 +1,5 @@
 import * as vscode from "vscode";
+import { APPS, appOf } from "./apps";
 import type { Herbie } from "./herbie";
 import { page } from "./page";
 import type { Pins } from "./pins";
@@ -7,13 +8,14 @@ import { StartError } from "./server";
 type Message =
   | { type: "ready" }
   | { type: "open"; model: string }
-  | { type: "pin"; model: string; pinned: boolean }
+  | { type: "openApp"; app: string }
+  | { type: "pin" | "pinApp"; name: string; pinned: boolean }
   | { type: "command"; name: string };
 
 const COMMANDS = new Set(["installUv", "restart", "showLog", "choosePath", "useReleased"]);
 
 /**
- * The searchable list of models in the side bar.
+ * The searchable lists of applications and models in the side bar.
  *
  * It is a page because the lists of VS Code cannot have a search box.
  */
@@ -25,11 +27,13 @@ export class Sidebar implements vscode.WebviewViewProvider {
     private readonly media: vscode.Uri,
     private readonly herbie: Herbie,
     private readonly pins: Pins,
+    private readonly appPins: Pins,
   ) {
     herbie.onDidChange(() => this.load());
     herbie.onDidStart(() => this.showVersion());
     herbie.onProgress((text) => this.post({ type: "starting", text }));
     pins.onDidChange(() => this.post({ type: "pinned", names: pins.names }));
+    appPins.onDidChange(() => this.showApps());
   }
 
   resolveWebviewView(view: vscode.WebviewView) {
@@ -54,6 +58,10 @@ export class Sidebar implements vscode.WebviewViewProvider {
     if (this.view && this.herbie.version) {
       this.view.description = `Herbie ${this.herbie.version}`;
     }
+  }
+
+  private showApps() {
+    this.post({ type: "apps", apps: APPS, pinned: this.appPins.names });
   }
 
   private post(message: object) {
@@ -82,12 +90,22 @@ export class Sidebar implements vscode.WebviewViewProvider {
   private async receive(message: Message) {
     switch (message.type) {
       case "ready":
+        this.showApps(); // Before Herbie has started, which can take a while.
         return this.load();
       case "open":
         await vscode.commands.executeCommand("herbie.open", message.model);
         return;
+      case "openApp": {
+        const app = appOf(message.app);
+        if (app) {
+          await vscode.commands.executeCommand(`herbie.${app.command}`);
+        }
+        return;
+      }
       case "pin":
-        return this.pins.set(message.model, message.pinned);
+        return this.pins.set(message.name, message.pinned);
+      case "pinApp":
+        return this.appPins.set(message.name, message.pinned);
       case "command":
         if (COMMANDS.has(message.name)) {
           await vscode.commands.executeCommand(`herbie.${message.name}`);

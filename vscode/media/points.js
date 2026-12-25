@@ -1,6 +1,6 @@
 // @ts-check
 /* global HerbieMap, bytes, ask, el, group, labeled, select, vscode, state, look, pad, model, options, remember, today */
-/* global datePicker, firstDay, lastDay, setDate, validTime, utc, fromNow, period, inUnits, paintMap, scaleParts, pretty, short, colorMaps */
+/* global openApp, isFires, datePicker, firstDay, lastDay, setDate, validTime, utc, fromNow, period, inUnits, paintMap, scaleParts, pretty, short, colorMaps */
 // Time series and soundings at points.
 "use strict";
 
@@ -61,10 +61,98 @@ const sameKey = (field) => {
 
 // --- Points -----------------------------------------------------------------
 
+const samePlace = (a, b) => Math.hypot(a.lat - b.lat, a.lon - b.lon) < 0.005;
+
 function addPoint(point) {
-  const same = (other) => Math.hypot(other.lat - point.lat, other.lon - point.lon) < 0.005;
-  if (!state.points.some(same)) state.points.push(point);
+  if (!state.points.some((other) => samePlace(other, point))) state.points.push(point);
   remember();
+}
+
+/** Show the points again, after another application has changed them. */
+let pointsChanged = () => {};
+
+/** Take the saved places, and give the points their names. */
+function usePlaces(places) {
+  state.places = places;
+  if (isFires) return;
+  let renamed = false;
+  state.points = state.points.map((point) => {
+    const name = places.find((place) => samePlace(place, point))?.name ?? point.name;
+    renamed ||= name !== point.name;
+    return { ...point, name };
+  });
+  if (renamed) remember();
+  pointsChanged();
+}
+
+/** A button that saves a point as a place, or removes it from the saved ones. */
+function star(point) {
+  const saved = state.places.find((place) => samePlace(place, point));
+  const name = point.name || "this point";
+  const title = saved ? `Remove ${saved.name} from your saved places` : `Save ${name} for later`;
+  const button = el("button", {
+    ...{ className: "star", title, ariaLabel: title },
+    onclick: () => vscode.postMessage({ type: saved ? "forgetPlace" : "savePlace", place: saved ?? point }),
+  }, saved ? "★" : "☆");
+  button.setAttribute("aria-pressed", String(Boolean(saved)));
+  return button;
+}
+
+/** The saved places; a click shows one, or takes it away again. */
+function savedPlaces() {
+  const chips = el("div", { className: "chips" });
+  const box = group("Saved places", chips);
+  const fill = () => {
+    box.hidden = !state.places.length;
+    chips.replaceChildren(
+      ...state.places.map((place) => {
+        const index = state.points.findIndex((point) => samePlace(point, place));
+        const toggle = el("button", {
+          title: `${index < 0 ? "Use" : "Do not use"} ${spot(place)}`,
+          onclick: () => {
+            if (index < 0) {
+              state.sounding.point = state.points.push({ ...place }) - 1;
+            } else {
+              state.points.splice(index, 1);
+            }
+            remember();
+            pointsChanged();
+            // The buttons are new now; keep the place of the keyboard.
+            /** @type {any} */ (chips.children[state.places.indexOf(place)])?.lastChild.focus();
+          },
+        }, place.name);
+        toggle.setAttribute("aria-pressed", String(index >= 0));
+        return el("span", { className: "chip place" }, star(place), toggle);
+      }),
+    );
+  };
+  fill();
+  return { box, fill };
+}
+
+/** The points as chips, each with a button to remove it. */
+function chipList(empty, changed) {
+  const list = el("div", { className: "chips" });
+  const fill = () => {
+    list.replaceChildren(
+      ...state.points.map((point) => {
+        const remove = el("button", {
+          title: `Remove ${point.name || "this point"}`,
+          onclick: () => {
+            state.points.splice(state.points.indexOf(point), 1);
+            remember();
+            pointsChanged();
+          },
+        }, "✕");
+        // Fires come and go, so only other points can be saved.
+        return el("span", { className: "chip" }, isFires ? "" : star(point), spot(point), remove);
+      }),
+    );
+    if (!state.points.length) list.append(el("span", { className: "dim" }, empty));
+  };
+  pointsChanged = () => (fill(), changed());
+  fill();
+  return list;
 }
 
 /** Read "40.76, -111.89" or "40.76N 111.89W". */
@@ -78,52 +166,25 @@ function readPlace(text) {
 
 /** The list of points, and the ways to add one. */
 function pointList(changed) {
-  const list = el("div", { className: "chips" });
+  const hint = "Add a point to begin: type it here, choose a saved place, or click Pick a Point on a map of Explore & Map.";
+  const saved = savedPlaces();
+  const list = chipList(hint, () => (saved.fill(), changed()));
   const problem = el("p", { className: "error" });
   const name = el("input", { placeholder: "optional", size: 16 });
   const place = el("input", { placeholder: "40.76, -111.89", size: 18 });
-  const fires = el("div", { className: "fires", hidden: true });
-  const fill = () => {
-    list.replaceChildren(
-      ...state.points.map((point) => {
-        const remove = el("button", {
-          title: `Remove ${point.name || "this point"}`,
-          onclick: () => {
-            state.points.splice(state.points.indexOf(point), 1);
-            remember();
-            fill();
-            changed();
-          },
-        }, "✕");
-        return el("span", { className: "chip" }, spot(point), remove);
-      }),
-    );
-    if (!state.points.length) {
-      list.append(el("span", { className: "dim" }, "Add a point to begin: type it here, choose a wildfire, or click Pick a Point on a map."));
-    }
-  };
   const add = () => {
     const found = readPlace(place.value);
     problem.textContent = found ? "" : "Write the latitude and the longitude, such as 40.76, -111.89.";
     if (!found) return;
     addPoint({ name: name.value.trim() || `Point ${state.points.length + 1}`, ...found });
     name.value = place.value = "";
-    fill();
-    changed();
+    pointsChanged();
   };
   for (const input of [name, place]) {
     input.addEventListener("keydown", (event) => {
       if (event.key === "Enter") add();
     });
   }
-  const button = el("button", {
-    onclick: () => {
-      fires.hidden = !fires.hidden;
-      button.setAttribute("aria-expanded", String(!fires.hidden));
-      if (!fires.hidden) fireList(fires, () => (fill(), changed()));
-    },
-  }, "Active Wildfires…");
-  fill();
   return el(
     "section",
     {},
@@ -138,21 +199,34 @@ function pointList(changed) {
         labeled("Name", name),
         el("button", { onclick: add }, "Add Point"),
       ),
-      button,
+      saved.box,
     ),
     problem,
-    fires,
   );
 }
 
+/** The table stays while the user chooses another run or model. */
+const fireTable = el("div", { className: "fires" });
+
+/** The fires to choose from, and those that are chosen. */
+function firePicker(changed) {
+  const list = chipList("Choose one or more fires in the table.", () => {
+    fireTable.dispatchEvent(new Event("chosen"));
+    changed();
+  });
+  if (!fireTable.childElementCount) fireList(fireTable);
+  return el("section", {}, el("h3", {}, "Fires"), fireTable, list);
+}
+
 /** List the wildfires in the United States, to choose some as points. */
-async function fireList(place, changed) {
+async function fireList(place) {
   place.replaceChildren(el("p", { className: "status busy" }, "Getting the list of fires…"));
   let fires;
   try {
     ({ fires } = await ask("fires", {}));
   } catch (error) {
-    place.replaceChildren(el("p", { className: "error" }, error.message));
+    const again = el("button", { className: "link", onclick: () => fireList(place) }, "Try again");
+    place.replaceChildren(el("p", { className: "error" }, `${error.message} `, again));
     return;
   }
   const filter = el("input", {
@@ -161,6 +235,7 @@ async function fireList(place, changed) {
     oninput: () => fill(),
   });
   const body = el("tbody");
+  /** @type {Map<HTMLInputElement, any>} */ const boxes = new Map();
   const chosen = (fire) => state.points.find((point) => point.lat === fire.lat && point.lon === fire.lon);
   function fill() {
     const words = filter.value.toLowerCase().split(/\s+/).filter(Boolean);
@@ -168,6 +243,7 @@ async function fireList(place, changed) {
       const text = `${fire.name} ${fire.state}`.toLowerCase();
       return words.every((word) => text.includes(word));
     });
+    boxes.clear();
     body.replaceChildren(
       ...found.slice(0, 200).map((fire) => {
         const box = el("input", {
@@ -178,10 +254,11 @@ async function fireList(place, changed) {
             if (point) state.points.splice(state.points.indexOf(point), 1);
             else addPoint({ name: `${fire.name} Fire`, lat: fire.lat, lon: fire.lon });
             remember();
-            changed();
+            pointsChanged();
           },
         });
         box.setAttribute("aria-label", `${fire.name} Fire`);
+        boxes.set(box, fire);
         const cells = [
           fire.name,
           fire.state,
@@ -194,6 +271,10 @@ async function fireList(place, changed) {
     );
   }
   fill();
+  // The rows stay, so that the keyboard does not lose its place.
+  place.addEventListener("chosen", () => {
+    for (const [box, fire] of boxes) box.checked = Boolean(chosen(fire));
+  });
   const heads = ["", "Fire", "State", "Acres", "Contained", "Discovered"];
   place.replaceChildren(
     filter,
@@ -235,6 +316,7 @@ function runPicker(changed) {
   const hour = select(hours, run.slice(11), () => go());
   const go = () => {
     setDate(day);
+    remember();
     changed(`${day} ${hours[hour.selectedIndex][1]}`);
   };
   const onchange = (chosen) => {
@@ -243,6 +325,7 @@ function runPicker(changed) {
   };
   const newest = () => {
     setDate();
+    remember();
     changed("");
   };
   return group(
@@ -254,19 +337,18 @@ function runPicker(changed) {
 }
 
 /**
- * Show one of the two views for points.
+ * Show an application for points.
  * @param {HTMLElement} place
- * @param {"series" | "sounding"} view
  */
-async function showPoints(place, view) {
-  const open = () => place.isConnected && state.view === view;
+async function showPoints(place) {
+  const show = state.view === "sounding" ? soundingView : seriesView;
+  const open = () => place.isConnected;
   const begin = async (run) => {
     place.replaceChildren(el("p", { className: "status busy" }, "Looking for the run…"));
     try {
       const start = await loadStart(run);
       if (!start || !open()) return;
-      if (view === "series") seriesView(place, begin);
-      else soundingView(place, begin);
+      show(place, begin);
     } catch (error) {
       if (!open()) return;
       place.replaceChildren(
@@ -289,8 +371,7 @@ async function showPoints(place, view) {
   const asked = series.wanted;
   series.wanted = "";
   if (series.start?.key === placeKey() && (!asked || asked === series.start.run)) {
-    if (view === "series") seriesView(place, begin);
-    else soundingView(place, begin);
+    show(place, begin);
     return;
   }
   await begin(asked);
@@ -308,8 +389,9 @@ function seriesView(place, begin) {
   series.fields = series.fields.filter((field) => keys.has(sameKey(field)));
   if (series.mapField && !keys.has(sameKey(series.mapField))) series.mapField = null;
   if (!series.fields.length) {
-    const first = usual(USUAL[0], every);
-    if (first) series.fields.push(first);
+    // For fires, it is humidity and wind that matter most.
+    const first = isFires ? USUAL.slice(1) : USUAL.slice(0, 1);
+    series.fields.push(...first.map((item) => usual(item, every)).filter(Boolean));
   }
   const plan = state.series;
   const again = () => (remember(), tellPlan());
@@ -414,7 +496,7 @@ function seriesView(place, begin) {
     try {
       const { files, runs } = await ask("plan", params());
       if (!state.points.length) {
-        planned.textContent = "Add a point first.";
+        planned.textContent = isFires ? "Choose a fire first." : "Add a point first.";
         return;
       }
       planned.textContent =
@@ -480,7 +562,7 @@ function seriesView(place, begin) {
   }
 
   place.replaceChildren(
-    pointList(fillFields),
+    isFires ? firePicker(fillFields) : pointList(fillFields),
     el("section", {}, el("h3", {}, "Times"), times),
     el(
       "section",
@@ -919,9 +1001,7 @@ function momentMap(place, request) {
   const sounding = el("button", {
     onclick: () => {
       if (!active) return;
-      state.sounding.point = active.point;
-      state.sounding.now = true;
-      setView("sounding", { run: active.run, step: active.step });
+      openApp("sounding", { at: { run: active.run, step: active.step }, point: request.points[active.point] });
     },
   }, "Skew-T for This Time");
   place.replaceChildren(

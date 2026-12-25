@@ -1,0 +1,68 @@
+/** The applications, in the order of the side bar. Each one opens in its own tab. */
+export const APPS = [
+  {
+    id: "explore",
+    command: "open",
+    title: "Explore & Map",
+    about: "Runs, variables, maps and figures",
+  },
+  {
+    id: "series",
+    command: "openSeries",
+    title: "Time Series",
+    about: "Forecasts at your points, from one or more runs",
+  },
+  {
+    id: "sounding",
+    command: "openSounding",
+    title: "Skew-T",
+    about: "Soundings at a point",
+  },
+  {
+    id: "fires",
+    command: "openFires",
+    title: "Active Fires",
+    about: "Forecasts at wildfires in the United States",
+  },
+  {
+    id: "storms",
+    command: "openStorms",
+    title: "Hurricanes & Typhoons",
+    about: "Past forecasts and the best track of a storm",
+  },
+  {
+    id: "bulk",
+    command: "openBulk",
+    title: "Bulk Download",
+    about: "Many dates, lead times and variables",
+  },
+] as const;
+
+export type App = (typeof APPS)[number];
+export type AppId = App["id"];
+
+export const appOf = (id: string): App | undefined => APPS.find((app) => app.id === id);
+
+export interface Point {
+  name: string;
+  lat: number;
+  lon: number;
+}
+
+/** What the applications have in common, so that it is still there in the next one. */
+export interface Shared {
+  model?: string;
+  options?: Record<string, unknown>;
+  /** Empty for the newest day of the model. */
+  day?: string;
+  points?: Point[];
+}
+
+/** What one application gives to another. */
+export interface Start {
+  shared: Shared;
+  /** The file that the user looked at. */
+  at?: { run: string; step: number };
+  /** The point to show at once. */
+  point?: Point;
+}

@@ -1,7 +1,9 @@
 import * as vscode from "vscode";
+import { APPS, appOf, type App, type AppId, type Point, type Shared, type Start } from "./apps";
 import type { Herbie } from "./herbie";
 import { page } from "./page";
 import type { Pins } from "./pins";
+import type { Places } from "./places";
 import type { Field, FileChoice } from "./protocol";
 import { StartError } from "./server";
 
@@ -13,6 +15,9 @@ type Message =
   | { type: "bulk"; params: object; files: number; size: number | null }
   | { type: "stopBulk" }
   | { type: "command"; name: string }
+  | { type: "remember"; shared: Shared; own: object }
+  | ({ type: "openApp"; app: string } & Start)
+  | { type: "savePlace" | "forgetPlace"; place: Point }
   | { type: "units"; units: Record<string, string> }
   | { type: "saveFigure"; params: object; name: string; method?: string }
   | { type: "saveText"; text: string; name: string };
@@ -30,6 +35,7 @@ const METHODS = new Set([
   ...["figure", "values", "base", "counties", "land", "contours", "barbs", "colorMaps"],
   ...["bulkPlan", "bulkFields"],
   ...["begin", "plan", "series", "moment", "sounding", "fires", "stop"],
+  ...["stormYears", "storms", "storm", "track"],
 ]);
 /** What draws a figure that can be saved. */
 const FIGURES = new Set(["figure", "seriesFigure", "sounding"]);
@@ -38,22 +44,39 @@ const COMMANDS = new Set(["chooseSaveDirectory", "choosePath", "useReleased", "i
 /** Key of the units that the user has chosen, which are kept between sessions. */
 export const UNITS = "units";
 
-/** The page with the grid of runs and lead times. */
+/** Keys of what the applications have in common, and of what each one keeps for itself. */
+const SHARED = "shared";
+const own = (id: AppId) => `app.${id}`;
+
+/** The page of one application. */
 export class Panel {
-  private static current?: Panel;
+  private static readonly open = new Map<AppId, Panel>();
+  private static shared?: Shared;
   private readonly disposables: vscode.Disposable[] = [];
   private loads = 0;
+  /** What the page begins with; it goes there with the first list of models. */
+  private start?: Start;
+  /** What this page shows of the things that the applications have in common. */
+  private mine: Shared = {};
 
-  static show(context: vscode.ExtensionContext, herbie: Herbie, pins: Pins, model?: string): Panel {
-    if (Panel.current) {
-      Panel.current.panel.reveal();
-      if (model) {
-        Panel.current.post({ type: "select", model });
-      }
-    } else {
-      Panel.current = new Panel(context, herbie, pins, model);
+  /** Show an application, with something from another one if there is a `start`. */
+  static show(context: vscode.ExtensionContext, herbie: Herbie, pins: Pins, places: Places, app: App, start?: Start) {
+    Panel.shared ??= context.globalState.get<Shared>(SHARED, {});
+    const panel = Panel.open.get(app.id);
+    if (!panel) {
+      const shared = { ...Panel.shared, ...start?.shared };
+      Panel.open.set(app.id, new Panel(context, herbie, pins, places, app, { ...start, shared }));
+      return;
     }
-    return Panel.current;
+    panel.panel.reveal();
+    if (!start) {
+      return; // It stays as the user has left it.
+    }
+    if (panel.start) {
+      panel.start = { ...start, shared: { ...panel.start.shared, ...start.shared } };
+    } else {
+      panel.post({ type: "handover", start });
+    }
   }
 
   private readonly panel: vscode.WebviewPanel;
@@ -61,15 +84,18 @@ export class Panel {
   private readonly memory: vscode.Memento;
 
   private constructor(
-    context: vscode.ExtensionContext,
+    private readonly context: vscode.ExtensionContext,
     private readonly herbie: Herbie,
     private readonly pins: Pins,
-    private model?: string,
+    private readonly places: Places,
+    private readonly app: App,
+    start: Start,
   ) {
+    this.start = start;
     this.memory = context.globalState;
     this.version = context.extension.packageJSON.version;
     const media = vscode.Uri.joinPath(context.extensionUri, "media");
-    this.panel = vscode.window.createWebviewPanel("herbie", "Herbie", vscode.ViewColumn.Active, {
+    this.panel = vscode.window.createWebviewPanel("herbie", app.title, vscode.ViewColumn.Active, {
       enableScripts: true,
       retainContextWhenHidden: true,
       localResourceRoots: [media],
@@ -77,7 +103,7 @@ export class Panel {
     this.panel.iconPath = vscode.Uri.joinPath(media, "icon.png");
     this.panel.webview.html = page(this.panel.webview, media, {
       style: "style.css",
-      scripts: ["el.js", "calendar.js", "map.js", "preview.js", "points.js", "bulk.js", "main.js"],
+      scripts: ["el.js", "calendar.js", "map.js", "preview.js", "points.js", "bulk.js", "storms.js", "main.js"],
       body: (uri) => `<header>
   <img class="logo on-dark" src="${uri("logo", "herbie-dark-mode.svg")}" alt="Herbie">
   <img class="logo on-light" src="${uri("logo", "herbie-light-mode.svg")}" alt="Herbie">
@@ -86,11 +112,16 @@ export class Panel {
     <span id="version" class="dim"></span>
   </div>
 </header>
-<main id="app"></main>`,
+<main id="app" data-app="${app.id}"></main>`,
     });
     this.disposables.push(
       this.panel.webview.onDidReceiveMessage((message: Message) => this.receive(message)),
       this.panel.onDidDispose(() => this.dispose()),
+      this.panel.onDidChangeViewState(() => {
+        if (this.panel.active) {
+          this.share(this.mine); // The next application begins with what the user looks at now.
+        }
+      }),
       herbie.onDidChange(() => this.load()),
       herbie.onProgress((text) => this.post({ type: "starting", text })),
       vscode.workspace.onDidChangeConfiguration((event) => {
@@ -99,6 +130,7 @@ export class Panel {
         }
       }),
       pins.onDidChange(() => this.post({ type: "pinned", names: pins.names })),
+      places.onDidChange(() => this.post({ type: "places", places: places.all })),
     );
   }
 
@@ -106,7 +138,7 @@ export class Panel {
 
   private dispose() {
     this.disposed = true;
-    Panel.current = undefined;
+    Panel.open.delete(this.app.id);
     for (const item of this.disposables) {
       item.dispose();
     }
@@ -118,6 +150,29 @@ export class Panel {
     }
   }
 
+  /** Keep something for the next application, and tell the others about new points. */
+  private share(shared: Shared) {
+    const old = JSON.stringify(Panel.shared?.points ?? []);
+    Panel.shared = { ...Panel.shared, ...shared };
+    // The day is only for this session.
+    void this.memory.update(SHARED, { ...Panel.shared, day: "" });
+    const { points } = Panel.shared;
+    if (points && JSON.stringify(points) !== old) {
+      for (const panel of Panel.open.values()) {
+        // Active Fires has its own points, the fires.
+        if (panel === this || panel.app.id === "fires") {
+          continue;
+        }
+        if (panel.start) {
+          panel.start.shared = { ...panel.start.shared, points };
+        } else {
+          panel.mine = { ...panel.mine, points };
+          panel.post({ type: "points", points });
+        }
+      }
+    }
+  }
+
   private async load() {
     const load = ++this.loads;
     this.post({ type: "starting", text: "" });
@@ -125,10 +180,13 @@ export class Panel {
       const models = await this.herbie.models();
       if (load === this.loads) {
         this.post({
-          ...{ type: "models", models, selected: this.model, saveDir: this.herbie.saveDir },
+          ...{ type: "models", models, saveDir: this.herbie.saveDir },
+          ...{ apps: APPS, start: this.start, own: this.memory.get(own(this.app.id), {}) },
           units: this.memory.get(UNITS, {}),
+          places: this.places.all,
           ...{ pinned: this.pins.names, version: this.herbie.version, extension: this.version },
         });
+        this.start = undefined;
       }
     } catch (error) {
       if (load === this.loads) {
@@ -148,7 +206,8 @@ export class Panel {
           return;
         }
         try {
-          const result = await this.herbie.ask(method, params, (event) =>
+          // Each page has its own jobs, so that they do not stop those of the others.
+          const result = await this.herbie.ask(method, { ...params, page: this.app.id }, (event) =>
             this.post({ type: "event", id, event }),
           );
           if (method === "bulkPlan") {
@@ -172,6 +231,47 @@ export class Panel {
         await vscode.env.clipboard.writeText(this.herbie.downloadText(message.file, message.field));
         vscode.window.setStatusBarMessage("Command copied", 2000);
         return;
+      case "remember":
+        this.mine = message.shared;
+        this.share(message.shared);
+        await this.memory.update(own(this.app.id), message.own);
+        return;
+      case "openApp": {
+        const { app: id, shared, at, point } = message;
+        const app = appOf(id);
+        if (app) {
+          Panel.show(this.context, this.herbie, this.pins, this.places, app, { shared, at, point });
+        }
+        return;
+      }
+      case "savePlace": {
+        const { place } = message;
+        const isNamed = place.name && !/^Point \d+$/.test(place.name);
+        const name = isNamed
+          ? place.name
+          : await vscode.window.showInputBox({
+              title: "Save This Place",
+              prompt: `Name for ${place.lat.toFixed(2)}, ${place.lon.toFixed(2)}`,
+              placeHolder: "Home",
+              validateInput: (text) => (text.trim() ? "" : "Enter a name."),
+            });
+        if (name) {
+          await this.places.save({ ...place, name });
+        }
+        return;
+      }
+      case "forgetPlace": {
+        const { place } = message;
+        await this.places.remove(place);
+        const answer = await vscode.window.showInformationMessage(
+          `Removed ${place.name} from your saved places.`,
+          "Undo",
+        );
+        if (answer) {
+          await this.places.save(place);
+        }
+        return;
+      }
       case "units":
         await this.memory.update(UNITS, message.units);
         return;

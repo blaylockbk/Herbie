@@ -648,3 +648,11 @@ def test_figure_with_highs_and_lows():
     assert maps.figure(one, look, "", **extra)["image"] != plain
     part = (-110.0, -100.0, 35.0, 45.0)
     assert maps.figure(one, look, "", box=part, **extra)["image"]
+
+
+def test_track_on_both_sides_of_the_date_line():
+    """Longitudes of a track are moved to those of the map."""
+    world = (0.0, 360.0, -90.0, 90.0)
+    x, y = maps.track_on(maps.PLATE, world, [-179.0, 179.0], [14.0, 15.0])
+    np.testing.assert_allclose(x, [181, 179])
+    np.testing.assert_allclose(y, [14, 15])

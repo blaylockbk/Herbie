@@ -5,18 +5,22 @@ The rules for building, testing, versions and the README are in [AGENTS.md](AGEN
 | File               | Purpose                                                                  |
 | ------------------ | ------------------------------------------------------------------------ |
 | `src/`             | The extension: side bar, page, downloads                                 |
-| `media/sidebar.js` | The list of models with its search box                                    |
-| `media/main.js`    | The page with the grid                                                   |
+| `src/apps.ts`      | The list of apps, and what they share                                    |
+| `src/places.ts`    | The places that the user has saved                                       |
+| `media/sidebar.js` | The lists of apps and models with their search box                       |
+| `media/main.js`    | The page of every app, and the grid                                      |
 | `media/preview.js` | The preview of a variable: controls, figure, contours                    |
 | `media/map.js`     | The interactive map                                                      |
+| `media/storms.js`  | The storms, their days and their tracks                                  |
 | `python/server.py` | Answers questions about Herbie; started once with `uvx` and kept running |
+| `python/storms.py` | Best tracks of hurricanes; downloads one year of a large CSV file        |
 | `python/maps.py`   | Projections, wind, colors, contours and figures                          |
 | `python/points.py` | Values at points straight from GRIB messages, time series and skew-T       |
 | `python/badge.py`  | The sign "Made by Herbie" on figures                                     |
 | `python/special.py` | Recipes of the specialized plots: inputs, formulas, thresholds and colors |
 
 Downloads use the `herbie` command. Everything else uses `python/server.py`, because
-starting Python again for every click would be slow. It uses some private modules of
+starting Python again for every click would be slow. All apps share it. It uses some private modules of
 `herbie.v2` (`_http`, `_contents`, `_config`), so run its tests after changing those.
 
 Without Node.js installed, put `uvx --from nodejs-wheel` before each `npm` command.

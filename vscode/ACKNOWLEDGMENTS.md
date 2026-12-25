@@ -28,12 +28,15 @@ These programs and hosts make the data easy to get:
 
 The page of each model has its own sources, under **Sources & Info**.
 
-The maps and the list of wildfires use:
+The maps and the lists of wildfires and storms use:
 
 - [Natural Earth](https://www.naturalearthdata.com/), for coastlines, borders, land and lakes
 - The [U.S. Census Bureau](https://www.census.gov/), for county lines, which come with MetPy
 - The [National Interagency Fire Center](https://data-nifc.opendata.arcgis.com/), for active
   wildfires
+- [IBTrACS](https://www.ncei.noaa.gov/products/international-best-track-archive) of NOAA, version 4r01,
+  for the best tracks of tropical cyclones ([data](https://doi.org/10.25921/82ty-9e16);
+  [Knapp et al., 2010](https://doi.org/10.1175/2009BAMS2755.1))
 
 ## Software
 

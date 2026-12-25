@@ -243,6 +243,28 @@ class Files:
         }
 
 
+def lasting(providers: list[str], run: datetime, now: datetime) -> list[str]:
+    """Leave out the servers that only keep the last days, for an old run."""
+    if len(providers) < 2 or now - run < timedelta(days=60):
+        return providers
+    return [name for name in providers if name not in ("nomads", "ftpprd")] or providers
+
+
+def until_time(
+    steps: dict[datetime, list[int]], until: datetime
+) -> tuple[dict[datetime, list[int]], bool]:
+    """Keep the lead times until a time, and every sixth hour if they are many."""
+    kept = {
+        run: [step for step in value if run + timedelta(hours=step) <= until]
+        for run, value in steps.items()
+    }
+    if max(map(len, kept.values()), default=0) <= 60:
+        return kept, False
+    return {
+        run: [step for step in value if step % 6 == 0] for run, value in kept.items()
+    }, True
+
+
 class Grid:
     """Shows which runs and lead times of a model are available."""
 
@@ -275,6 +297,11 @@ class Grid:
         steps = {run: chosen or make(p, run, None).steps for run in runs}
         guessed = any(value is None for value in steps.values())
         steps = {run: value or [first.step] for run, value in steps.items()}
+        thinned = False
+        if p.get("until") and not chosen:
+            # Forecasts for after a storm are of no use, and long ones have many files.
+            until = datetime.strptime(p["until"], "%Y-%m-%d") + timedelta(days=1)
+            steps, thinned = until_time(steps, until)
         tell(
             {
                 "providers": providers,
@@ -282,13 +309,16 @@ class Grid:
                 "runs": [f"{run:%Y-%m-%d %H:%M}" for run in runs],
                 "steps": sorted({s for value in steps.values() for s in value}),
                 "stepsUnknown": guessed,
+                "thinned": thinned,
             }
         )
 
         files = Files()
         with ThreadPoolExecutor(8) as pool:
             jobs = [
-                pool.submit(self._one_run, p, run, steps[run], order, files)
+                pool.submit(
+                    self._one_run, p, run, steps[run], lasting(order, run, now), files
+                )
                 for run in runs
             ]
             for job in as_completed(jobs):
@@ -344,7 +374,28 @@ def one_file(p: dict, **more: Any) -> Any:
     """Return the Herbie object for the file the user clicked."""
     if p.get("provider") and p["provider"] != "any":
         more["priority"] = [p["provider"]]
-    return make(p, p["run"], p["step"], **more)
+    model = make(p, p["run"], p["step"], **more)
+    if known := _scanned.get(_file_key(p)):
+        model._index, model.__dict__["_index_df"] = known
+    return model
+
+
+#: What is in files without an index. Finding out takes many requests, so it is kept
+#: for the map, which needs it again.
+_scanned: OrderedDict[str, tuple[Any, Any]] = OrderedDict()
+
+
+def _file_key(p: dict) -> str:
+    names = ("model", "options", "provider", "run", "step")
+    return json.dumps([p.get(name) for name in names], sort_keys=True)
+
+
+def _keep_scan(p: dict, model: Any) -> None:
+    """Remember the fields of a file if they were read from the file itself."""
+    if getattr(model, "_index", None) and model._index[0] == "headers":
+        _scanned[_file_key(p)] = (model._index, model._index_df)
+        while len(_scanned) > 30:
+            _scanned.popitem(last=False)
 
 
 def describe(p: dict) -> dict:
@@ -485,7 +536,9 @@ def inventory(p: dict) -> dict:
     """List the fields of a file, and those that can be derived from them."""
     import special
 
-    fields = list(field_rows(one_file(p).inventory()))
+    model = one_file(p)
+    fields = list(field_rows(model.inventory()))
+    _keep_scan(p, model)
     return {
         "fields": with_wind(fields),
         "winds": wind_levels(fields),
@@ -817,6 +870,7 @@ def figure(p: dict) -> dict:
             box=area["box"] if area and area["key"] == one.key else None,
             overlays=overlays,
             wind=wind,
+            track=track_of(p),
             counties=p.get("counties", False),
             cmap=p.get("cmap"),
             vmin=p.get("vmin"),
@@ -850,6 +904,61 @@ def counties(p: dict) -> list:
     one, _, _ = map_of(p)
     with _drawing:
         return maps.county_lines(one.crs, one.box)
+
+
+def storm_years(_: dict) -> dict:
+    """List the years with best tracks. This does not use the network."""
+    import storms
+
+    return storms.years()
+
+
+def storms_of(p: dict) -> dict:
+    """List the storms of a year, which are downloaded the first time."""
+    import storms
+
+    return {"storms": storms.table(storms.of_year(p["year"]))}
+
+
+def storm(p: dict) -> dict:
+    """Return the best track of a storm."""
+    import storms
+
+    return {"points": storms.track(storms.of_year(p["year"]), p["id"])}
+
+
+def track(p: dict) -> dict:
+    """Return the places of a best track on the interactive map."""
+    import maps
+
+    one, _, _ = map_of(p)
+    points = storm(p["track"])["points"]
+    x, y = maps.track_on(
+        one.crs, one.box, [q["lon"] for q in points], [q["lat"] for q in points]
+    )
+    return {
+        "places": [
+            [round(a, 3), round(b, 3)] if math.isfinite(a) else [None, None]
+            for a, b in zip(x.tolist(), y.tolist(), strict=True)
+        ]
+    }
+
+
+def track_of(p: dict) -> Any:
+    """Return the best track for a figure, if one is wanted."""
+    if not (chosen := p.get("track")):
+        return None
+    import maps
+    import storms
+
+    points = storm(chosen)["points"]
+    valid = datetime.strptime(p["run"], "%Y-%m-%d %H:%M") + timedelta(hours=p["step"])
+    now = storms.place_at(points, valid)
+    return maps.Track(
+        chosen["name"],
+        [(q["lon"], q["lat"], q["color"]) for q in points],
+        (now["lon"], now["lat"]) if now else None,
+    )
 
 
 def land(p: dict) -> dict:
@@ -1313,6 +1422,31 @@ class Job:
         return self._action(p, tell, lambda: self._newest == p["token"])
 
 
+class Jobs:
+    """The jobs of each page, where a new one ends the one before it."""
+
+    def __init__(self) -> None:
+        """Make no job yet."""
+        self._kinds: dict[str, Callable[[], Any]] = {
+            "grid": Grid,
+            "series": lambda: Job(series),
+            "sounding": lambda: Job(sounding),
+            "bulk": lambda: Job(bulk),
+        }
+        self._made: dict[tuple[str, str], Any] = {}
+
+    def __contains__(self, kind: str) -> bool:
+        """Tell whether a method is a job, and not a simple question."""
+        return kind in self._kinds
+
+    def of(self, kind: str, p: dict) -> Any:
+        """Return the job of the page that asks."""
+        key = (kind, p.get("page", ""))
+        if key not in self._made:
+            self._made.setdefault(key, self._kinds[kind]())
+        return self._made[key]
+
+
 def series(p: dict, tell: Callable[[dict], None], wanted: Callable[[], bool]) -> dict:
     """Get fields at some points from many files, and tell each file as it comes."""
     from herbie.v2._errors import DataNotFoundError
@@ -1605,12 +1739,10 @@ def main() -> None:
         send({"event": "failed", "reason": "missing", "message": text})
         return
 
-    grid = Grid()
-    jobs = {"grid": grid, "series": Job(series), "sounding": Job(sounding)}
-    jobs["bulk"] = Job(bulk)
+    jobs = Jobs()
 
     def stop(p: dict) -> dict:
-        jobs[p["what"]].begin()
+        jobs.of(p["what"], p).begin()
         return {}
 
     methods: dict[str, Callable[[dict], dict]] = {
@@ -1633,6 +1765,10 @@ def main() -> None:
         "moment": moment,
         "seriesFigure": series_figure,
         "fires": fires,
+        "stormYears": storm_years,
+        "storms": storms_of,
+        "storm": storm,
+        "track": track,
         "stop": stop,
     }
 
@@ -1641,7 +1777,7 @@ def main() -> None:
         try:
             if method in jobs:
                 tell = lambda data: send({"id": number, "event": data})
-                result = jobs[method](p, tell)
+                result = jobs.of(method, p)(p, tell)
             else:
                 result = methods[method](p)
             send({"id": number, "result": result})
@@ -1660,7 +1796,8 @@ def main() -> None:
         request = json.loads(line)
         if request["method"] in jobs:
             # Numbered here, because the pool may start requests in another order.
-            request["params"]["token"] = jobs[request["method"]].begin()
+            p = request["params"]
+            p["token"] = jobs.of(request["method"], p).begin()
         elif request["method"] == "figure" and "format" not in request["params"]:
             _figures.newest += 1
             request["params"]["token"] = _figures.newest

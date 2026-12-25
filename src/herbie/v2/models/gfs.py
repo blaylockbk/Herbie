@@ -365,7 +365,7 @@ class GFS(HerbieModel):
             # NCAR has a long archive with its own names.
             sources |= mirrors(
                 f"{d:%Y/%Y%m%d}/gfs.0p25.{d:%Y%m%d%H}.f{self.step:03d}.grib2",
-                {"ncar_rda": "https://data.rda.ucar.edu/d084001"},
+                {"ncar_rda": "https://data.gdex.ucar.edu/d084001"},
             )
         return sources
 

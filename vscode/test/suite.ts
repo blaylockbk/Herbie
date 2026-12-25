@@ -7,12 +7,13 @@ import * as vscode from "vscode";
 import type { Herbie } from "../src/herbie";
 import type { Field, FileChoice, Model } from "../src/protocol";
 import type { Pins } from "../src/pins";
+import type { Places } from "../src/places";
 import { commandLine, downloadArguments, findUvx, herbieSource } from "../src/uvx";
 
 export async function run() {
   const extension = vscode.extensions.getExtension("brian-blaylock.herbie-data");
   assert(extension);
-  const { herbie, pins } = (await extension.activate()) as { herbie: Herbie; pins: Pins };
+  const { herbie, pins, places } = (await extension.activate()) as { herbie: Herbie; pins: Pins; places: Places };
   const commands = await vscode.commands.getCommands(true);
   for (const { command } of extension.packageJSON.contributes.commands) {
     assert(commands.includes(command), command);
@@ -86,6 +87,14 @@ export async function run() {
   assert.deepEqual(pins.names, ["GFS"]);
   await pins.set("GFS", false);
   assert.deepEqual(pins.names, []);
+  await places.save({ name: "Work", lat: 40.76, lon: -111.89 });
+  await places.save({ name: "Alta", lat: 40.59, lon: -111.64 });
+  await places.save({ name: " Home ", lat: 40.761, lon: -111.891 });
+  assert.deepEqual(places.all.map((place) => place.name), ["Alta", "Home"], "the same place gets a new name");
+  for (const place of places.all) {
+    await places.remove(place);
+  }
+  assert.deepEqual(places.all, []);
   const { fields } = await herbie.ask<{ fields: (Field & { name: string })[] }>("inventory", file);
   const field = fields.find((item) => item.variable === "TMP" && item.level.startsWith("2 m"));
   assert(field);
@@ -175,6 +184,45 @@ export async function run() {
     await openPage();
     herbie.ask = ask;
     assert(events.filter((event) => event.cells).length >= 24);
+    await vscode.commands.executeCommand("workbench.action.closeAllEditors");
+  }
+
+  // Each application has its own tab, and begins with the model of the one before it.
+  const first: Record<string, string> = {
+    openSeries: "begin",
+    openSounding: "begin",
+    openFires: "fires",
+    openStorms: "stormYears",
+    openBulk: "bulkFields",
+  };
+  const asked: { method: string; model?: string; page?: string }[] = [];
+  const until = async (what: string, isTrue: () => boolean) => {
+    for (let i = 0; i < 400 && !isTrue(); i++) {
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+    assert(isTrue(), `${what}; asked: ${JSON.stringify(asked)}; tabs: ${tabs().join(", ")}`);
+  };
+  herbie.ask = async function <T>(method: string, params: object = {}, onEvent?: (event: unknown) => void) {
+    const result = await ask.call(herbie, method, params, onEvent);
+    asked.push({ method, ...params });
+    return result as T;
+  };
+  try {
+    await vscode.commands.executeCommand("herbie.open", "GFS");
+    await until("a grid of the GFS", () => asked.some((item) => item.method === "grid" && item.model === "GFS"));
+    for (const [command, method] of Object.entries(first)) {
+      asked.length = 0;
+      await vscode.commands.executeCommand(`herbie.${command}`);
+      await until(command, () => asked.some((item) => item.method === method));
+      const question = asked.find((item) => item.method === method);
+      assert(["fires", "stormYears"].includes(method) || question?.model === "GFS", `${command} has the model ${question?.model}`);
+    }
+    const titles = ["Explore & Map", "Time Series", "Skew-T", "Active Fires", "Hurricanes & Typhoons", "Bulk Download"];
+    assert.deepEqual(tabs(), titles);
+    await vscode.commands.executeCommand("herbie.open");
+    assert.deepEqual(tabs(), titles, "an open application is shown again");
+  } finally {
+    herbie.ask = ask;
     await vscode.commands.executeCommand("workbench.action.closeAllEditors");
   }
   console.log("All tests passed.");

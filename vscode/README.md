@@ -3,7 +3,7 @@
 Explore weather model data without leaving VS Code: see which forecasts are available,
 put any variable on a map, and download what you need.
 
-![The list of models, and the runs and lead times of the HRRR that are available](https://raw.githubusercontent.com/blaylockbk/Herbie/main/vscode/images/browse.png)
+![The lists of apps and models, and the runs and lead times of the HRRR that are available](https://raw.githubusercontent.com/blaylockbk/Herbie/main/vscode/images/browse.png)
 
 > **You need [uv](https://docs.astral.sh/uv/getting-started/installation/).** Install it on
 > the computer where the extension runs. You do not have to install Python or Herbie; see
@@ -19,7 +19,11 @@ put any variable on a map, and download what you need.
   flight categories, wind thresholds and more.
 - **See what changed.** Show the difference from the run before for any variable.
 - **Follow a point.** Time series of one run or of many runs, with a map that follows the
-  pointer, and skew-T diagrams. Points can be active wildfires in the United States.
+  pointer, and skew-T diagrams. Save the places that you look at often.
+- **Watch wildfires.** Choose from the active fires in the United States, and compare the
+  forecasts of humidity, wind and more.
+- **Look back at hurricanes and typhoons.** Choose a storm since 2014, see the forecasts from
+  that time, and compare them with the best track on the map.
 - **Add layers.** Wind barbs of any level, contours of sea level pressure and 500 mb height,
   and labels of highs and lows.
 - **Make figures.** Save a map for a paper or a presentation as PNG, PDF or SVG.
@@ -49,10 +53,31 @@ Code, or set the path of `uvx` in the setting `herbie.uvxPath`.
 ## Getting started
 
 1. Click the Herbie icon in the activity bar.
-2. Choose a model.
+2. Choose a model. It opens in **Explore & Map**.
 3. Click a blue box in the grid.
 4. Click a common variable, such as **Temperature**, or choose another one and click
    **Show on Map**. After that, each box you click shows the same variable.
+
+### The apps
+
+The side bar lists six apps above the models:
+
+| App                   | What it is for                                                |
+| --------------------- | ------------------------------------------------------------- |
+| Explore & Map         | See which files are available, and put variables on a map      |
+| Time Series           | Plot forecasts at your points, from one or more runs          |
+| Skew-T                | Draw a sounding at a point                                    |
+| Active Fires          | Choose wildfires, and plot the forecasts for them             |
+| Hurricanes & Typhoons | Map the forecasts for a storm, with its best track            |
+| Bulk Download         | Download a range of dates, lead times and variables           |
+
+Each app opens in its own tab, so you can put a map and a skew-T side by side. A new app
+begins with the model, the date and the points that you used last. **Open In** at the top of
+each app goes on in another one, with the run and lead time you are looking at.
+
+Type in the search box of the side bar to find an app, or a model by its acronym or by words
+of its name, such as `hrrr`, `hurricane` or `canadian ensemble`. Enter opens the first one.
+Point at an app or a model and click the pin to keep it at the top of its list.
 
 ### The grid
 
@@ -65,17 +90,13 @@ The box you click turns orange, and boxes with the same valid time get an orange
 Click the date to open a calendar, where you can jump to any month and year. Many providers
 only keep the last days; if nothing is found, click **Look at every provider**.
 
-Type in the search box of the side bar to find a model by its acronym or by words of its
-name, such as `hrrr`, `hurricane` or `canadian ensemble`. Enter opens the first one.
-
-Point at a model in the side bar and click the pin to keep it at the top of the list.
-The version of Herbie that is running is shown there and at the top of the page.
+The version of Herbie that is running is shown in the side bar and at the top of each app.
 
 ### Bulk download
 
 ![Choosing dates, times, lead times and variables for a bulk download](https://raw.githubusercontent.com/blaylockbk/Herbie/main/vscode/images/bulk-download.png)
 
-1. Open the **Bulk Download** tab, and choose the first and the last date.
+1. Open **Bulk Download**, and choose the first and the last date.
 2. Choose initialization times and lead times. At first, all times and only the analysis
    are chosen. Shift and a click choose several at once.
 3. Choose variables, or **Whole files**. The page says how many files that is, and about how
@@ -182,11 +203,15 @@ A map shows the forecast, or the **change since the run before** if you choose t
 one hour before, or six hours before for long lead times. A total since the start of a run
 cannot be compared, so choose the total of the last hours for that.
 
-### Time series and skew-T
+### Time series, skew-T and fires
 
-Choose points under **Time Series** or **Skew-T**: type a latitude and a longitude, choose
-**Active Wildfires**, or press **Pick a Point** on a map. The value is that of the nearest grid
-point.
+In **Time Series** and **Skew-T**, type the latitude and longitude of a point, or press
+**Pick a Point** on a map of **Explore & Map**. Both apps have the same points. In **Active
+Fires**, choose fires in the table instead. The value is that of the nearest grid point.
+
+Click the star of a point to save it with a name, such as your home or a ski resort. **Saved
+places** then has it in both apps, also after a restart: click a place to use it, and its star
+to remove it from the list. If you turn on Settings Sync in VS Code, your places are synced too.
 
 A time series shows either some runs with all their lead times, or every run that has a
 forecast for a range of valid times (a time-lagged ensemble). There is one plot for each point
@@ -205,6 +230,31 @@ indices, computed with [MetPy](https://unidata.github.io/MetPy/). For the HRRR, 
 The wildfires come from the
 [National Interagency Fire Center](https://data-nifc.opendata.arcgis.com/) (WFIGS). Do not use
 this extension for decisions about safety.
+
+### Hurricanes and typhoons
+
+![The best track of Hurricane Milton on a GFS forecast of wind gusts](https://raw.githubusercontent.com/blaylockbk/Herbie/main/vscode/images/hurricane.jpg)
+
+1. Open **Hurricanes & Typhoons**, and choose the year in which the storm began, from 2014 on.
+2. Choose a storm. The page goes to the day when it was strongest, and the grid has the runs
+   of that time. Click another day of the storm to go there.
+3. Click a box and a variable, as in **Explore & Map**.
+
+The map and the figure show the best track, with a color for each strength. The circle is where
+the storm was at the valid time of the forecast, so you can see how far off the forecast was.
+**Best track** under *Overlays* hides it.
+
+The grid begins with the GFS, whose archive goes back to 2015. For long forecasts it has every
+sixth lead time until the storm ended; type others under *Lead times*. Files from before 2021
+come from NSF NCAR and have no index, so the list of variables takes about 20 seconds. Regional
+models such as the HRRR only show storms that cross their area. For the HAFS and HWRF models,
+the number of the storm is filled in.
+
+The best tracks are extra data from
+[IBTrACS](https://www.ncei.noaa.gov/products/international-best-track-archive), an archive of NOAA.
+They are only downloaded if you use this app: about 3 MB for each year you choose, which is then
+kept on your computer. The archive is updated a few times a week, and tracks of recent storms are
+provisional. This is not a source of warnings; do not use it for decisions about safety.
 
 ## Settings
 

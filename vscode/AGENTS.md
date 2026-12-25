@@ -123,6 +123,11 @@ belong in `DEVELOPING.md`.
   never reads text as HTML; do not use `innerHTML`.
 - A page can only ask for the methods in `METHODS` in `src/panel.ts`. A new method needs a
   line there and in the table in `main()` of `python/server.py`.
+- All apps use the same page. `src/panel.ts` puts the name of the app in `data-app`, and
+  `state.view` has it in the scripts. A new app needs a line in `src/apps.ts`, its command in
+  `package.json`, a picture in `media/sidebar.js`, and its part in `media/main.js`.
+- An app must not stop the work of another one, or change its choices. They only share the
+  model, the date and the points.
 - A new script needs its place in the `scripts` list in `src/panel.ts`. They are loaded in
   order and share their names.
 - Settings that choose what is run (`herbie.path`, `herbie.uvxPath`) keep the scope

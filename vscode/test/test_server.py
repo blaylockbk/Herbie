@@ -1,6 +1,7 @@
 """Test python/server.py without the network."""
 
 import sys
+from datetime import datetime
 from pathlib import Path
 
 import pytest
@@ -98,3 +99,36 @@ def test_every_model_says_what_it_is():
     assert "----" not in text
     hrrr = next(model for model in models if model["name"] == "HRRR")
     assert "3-km hourly" in hrrr["about"][1]
+
+
+def test_pages_do_not_stop_each_other():
+    """A new job ends the one before it, but only that of the same page."""
+    jobs = server.Jobs()
+    series, fires = {"page": "series"}, {"page": "fires"}
+    token = jobs.of("series", fires).begin()
+    jobs.of("series", series).begin()
+    assert jobs.of("series", fires)._newest == token
+    jobs.of("series", fires).begin()
+    assert jobs.of("series", fires)._newest != token
+    assert "grid" in jobs
+    assert "inventory" not in jobs
+
+
+def test_lead_times_until_a_storm_ended():
+    """Long forecasts keep every sixth hour, and none after the end."""
+    run = datetime(2024, 10, 7)
+    assert server.until_time({run: [0, 1, 2, 3]}, datetime(2024, 10, 7, 2)) == (
+        {run: [0, 1, 2]},
+        False,
+    )
+    steps, thinned = server.until_time({run: list(range(385))}, datetime(2024, 10, 12))
+    assert thinned
+    assert steps[run] == list(range(0, 121, 6))
+
+
+def test_old_runs_are_not_looked_up_on_short_archives():
+    """NOMADS only keeps some days, and FTPPRD takes long to say so."""
+    names, now = ["nomads", "ftpprd", "aws"], datetime(2026, 1, 1)
+    assert server.lasting(names, datetime(2025, 12, 31), now) == names
+    assert server.lasting(names, datetime(2017, 8, 26), now) == ["aws"]
+    assert server.lasting(["nomads"], datetime(2017, 8, 26), now) == ["nomads"]

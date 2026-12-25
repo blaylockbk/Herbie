@@ -33,3 +33,10 @@ li:hover .pin, .pin:focus-visible, .pin[aria-pressed="true"] { opacity: 1; }
 .failed { padding: 0 12px; }
 .failed button { display: block; width: 100%; margin-top: 8px; padding: 5px; border-radius: 2px; color: var(--vscode-button-foreground); background: var(--vscode-button-background); }
 .failed button:hover { background: var(--vscode-button-hoverBackground); }
+
+.apps li { border-radius: 4px; margin: 0 6px; padding-right: 2px; }
+.app { flex: 1; display: flex; align-items: center; gap: 9px; min-width: 0; padding: 4px 6px; text-align: left; }
+.app > svg { flex: none; width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.2; stroke-linejoin: round; stroke-linecap: round; }
+.app > span { min-width: 0; }
+.app .name, .app .about { display: block; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+section + .note { padding-top: 10px; }

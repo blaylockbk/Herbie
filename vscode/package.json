@@ -40,14 +40,19 @@
         {
           "id": "herbie.models",
           "type": "webview",
-          "name": "Models",
+          "name": "Apps and Models",
           "icon": "media/activity.svg",
           "contextualTitle": "Herbie"
         }
       ]
     },
     "commands": [
-      { "command": "herbie.open", "title": "Browse Model Data", "category": "Herbie", "icon": "$(table)" },
+      { "command": "herbie.open", "title": "Open Explore & Map", "category": "Herbie" },
+      { "command": "herbie.openSeries", "title": "Open Time Series", "category": "Herbie" },
+      { "command": "herbie.openSounding", "title": "Open Skew-T", "category": "Herbie" },
+      { "command": "herbie.openFires", "title": "Open Active Fires", "category": "Herbie" },
+      { "command": "herbie.openStorms", "title": "Open Hurricanes & Typhoons", "category": "Herbie" },
+      { "command": "herbie.openBulk", "title": "Open Bulk Download", "category": "Herbie" },
       { "command": "herbie.chooseSaveDirectory", "title": "Choose Download Folder…", "category": "Herbie", "icon": "$(folder)" },
       { "command": "herbie.choosePath", "title": "Choose Where Herbie Is Installed…", "category": "Herbie" },
       { "command": "herbie.useReleased", "title": "Use the Released Version of Herbie", "category": "Herbie" },

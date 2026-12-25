@@ -1,5 +1,6 @@
 // @ts-check
-/* global HerbieMap, WIDE, bytes, ask, el, group, labeled, vscode, state, pad, addPoint, setView */
+/* global HerbieMap, WIDE, bytes, ask, el, group, labeled, vscode, state, pad, addPoint, openApp */
+/* global isStorms, trackLegend, placeTrack, trackBox, stormAt, describeStorm, validTime */
 // The preview of one field: a finished figure, or an interactive map.
 "use strict";
 
@@ -15,6 +16,8 @@ const look = {
   overlays: new Set(),
   /** Whether to show the borders of US counties. */
   counties: false,
+  /** Whether to show the best track, in Hurricanes & Typhoons. */
+  track: true,
   /** Level of the wind barbs, or empty. */
   barbs: "",
   density: 3,
@@ -187,6 +190,7 @@ async function showPreview(place, file, field, winds, guide, current) {
     change: look.change,
     overlays: [...look.overlays],
     counties: look.counties,
+    track: isStorms && look.track ? storm() : null,
     area: look.area,
     cmap: look.cmap || look.reverse ? colorName() : null,
     vmin: number(look.vmin),
@@ -194,6 +198,7 @@ async function showPreview(place, file, field, winds, guide, current) {
     units: look.units,
     barbs: wind() && { ...wind(), density: look.density, opacity: look.opacity / 100 },
   });
+  const storm = () => ({ year: state.storm.year, id: state.storm.id, name: state.storm.name });
   const wind = () => winds.find((item) => item.level === look.barbs) ?? null;
 
   // --- Controls ---
@@ -252,6 +257,18 @@ async function showPreview(place, file, field, winds, guide, current) {
     });
     return el("label", { className: "check" }, input, text);
   });
+  if (isStorms) {
+    const best = el("input", {
+      type: "checkbox",
+      checked: look.track,
+      onchange: () => {
+        look.track = best.checked;
+        if (look.tab === "figure") draw();
+        else showTrack();
+      },
+    });
+    boxes.unshift(el("label", { className: "check" }, best, "Best track"));
+  }
   const counties = el("input", {
     type: "checkbox",
     checked: look.counties,
@@ -326,18 +343,18 @@ async function showPreview(place, file, field, winds, guide, current) {
   function picked(lat, lon) {
     map.setPicking(null);
     point.setAttribute("aria-pressed", "false");
-    addPoint({ name: `Point ${state.points.length + 1}`, lat: Number(lat.toFixed(3)), lon: Number(lon.toFixed(3)) });
+    const place = {
+      name: `Point ${state.points.length + 1}`,
+      lat: Number(lat.toFixed(3)),
+      lon: Number(lon.toFixed(3)),
+    };
+    addPoint(place);
     const at = { run: file.run, step: file.step };
     pointed.replaceChildren(
       `Added ${lat.toFixed(2)}, ${lon.toFixed(2)}. `,
-      el("button", { onclick: () => setView("series", at) }, "Time Series"),
+      el("button", { onclick: () => openApp("series", { at }) }, "Time Series"),
       " ",
-      el("button", {
-        onclick: () => {
-          Object.assign(state.sounding, { point: state.points.length - 1, now: true });
-          setView("sounding", at);
-        },
-      }, "Skew-T"),
+      el("button", { onclick: () => openApp("sounding", { at, point: place }) }, "Skew-T"),
     );
   }
   const useView = el("button", { onclick: () => useArea(map.view()) }, "Figure of This View");
@@ -579,7 +596,7 @@ async function showPreview(place, file, field, winds, guide, current) {
       busy("");
       problem.textContent = "";
       paint();
-      return Promise.all([...Object.keys(OVERLAYS).map(overlay), showBarbs(), showCounties()]);
+      return Promise.all([...Object.keys(OVERLAYS).map(overlay), showBarbs(), showCounties(), showTrack()]);
     }
     return work("Getting the values…", async (wanted) => {
       const [kinds, data] = await Promise.all([
@@ -599,7 +616,7 @@ async function showPreview(place, file, field, winds, guide, current) {
       map.element.append(el("div", { className: "zoom" }, zoomIn, zoomOut), compass());
       fitShape();
       caption.textContent = data.title;
-      mapView = el("div", {}, caption, map.element, parts.scale, parts.legend);
+      mapView = el("div", {}, caption, map.element, storms, parts.scale, parts.legend);
       stage.replaceChildren(mapView);
       if (look.area?.key === data.key) map.show(look.area.box);
       await paint();
@@ -636,6 +653,42 @@ async function showPreview(place, file, field, winds, guide, current) {
     ask("base", request).then((lines) => key === map.data.key && map.setLines(lines), wrong);
     if (showsLand) ask("land", request).then((land) => key === map.data.key && map.setLand(land), wrong);
     showCounties();
+    showTrack();
+  }
+
+  const storms = trackLegend();
+  /** The places of the best track, for the map with this key. */
+  let placed = { key: "", points: /** @type {any[]} */ ([]) };
+
+  const placeNow = () => stormAt(validTime(file.run, file.step).getTime(), placed.points);
+
+  /** Show the best track, and where the storm was at the time of the forecast. */
+  async function showTrack() {
+    if (!isStorms) return;
+    storms.hidden = !look.track;
+    if (!look.track) {
+      map.setTrack(null);
+      return;
+    }
+    const { key } = map.data;
+    try {
+      if (placed.key !== key) {
+        const { places } = await ask("track", { ...request, track: storm() });
+        if (key !== map.data.key) return;
+        placed = { key, points: placeTrack(map, places) };
+        const box = trackBox(map, placed.points, placeNow());
+        storms.hidden = !box;
+        if (!box) status.textContent = `${state.storm.name} did not cross this map.`;
+        // The first map of a storm shows its surroundings.
+        else if (!look.area) map.startAt(box);
+      }
+      if (!look.track) return;
+      const now = placeNow();
+      const seen = now && now.x !== null && !now.broken ? now : null;
+      map.setTrack({ points: placed.points, now: seen, label: seen ? describeStorm(seen) : "" });
+    } catch (error) {
+      if (key === map.data.key && current()) problem.textContent = error.message;
+    }
   }
 
   /** Show or hide county lines; they are only downloaded when somebody asks for them. */
@@ -820,6 +873,8 @@ async function showPreview(place, file, field, winds, guide, current) {
     if (moved) {
       fitShape();
       showLines();
+    } else {
+      showTrack(); // The storm is at another place by then.
     }
     paint();
     for (const kind of Object.keys(OVERLAYS)) overlay(kind);

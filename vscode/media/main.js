@@ -1,6 +1,7 @@
 // @ts-check
-/* global datePicker, showBulk, bulk, bulkProgress, fieldName, usual, COMMON */
-// The page of the extension. It asks extension.ts, which asks python/server.py.
+/* global datePicker, moveDay, showBulk, bulk, bulkProgress, fieldName, usual, COMMON, pointsChanged, samePlace, usePlaces */
+/* global showStorms, stormPlace, fillStrip, whyNoFiles, stormOption, stormAt, describeStorm */
+// The page of one application, whose name is in the element #app. It asks extension.ts, which asks python/server.py.
 "use strict";
 
 /** @type {any} */
@@ -24,19 +25,33 @@ function ask(method, params, onEvent) {
 
 // --- State -----------------------------------------------------------------
 
-const saved = vscode.getState() ?? {};
 const state = {
+  /** @type {"explore" | "series" | "sounding" | "fires" | "storms" | "bulk"} */
+  view: /** @type {any} */ (app.dataset.app),
+  /** @type {{ id: string, title: string }[]} */ apps: [],
   /** @type {any[]} */ models: [],
   /** @type {string[]} */ pinned: [],
-  model: saved.model ?? "HRRR",
+  /** The places that the user has saved. */
+  /** @type {{ name: string, lat: number, lon: number }[]} */ places: [],
+  /** The storm of Hurricanes & Typhoons. */
+  /** @type {any} */ storm: null,
+  stormYear: 0,
+  stormFilter: "",
+  /** Whether the user has agreed to download best tracks. */
+  stormsOk: false,
+  /** Whether the storm was chosen just now. */
+  newStorm: false,
+  /** Whether the grid leaves out lead times between every sixth hour. */
+  thinned: false,
+  model: "HRRR",
   /** Options by model, so that they are still there after switching back. */
-  options: saved.options ?? {},
+  /** @type {Record<string, any>} */ options: {},
   provider: "",
   /** @type {string[]} The providers of the model, once the grid has told them. */ providers: [],
   date: "",
   /** Whether the user chose the date. If not, it is the newest one of the model. */
   picked: false,
-  days: saved.days ?? 2,
+  days: 2,
   steps: "",
   token: 0,
   /** @type {Map<string, any>} */ rows: new Map(),
@@ -45,35 +60,87 @@ const state = {
   /** @type {any} */ mapped: null,
   specialsOpen: false,
   /** The field last chosen, to choose the same one in the next file. */
-  field: saved.field ?? null,
+  /** @type {any} */ field: null,
   /** The specialized plot last chosen, and the thresholds that the user has changed. */
-  special: saved.special ?? "",
-  limits: saved.limits ?? {},
+  special: "",
+  /** @type {Record<string, any>} */ limits: {},
   filter: "",
-  /** @type {"maps" | "series" | "sounding" | "bulk"} */ view: saved.view ?? "maps",
-  /** @type {{ name: string, lat: number, lon: number }[]} */ points: saved.points ?? [],
-  series: { mode: "run", runs: 1, every: 1, steps: "", start: "", end: "", reach: 200, ...saved.series },
+  /** For Active Fires, these are its fires; the other applications share theirs. */
+  /** @type {{ name: string, lat: number, lon: number }[]} */ points: [],
+  series: { mode: "run", runs: 1, every: 1, steps: "", start: "", end: "", reach: 200 },
   sounding: { point: 0, every: 50, now: false },
 };
 
+const isFires = state.view === "fires";
+const isStorms = state.view === "storms";
+/** Whether the application shows the grid of runs, and maps below it. */
+const hasGrid = state.view === "explore" || isStorms;
+if (isStorms) {
+  // A global model, with every provider, because the old files are only at some.
+  Object.assign(state, { model: "GFS", days: 3, provider: "any" });
+}
+
+/** What the applications have in common. */
+const shared = () => ({
+  model: state.model,
+  options: state.options,
+  day: state.picked || (isStorms && state.storm) ? state.date : "",
+  ...(isFires ? {} : { points: state.points }),
+});
+
+/** Keep the choices, for the next time and for the other applications. */
 const remember = () =>
-  vscode.setState({
-    model: state.model,
-    options: state.options,
-    days: state.days,
-    field: state.field,
-    special: state.special,
-    limits: state.limits,
-    view: state.view,
-    points: state.points,
-    // The valid times are for today, so they start anew.
-    series: { ...state.series, start: "", end: "" },
+  vscode.postMessage({
+    type: "remember",
+    shared: shared(),
+    own: {
+      ...{ days: state.days, field: state.field, special: state.special, limits: state.limits },
+      // The valid times are for today, so they start anew.
+      series: { ...state.series, start: "", end: "" },
+      ...(isFires ? { points: state.points } : {}),
+      ...(isStorms
+        ? {
+            ...{ model: state.model, storm: state.storm, stormYear: state.stormYear, stormsOk: state.stormsOk },
+            stormDay: state.date,
+          }
+        : {}),
+    },
   });
+
+/** Take what another application gives, or the last one that was used. */
+function takeOver({ shared: given, at, point }) {
+  if (isStorms) {
+    // It keeps its own date, and its own model unless the user comes from a file.
+    given = { ...given, day: undefined, model: at && given.model };
+  }
+  if (given.model && state.models.some((item) => item.name === given.model)) {
+    if (given.model !== state.model) Object.assign(state, { provider: isStorms ? "any" : "", providers: [], steps: "", mapped: null });
+    state.model = given.model;
+  }
+  Object.assign(state.options, given.options);
+  if (given.day !== undefined) setDate(given.day);
+  if (!isFires) {
+    for (const item of [...(given.points ?? []), ...(point ? [point] : [])]) {
+      if (!state.points.some((other) => samePlace(other, item))) state.points.push(item);
+    }
+  }
+  if (at) Object.assign(series, { wanted: at.run, step: at.step });
+  if (at && state.view === "explore") setDate(at.run.slice(0, 10));
+  if (point) {
+    const index = state.points.findIndex((other) => samePlace(other, point));
+    Object.assign(state.sounding, { point: index, now: true });
+  }
+}
 const model = () => state.models.find((item) => item.name === state.model);
 const today = () => new Date().toISOString().slice(0, 10);
 /** The archives begin at different times; this is for models that do not say when. */
-const firstDay = () => model().firstRun ?? "1979-01-01";
-const lastDay = () => [model().lastRun ?? today(), today()].sort()[0];
+const firstDay = () => {
+  const first = model().firstRun ?? "1979-01-01";
+  // Forecasts from before a storm began are interesting too.
+  return isStorms && state.storm ? [first, moveDay(state.storm.first, -7)].sort()[1] : first;
+};
+const lastDay = () =>
+  [model().lastRun ?? today(), today(), ...(isStorms && state.storm ? [state.storm.last] : [])].sort()[0];
 
 /** Look at a day, or without one at the newest of the model. */
 function setDate(day = "") {
@@ -112,23 +179,19 @@ const detail = el("section", { className: "detail" });
 
 function build() {
   setDrawer(false);
-  const names = { maps: "Browse & Map", series: "Time Series", sounding: "Skew-T", bulk: "Bulk Download" };
-  const tabs = el("div", { className: "tabs views", role: "tablist" });
-  for (const [name, text] of Object.entries(names)) {
-    const tab = el("button", { role: "tab", onclick: () => setView(name) }, text);
-    tab.setAttribute("aria-selected", String(state.view === name));
-    tabs.append(tab);
-  }
-  const parts = state.view === "maps" ? [status, legend(), scroller, detail] : [pointView];
-  // It explains why these two take a while.
-  const slow = state.view === "series" || state.view === "sounding";
+  const title = state.apps.find((item) => item.id === state.view)?.title ?? "";
+  const parts = hasGrid ? [status, legend(), scroller, detail] : [pointView];
+  // It explains why these take a while.
+  const slow = ["series", "sounding", "fires"].includes(state.view);
   app.replaceChildren(
-    el("div", { className: "top" }, tabs, infoButton()),
+    el("div", { className: "top" }, el("h1", {}, title), openMenu(), infoButton()),
+    ...(isStorms ? [stormPlace] : []),
     ...[form, about, ...parts, ...(slow ? [notes] : []), drawer],
   );
   buildForm();
   if (state.view === "bulk") showBulk(pointView);
-  else if (state.view !== "maps") showPoints(pointView, state.view);
+  else if (!hasGrid) showPoints(pointView);
+  else if (isStorms) showStorms();
   else if (gridKey !== gridNow()) refresh();
   else fillLegend();
 }
@@ -157,20 +220,69 @@ const notes = el(
 );
 
 const pointView = el("section", { className: "points" });
-/** What the grid was made for; it stays while the user looks at another view. */
+/** What the grid was made for. */
 let gridKey = "";
 const gridNow = () => JSON.stringify([state.model, options(), state.provider, state.date, state.days, state.steps]);
 
 /**
- * Go to another view.
- * @param {"maps" | "series" | "sounding" | "bulk"} view
- * @param {null | { run: string, step: number }} at the file that the user looked at
+ * Open another application, with the same model, date and points.
+ * @param {string} id
+ * @param {{ at?: { run: string, step: number }, point?: { name: string, lat: number, lon: number } }} more
+ *   the file that the user looked at, and a point to show at once
  */
-function setView(view, at = null) {
-  state.view = view;
-  remember();
-  if (at) Object.assign(series, { wanted: at.run, step: at.step });
-  build();
+function openApp(id, { at = undefined, point = undefined } = {}) {
+  vscode.postMessage({ type: "openApp", app: id, shared: { ...shared(), points: state.points }, at, point });
+}
+
+/** The file that is looked at now, if there is one. */
+function fileNow() {
+  if (hasGrid) {
+    const { run, step } = state.chosen?.file ?? {};
+    return run && { run, step };
+  }
+  return state.view !== "bulk" && series.start ? { run: series.run, step: series.step } : undefined;
+}
+
+/** A menu with the other applications. */
+function openMenu() {
+  const items = state.apps
+    .filter((item) => item.id !== state.view)
+    .map((item) => {
+      const onclick = () => {
+        close();
+        openApp(item.id, { at: fileNow() });
+      };
+      return el("button", { role: "menuitem", tabIndex: -1, onclick }, item.title);
+    });
+  const menu = el("div", { className: "menu", role: "menu", hidden: true }, ...items);
+  const button = el("button", { onclick: () => (menu.hidden ? open() : close()) }, "Open In ▾");
+  button.title = "Go on in another application, with the same model, date and points";
+  button.setAttribute("aria-haspopup", "menu");
+  const show = (shown) => {
+    menu.hidden = !shown;
+    button.setAttribute("aria-expanded", String(shown));
+  };
+  const open = () => (show(true), items[0].focus());
+  const close = () => show(false);
+  show(false);
+  const box = el("div", { className: "open-in" }, button, menu);
+  box.addEventListener("focusout", (event) => {
+    if (!box.contains(/** @type {Node | null} */ (event.relatedTarget))) close();
+  });
+  box.addEventListener("keydown", (event) => {
+    if (menu.hidden) return;
+    const step = { ArrowDown: 1, ArrowUp: -1 }[event.key];
+    if (step) {
+      const now = items.indexOf(/** @type {any} */ (document.activeElement));
+      items[(now + step + items.length) % items.length].focus();
+    } else if (event.key === "Escape") {
+      close();
+      button.focus();
+    } else return;
+    event.preventDefault();
+    event.stopPropagation();
+  });
+  return box;
 }
 
 /** @type {any} */ let key = null;
@@ -232,6 +344,11 @@ function buildForm() {
   form.replaceChildren(which);
 
   const chosen = (state.options[state.model] ??= {});
+  if (isStorms) {
+    form.hidden = key.hidden = !state.storm;
+    if (current.options.some((option) => option.name === "storm")) chosen.storm = stormOption();
+    if (state.storm) fillStrip();
+  }
   const change = (name, value) => {
     chosen[name] = value;
     refresh();
@@ -267,6 +384,7 @@ function buildForm() {
     max: lastDay(),
     onchange: (day) => {
       setDate(day);
+      if (isStorms) fillStrip();
       refresh();
     },
   });
@@ -280,7 +398,7 @@ function buildForm() {
       refresh();
     },
   });
-  if (state.view === "maps") form.append(group(
+  if (hasGrid) form.append(group(
     "Files to show",
     date,
     labeled(
@@ -295,7 +413,7 @@ function buildForm() {
     labeled("Provider", el("select", { id: "provider" })),
   ));
 
-  if (state.view === "maps" && state.providers.length) fillProviders(state.providers);
+  if (hasGrid && state.providers.length) fillProviders(state.providers);
 
   about.replaceChildren();
   if (current.lastRun || current.replacedBy) {
@@ -325,11 +443,11 @@ function fillProviders(names) {
 function choose(name) {
   state.model = name;
   state.mapped = null;
-  state.provider = "";
+  state.provider = isStorms ? "any" : "";
   state.providers = [];
   state.steps = "";
   // A day in the past stays, to compare models, if this one has it.
-  setDate(state.picked ? state.date : "");
+  setDate(state.picked || isStorms ? state.date : "");
   buildForm();
   refresh();
 }
@@ -339,14 +457,12 @@ function choose(name) {
 async function refresh() {
   remember();
   if (state.view === "bulk") {
-    gridKey = "";
     showBulk(pointView);
     return;
   }
-  if (state.view !== "maps") {
-    gridKey = "";
+  if (!hasGrid) {
     series.start = null;
-    showPoints(pointView, state.view);
+    showPoints(pointView);
     return;
   }
   gridKey = gridNow();
@@ -355,6 +471,13 @@ async function refresh() {
   state.chosen = null;
   detail.replaceChildren();
   scroller.replaceChildren();
+  const nothing = isStorms ? (state.storm ? whyNoFiles() : " ") : "";
+  key.hidden = Boolean(nothing);
+  if (nothing) {
+    status.className = "status";
+    status.textContent = nothing.trim() && `${nothing} Choose another model, such as GFS.`;
+    return;
+  }
   if (drawer.isConnected && !drawer.hidden) fillDrawer();
   status.className = "status busy";
   status.textContent = "Looking for files…";
@@ -367,6 +490,7 @@ async function refresh() {
     date: state.date,
     days: state.days,
     steps: state.steps,
+    until: isStorms ? state.storm.last : null,
   };
   try {
     await ask("grid", params, (event) => {
@@ -376,6 +500,7 @@ async function refresh() {
         gridKey = gridNow();
         fillProviders(event.providers);
         total = event.runs.length;
+        state.thinned = event.thinned;
         drawGrid(event);
       } else {
         fillRow(event);
@@ -405,6 +530,9 @@ function finish() {
     (state.unknownSteps
       ? " The lead times of this file are not known in advance; enter some under Lead times to see more."
       : "");
+  if (state.thinned) {
+    status.append(" Every 6 hours until the storm ended; enter others under Lead times.");
+  }
   status.append(" ", link("Refresh", refresh, "Look for new files"));
   // Many providers only keep the last days, and others have the archive.
   if (cells.length && !found && state.provider !== "any") {
@@ -413,6 +541,8 @@ function finish() {
       refresh();
     };
     status.append(link("Look at every provider", everywhere));
+  } else if (isStorms && cells.length && !found && !unsure) {
+    status.append(" No provider keeps these files any more. Choose another model, such as GFS.");
   }
 }
 
@@ -423,7 +553,9 @@ function drawGrid({ runs, steps, stepsUnknown }) {
   const head = el("tr", {}, el("th", { className: "corner" }, "Run (UTC) \\ Lead time (h)"));
   const every = steps.length > 30 ? 6 : steps.length > 12 ? 3 : 1;
   steps.forEach((step, i) => {
-    head.append(el("th", { scope: "col" }, i % every === 0 ? String(step) : ""));
+    if (i % every) return;
+    const colSpan = Math.min(every, steps.length - i);
+    head.append(el("th", { scope: "col", colSpan }, String(step)));
   });
   const body = el("tbody");
   for (const run of runs) {
@@ -514,6 +646,8 @@ function describeCell(cell) {
   cell.title =
     `Initialized ${run} UTC, F${pad(Number(step))}\n` +
     `Valid ${utc(valid)} UTC (${fromNow(valid)})\n${about}`;
+  const there = isStorms && stormAt(valid.getTime());
+  if (there) cell.title += `\n${describeStorm(there)}`;
   cell.setAttribute("aria-label", cell.title.replaceAll("\n", ". "));
 }
 
@@ -1125,11 +1259,22 @@ window.addEventListener("message", ({ data }) => {
       break;
     case "models":
       state.models = data.models;
-      if (data.selected) state.model = data.selected;
+      state.apps = data.apps;
       if (!model()) state.model = state.models[0].name;
-      state.provider = "";
-      setDate(state.picked ? state.date : "");
+      state.provider = isStorms ? "any" : "";
+      setDate(state.picked || isStorms ? state.date : "");
+      if (data.start) {
+        // Only the first time; after a restart of Herbie, the page goes on as it was.
+        const { series: plan, stormDay, ...own } = data.own;
+        Object.assign(state, own);
+        if (!model()) state.model = state.models[0].name;
+        if (stormDay) setDate(stormDay);
+        Object.assign(state.series, plan);
+        takeOver(data.start);
+        remember();
+      }
       state.pinned = data.pinned ?? [];
+      state.places = data.places ?? [];
       look.units = data.units ?? {};
       gridKey = "";
       series.start = null;
@@ -1137,9 +1282,17 @@ window.addEventListener("message", ({ data }) => {
       version.textContent = `Herbie ${data.version} · Extension ${data.extension}`;
       build();
       break;
-    case "select":
-      if (state.models.some((item) => item.name === data.model)) choose(data.model);
-      else state.model = data.model;
+    case "handover":
+      takeOver(data.start);
+      build();
+      remember();
+      break;
+    case "points":
+      state.points = data.points;
+      pointsChanged();
+      break;
+    case "places":
+      usePlaces(data.places);
       break;
     case "pinned":
       state.pinned = data.names;

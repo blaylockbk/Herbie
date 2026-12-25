@@ -25,8 +25,11 @@ log = logging.getLogger(__name__)
 Header = tuple[int, int, bytes]
 """Offset and length of a message, and the description of one of its fields."""
 
-MAX_REQUESTS = 600
-"""Files that need more requests than this are not read; it would take minutes."""
+MAX_REQUESTS, _MAX_IF_SLOW = 1200, 600
+"""
+Files that need more requests than this are not read; it would take minutes.
+NOMADS allows only two requests per second, so it has a lower limit.
+"""
 _SMALL, _LARGE, _LARGE_IF_SLOW = 4_096, 524_288, 4_194_304
 """
 Bytes per request. The larger ones take about as long as the request itself,
@@ -167,7 +170,9 @@ class _Progress:
     def __init__(
         self, url: str, size: int, tell: Callable[[int, float], None] | None
     ) -> None:
-        self.large = _LARGE_IF_SLOW if _http.is_slow(url) else _LARGE
+        slow = _http.is_slow(url)
+        self.large = _LARGE_IF_SLOW if slow else _LARGE
+        self._most = min(MAX_REQUESTS, _MAX_IF_SLOW) if slow else MAX_REQUESTS
         self._size = size
         self._tell = tell
         self._lock = Lock()
@@ -181,7 +186,7 @@ class _Progress:
             mean = self._bytes / self._messages
             many_at_once = mean < self.large / 2
             requests = self._size / (self.large if many_at_once else mean)
-            if self._messages >= 10 and requests > MAX_REQUESTS:
+            if self._messages >= 10 and requests > self._most:
                 raise DataNotFoundError(
                     f"It has about {self._size / mean:,.0f} large messages."
                 )

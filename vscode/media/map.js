@@ -32,6 +32,7 @@ class HerbieMap {
     /** @type {null | { land: Path2D, lakes: Path2D }} */ this.ground = null;
     this.contours = new Map();
     /** @type {any} */ this.wind = null;
+    /** @type {null | { points: any[], now: any, label: string }} */ this.track = null;
     this.density = 3;
     this.opacity = 0.8;
     this.selecting = false;
@@ -79,6 +80,7 @@ class HerbieMap {
       this.ground = null;
       this.contours.clear();
       this.wind = null;
+      this.track = null;
       this.reset();
     }
     return moved;
@@ -211,6 +213,12 @@ class HerbieMap {
     this.draw();
   }
 
+  /** Show the track of a storm and where it is now, or remove it. */
+  setTrack(track) {
+    this.track = track;
+    this.draw();
+  }
+
   /** Show wind barbs, or remove them if there is no wind. */
   setBarbs(wind) {
     this.wind = wind && {
@@ -235,7 +243,7 @@ class HerbieMap {
     const ratio = window.devicePixelRatio || 1;
     this.canvas.width = Math.round(width * ratio);
     this.canvas.height = Math.round(height * ratio);
-    if (this.zoom === undefined) this.reset();
+    if (this.zoom === undefined) this.show(this.first ?? this.data.box);
     else this.draw();
   }
 
@@ -246,6 +254,12 @@ class HerbieMap {
 
   reset() {
     this.show(this.data.box);
+  }
+
+  /** Start with a part of the map, also if the map does not have its size yet. */
+  startAt(box) {
+    this.first = box;
+    if (this.zoom !== undefined) this.show(box);
   }
 
   /** Move the map so that a box fills it. */
@@ -361,6 +375,7 @@ class HerbieMap {
     context.restore();
     if (this.wind) this.paintBarbs(context);
     this.paintLabels(context);
+    if (this.track) this.paintTrack(context);
     context.restore();
 
     if (this.marker) {
@@ -492,6 +507,62 @@ class HerbieMap {
     }
     context.restore();
     return taken;
+  }
+
+  paintTrack(context) {
+    const { points, now, label } = /** @type {any} */ (this.track);
+    const { clientWidth: width, clientHeight: height } = this.canvas;
+    const at = ({ x, y }) => [width / 2 + (x - this.x) * this.zoom, height / 2 - (y - this.y) * this.zoom];
+    context.save();
+    context.lineJoin = "round";
+    context.beginPath();
+    for (const point of points) {
+      if (point.x === null) continue;
+      if (point.broken) context.moveTo(...at(point));
+      else context.lineTo(...at(point));
+    }
+    for (const [color, size] of [["#ffffffd0", 5], ["#1a1a1a", 2]]) {
+      context.strokeStyle = color;
+      context.lineWidth = size;
+      context.stroke();
+    }
+    context.strokeStyle = "#1a1a1a";
+    context.lineWidth = 1;
+    /** @type {number[] | null} */ let last = null;
+    for (const point of points) {
+      if (point.x === null) continue;
+      const [px, py] = at(point);
+      // Dots that would cover each other are left out.
+      if (last && Math.hypot(px - last[0], py - last[1]) < 7) continue;
+      last = [px, py];
+      context.beginPath();
+      context.arc(px, py, 4, 0, 2 * Math.PI);
+      context.fillStyle = point.color;
+      context.fill();
+      context.stroke();
+    }
+    if (now) {
+      const [px, py] = at(now);
+      context.beginPath();
+      context.arc(px, py, 9, 0, 2 * Math.PI);
+      for (const [color, size] of [["#fff", 6], ["#000", 2.5]]) {
+        context.strokeStyle = color;
+        context.lineWidth = size;
+        context.stroke();
+      }
+      context.font = "bold 12px sans-serif";
+      context.textBaseline = "middle";
+      // Beside it, on the side with more space.
+      const left = px > width * 0.7;
+      context.textAlign = left ? "right" : "left";
+      const x = px + (left ? -16 : 16);
+      context.strokeStyle = "#ffffffe0";
+      context.lineWidth = 4;
+      context.strokeText(label, x, py);
+      context.fillStyle = "#000";
+      context.fillText(label, x, py);
+    }
+    context.restore();
   }
 
   paintLabels(context) {
