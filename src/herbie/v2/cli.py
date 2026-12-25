@@ -218,6 +218,8 @@ def _model_options(model: type[HerbieModel], extra: Sequence[str]) -> dict[str, 
 
 def _convert(model: type[HerbieModel], name: str, value: str) -> Any:
     option = model.PARAMS.get(name, {})
+    if value.lower() in ("true", "false") and option.get("default") in (True, False):
+        return value.lower() == "true"
     if value in option.get("valid", ()) or not value.isdigit():
         return value
     # Without a list of values, only names such as "variable" are text.

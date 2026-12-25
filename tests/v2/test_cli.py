@@ -168,6 +168,8 @@ def test_model_options_and_old_names():
     options = cli._model_options(gefs, ["--member", "5"])
     assert options == {"member": 5}
     assert cli._model_options(gefs, ["--member=avg"]) == {"member": "avg"}
+    corrected = cli._model_options(Herbie["AQM"], ["--bias_corrected", "True"])
+    assert corrected["bias_corrected"] is True
     archive = Herbie["RAPHistorical"]
     assert cli._model_options(archive, ["--grid", "130"]) == {"grid": "130"}
     assert cli._model_options(Herbie["HAFSA"], ["--storm", "13l"]) == {"storm": "13l"}
