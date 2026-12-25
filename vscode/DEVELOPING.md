@@ -1,5 +1,7 @@
 # Developing the extension
 
+The rules for building, testing, versions and the README are in [AGENTS.md](AGENTS.md).
+
 | File               | Purpose                                                                  |
 | ------------------ | ------------------------------------------------------------------------ |
 | `src/`             | The extension: side bar, page, downloads                                 |
@@ -22,10 +24,10 @@ Without Node.js installed, put `uvx --from nodejs-wheel` before each `npm` comma
 ```bash
 npm install
 npm run package:local   # herbie-data-<version>-local.vsix, for this computer only
-npm run package         # herbie-data-<version>.vsix, which uses herbie-data[v2] from PyPI
+HERBIE_VERSION=2026.12.0 npm run package   # herbie-data-<version>.vsix, which uses PyPI
 npm test                # opens a separate VS Code window and uses real data
-uvx --from "..[v2]" --with pytest --with matplotlib \
-  --with cartopy --with cmcrameri --with cmocean --with cmweather pytest -c test/pytest.ini test
+uvx --from "..[v2]" --refresh-package herbie-data --with pytest --with matplotlib \
+  --with cartopy --with cmcrameri --with cmocean --with cmweather --with metpy pytest -c test/pytest.ini test
 ```
 
 **Only `package:local` works until a Herbie release with the `[v2]` extra is on PyPI.**
@@ -37,13 +39,63 @@ GRIB files can store their points in 16 orders. `maps.py` puts every field in on
 from the scan flags of the file, because cfgrib and ecCodes get some of them wrong.
 `test/test_maps.py` checks all 16 for each kind of grid.
 
-The version of the extension is the one in `package.json`; it is also in the name of the
-VSIX file. Add the changes to `CHANGELOG.md` when you raise it.
-
-In VS Code, the README shows the pictures in `images/` from the `main` branch on GitHub, so
-they are missing there until they are pushed. VS Code does not show those in a VSIX.
+The README loads its pictures from the `main` branch on GitHub, so they are missing in VS
+Code and on the Marketplace until they are pushed there.
 
 To install the result, run **Extensions: Install from VSIX…** in VS Code.
+
+## Publishing
+
+The extension is published by GitHub Actions together with a release of Herbie:
+
+1. A tag such as `2026.12.0` starts `release_to_pypi.yml` and `publish_vscode.yml`.
+2. `publish_vscode.yml` asks the Marketplace for its versions. If it has the one in
+   `package.json`, the workflow ends there, and nothing is published.
+3. It waits up to an hour until PyPI has that Herbie, and tests the extension with it in VS
+   Code.
+4. It makes the VSIX, keeps it with the run on GitHub, and publishes it.
+
+The extension uses the newest Herbie of PyPI that is not older than that tag. So people get
+later releases of Herbie without a new extension, and **a release of Herbie can break
+extensions that people already have**. `python/server.py` uses private modules of `herbie.v2`,
+so look at the result of `tests-vscode.yml` before every release. It runs for each change of
+`herbie.v2` or the extension.
+
+### Set it up once
+
+1. **Marketplace:** sign in at <https://marketplace.visualstudio.com/manage/publishers/brian-blaylock>,
+   open **Trusted Publishing** and then **Create**:
+
+   | Field            | Value                |
+   | ---------------- | -------------------- |
+   | Policy name      | any, such as `Herbie` |
+   | Repository owner | `blaylockbk`         |
+   | Repository       | `Herbie`             |
+   | Workflow         | `publish_vscode.yml` |
+   | Environment      | `vscode-marketplace` |
+
+2. **GitHub:** under Settings → Environments, make `vscode-marketplace`. Add yourself as a
+   required reviewer to approve each publication, and allow only tags `20*` and the branch
+   `main`.
+
+There is no password or token to store. Personal access tokens for all organizations, which
+older guides use, end on January 27, 2027.
+
+### The first time
+
+The documentation of the Marketplace does not say whether Trusted Publishing can make an
+extension that does not exist yet. If the job **Publish on the Marketplace** fails for 0.1.0,
+download the VSIX from the page of that run and upload it on the page above, with **New
+extension** → **Visual Studio Code**. Later versions then go by themselves.
+
+### If something fails
+
+- **Try without publishing:** Actions → Publish VS Code extension → Run workflow, with a
+  Herbie version of PyPI, and leave *Publish* off. It tests and makes the VSIX.
+- **Publish again** after a failure: the same, with *Publish* on.
+- A version that is published can never be replaced. Fix it, raise the version, and run the
+  workflow from `main`.
+- New versions can take some minutes to show up, because the Marketplace checks them.
 
 ## Why points are slow: a case for Zarr
 

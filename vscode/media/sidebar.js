@@ -200,7 +200,7 @@ window.addEventListener("message", ({ data }) => {
           data.noUv ? button("Install uv", "installUv") : null,
           button("Try Again", "restart"),
           button("Show Log", "showLog"),
-          data.noUv ? null : button("Use a Local Herbie Folder", "useLocalHerbie"),
+          data.noUv ? null : button("Choose Where Herbie Is…", "choosePath"),
         ),
       );
       break;

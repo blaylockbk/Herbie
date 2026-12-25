@@ -1,6 +1,6 @@
 import { accessSync, constants, existsSync, statSync } from "node:fs";
 import { homedir } from "node:os";
-import { delimiter, isAbsolute, join, resolve } from "node:path";
+import { delimiter, dirname, isAbsolute, join, resolve } from "node:path";
 import type { Field, FileChoice } from "./protocol";
 
 /** What runs if the user has not chosen a package. Set by esbuild.mjs. */
@@ -36,29 +36,70 @@ export function findUvx(setting: string): string | undefined {
     .find(usable);
 }
 
-export interface Package {
-  spec: string;
-  /** True for a folder on this computer, which may have changed since last time. */
-  local: boolean;
-}
+/** Where Herbie comes from. */
+export type Source =
+  /** For `uvx --from`. `local` is a copy of the repository, which may have changed. */
+  | { spec: string; local: boolean }
+  /** A Python environment that has Herbie. */
+  | { python: string };
 
-/** Return what `uvx --from` should run. */
-export function herbiePackage(setting: string): Package {
+/** The Python packages that python/server.py needs besides Herbie. */
+const PACKAGES = ["matplotlib", "cartopy", "cmcrameri", "cmocean", "cmweather", "metpy"];
+
+/** Return where Herbie comes from: the released version if `setting` is empty. */
+export function herbieSource(setting: string): Source {
   const spec = setting.trim() || DEFAULT_PACKAGE;
   const [, path = spec, extras = "[v2]"] = /^(.*?)(\[[^\]]*\])?$/.exec(spec) ?? [];
-  const folder = resolve(path.replace(/^~(?=[/\\])/, homedir()));
-  const local = /[/\\]/.test(path) && existsSync(join(folder, "pyproject.toml"));
-  return local ? { spec: folder + extras, local } : { spec, local };
+  if (!/[/\\]|^~/.test(path)) {
+    return { spec, local: false };
+  }
+  const folder = path.replace(/^~(?=$|[/\\])/, homedir());
+  if (!isAbsolute(folder)) {
+    throw new Error(`The setting herbie.path needs a full path, not ${path}.`);
+  }
+  if (existsSync(join(folder, "pyproject.toml"))) {
+    return { spec: resolve(folder) + extras, local: true };
+  }
+  const programs = process.platform === "win32" ? ["python.exe", "Scripts/python.exe"] : ["bin/python"];
+  const python = programs.map((name) => join(folder, name)).find((name) => existsSync(name));
+  if (python === undefined) {
+    throw new Error(
+      `Herbie was not found in ${folder}. The setting herbie.path needs the folder of a Python ` +
+        "environment or of a copy of the Herbie repository. Leave it empty to use the released version.",
+    );
+  }
+  return { python };
 }
 
-/** Arguments of uvx that start the helper. */
-export function serverArguments(herbie: Package, server: string): string[] {
+/** Arguments of uvx, or of Python in an environment, that start the helper. */
+export function serverArguments(source: Source, server: string): string[] {
+  if ("python" in source) {
+    return [server];
+  }
   return [
-    ...(herbie.local ? ["--refresh-package", "herbie-data"] : []),
-    ...["--from", herbie.spec, "--with", "matplotlib", "--with", "cartopy"],
-    ...["--with", "cmcrameri", "--with", "cmocean", "--with", "cmweather", "--with", "metpy"],
+    ...(source.local ? ["--refresh-package", "herbie-data"] : []),
+    ...["--from", source.spec],
+    ...PACKAGES.flatMap((name) => ["--with", name]),
     ...["python", server],
   ];
+}
+
+/** Arguments of the same program that run the `herbie` command. */
+export function commandArguments(source: Source): string[] {
+  return "python" in source ? ["-m", "_herbie_cli"] : ["--from", source.spec, "herbie"];
+}
+
+/** Variables for the program. Conda on Windows needs the folders that activating would add. */
+export function environment(source: Source): NodeJS.ProcessEnv {
+  const env: NodeJS.ProcessEnv = { ...process.env, PYTHONUTF8: "1" };
+  if ("python" in source) {
+    const folder = dirname(source.python);
+    const more = process.platform === "win32" ? ["Library/bin", "Scripts"].map((name) => join(folder, name)) : [];
+    // Windows may call the variable Path, and must not get it twice.
+    const name = Object.keys(env).find((key) => key.toUpperCase() === "PATH") ?? "PATH";
+    env[name] = [folder, ...more, env[name] ?? ""].join(delimiter);
+  }
+  return env;
 }
 
 /** Arguments of `herbie` that download a file, or one field of it. */

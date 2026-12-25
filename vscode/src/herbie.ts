@@ -7,11 +7,14 @@ import * as vscode from "vscode";
 import type { Field, FileChoice, Model } from "./protocol";
 import { Server, StartError } from "./server";
 import {
+  commandArguments,
   commandLine,
   downloadArguments,
+  environment,
   findUvx,
-  herbiePackage,
+  herbieSource,
   serverArguments,
+  type Source,
 } from "./uvx";
 
 const settings = () => vscode.workspace.getConfiguration("herbie");
@@ -69,6 +72,19 @@ export class Herbie implements vscode.Disposable {
     return uvx;
   }
 
+  private source(): Source {
+    try {
+      return herbieSource(settings().get("path", ""));
+    } catch (error) {
+      throw new StartError("wrong-path", (error as Error).message);
+    }
+  }
+
+  /** The program that runs Herbie. An environment does not need uv. */
+  private program(source: Source): string {
+    return "python" in source ? source.python : this.uvx();
+  }
+
   private warning = false;
 
   /** Say that uv is missing; once, although the side bar and the page both ask for Herbie. */
@@ -92,11 +108,12 @@ export class Herbie implements vscode.Disposable {
   private connect(): Promise<Server> {
     if (this.server === undefined) {
       const start = async () => {
-        const herbie = herbiePackage(settings().get("package", ""));
+        const source = this.source();
         const script = join(this.folder.fsPath, "python", "server.py");
         return Server.start(
-          this.uvx(),
-          serverArguments(herbie, script),
+          this.program(source),
+          serverArguments(source, script),
+          environment(source),
           this.log,
           (text) => this.progress.fire(text),
           () => {
@@ -158,17 +175,19 @@ export class Herbie implements vscode.Disposable {
     this.progress.dispose();
   }
 
-  private downloadCommand(file: FileChoice, field?: Field): string[] {
-    const herbie = herbiePackage(settings().get("package", ""));
-    return [
-      ...["--from", herbie.spec, "herbie"],
-      ...downloadArguments(file, this.chosenSaveDir, field),
-    ];
+  private downloadCommand(source: Source, file: FileChoice, field?: Field): string[] {
+    return [...commandArguments(source), ...downloadArguments(file, this.chosenSaveDir, field)];
   }
 
-  /** The command a user can paste in a terminal. */
+  /** The command a user can paste in a terminal, from the arguments of `herbie`. */
+  commandText(words: string[]): string {
+    const source = this.source();
+    const program = "python" in source ? source.python : "uvx";
+    return commandLine([program, ...commandArguments(source), ...words]);
+  }
+
   downloadText(file: FileChoice, field?: Field): string {
-    return commandLine(["uvx", ...this.downloadCommand(file, field)]);
+    return this.commandText(downloadArguments(file, this.chosenSaveDir, field));
   }
 
   /** Download with the command line tool, and return the path of the file. */
@@ -178,12 +197,13 @@ export class Herbie implements vscode.Disposable {
     token: vscode.CancellationToken,
     onProgress: (text: string) => void,
   ): Promise<string> {
-    const words = this.downloadCommand(file, field);
-    this.log.info(commandLine(["uvx", ...words]));
+    const source = this.source();
+    const words = this.downloadCommand(source, file, field);
+    this.log.info(this.downloadText(file, field));
     const started = Date.now();
-    const child = spawn(this.uvx(), words, {
+    const child = spawn(this.program(source), words, {
       cwd: homedir(),
-      env: { ...process.env, PYTHONUTF8: "1", COLUMNS: "200" },
+      env: { ...environment(source), COLUMNS: "200" },
       stdio: ["ignore", "pipe", "pipe"],
       windowsHide: true,
     });

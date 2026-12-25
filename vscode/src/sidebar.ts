@@ -10,7 +10,7 @@ type Message =
   | { type: "pin"; model: string; pinned: boolean }
   | { type: "command"; name: string };
 
-const COMMANDS = new Set(["installUv", "restart", "showLog", "useLocalHerbie"]);
+const COMMANDS = new Set(["installUv", "restart", "showLog", "choosePath", "useReleased"]);
 
 /**
  * The searchable list of models in the side bar.

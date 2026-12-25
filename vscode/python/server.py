@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import html
 import importlib
+import importlib.util
 import inspect
 import json
 import math
@@ -24,6 +25,7 @@ from collections import Counter, OrderedDict, defaultdict
 from collections.abc import Callable, Iterable, Iterator
 from concurrent.futures import Future, ThreadPoolExecutor, as_completed
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 from typing import Any
 from urllib.parse import quote, unquote, urlencode, urlsplit
 
@@ -1031,7 +1033,8 @@ def begin(p: dict) -> dict:
     """
     Return a run with its lead times and fields, to choose from.
 
-    That is the run that is asked for, or the newest one that has files.
+    That is the run that is asked for, or the newest one that has files, of a day if
+    there is one.
     """
     from herbie.v2._errors import HerbieError
 
@@ -1042,6 +1045,8 @@ def begin(p: dict) -> dict:
         if asked
         else datetime.now(UTC).replace(tzinfo=None)
     )
+    if not asked and p.get("day"):
+        last = datetime.strptime(p["day"], "%Y-%m-%d") + timedelta(hours=23, minutes=59)
     ended = make(p, last, chosen[0] if chosen else 0).LAST_RUN
     if ended and not asked:
         last = min(last, ended.replace(tzinfo=None))
@@ -1050,7 +1055,8 @@ def begin(p: dict) -> dict:
     hours = [(hour, minute) for hour in model.cycles for minute in model.minutes]
     problem: Exception | None = None
     tries = 0
-    for back in range(4):
+    # A chosen day is not silently replaced by another one.
+    for back in range(1 if p.get("day") else 4):
         for hour, minute in sorted(hours, reverse=True):
             run = day - timedelta(days=back) + timedelta(hours=hour, minutes=minute)
             if run > last or (asked and run != last) or tries >= 30:
@@ -1080,6 +1086,203 @@ def plan(p: dict) -> dict:
     return {
         "files": sum(len(steps) for _, steps in runs),
         "runs": [run for run, _ in runs],
+    }
+
+
+# ---------------------------------------------------------------------------
+# Bulk download
+# ---------------------------------------------------------------------------
+
+MOST_FILES = 50_000
+
+
+def bulk_files(p: dict) -> dict:
+    """
+    Find the runs and lead times that the user has chosen. This uses no network.
+
+    ``times`` are the initialization times, all if it is None. ``steps`` is
+    empty for the first lead time, which is the analysis of most models.
+    """
+    first, last = (datetime.strptime(p[key], "%Y-%m-%d") for key in ("first", "last"))
+    if last < first:
+        raise ValueError("The last date is before the first one.")
+    text = (p.get("steps") or "").strip()
+    chosen = parse_steps(text) if text and text != "all" else None
+    model = make(p, last, chosen[0] if chosen else None)
+    every = sorted((hour, minute) for hour in model.cycles for minute in model.minutes)
+    times = [
+        (hour, minute)
+        for hour, minute in every
+        if p.get("times") is None or f"{hour:02d}:{minute:02d}" in p["times"]
+    ]
+    now = datetime.now(UTC).replace(tzinfo=None)
+    known: set[int] = set()
+    files: list[tuple[datetime, int]] = []
+    days = (last - first).days + 1
+    if days * len(times) > MOST_FILES:
+        raise ValueError("Those are too many runs. Choose fewer dates or times.")
+    for back in range(days):
+        for hour, minute in times:
+            run = first + timedelta(days=back, hours=hour, minutes=minute)
+            if run > now:
+                continue
+            steps = make(p, run, None).steps
+            known.update(steps or [])
+            if steps is None:
+                files += [(run, step) for step in chosen or [make(p, run, None).step]]
+            elif text == "all":
+                files += [(run, step) for step in steps]
+            else:
+                # Some runs of a day end earlier than others.
+                files += [(run, s) for s in chosen or steps[:1] if s in steps]
+            if len(files) > MOST_FILES:
+                raise ValueError(
+                    f"Those are more than {MOST_FILES:,} files. Choose fewer."
+                )
+    return {
+        "first": first,
+        "last": last,
+        "every": every,
+        "times": times,
+        "known": sorted(known),
+        "files": files,
+    }
+
+
+def bulk_plan(p: dict) -> dict:
+    """Say how many files these are, and write the code that gets them."""
+    import bulk
+
+    plan = bulk_files(p)
+    files = plan["files"]
+    options = {
+        name: value
+        for name, value in (p.get("options") or {}).items()
+        if value is not None and value != ""
+    }
+    if p.get("provider") and p["provider"] != "any":
+        options["priority"] = [p["provider"]]
+    if p.get("saveDir"):
+        options["save_dir"] = p["saveDir"]
+    steps = sorted({step for _, step in files})
+    runs = list(dict.fromkeys(run for run, _ in files))
+    searches = p.get("searches") or []
+    minutes = [hour * 60 + minute for hour, minute in plan["times"]]
+    spans = plan["first"], plan["last"]
+    return {
+        "times": [f"{hour:02d}:{minute:02d}" for hour, minute in plan["every"]],
+        "steps": plan["known"],
+        "chosen": steps,
+        "runs": len(runs),
+        "files": len(files),
+        "python": bulk.python_code(
+            p["model"], *spans, minutes, steps, searches, options
+        )
+        if files
+        else "",
+        "words": bulk.words(p["model"], runs, steps, searches, options)
+        if files
+        else None,
+    }
+
+
+def bulk_fields(p: dict) -> dict:
+    """List what can be chosen, from the newest of the files that exists."""
+    import bulk
+
+    from herbie.v2._errors import HerbieError
+
+    furthest: dict[datetime, int] = {}
+    for run, step in bulk_files(p)["files"]:
+        furthest[run] = max(step, furthest.get(run, step))
+    problem: Exception | None = None
+    for run in sorted(furthest, reverse=True)[:8]:
+        # The analysis has no rain, so a later file knows more variables.
+        choice = p | {"run": f"{run:%Y-%m-%d %H:%M}", "step": furthest[run]}
+        try:
+            df = one_file(choice).inventory()
+        except HerbieError as error:
+            problem = error
+            continue
+        fields: dict[str, dict] = {}
+        whole: dict[str, int | None] = {}
+        for row, search in zip(field_rows(df), bulk.patterns(df), strict=True):
+            field = fields.setdefault(
+                search,
+                {key: row[key] for key in ("variable", "level", "name")}
+                | {"search": search, "messages": {}},
+            )
+            # Two fields can be in one message, which counts only once.
+            whole[row["value"]] = field["messages"][row["value"]] = row["size"]
+        sizes = list(whole.values())
+        # The index does not tell the size of the last message.
+        some = [size for size in sizes if size is not None]
+        return {
+            "run": choice["run"],
+            "step": choice["step"],
+            "fields": list(fields.values()),
+            "size": sum(some) if len(some) >= max(1, len(sizes) - 1) else None,
+        }
+    raise problem or ValueError("There are no runs for this choice.")
+
+
+def bulk(p: dict, tell: Callable[[dict], None], wanted: Callable[[], bool]) -> dict:
+    """Download many files, or the same fields of each, and tell how far it is."""
+    from herbie.v2._errors import HerbieError
+
+    search = "|".join(p.get("searches") or []) or None
+    files = bulk_files(p)["files"]
+    if not files:
+        raise ValueError("There are no runs for this choice.")
+
+    def get(run: datetime, step: int) -> tuple[Path | None, str]:
+        if not wanted():
+            return None, ""
+        choice = p | {"run": run, "step": step}
+        try:
+            # Herbie leaves out what is here already.
+            path = one_file(choice).download(search, max_workers=3, verbose=False)
+        except (HerbieError, ValueError) as error:
+            return None, str(error).splitlines()[0]
+        return path, ""
+
+    done = saved = size = 0
+    folder = ""
+    failed: list[str] = []
+    problem: Exception | None = None
+    with ThreadPoolExecutor(4) as pool:
+        jobs = {pool.submit(get, *file): file for file in files}
+        for job in as_completed(jobs):
+            if job.cancelled():
+                continue
+            try:
+                path, error = job.result()
+            except Exception as trouble:  # noqa: BLE001
+                # Such as a full disk; the others would fail too.
+                problem = problem or trouble
+                pool.shutdown(wait=False, cancel_futures=True)
+                continue
+            if path is None and not error:
+                continue  # The user has stopped it.
+            done += 1
+            if path is not None:
+                saved += 1
+                size += path.stat().st_size
+                folder = folder or str(path.parent)
+            else:
+                run, step = jobs[job]
+                failed.append(f"{run:%Y-%m-%d %H:%M} F{step:03d}: {error}")
+            tell({"done": done, "total": len(files), "failed": len(failed)})
+    if problem:
+        raise problem
+    return {
+        "saved": saved,
+        "total": len(files),
+        "size": size,
+        "folder": folder,
+        "failed": failed[:200],
+        "failures": len(failed),
+        "stopped": done < len(files),
     }
 
 
@@ -1385,8 +1588,16 @@ def main() -> None:
         send({"event": "failed", "reason": "no-v2", "message": str(error)})
         return
 
+    needed = ("matplotlib", "cartopy", "cmcrameri", "cmocean", "cmweather", "metpy")
+    missing = [name for name in needed if importlib.util.find_spec(name) is None]
+    if missing:
+        text = f"Install these in the environment: {' '.join(missing)}"
+        send({"event": "failed", "reason": "missing", "message": text})
+        return
+
     grid = Grid()
     jobs = {"grid": grid, "series": Job(series), "sounding": Job(sounding)}
+    jobs["bulk"] = Job(bulk)
 
     def stop(p: dict) -> dict:
         jobs[p["what"]].begin()
@@ -1405,6 +1616,8 @@ def main() -> None:
         "barbs": barbs,
         "colorMaps": color_maps,
         "begin": begin,
+        "bulkFields": bulk_fields,
+        "bulkPlan": bulk_plan,
         "plan": plan,
         "moment": moment,
         "seriesFigure": series_figure,

@@ -1,9 +1,9 @@
 {
   "name": "herbie-data",
   "displayName": "Herbie Data",
-  "description": "Browse, preview and download numerical weather prediction model data with Herbie.",
+  "description": "Explore weather model data with Herbie: interactive maps, time series, skew-T diagrams and downloads for more than 60 models, such as HRRR, GFS and IFS.",
   "version": "0.1.0",
-  "publisher": "blaylockbk",
+  "publisher": "brian-blaylock",
   "license": "MIT",
   "private": true,
   "icon": "media/icon.png",
@@ -16,7 +16,7 @@
   "homepage": "https://herbie.readthedocs.io/",
   "bugs": { "url": "https://github.com/blaylockbk/Herbie/issues" },
   "categories": ["Data Science", "Visualization", "Other"],
-  "keywords": ["weather", "meteorology", "GRIB2", "HRRR", "GFS"],
+  "keywords": ["weather", "meteorology", "forecast", "NWP", "GRIB2", "HRRR", "GFS", "ECMWF", "skew-T", "wildfire"],
   "engines": { "vscode": "^1.90.0" },
   "main": "./dist/extension.js",
   "extensionKind": ["workspace"],
@@ -49,7 +49,8 @@
     "commands": [
       { "command": "herbie.open", "title": "Browse Model Data", "category": "Herbie", "icon": "$(table)" },
       { "command": "herbie.chooseSaveDirectory", "title": "Choose Download Folder…", "category": "Herbie", "icon": "$(folder)" },
-      { "command": "herbie.useLocalHerbie", "title": "Use a Local Herbie Folder…", "category": "Herbie" },
+      { "command": "herbie.choosePath", "title": "Choose Where Herbie Is Installed…", "category": "Herbie" },
+      { "command": "herbie.useReleased", "title": "Use the Released Version of Herbie", "category": "Herbie" },
       { "command": "herbie.restart", "title": "Restart", "category": "Herbie", "icon": "$(refresh)" },
       { "command": "herbie.showLog", "title": "Show Log", "category": "Herbie" }
     ],
@@ -57,7 +58,8 @@
       "view/title": [
         { "command": "herbie.chooseSaveDirectory", "when": "view == herbie.models", "group": "navigation@1" },
         { "command": "herbie.restart", "when": "view == herbie.models", "group": "navigation@2" },
-        { "command": "herbie.useLocalHerbie", "when": "view == herbie.models" },
+        { "command": "herbie.choosePath", "when": "view == herbie.models" },
+        { "command": "herbie.useReleased", "when": "view == herbie.models && config.herbie.path" },
         { "command": "herbie.showLog", "when": "view == herbie.models" }
       ]
     },
@@ -69,11 +71,11 @@
           "default": "",
           "markdownDescription": "Folder for downloaded files. Empty uses Herbie's own setting, which is `~/herbie-data` unless you changed it in `herbie.toml`."
         },
-        "herbie.package": {
+        "herbie.path": {
           "type": "string",
           "default": "",
           "scope": "machine",
-          "markdownDescription": "What `uvx --from` runs: a package such as `herbie-data[v2]`, or a folder with a copy of the Herbie repository. Empty uses the version this extension was built for."
+          "markdownDescription": "Folder where Herbie is installed: a Python environment (conda or venv), or a copy of the Herbie repository. Empty uses the newest released version, which is downloaded with uv. A version such as `herbie-data[v2]==2026.12.0` also works."
         },
         "herbie.uvxPath": {
           "type": "string",
@@ -95,7 +97,8 @@
   "devDependencies": {
     "@types/node": "^20.0.0",
     "@types/vscode": "~1.90.0",
-    "@vscode/vsce": "^3.0.0",
+    "@vscode/test-electron": "^4.0.0",
+    "@vscode/vsce": "^4.1.1",
     "esbuild": "^0.25.0",
     "typescript": "^5.6.0"
   }

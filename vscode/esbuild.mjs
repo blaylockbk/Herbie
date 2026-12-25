@@ -1,8 +1,10 @@
 // Builds the extension.
-//   --local     run Herbie from a checkout instead of from PyPI: the folder in
-//               the variable HERBIE_LOCAL, or else the repository around this folder
+//   --local     run Herbie from a checkout: the folder in the variable
+//               HERBIE_LOCAL, or else the repository around this folder
 //   --test      also build the test that runs inside VS Code
 //   --watch     build again after every change
+// Without --local, the extension runs the newest Herbie of PyPI that is not older than
+// the variable HERBIE_VERSION. Tests use the checkout if that is not set.
 import { copyFileSync, existsSync, mkdirSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -18,13 +20,19 @@ for (const name of ["herbie-dark-mode.svg", "herbie-light-mode.svg"]) {
   copyFileSync(resolve(logos, name), resolve(here, "media/logo", name));
 }
 
-let herbie = "herbie-data[v2]";
-if (has("--local") || has("--test")) {
+const version = process.env.HERBIE_VERSION;
+let herbie = `herbie-data[v2]>=${version}`;
+if (has("--local") || (!version && (has("--test") || has("--watch")))) {
   const folder = resolve(process.env.HERBIE_LOCAL ?? resolve(here, ".."));
   if (!existsSync(resolve(folder, "src/herbie/v2"))) {
     throw new Error(`${folder} is not a Herbie repository with v2`);
   }
   herbie = `${folder}[v2]`;
+} else if (!/^20\d\d\.\d+\.\d+$/.test(version ?? "")) {
+  throw new Error(
+    "Set HERBIE_VERSION to the oldest Herbie release that the extension works with, such as " +
+      "2026.12.0, or use package:local for testing.",
+  );
 }
 console.log(`Herbie comes from: ${herbie}`);
 

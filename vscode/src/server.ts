@@ -6,7 +6,7 @@ import type { LogOutputChannel } from "vscode";
 /** A problem the user can solve, with a word that says which one it is. */
 export class StartError extends Error {
   constructor(
-    readonly reason: "no-uvx" | "no-v2" | "stopped",
+    readonly reason: "no-uvx" | "no-v2" | "wrong-path" | "missing" | "stopped",
     message: string,
   ) {
     super(message);
@@ -29,16 +29,17 @@ export class Server {
 
   /** Start the process; `onProgress` gets what uvx says, such as "Downloading numpy". */
   static start(
-    uvx: string,
+    program: string,
     words: string[],
+    env: NodeJS.ProcessEnv,
     log: LogOutputChannel,
     onProgress: (text: string) => void,
     onEnd: () => void,
   ): Promise<Server> {
-    log.info(`Starting ${uvx} ${words.join(" ")}`);
-    const child = spawn(uvx, words, {
+    log.info(`Starting ${program} ${words.join(" ")}`);
+    const child = spawn(program, words, {
       cwd: homedir(),
-      env: { ...process.env, PYTHONUTF8: "1", PYTHONUNBUFFERED: "1" },
+      env: { ...env, PYTHONUNBUFFERED: "1" },
       windowsHide: true,
     });
     const server = new Server(child);

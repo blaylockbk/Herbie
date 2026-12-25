@@ -1,6 +1,7 @@
 :root {
   --blue: #1d6acb;
   --red: #e2192a;
+  --orange: #f58a07;
   --cell: 15px;
 }
 body { padding: 0 20px 24px; color: var(--vscode-foreground); }
@@ -53,11 +54,12 @@ input, select { font: inherit; box-sizing: border-box; padding: 3px 5px; color: 
 .cell { box-sizing: border-box; border-radius: 2px; }
 td.cell { cursor: pointer; }
 .cell.available { background: var(--blue); }
-.cell.missing { background: var(--vscode-disabledForeground, #888); opacity: 0.35; }
+.cell.missing { background: color-mix(in srgb, var(--vscode-disabledForeground, #888) 35%, transparent); }
 .cell.unknown { border: 1px dashed var(--vscode-descriptionForeground); }
 .cell.local { background: radial-gradient(circle, #fff 0 2.5px, transparent 3px) var(--blue); }
 td.cell:hover { filter: brightness(1.3); }
-td.cell.chosen { outline: 2px solid var(--red); outline-offset: 1px; opacity: 1; }
+.cell.same-time { outline: 2px solid var(--orange); outline-offset: -1px; }
+.cell.chosen { background-color: var(--orange); outline: 1px solid var(--vscode-foreground); outline-offset: 1px; }
 
 .detail:not(:empty) { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--vscode-panel-border, #8884); }
 .buttons { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; }
@@ -160,3 +162,41 @@ button[aria-pressed="true"] { outline: 2px solid var(--red); }
 .notes { max-width: 760px; margin-top: 28px; padding-top: 10px; border-top: 1px solid var(--vscode-panel-border, #8884); }
 .notes summary { width: fit-content; cursor: pointer; color: var(--vscode-descriptionForeground); }
 .notes p { margin: 0 0 8px; line-height: 1.45; }
+
+.field { position: relative; display: flex; flex-direction: column; gap: 3px; }
+.field > span { font-size: 0.85em; color: var(--vscode-descriptionForeground); }
+.date-row { display: flex; gap: 2px; }
+.date-row button { padding: 3px 8px; }
+.date-row .date { min-width: 136px; font-variant-numeric: tabular-nums; }
+.calendar { position: absolute; top: calc(100% + 4px); left: 0; z-index: 6; box-sizing: border-box; width: 272px; padding: 10px; color: var(--vscode-foreground); background: var(--vscode-editorWidget-background, var(--vscode-editor-background)); border: 1px solid var(--vscode-widget-border, var(--vscode-focusBorder)); border-radius: 4px; box-shadow: 0 4px 16px #0005; }
+.calendar-head { display: flex; gap: 4px; margin-bottom: 6px; }
+.calendar-head select { flex: 1; min-width: 0; }
+.calendar table { width: 100%; border-collapse: collapse; }
+.calendar th { padding: 4px 0; font-size: 0.85em; font-weight: normal; color: var(--vscode-descriptionForeground); }
+.calendar td { padding: 1px; }
+.calendar td button { width: 100%; height: 28px; padding: 0; background: none; color: inherit; font-variant-numeric: tabular-nums; }
+.calendar td button:hover:enabled { background: var(--vscode-list-hoverBackground, #8883); }
+.calendar td button.other { color: var(--vscode-descriptionForeground); }
+.calendar td button:disabled { opacity: 0.35; }
+.calendar td button[aria-current] { color: #fff; background: var(--blue); }
+.calendar-foot { display: flex; justify-content: space-between; margin-top: 6px; font-size: 0.9em; }
+.calendar td button.between { background: color-mix(in srgb, var(--blue) 22%, transparent); }
+
+.bulk-heading { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin: 18px 0 8px; }
+.bulk-heading h3 { margin: 0 6px 0 0; }
+.bulk-heading .link { margin: 0; }
+.toggles { display: flex; flex-wrap: wrap; gap: 4px; max-width: 980px; max-height: 170px; padding: 1px; overflow: auto; }
+.toggles button { min-width: 38px; padding: 3px 7px; font-variant-numeric: tabular-nums; }
+.toggles button[aria-pressed="true"] { outline: none; color: #fff; background: var(--blue); }
+.toggles button:focus-visible { outline: 2px solid var(--vscode-focusBorder); }
+.bulk-heading .check { display: flex; align-items: center; gap: 6px; }
+.bulk-list { max-width: 760px; max-height: 260px; margin: 6px 0; overflow: auto; border: 1px solid var(--vscode-panel-border, #8884); border-radius: 3px; }
+.bulk-list label { display: flex; align-items: baseline; gap: 8px; padding: 3px 8px; }
+.bulk-list label:hover { background: var(--vscode-list-hoverBackground, #8882); }
+.bulk-list input { flex: none; margin: 0; align-self: center; }
+.bulk-list p { margin: 8px; }
+.points > div > input[type="search"] { width: 100%; max-width: 760px; }
+.bulk-progress { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.bulk-progress progress { width: 260px; accent-color: var(--blue); }
+.bulk-progress p, .bulk-progress details { flex-basis: 100%; margin: 4px 0; }
+.code { max-width: 980px; max-height: 420px; margin: 8px 0; padding: 10px 12px; overflow: auto; font-family: var(--vscode-editor-font-family, monospace); font-size: 0.95em; background: var(--vscode-textCodeBlock-background, #8882); border-radius: 3px; user-select: text; }

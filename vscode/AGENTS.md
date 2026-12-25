@@ -1,0 +1,166 @@
+# Instructions for contributors and coding agents
+
+These are the rules for work in `vscode/`, the **Herbie Data** extension for VS Code. The
+purpose of each file and the background are in [DEVELOPING.md](DEVELOPING.md); read that
+first. Run all commands below in this folder.
+
+## Build
+
+Without Node.js, put `uvx --from nodejs-wheel` before each `npm` command.
+
+```bash
+npm install             # once
+npm run check           # types only, quick
+npm run package:local   # herbie-data-<version>-local.vsix, for this computer only
+HERBIE_VERSION=2026.12.0 npm run package   # herbie-data-<version>.vsix, the one to publish
+```
+
+- **`package:local`** has the path of the Herbie repository on this computer built in. Never
+  publish or share that file. Use it for all testing until a Herbie release with the `[v2]`
+  extra is on PyPI; the file of `package` does not work before that.
+- **`package`** makes an extension that uses the newest Herbie of PyPI, but none older than
+  `HERBIE_VERSION`. GitHub Actions does this for a release, so you rarely need it.
+- Install a VSIX with **Extensions: Install from VSIX…**. After changes in `python/` or
+  `media/`, build and install it again. After changes in Herbie itself, **Herbie: Restart**
+  is enough for a local build.
+- Do not commit `dist/`, `dist-test/`, `media/logo/` or `*.vsix`. The build makes them, and
+  the logos are copied from `docs/_static/logo_v2`.
+- `npm test` and the `package` commands all write to `dist/`, so run them one after the other.
+
+## Test
+
+All of these must pass before a commit:
+
+```bash
+uvx ruff check python test
+uvx ruff format --check python test
+uvx --from "..[v2]" --refresh-package herbie-data \
+  --with pytest --with matplotlib --with cartopy --with cmcrameri --with cmocean \
+  --with cmweather --with metpy pytest -c test/pytest.ini test
+npm test                # opens a separate VS Code window and uses real data
+```
+
+- `--refresh-package herbie-data` matters: without it, uvx may use an old build of the
+  repository, and the results mean nothing.
+- The Python tests do not use the network. Keep it that way.
+- Look at the page too, in a light and a dark theme. Tests do not see text that overlaps.
+- Try new maps with a regional model (HRRR), a global one (GFS) and one of ECMWF (IFS). They
+  differ in grids, names of variables, units, and how they count precipitation.
+
+## Version
+
+The version is in `package.json` and `package-lock.json`. Change both with:
+
+```bash
+npm version <new version> --no-git-tag-version
+```
+
+**The extension is published with a release of Herbie, and only if this version is new.** So
+raising the version is how to say "publish it with the next release". Without that, a release
+of Herbie leaves the extension alone; people get the new Herbie anyway.
+
+**Raise it once for each release, not for each commit or pull request.** The Marketplace
+takes each version only once, so a version that has been published can never be used again.
+
+| Change                                                                          | Example       |
+| ------------------------------------------------------------------------------- | ------------- |
+| Fixes, new wording, better colors, updated dependencies                         | 0.1.0 → 0.1.1 |
+| New features, or anything that people must adapt to, such as a renamed setting  | 0.1.1 → 0.2.0 |
+| The first stable version; after that, only changes that people must adapt to    | 0.9.0 → 1.0.0 |
+
+- The ID of the extension is `brian-blaylock.herbie-data`. Never change `publisher` or `name`
+  in `package.json`; that would make another extension.
+- Only use three numbers. The Marketplace does not accept versions such as `0.2.0-beta`.
+- Version 0.1.0 is not published yet. Until it is, keep that number and add to its section
+  in `CHANGELOG.md`.
+- Every change that users can notice gets a line in `CHANGELOG.md`, in the section of the
+  next version. Write what they can do now, not how the code does it.
+- The version of the extension is independent of the version of Herbie. Do not make git tags
+  for it: tags are versions of Herbie, and `npm version` and `vsce publish` with a number make
+  some.
+- If the extension needs something new in Herbie, both have to be in the same release.
+
+### Release
+
+1. Raise the version, and check that `CHANGELOG.md` has a section for it.
+2. Run all tests, install the local VSIX and try it.
+3. Merge into `main` and push, **including new pictures**. The README on the Marketplace
+   loads them from there.
+4. Push the tag of the Herbie release. `publish_vscode.yml` then waits for PyPI, tests the
+   extension with the released Herbie, and publishes it.
+
+Only a maintainer makes a release, or an agent whom a maintainer has asked to. The setup and
+what to do when it fails are in [DEVELOPING.md](DEVELOPING.md#publishing).
+
+## README
+
+`README.md` is the page on the Marketplace, so write it for users. Notes for developers
+belong in `DEVELOPING.md`.
+
+- **Pictures need the full address on GitHub**, or they do not show on the Marketplace and
+  in VS Code:
+
+  ```markdown
+  ![What it shows](https://raw.githubusercontent.com/blaylockbk/Herbie/main/vscode/images/browse.png)
+  ```
+
+  Use `raw.githubusercontent.com`, not `github.com/…/blob/…`, which is a web page and not a
+  picture. `npm run package` stops if a picture has a relative path.
+- Links to other files need full addresses too. Links to a heading, such as
+  `#requirements`, are fine.
+- Do not use SVG pictures; the Marketplace refuses them. Use PNG, or JPG for maps.
+- Keep the file names of pictures that are published. Older versions still load them.
+- Take new screenshots when the page looks different. They must not show a user name, a home
+  folder or other private things. Describe each picture in its alternative text.
+- Update the README in the same change as the feature.
+
+## Rules for the code
+
+### Security
+
+- The pages are webviews with a strict content security policy. Do not add inline scripts,
+  inline event handlers, `eval`, or anything from a CDN. Make elements with `el()`, which
+  never reads text as HTML; do not use `innerHTML`.
+- A page can only ask for the methods in `METHODS` in `src/panel.ts`. A new method needs a
+  line there and in the table in `main()` of `python/server.py`.
+- A new script needs its place in the `scripts` list in `src/panel.ts`. They are loaded in
+  order and share their names.
+- Settings that choose what is run (`herbie.path`, `herbie.uvxPath`) keep the scope
+  `machine`, so that a folder that someone opens cannot change them.
+
+### Python helper
+
+- It talks to the extension in lines of JSON. Send messages only with `send`.
+- A new dependency goes into `PACKAGES` in `src/uvx.ts`, `needed` in `python/server.py`, the
+  README, and the test commands here, in `DEVELOPING.md` and in `tests-vscode.yml`. Each makes the first start slower, so avoid them, and import
+  large ones only where they are needed.
+- Use Polars, not pandas, and the v2 interface of Herbie (`herbie.v2`).
+- Requests run in several threads. ecCodes, Cartopy and Matplotlib need the `_drawing` lock.
+- Do not load many whole grids at once. Read points with `points.Picker`.
+
+### Data
+
+- Do not trust the order of points, the units or the names in GRIB files. Use the functions
+  in `maps.py` for the scan order, the units and the direction of the wind.
+- Changes and differences have no offset: 10 °C is a difference of 18 °F, not of 50 °F.
+- Do not compare totals that count from the start of different runs.
+- `coloring` in `media/preview.js` and `normalize` in `maps.py` must give the same colors,
+  and `sameField` in `media/main.js` must agree with `same_field` in `server.py`. Change
+  them together.
+- Say in the page when a value is estimated or a threshold is only one of several. Never
+  present a plot as an official warning.
+
+### Look and words
+
+- The extension is called **Herbie Data**. Use the logos of `docs/_static/logo_v2`, not the
+  older ones.
+- Every figure has the sign "MADE BY" Herbie from `badge.py`.
+- Use the color variables of VS Code (`--vscode-…`) for the page, so that it fits every theme.
+- Everything must work with the keyboard and have a label for screen readers.
+- Write short, plain sentences, and say in an error what the user can do.
+
+## Git
+
+- Work on a branch, not on `main`.
+- Agents commit, push, open pull requests and publish only when a person has asked for it.
+- Do not commit downloaded GRIB files, personal paths, tokens or addresses.

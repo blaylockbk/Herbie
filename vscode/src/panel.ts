@@ -10,20 +10,30 @@ type Message =
   | { type: "ask"; id: number; method: string; params: object }
   | { type: "download" | "copyCommand"; file: FileChoice; field?: Field }
   | { type: "copy" | "open"; text: string }
+  | { type: "bulk"; params: object; files: number; size: number | null }
+  | { type: "stopBulk" }
   | { type: "command"; name: string }
   | { type: "units"; units: Record<string, string> }
   | { type: "saveFigure"; params: object; name: string; method?: string }
   | { type: "saveText"; text: string; name: string };
 
+interface BulkResult {
+  saved: number;
+  total: number;
+  failures: number;
+  folder: string;
+}
+
 /** What the page may ask of Herbie. */
 const METHODS = new Set([
   ...["grid", "describe", "check", "inventory"],
   ...["figure", "values", "base", "land", "contours", "barbs", "colorMaps"],
+  ...["bulkPlan", "bulkFields"],
   ...["begin", "plan", "series", "moment", "sounding", "fires", "stop"],
 ]);
 /** What draws a figure that can be saved. */
 const FIGURES = new Set(["figure", "seriesFigure", "sounding"]);
-const COMMANDS = new Set(["chooseSaveDirectory", "useLocalHerbie", "installUv", "restart", "showLog"]);
+const COMMANDS = new Set(["chooseSaveDirectory", "choosePath", "useReleased", "installUv", "restart", "showLog"]);
 
 /** Key of the units that the user has chosen, which are kept between sessions. */
 export const UNITS = "units";
@@ -67,7 +77,7 @@ export class Panel {
     this.panel.iconPath = vscode.Uri.joinPath(media, "icon.png");
     this.panel.webview.html = page(this.panel.webview, media, {
       style: "style.css",
-      scripts: ["el.js", "map.js", "preview.js", "points.js", "main.js"],
+      scripts: ["el.js", "calendar.js", "map.js", "preview.js", "points.js", "bulk.js", "main.js"],
       body: (uri) => `<header>
   <img class="logo on-dark" src="${uri("logo", "herbie-dark-mode.svg")}" alt="Herbie">
   <img class="logo on-light" src="${uri("logo", "herbie-light-mode.svg")}" alt="Herbie">
@@ -92,7 +102,10 @@ export class Panel {
     );
   }
 
+  private disposed = false;
+
   private dispose() {
+    this.disposed = true;
     Panel.current = undefined;
     for (const item of this.disposables) {
       item.dispose();
@@ -100,7 +113,9 @@ export class Panel {
   }
 
   private post(message: object) {
-    void this.panel.webview.postMessage(message);
+    if (!this.disposed) {
+      void this.panel.webview.postMessage(message);
+    }
   }
 
   private async load() {
@@ -136,6 +151,10 @@ export class Panel {
           const result = await this.herbie.ask(method, params, (event) =>
             this.post({ type: "event", id, event }),
           );
+          if (method === "bulkPlan") {
+            const plan = result as { words: string[] | null; command?: string };
+            plan.command = plan.words ? this.herbie.commandText(plan.words) : "";
+          }
           this.post({ type: "answer", id, result });
         } catch (error) {
           this.post({ type: "answer", id, error: text(error) });
@@ -144,6 +163,11 @@ export class Panel {
       }
       case "download":
         return this.download(message.file, message.field);
+      case "bulk":
+        return this.bulk(message.params, message.files, message.size);
+      case "stopBulk":
+        await this.herbie.ask("stop", { what: "bulk" });
+        return;
       case "copyCommand":
         await vscode.env.clipboard.writeText(this.herbie.downloadText(message.file, message.field));
         vscode.window.setStatusBarMessage("Command copied", 2000);
@@ -217,6 +241,57 @@ export class Panel {
     }
   }
 
+  /** Download many files. The user can go on with the page, or close it. */
+  private async bulk(params: object, files: number, size: number | null) {
+    const progress = (now: object | null) => this.post({ type: "bulk", progress: now });
+    if (bulkRuns) {
+      progress({ ended: true, error: "Another bulk download is still running. Wait for it, or stop it first." });
+      return;
+    }
+    bulkRuns = true;
+    try {
+      const gigabytes = (size ?? 0) / 1e9;
+      if (gigabytes > 10 || files > 2000) {
+        const much = size === null ? "" : `, about ${Math.max(1, Math.round(gigabytes)).toLocaleString()} GB`;
+        const go = await vscode.window.showWarningMessage(
+          `Download ${files.toLocaleString()} files${much}?`,
+          { modal: true, detail: `They go to ${this.herbie.saveDir}` },
+          "Download",
+        );
+        if (!go) {
+          progress(null);
+          return;
+        }
+      }
+      const result = await vscode.window.withProgress(
+        { location: vscode.ProgressLocation.Notification, title: "Herbie: bulk download", cancellable: true },
+        async (notification, token) => {
+          token.onCancellationRequested(() => void this.herbie.ask("stop", { what: "bulk" }).catch(() => undefined));
+          return this.herbie.ask<BulkResult>("bulk", params, (event) => {
+            const { done, total } = event as { done: number; total: number };
+            notification.report({ message: `${done} of ${total} files`, increment: 100 / total });
+            progress(event as object);
+          });
+        },
+      );
+      progress({ ended: true, result });
+      const missing = result.failures ? `; ${result.failures.toLocaleString()} could not be downloaded` : "";
+      const folder = vscode.Uri.file(result.folder || this.herbie.saveDir);
+      // Not awaited, so that the next download does not wait for an answer.
+      void vscode.window
+        .showInformationMessage(
+          `Herbie: ${result.saved.toLocaleString()} of ${result.total.toLocaleString()} files are downloaded${missing}.`,
+          ...(result.saved ? ["Show in Folder"] : []),
+        )
+        .then((choice) => choice && vscode.commands.executeCommand("revealFileInOS", folder));
+    } catch (error) {
+      progress({ ended: true, error: text(error) });
+      void vscode.window.showErrorMessage(`Herbie: ${text(error)}`);
+    } finally {
+      bulkRuns = false;
+    }
+  }
+
   private async download(file: FileChoice, field?: Field) {
     const what = field ? `${field.variable} ${field.level}`.trim() : "the whole file";
     const title = `Herbie: ${file.model} ${file.run} F${String(file.step).padStart(3, "0")}, ${what}`;
@@ -248,6 +323,9 @@ export class Panel {
     }
   }
 }
+
+/** Whether files are being downloaded in bulk; also if the page was closed meanwhile. */
+let bulkRuns = false;
 
 function text(error: unknown): string {
   return error instanceof Error ? error.message : String(error);

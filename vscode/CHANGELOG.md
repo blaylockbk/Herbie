@@ -5,7 +5,10 @@
 First version.
 
 - Grid of the available runs and lead times for each model and provider
+- Calendar to go to any date of the archive
+- The selected box in orange, and an outline around those with the same valid time
 - Downloads of files and single variables
+- Bulk download of a range of dates, with the Python code or the command for it
 - Figures and an interactive map, with color maps from Herbie Paint, Crameri, cmocean and cmweather
 - Choice of units, such as °C or °F
 - Wind speed and direction from U and V

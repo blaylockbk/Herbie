@@ -1,16 +1,16 @@
 // Runs inside VS Code, with real data. Started by run.mjs.
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync, readdirSync, rmSync, statSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import * as vscode from "vscode";
 import type { Herbie } from "../src/herbie";
 import type { Field, FileChoice, Model } from "../src/protocol";
 import type { Pins } from "../src/pins";
-import { commandLine, downloadArguments, findUvx, herbiePackage } from "../src/uvx";
+import { commandLine, downloadArguments, findUvx, herbieSource } from "../src/uvx";
 
 export async function run() {
-  const extension = vscode.extensions.getExtension("blaylockbk.herbie-data");
+  const extension = vscode.extensions.getExtension("brian-blaylock.herbie-data");
   assert(extension);
   const { herbie, pins } = (await extension.activate()) as { herbie: Herbie; pins: Pins };
   const commands = await vscode.commands.getCommands(true);
@@ -20,8 +20,18 @@ export async function run() {
 
   assert(findUvx(""));
   assert.equal(findUvx("uvx"), undefined, "a relative path is not used");
-  assert.deepEqual(herbiePackage("herbie-data[v2]"), { spec: "herbie-data[v2]", local: false });
-  assert(herbiePackage("").local, "tests use the local Herbie");
+  const released = "herbie-data[v2]==2026.12.0";
+  assert.deepEqual(herbieSource(released), { spec: released, local: false });
+  const herbiePath = mkdtempSync(join(tmpdir(), "herbie-env-"));
+  assert.throws(() => herbieSource(herbiePath), /was not found/);
+  assert.throws(() => herbieSource("./somewhere"), /full path/);
+  const python = join(herbiePath, process.platform === "win32" ? "python.exe" : "bin/python");
+  mkdirSync(dirname(python), { recursive: true });
+  writeFileSync(python, "");
+  assert.deepEqual(herbieSource(herbiePath), { python });
+  writeFileSync(join(herbiePath, "pyproject.toml"), "");
+  assert.deepEqual(herbieSource(herbiePath), { spec: `${herbiePath}[v2]`, local: true });
+  rmSync(herbiePath, { recursive: true });
 
   const day = new Date(Date.now() - 864e5).toISOString().slice(0, 10);
   const file: FileChoice = {
@@ -124,6 +134,14 @@ export async function run() {
     await settings.update("saveDirectory", undefined, vscode.ConfigurationTarget.Global);
     rmSync(folder, { recursive: true, force: true });
   }
+
+  const plan = await herbie.ask<{ files: number; words: string[]; python: string }>("bulkPlan", {
+    ...{ model: "HRRR", options: { product: "sfc" }, provider: "any", first: "2021-06-01", last: "2021-06-02" },
+    ...{ times: ["00:00"], steps: "", searches: [":TMP:2 m above ground:"] },
+  });
+  assert.equal(plan.files, 2);
+  assert(plan.python.includes("from herbie.v2 import HRRR"));
+  assert(herbie.commandText(plan.words).endsWith('--subset ":TMP:2 m above ground:"'));
 
   // The page works if its script runs, gets the models and asks for the grid.
   const ask = herbie.ask;

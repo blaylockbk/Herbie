@@ -3,6 +3,7 @@ import { Herbie } from "./herbie";
 import { Panel, UNITS } from "./panel";
 import { Pins } from "./pins";
 import { Sidebar } from "./sidebar";
+import { herbieSource } from "./uvx";
 
 /** Where people learn how to install uv. */
 const INSTALL_UV = "https://docs.astral.sh/uv/getting-started/installation/";
@@ -36,12 +37,20 @@ export function activate(context: vscode.ExtensionContext) {
         await settings().update("saveDirectory", folder, vscode.ConfigurationTarget.Global);
       }
     },
-    useLocalHerbie: async () => {
-      const folder = await chooseFolder("Folder of the Herbie Repository");
-      if (folder) {
-        await settings().update("package", folder, vscode.ConfigurationTarget.Global);
+    choosePath: async () => {
+      const folder = await chooseFolder("Python Environment With Herbie, or Copy of the Herbie Repository");
+      if (folder === undefined) {
+        return;
       }
+      try {
+        herbieSource(folder);
+      } catch (error) {
+        void vscode.window.showErrorMessage((error as Error).message);
+        return;
+      }
+      await settings().update("path", folder, vscode.ConfigurationTarget.Global);
     },
+    useReleased: () => settings().update("path", undefined, vscode.ConfigurationTarget.Global),
     installUv: () => vscode.env.openExternal(vscode.Uri.parse(INSTALL_UV)),
     restart: () => herbie.restart(),
     showLog: () => log.show(),
@@ -54,7 +63,7 @@ export function activate(context: vscode.ExtensionContext) {
     herbie,
     vscode.window.registerWebviewViewProvider("herbie.models", sidebar),
     vscode.workspace.onDidChangeConfiguration((event) => {
-      if (event.affectsConfiguration("herbie.package") || event.affectsConfiguration("herbie.uvxPath")) {
+      if (event.affectsConfiguration("herbie.path") || event.affectsConfiguration("herbie.uvxPath")) {
         herbie.restart();
       }
     }),

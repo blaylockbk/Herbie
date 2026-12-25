@@ -1,6 +1,6 @@
 // @ts-check
 /* global HerbieMap, bytes, ask, el, labeled, select, vscode, state, look, pad, model, options, remember, today */
-/* global validTime, utc, fromNow, period, inUnits, paintMap, scaleParts, pretty, short, colorMaps */
+/* global datePicker, firstDay, lastDay, setDate, validTime, utc, fromNow, period, inUnits, paintMap, scaleParts, pretty, short, colorMaps */
 // Time series and soundings at points.
 "use strict";
 
@@ -203,6 +203,8 @@ async function fireList(place, changed) {
 async function loadStart(run = "") {
   const mine = ++series.token;
   const file = { model: state.model, options: options(), provider: state.provider, run };
+  // Without a run, it is the newest one, or that of the day which the user chose.
+  if (!run && state.picked) Object.assign(file, { day: state.date });
   const start = await ask("begin", file);
   if (mine !== series.token) return null;
   series.start = { ...start, key: placeKey() };
@@ -215,14 +217,24 @@ async function loadStart(run = "") {
 function runPicker(changed) {
   const { run, times } = series.start;
   const hours = times.map((time) => [`${time} UTC`, time]);
-  const date = el("input", { type: "date", value: run.slice(0, 10), max: today() });
+  let day = run.slice(0, 10);
   const hour = select(hours, run.slice(11), () => go());
-  const go = () => changed(`${date.value || today()} ${hours[hour.selectedIndex][1]}`);
-  date.addEventListener("change", go);
+  const go = () => {
+    setDate(day);
+    changed(`${day} ${hours[hour.selectedIndex][1]}`);
+  };
+  const onchange = (chosen) => {
+    day = chosen;
+    go();
+  };
+  const newest = () => {
+    setDate();
+    changed("");
+  };
   return [
-    labeled("Initialization date", date),
+    datePicker({ text: "Initialization date", value: day, min: firstDay(), max: lastDay(), onchange }),
     labeled("Time", hour),
-    el("button", { onclick: () => changed(""), title: "Use the newest run that has files" }, "Newest Run"),
+    el("button", { onclick: newest, title: "Use the newest run that has files" }, "Newest Run"),
   ];
 }
 
@@ -244,7 +256,18 @@ async function showPoints(place, view) {
       if (!open()) return;
       place.replaceChildren(
         el("p", { className: "error" }, error.message),
-        el("button", { onclick: () => begin("") }, "Try the Newest Run"),
+        el(
+          "div",
+          { className: "controls" },
+          datePicker({
+            ...{ text: "Date (UTC)", value: state.date, min: firstDay(), max: lastDay() },
+            onchange: (day) => {
+              setDate(day);
+              begin("");
+            },
+          }),
+          el("button", { onclick: () => (setDate(), begin("")) }, "Try the Newest Run"),
+        ),
       );
     }
   };
@@ -258,7 +281,7 @@ async function showPoints(place, view) {
   await begin(asked);
 }
 
-const placeKey = () => JSON.stringify([state.model, options(), state.provider]);
+const placeKey = () => JSON.stringify([state.model, options(), state.provider, state.date]);
 
 // --- Time series ------------------------------------------------------------
 
@@ -300,7 +323,8 @@ function seriesView(place, begin) {
       return labeled(text, box, title);
     };
     if (!plan.start) {
-      const now = Math.floor(Date.now() / 36e5) * 36e5;
+      const last = state.picked ? Date.parse(`${state.date}T12:00Z`) : Date.now();
+      const now = Math.floor(last / 36e5) * 36e5;
       plan.start = new Date(now - 24 * 36e5).toISOString().slice(0, 16);
       plan.end = new Date(now + 24 * 36e5).toISOString().slice(0, 16);
     }

@@ -31,7 +31,10 @@ const state = {
   /** Options by model, so that they are still there after switching back. */
   options: saved.options ?? {},
   provider: "",
+  /** @type {string[]} The providers of the model, once the grid has told them. */ providers: [],
   date: "",
+  /** Whether the user chose the date. If not, it is the newest one of the model. */
+  picked: false,
   days: saved.days ?? 2,
   steps: "",
   token: 0,
@@ -43,7 +46,7 @@ const state = {
   special: saved.special ?? "",
   limits: saved.limits ?? {},
   filter: "",
-  /** @type {"maps" | "series" | "sounding"} */ view: saved.view ?? "maps",
+  /** @type {"maps" | "series" | "sounding" | "bulk"} */ view: saved.view ?? "maps",
   /** @type {{ name: string, lat: number, lon: number }[]} */ points: saved.points ?? [],
   series: { mode: "run", runs: 1, every: 1, steps: "", start: "", end: "", reach: 200, ...saved.series },
   sounding: { point: 0, every: 50, now: false },
@@ -64,6 +67,16 @@ const remember = () =>
   });
 const model = () => state.models.find((item) => item.name === state.model);
 const today = () => new Date().toISOString().slice(0, 10);
+/** The archives begin at different times; this is for models that do not say when. */
+const firstDay = () => model().firstRun ?? "1979-01-01";
+const lastDay = () => [model().lastRun ?? today(), today()].sort()[0];
+
+/** Look at a day, or without one at the newest of the model. */
+function setDate(day = "") {
+  state.picked = day !== "" && day >= firstDay() && day < lastDay();
+  state.date = state.picked ? day : lastDay();
+}
+
 const pad = (number) => String(number).padStart(3, "0");
 
 function options() {
@@ -95,7 +108,7 @@ const detail = el("section", { className: "detail" });
 
 function build() {
   setDrawer(false);
-  const names = { maps: "Maps", series: "Time Series", sounding: "Skew-T" };
+  const names = { maps: "Maps", series: "Time Series", sounding: "Skew-T", bulk: "Bulk Download" };
   const tabs = el("div", { className: "tabs views", role: "tablist" });
   for (const [name, text] of Object.entries(names)) {
     const tab = el("button", { role: "tab", onclick: () => setView(name) }, text);
@@ -105,7 +118,8 @@ function build() {
   const parts = state.view === "maps" ? [status, legend(), scroller, detail] : [pointView];
   app.replaceChildren(tabs, form, about, ...parts, notes, drawer);
   buildForm();
-  if (state.view !== "maps") showPoints(pointView, state.view);
+  if (state.view === "bulk") showBulk(pointView);
+  else if (state.view !== "maps") showPoints(pointView, state.view);
   else if (gridKey !== gridNow()) refresh();
 }
 
@@ -139,7 +153,7 @@ const gridNow = () => JSON.stringify([state.model, options(), state.provider, st
 
 /**
  * Go to another view.
- * @param {"maps" | "series" | "sounding"} view
+ * @param {"maps" | "series" | "sounding" | "bulk"} view
  * @param {null | { run: string, step: number }} at the file that the user looked at
  */
 function setView(view, at = null) {
@@ -159,6 +173,8 @@ function legend() {
     item("available local", "Downloaded"),
     item("missing", "Not available"),
     item("unknown", "Could not check"),
+    item("available chosen", "Selected"),
+    item("same-time", "Same valid time"),
   );
 }
 
@@ -213,12 +229,13 @@ function buildForm() {
     }
   }
 
-  const date = el("input", {
-    type: "date",
+  const date = datePicker({
+    text: "Date (UTC)",
     value: state.date,
-    max: today(),
-    onchange: () => {
-      state.date = date.value || today();
+    min: firstDay(),
+    max: lastDay(),
+    onchange: (day) => {
+      setDate(day);
       refresh();
     },
   });
@@ -233,13 +250,14 @@ function buildForm() {
     },
   });
   if (state.view === "maps") form.append(
-    labeled("Until (UTC)", date),
+    date,
     labeled(
       "Days",
       select(days.map((n) => [String(n), n]), state.days, (i) => {
         state.days = days[i];
         refresh();
       }),
+      "How many days to show: the chosen date and those before it",
     ),
     labeled("Lead times", steps, "For example 0-48/3 or 0, 6, 12"),
     labeled("Provider", el("select", { id: "provider" })),
@@ -247,6 +265,8 @@ function buildForm() {
     infoButton(),
   );
   else form.append(infoButton());
+
+  if (state.view === "maps" && state.providers.length) fillProviders(state.providers);
 
   about.replaceChildren();
   if (current.lastRun || current.replacedBy) {
@@ -262,6 +282,7 @@ function link(text, onclick, title = "") {
 }
 
 function fillProviders(names) {
+  state.providers = names;
   const list = document.getElementById("provider");
   const choices = [...names.map((name) => [name, name]), ["any provider", "any"]];
   const fresh = select(choices, state.provider, (i) => {
@@ -275,8 +296,10 @@ function fillProviders(names) {
 function choose(name) {
   state.model = name;
   state.provider = "";
+  state.providers = [];
   state.steps = "";
-  state.date = model().lastRun ?? today();
+  // A day in the past stays, to compare models, if this one has it.
+  setDate(state.picked ? state.date : "");
   buildForm();
   refresh();
 }
@@ -285,6 +308,11 @@ function choose(name) {
 
 async function refresh() {
   remember();
+  if (state.view === "bulk") {
+    gridKey = "";
+    showBulk(pointView);
+    return;
+  }
   if (state.view !== "maps") {
     gridKey = "";
     series.start = null;
@@ -345,6 +373,14 @@ function finish() {
     (state.unknownSteps
       ? " The lead times of this file are not known in advance; enter some under Lead times to see more."
       : "");
+  // Many providers only keep the last days, and others have the archive.
+  if (cells.length && !found && state.provider !== "any") {
+    const everywhere = () => {
+      state.provider = "any";
+      refresh();
+    };
+    status.append(" ", link("Look at every provider", everywhere));
+  }
 }
 
 function drawGrid({ runs, steps, stepsUnknown }) {
@@ -389,7 +425,9 @@ function fillRow({ run, cells, where, local }) {
     const cell = row.elements.get(Number(step));
     if (!cell) continue;
     const isLocal = local.includes(Number(step));
-    cell.className = `cell ${name}${isLocal ? " local" : ""}`;
+    // A box can be selected while the others are still being checked.
+    const marks = ["chosen", "same-time"].filter((mark) => cell.classList.contains(mark));
+    cell.className = ["cell", name, ...(isLocal ? ["local"] : []), ...marks].join(" ");
     const words = { available: "available", missing: "not available", unknown: "could not check" };
     const text = `${words[name]}${where[step] ? ` at ${where[step]}` : ""}`;
     cell.dataset.about = text[0].toUpperCase() + text.slice(1) + (isLocal ? ", downloaded" : "");
@@ -399,6 +437,19 @@ function fillRow({ run, cells, where, local }) {
 }
 
 /** The time when a forecast is valid. */
+/** Highlight the selected box, and outline the ones with the same valid time. */
+function markCells(chosen) {
+  const { run, step } = chosen.dataset;
+  const valid = validTime(run, Number(step)).getTime();
+  for (const [name, { elements }] of state.rows) {
+    const same = (valid - validTime(name, 0).getTime()) / 36e5;
+    for (const [hours, cell] of elements) {
+      cell.classList.toggle("chosen", cell === chosen);
+      cell.classList.toggle("same-time", hours === same && cell !== chosen);
+    }
+  }
+}
+
 function validTime(run, step) {
   return new Date(Date.parse(`${run.replace(" ", "T")}Z`) + step * 36e5);
 }
@@ -462,9 +513,8 @@ function moveInGrid(event) {
 }
 
 function mark(cell) {
-  scroller.querySelector(".chosen")?.classList.remove("chosen");
   scroller.querySelector('td[tabindex="0"]')?.setAttribute("tabindex", "-1");
-  cell.classList.add("chosen");
+  markCells(cell);
   cell.tabIndex = 0;
 }
 
@@ -946,9 +996,20 @@ function showFailed({ reason, message }) {
     ],
     "no-v2": [
       el("p", {}, "This version of Herbie does not have the v2 models that the extension needs."),
-      command("useLocalHerbie", "Use a Local Herbie Folder…", true),
+      command("useReleased", "Use the Released Herbie", true),
+      command("choosePath", "Choose Where Herbie Is…"),
     ],
-  }[reason] ?? [el("p", {}, "Herbie could not start."), command("useLocalHerbie", "Use a Local Herbie Folder…")];
+    "wrong-path": [
+      el("p", {}, "Herbie was not found where the setting herbie.path says."),
+      command("choosePath", "Choose Where Herbie Is…", true),
+      command("useReleased", "Use the Released Herbie"),
+    ],
+    missing: [
+      el("p", {}, "The Python environment does not have everything that the extension needs."),
+      command("useReleased", "Use the Released Herbie", true),
+      command("choosePath", "Choose Where Herbie Is…"),
+    ],
+  }[reason] ?? [el("p", {}, "Herbie could not start."), command("choosePath", "Choose Where Herbie Is…")];
   app.replaceChildren(
     el(
       "div",
@@ -989,7 +1050,7 @@ window.addEventListener("message", ({ data }) => {
       if (data.selected) state.model = data.selected;
       if (!model()) state.model = state.models[0].name;
       state.provider = "";
-      state.date ||= model().lastRun ?? today();
+      setDate(state.picked ? state.date : "");
       state.pinned = data.pinned ?? [];
       look.units = data.units ?? {};
       gridKey = "";
@@ -1009,6 +1070,10 @@ window.addEventListener("message", ({ data }) => {
     case "saveDir":
       showFolder(data.path);
       if (state.models.length) refresh(); // Other files are downloaded there.
+      break;
+    case "bulk":
+      bulk.progress = data.progress;
+      bulkProgress();
       break;
     case "downloaded": {
       const { model: name, run, step } = data.file;

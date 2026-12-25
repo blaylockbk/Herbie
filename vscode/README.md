@@ -3,7 +3,7 @@
 Explore weather model data without leaving VS Code: see which forecasts are available,
 put any variable on a map, and download what you need.
 
-![The list of models, and the runs and lead times of the HRRR that are available](images/browse.png)
+![The list of models, and the runs and lead times of the HRRR that are available](https://raw.githubusercontent.com/blaylockbk/Herbie/main/vscode/images/browse.png)
 
 > **You need [uv](https://docs.astral.sh/uv/getting-started/installation/).** Install it on
 > the computer where the extension runs. You do not have to install Python or Herbie; see
@@ -13,6 +13,7 @@ put any variable on a map, and download what you need.
 
 - **Find data.** Search more than 60 models, such as HRRR, GFS, IFS, AIFS, GEFS, NBM and
   RRFS, and pin your favorites. A grid shows which runs and lead times are available.
+- **Go back in time.** Choose any date from a calendar, as far back as the archive goes.
 - **See it on a map.** Zoom and pan any variable, and step through lead times and runs.
 - **See what matters.** Specialized plots show red flag conditions, freezing temperatures,
   flight categories, wind thresholds and more.
@@ -24,11 +25,13 @@ put any variable on a map, and download what you need.
 - **Make figures.** Save a map for a paper or a presentation as PNG, PDF or SVG.
 - **Use your units.** °C or °F, m/s, knots or mph, mm or inches.
 - **Download.** Get one variable or the whole file, or copy the `herbie` command that does it.
+- **Download in bulk.** Choose a range of dates, the times, lead times and variables, and
+  download them all, or copy the Python code or the command that does it.
 - **Learn more.** Look up what a model is, what its variables mean, and where its files are.
 
-![Reflectivity of the HRRR on the interactive map, with wind barbs of 500 mb](images/interactive-map.jpg)
+![Reflectivity of the HRRR on the interactive map, with wind barbs of 500 mb](https://raw.githubusercontent.com/blaylockbk/Herbie/main/vscode/images/interactive-map.jpg)
 
-![A figure of the temperature at 2 m with contours of sea level pressure](images/figure.jpg)
+![A figure of the temperature at 2 m with contours of sea level pressure](https://raw.githubusercontent.com/blaylockbk/Herbie/main/vscode/images/figure.jpg)
 
 ## Requirements
 
@@ -56,12 +59,28 @@ Each row of the grid is a model run, and each column is a lead time. Blue files 
 available and gray ones are not. A dashed box means that the server could not be asked,
 so the file may exist. A white dot marks files you already downloaded in full. Point at a
 box to see when the run started, when the forecast is valid, and how far that is from now.
+The box you click turns orange, and boxes with the same valid time get an orange outline.
+
+Click the date to open a calendar, where you can jump to any month and year. Many providers
+only keep the last days; if nothing is found, click **Look at every provider**.
 
 Type in the search box of the side bar to find a model by its acronym or by words of its
 name, such as `hrrr`, `hurricane` or `canadian ensemble`. Enter opens the first one.
 
 Point at a model in the side bar and click the pin to keep it at the top of the list.
 The version of Herbie that is running is shown there and at the top of the page.
+
+### Bulk download
+
+1. Open the **Bulk Download** tab, and choose the first and the last date.
+2. Choose initialization times and lead times. At first, all times and only the analysis
+   are chosen. Shift and a click choose several at once.
+3. Choose variables, or **Whole files**. The page says how many files that is, and about how
+   large they are.
+4. Click **Download**, or **Show Code** to copy the Python code or the command.
+
+Files that you already have are not downloaded again. **Stop** ends after the files that are
+being downloaded.
 
 ### Sources and info
 
@@ -185,8 +204,21 @@ this extension for decisions about safety.
 | Setting                | Meaning                                                                  |
 | ---------------------- | ------------------------------------------------------------------------ |
 | `herbie.saveDirectory` | Folder for downloads. Default: Herbie's own setting, `~/herbie-data`     |
-| `herbie.package`       | What `uvx --from` runs: a package, or a folder with the Herbie repository |
+| `herbie.path`          | Where Herbie is installed. Default: the newest release, with `uvx`       |
 | `herbie.uvxPath`       | Path of `uvx`, if it is not found by itself                              |
+
+### Use your own Herbie
+
+By default, the extension runs the newest released version of Herbie, and you do not have to
+install it. To use another one, run **Herbie: Choose Where Herbie Is Installed…**, or set
+`herbie.path` to the full path of one of these folders:
+
+- **A Python environment** (conda or venv) with `herbie-data[v2]`, `matplotlib`, `cartopy`,
+  `cmcrameri`, `cmocean`, `cmweather` and `metpy`. It does not need uv.
+- **A copy of the Herbie repository**, to try changes in Herbie. This needs uv.
+
+**Herbie: Use the Released Version of Herbie** goes back to the default. The page shows which
+version is running.
 
 ## Herbie in Python
 
