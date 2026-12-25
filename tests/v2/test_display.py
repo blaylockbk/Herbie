@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import io
 import re
 import warnings
 from html.parser import HTMLParser
@@ -11,6 +12,7 @@ import polars as pl
 import pytest
 
 from herbie.v2 import AIFS, GFS, HRRR, IFS, models
+from herbie.v2._console import console
 from herbie.v2._contents import (
     Contents,
     _level,
@@ -405,3 +407,17 @@ def test_a_large_collection_stays_small():
     html = fast._repr_html_()
     assert "more runs not shown" in check_page(html).text
     assert len(html) < 700_000
+
+
+@pytest.mark.parametrize("encoding", ["cp1252", "ascii", "utf-8"])
+def test_console_prints_to_any_stream(monkeypatch, encoding):
+    """A ✓ that the stream cannot hold does not stop a script."""
+    raw = io.BytesIO()
+    stream = io.TextIOWrapper(raw, encoding=encoding)
+    monkeypatch.setattr("sys.stdout", stream)
+    console.print("[bold green]✓ Done[/bold green] 2 files → here")
+    stream.flush()
+    mark, arrow = "✓→" if encoding == "utf-8" else "??"
+    assert (
+        raw.getvalue().decode(encoding).strip() == f"{mark} Done 2 files {arrow} here"
+    )
