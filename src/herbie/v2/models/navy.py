@@ -24,8 +24,8 @@ class NAVGEM(HerbieModel):
     """
     Navy Global Environment Model (NAVGEM) — recent data from NOMADS.
 
-    Approximately last two days available. No index is published, so the whole
-    file has to be downloaded before anything in it can be selected.
+    Approximately last two days available. No index is published, so Herbie reads
+    the start of each field in the file to list them.
 
     Parameters
     ----------

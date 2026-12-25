@@ -37,7 +37,7 @@ import json
 import logging
 import re
 import subprocess
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from importlib.resources import files
 from io import StringIO
 from pathlib import Path
@@ -156,7 +156,7 @@ def _named(variable: str) -> str:
     match = _INTERNATIONAL.fullmatch(variable)
     if match is None or int(match[3]) >= 192:
         return variable
-    return _abbreviations().get("-".join(match.groups()), variable)
+    return abbreviation("-".join(match.groups())) or variable
 
 
 def _read_eccodes(raw: str, source_url: str) -> pl.DataFrame:
@@ -335,7 +335,11 @@ def _as_list(search: Search | None) -> list[str | pl.Expr]:
 
 
 def filter_inventory(
-    df: pl.DataFrame, search: Search | None, *, translate: bool = True
+    df: pl.DataFrame,
+    search: Search | None,
+    *,
+    translate: bool = True,
+    extra: Mapping[str, pl.Expr] | None = None,
 ) -> tuple[pl.DataFrame, list[_search_map.Translation]]:
     """
     Return the rows that match every part of *search*.
@@ -343,10 +347,14 @@ def filter_inventory(
     Expressions are applied exactly as written. A string that matches nothing
     is tried again with the names used by the other centre, NOAA or ECMWF; the
     second result says for which strings that was needed.
+
+    *extra* holds more columns for the result. Expressions can use them too, but
+    strings are matched without them.
     """
     items = _as_list(search)
+    more = extra or {}
     if not items or df.is_empty():
-        return df, []
+        return df.with_columns(**more), []
 
     translations: list[_search_map.Translation] = []
     keep = pl.lit(True)
@@ -362,7 +370,13 @@ def filter_inventory(
                 translations.append(translation)
                 matches = pl.Series(range(df.height)).is_in(translation.rows)
         keep &= pl.lit(matches)
-    return df.filter(keep), translations
+    return df.with_columns(**more).filter(keep), translations
+
+
+def show_search(search: Search | None) -> str:
+    """Return a search as text for a message."""
+    items = [i if isinstance(i, str) else str(i) for i in _as_list(search)]
+    return repr(items[0]) if len(items) == 1 else repr(items)
 
 
 def search_key(search: Search) -> str:
@@ -491,12 +505,39 @@ def _import_eccodes() -> Any:
     return eccodes
 
 
+_OWN_NUMBERS = {"cwao", "ecmf", "edzw", "egrr", "fnmo", "lfpw", "rjtd"}
+"""Weather services whose numbers from 192 on are not those of NCEP."""
+
+
 @functools.cache
-def _abbreviations() -> dict[str, str]:
-    """Return NCEP's ``{"discipline-category-number": abbreviation}``."""
+def _abbreviations(table: str) -> dict[str, str]:
+    """Return ``{"discipline-category-number": abbreviation}``."""
     text = files("herbie.v2").joinpath("_variables.tsv").read_text(encoding="utf-8")
     rows = (line.split("\t") for line in text.splitlines())
-    return {row[1]: row[2] for row in rows if row[0] == "number"}
+    return {row[1]: row[2] for row in rows if row[0] == table}
+
+
+def abbreviation(number: str, centre: str | None = None) -> str | None:
+    """
+    Return the short name of a variable from its GRIB2 numbers.
+
+    Parameters
+    ----------
+    number
+        Discipline, category and number, such as ``"0-16-196"``.
+    centre
+        Who made the file, as ecCodes says it. Each may give its own meaning to
+        the numbers from 192 on. The offices of the National Weather Service (8)
+        do so for their forecasts.
+    """
+    if number.startswith("209-"):  # The radar products of MRMS.
+        return _abbreviations("number-mrms").get(number)
+    local = any(part.isdigit() and int(part) >= 192 for part in number.split("-"))
+    if local and centre == "8":
+        return _abbreviations("number-ndfd").get(number)
+    if local and centre in _OWN_NUMBERS:
+        return None
+    return _abbreviations("number").get(number)
 
 
 def _describe(eccodes: Any, handle: int) -> dict[str, str]:
@@ -513,7 +554,7 @@ def _describe(eccodes: Any, handle: int) -> dict[str, str]:
     param, name, units = get("shortName"), get("name"), get("units")
     keys = ("discipline", "parameterCategory", "parameterNumber")
     number = "-".join(get(key) or "" for key in keys)
-    variable = _abbreviations().get(number)
+    variable = abbreviation(number, get("centre"))
     if param is None:
         # Many of NCEP's own variables have no name in ecCodes.
         param = variable or number
@@ -521,7 +562,8 @@ def _describe(eccodes: Any, handle: int) -> dict[str, str]:
     record = {
         "domain": get("domain"),
         "date": get("dataDate"),
-        "time": (get("dataTime") or "0").zfill(4),
+        # Asking for "dataTime" makes ecCodes complain about seconds.
+        "time": (get("hour") or "0").zfill(2) + (get("minute") or "0").zfill(2),
         "expver": get("expver"),
         "class": get("class"),
         "type": get("type"),
@@ -535,7 +577,7 @@ def _describe(eccodes: Any, handle: int) -> dict[str, str]:
         "level": _level_text(get, level_type),
         "typeOfLevel": level_type,
         "percentile": get("percentileValue"),
-        "threshold": _threshold(get),
+        "threshold": threshold(get),
         "name": name,
         "units": units,
     }
@@ -593,7 +635,7 @@ _MISSING = {-127, 255, 2**31 - 1, 1 - 2**31, 2**32 - 1}
 """Numbers that mean "no value" in GRIB2, in one byte or four."""
 
 
-def _threshold(get: Callable[[str], str | None]) -> str | None:
+def threshold(get: Callable[[str], str | None]) -> str | None:
     """Return the condition of a probability, for example ``> 0.0254``."""
     kind = get("probabilityType")
     if kind is None or not kind.isdigit():

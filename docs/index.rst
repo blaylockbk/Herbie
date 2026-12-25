@@ -54,6 +54,7 @@ Herbie: Download Weather Forecast Model Data in Python
     .. grid-item-card:: 🧪 Herbie v2 Preview
         :link: v2/index
         :link-type: doc
+
         New API with Polars, Rich, and cleaner model templates
 
     .. grid-item-card:: 🖼️ Model Gallery
@@ -151,9 +152,9 @@ Installation
 
         Or install Herbie as a tool for its CLI
 
-        .. code-block:: uv
+        .. code-block:: bash
 
-            uv install herbie-data
+            uv tool install "herbie-data[v2]"
 
 **Requirements:**
 

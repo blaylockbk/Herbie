@@ -89,6 +89,10 @@ def name_of(variable: str, centres: Sequence[str]) -> tuple[str, str]:
     return "", ""
 
 
+ALL_CENTRES = ["ecmwf", "ncep", "wgrib2", "ndfd", "mrms"]
+"""Lists of names for files that were described by ecCodes."""
+
+
 def _centres(df: pl.DataFrame) -> list[str]:
     """Return which lists of names to look in, in order."""
     style = style_of(df)
@@ -99,7 +103,7 @@ def _centres(df: pl.DataFrame) -> list[str]:
     # AIFS has other units than IFS for precipitation and clouds.
     if "model" in df.columns and df["model"].str.starts_with("aifs").any():
         return ["aifs", "ecmwf"]
-    return ["ecmwf", "ncep", "wgrib2"] if "typeOfLevel" in df.columns else ["ecmwf"]
+    return ALL_CENTRES if "typeOfLevel" in df.columns else ["ecmwf"]
 
 
 # ---------------------------------------------------------------------------

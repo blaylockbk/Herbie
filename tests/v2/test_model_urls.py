@@ -10,7 +10,9 @@ from herbie.v2 import (
     AIFS,
     AIGEFS,
     AQM,
+    CCPA,
     CFS,
+    CIP,
     CMCE,
     DAFS,
     ETSS,
@@ -21,6 +23,7 @@ from herbie.v2 import (
     GEFS_BC,
     GFS,
     GLWU,
+    GTGN,
     HAFSA,
     HAFSB,
     HGEFS,
@@ -29,11 +32,13 @@ from herbie.v2 import (
     HWRF,
     IFS,
     LAMP,
+    MRMS,
     NAEFS,
     NAM,
     NAVGEM,
     NBM,
     NLDAS,
+    NSST,
     NWPS,
     PETSS,
     RDPS,
@@ -55,8 +60,10 @@ from herbie.v2 import (
     GFSWave,
     GraphCastGFS,
     RAPHistorical,
+    SeaIce,
     Smoke,
     SPCPost,
+    StageIV,
 )
 
 RUN = "2026-12-22 12:00"
@@ -391,6 +398,45 @@ def test_hgefs_index_name():
             "/nldas.20261220/nldas.t12z.force-a.grb2f17",
         ),
         (UVI(RUN), "/uvi.20261222/uv.t12z.grbf01.grib2"),
+        (StageIV(RUN), "/pcpanl.20261222/st4_conus.2026122212.01h.grb2"),
+        (
+            StageIV(RUN, product="24h", domain="alaska"),
+            "/pcpanl.20261222/st4_ak.2026122212.24h.grb2",
+        ),
+        (CCPA(RUN), "/ccpa.20261222/12/ccpa.t12z.06h.hrap.conus.gb2"),
+        (
+            CCPA("2026-12-22 21:00", product="03h", grid="ndgd2p5"),
+            "/ccpa.20261223/00/ccpa.t21z.03h.ndgd2p5.conus.gb2",
+        ),
+        (NSST("2026-12-22"), "/nsst.20261222/rtgssthr_grb_0.083.grib2"),
+        (
+            SeaIce("2026-12-22"),
+            "/seaice_analysis.20261222/seaice.t00z.5min.grb.grib2",
+        ),
+        (
+            SeaIce("2026-12-22", product="30min"),
+            "/seaice_analysis.20261222/seaice.t00z.grb.grib2",
+        ),
+        (
+            SeaIce("2026-12-22", product="south12"),
+            "/seaice_analysis.20261222/seaice.t00z.south12psg.grib2",
+        ),
+        (
+            SeaIce("2026-12-22", product="engice"),
+            "/seaice_analysis.20261222/engice.t00z.grb.grib2",
+        ),
+        (CIP(RUN), "/cip.20261222/cip.t12z.3km.grib2"),
+        (
+            GTGN("2026-12-22 12:15"),
+            "/gtgn.20261222/12/gtgn.t1215z.3km.grib2",
+        ),
+        (
+            MRMS(RUN, product="MultiSensor_QPE_24H_Pass2", domain="hawaii"),
+            (
+                "/HAWAII/MultiSensor_QPE_24H_Pass2_00.00/20261222/"
+                "MRMS_MultiSensor_QPE_24H_Pass2_00.00_20261222-120000.grib2.gz"
+            ),
+        ),
         (
             UVI(RUN, product="uv.noontime"),
             "/uvi.20261222/uv.noontime.t12z.d1.grib2",
@@ -532,6 +578,27 @@ def test_combinations_that_do_not_exist(model, options, reason):
     """They are refused at once, with what does exist."""
     with pytest.raises(ValueError, match=reason):
         model(RUN, **options)
+
+
+@pytest.mark.parametrize(
+    ("H", "reason"),
+    [
+        (StageIV(RUN, domain="ak"), "'06h' and '24h'"),
+        (StageIV("2026-12-22 13:00", product="24h"), "12"),
+        (CCPA("2026-12-22 13:00"), "00, 06, 12"),
+        (MRMS(RUN, product="MergedRhoHV", domain="guam"), "continental US"),
+        (MRMS(RUN, product="RotationTrack60min", domain="alaska"), "not made for Al"),
+    ],
+)
+def test_why_an_observation_is_missing(H, reason):
+    """The options and times that do not go together are explained."""
+    assert reason in " ".join(H._reasons())
+
+
+def test_no_reason_is_given_for_what_exists():
+    """All composites are made for every region."""
+    for product in ("MergedReflectivityComposite", "LayerCompositeReflectivity_Low"):
+        assert not MRMS(RUN, product=product, domain="alaska")._reasons()
 
 
 def test_reforecasts_go_further_on_wednesdays():

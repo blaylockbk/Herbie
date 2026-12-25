@@ -8,6 +8,7 @@ and errors go to stderr. The exit code is 0 only if everything succeeded.
 from __future__ import annotations
 
 import argparse
+import contextlib
 import io
 import json
 import sys
@@ -21,12 +22,12 @@ from rich import box
 from rich.console import Console
 from rich.table import Table
 
+from herbie.v2._collection import HerbieCollection
 from herbie.v2._console import console
 from herbie.v2._errors import HerbieError
 from herbie.v2._inventory import Search
 from herbie.v2._namespace import Herbie
 from herbie.v2._times import parse_date
-from herbie.v2.fast import FastHerbie
 
 if TYPE_CHECKING:
     from herbie.v2._base import HerbieModel
@@ -47,8 +48,9 @@ Examples:
   herbie download -m hrrr -d 2026-12-23 -f 1 3 6 --subset ":TMP:2 m" \\
       --combine temperature.grib2
 
-  # Options of the model itself
-  herbie models gefs
+  # All models, and the options of one model
+  herbie list
+  herbie list gefs
   herbie download -m gefs -d 2026-12-23 --member 5 --where variable=TMP
 """
 
@@ -92,7 +94,7 @@ def _parser() -> argparse.ArgumentParser:
         "-m",
         "--model",
         default="hrrr",
-        help="model name, in any letter case; see 'herbie models' (default: hrrr)",
+        help="model name, in any letter case; see 'herbie list' (default: hrrr)",
     )
     shared.add_argument("--product", help="which file of the model (default: its own)")
     shared.add_argument(
@@ -145,7 +147,7 @@ def _parser() -> argparse.ArgumentParser:
             description=text + ".",
             parents=parents,
             epilog="The model's own options, such as --member, can be added too; "
-            "'herbie models NAME' lists them."
+            "'herbie list NAME' shows them."
             if parents
             else None,
         )
@@ -167,19 +169,19 @@ def _parser() -> argparse.ArgumentParser:
     download.add_argument(
         "--overwrite", action="store_true", help="download again what is already here"
     )
-    output = download.add_mutually_exclusive_group()
-    output.add_argument(
+    download.add_argument(
         "--combine", type=Path, metavar="FILE", help="join everything into one file"
     )
-    output.add_argument(
+    download.add_argument(
         "--partition-by",
         nargs="+",
         metavar="COLUMN",
-        help="make one file for each value of these inventory columns",
+        help="make one file for each value of these inventory columns, such as step, "
+        "member, variable or date; --combine FILE sets the start of their names",
     )
     add("sources", "Print every possible address as JSON", _sources, shared)
     add("status", "Check every source and show which has the file", _status, shared)
-    models = add("models", "List the models, or the options of one model", _models)
+    models = add("list", "List the models, or the options of one model", _list)
     models.add_argument("name", nargs="?", help="model name")
     text = "Show the versions of Herbie and the packages it can use"
     add("show-versions", text, _show_versions)
@@ -238,7 +240,7 @@ def _objects(args: argparse.Namespace) -> list[HerbieModel]:
     }
     if args.latest:
         return [args.cls.latest(step, **options) for step in args.step or [None]]
-    return FastHerbie(args.date, model=args.cls, step=args.step, **options).objects
+    return list(args.cls(args.date, step=args.step, **options))
 
 
 def _search(args: argparse.Namespace) -> Search | None:
@@ -317,18 +319,18 @@ def _save(args: argparse.Namespace) -> int:
     if search is None:
         raise _UsageError("--combine and --partition-by need --subset or --where")
 
-    models = _objects(args)
-    fast = FastHerbie(models[0].date, model=args.cls)
-    fast.objects = models
-    paths = fast.download(
-        search,
-        dest=args.combine,
-        dest_dir=args.save_dir,
-        partition_by=args.partition_by,
-        overwrite=args.overwrite,
-        # A file that lacks some of the requested runs must not look complete.
-        errors="raise",
-    )
+    try:
+        paths = HerbieCollection(_objects(args)).download(
+            search,
+            write_to=args.combine,
+            partition_by=args.partition_by,
+            overwrite=args.overwrite,
+            # A file that lacks some of the requested runs must not look complete.
+            errors="raise",
+        )
+    except FileExistsError as error:
+        text = str(error).replace("overwrite=True", "--overwrite")
+        raise _UsageError(text) from None
     for path in paths if isinstance(paths, list) else [paths]:
         print(path)
     return 0
@@ -336,6 +338,9 @@ def _save(args: argparse.Namespace) -> int:
 
 def _sources(args: argparse.Namespace) -> int:
     for model in _objects(args):
+        model._locate()
+        if not model._is_located:
+            raise model._not_found("GRIB file", [])
         urls = {name: source.url for name, source in model.SOURCES.items()}
         print(json.dumps(urls, indent=2))
     return 0
@@ -352,7 +357,7 @@ def _status(args: argparse.Namespace) -> int:
     return int(missing)
 
 
-def _models(args: argparse.Namespace) -> int:
+def _list(args: argparse.Namespace) -> int:
     out = Console()
     if args.name is None:
         table = Table(box=box.SIMPLE_HEAD)
@@ -426,7 +431,9 @@ def _unknown_model(name: str) -> str:
 
 def _use_v1(name: str) -> bool:
     """Return True if only Herbie v1 has this model."""
-    import herbie.models
+    # It may print a notice about its settings, which is not a result.
+    with contextlib.redirect_stdout(sys.stderr):
+        import herbie.models
 
     return name.isidentifier() and hasattr(herbie.models, name.lower())
 
@@ -489,10 +496,6 @@ def main(argv: Sequence[str] | None = None) -> int:
     except (_UsageError, TypeError, ValueError, pl.exceptions.PolarsError) as error:
         _complain(error)
         return 2
-    except BrokenPipeError:
-        # The reader, such as "head", has seen enough.
-        sys.stderr.close()
-        return 0
     except KeyboardInterrupt:
         _complain("stopped")
         return 130

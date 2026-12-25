@@ -28,15 +28,16 @@ import functools
 import time
 import warnings
 from abc import ABC, abstractmethod
-from collections.abc import Iterator, Mapping, Sequence
+from collections.abc import Iterable, Iterator, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, ClassVar, Literal
+from typing import TYPE_CHECKING, Any, ClassVar, Literal, overload
 from urllib.parse import urlparse
 
 import polars as pl
 from rich import box
+from rich.markup import escape
 from rich.table import Table
 
 from herbie.v2 import _http
@@ -53,6 +54,7 @@ from herbie.v2._inventory import (
     read_index,
     read_remote_headers,
     search_key,
+    show_search,
     style_of,
 )
 from herbie.v2._search_map import Translation, suggest
@@ -63,7 +65,7 @@ from herbie.v2._sources import (
     ZarrCatalogEntry,
     ZarrSource,
 )
-from herbie.v2._times import parse_date, parse_duration, parse_step
+from herbie.v2._times import is_several, parse_date, parse_duration, parse_step
 from herbie.v2._typing import DateLike, Option, StepLike
 
 if TYPE_CHECKING:
@@ -72,9 +74,16 @@ if TYPE_CHECKING:
     import xarray as xr
     from rich.panel import Panel
 
+    from herbie.v2._collection import HerbieCollection
     from herbie.v2._contents import Contents
 
 _NOT_CHECKED = _http.Check("unknown", detail="not checked")
+
+
+def clock(time: datetime, beside: datetime | None = None) -> str:
+    """Write a time with only the parts that say something."""
+    date = "" if beside and beside.date() == time.date() else "%Y-%m-%d "
+    return f"{time:{date}%H:%M{':%S' if time.second else ''}}"
 
 
 def spans(steps: Sequence[int]) -> str:
@@ -102,6 +111,14 @@ def spans(steps: Sequence[int]) -> str:
 class HerbieModel(ABC):
     """
     One model file: a run, a lead time, and the model's own options.
+
+    Give several values for the date, the step or any of the model's own
+    options, and you get a ``HerbieCollection`` with one object for every
+    combination::
+
+        HRRR("2024-06-15", step=6)                # one file
+        HRRR("2024-06-15", step=range(19))        # a collection of 19 files
+        GEFS("2024-06-15", step=[0, 6], member=range(5))  # 10 files
 
     Parameters
     ----------
@@ -151,6 +168,28 @@ class HerbieModel(ABC):
     REPLACED_BY: ClassVar[str] = ""
     """What to use instead of a model that has ended."""
 
+    @overload
+    def __new__(cls, date: DateLike, step: StepLike = ..., **options: Any) -> Self: ...
+    @overload
+    def __new__(
+        cls,
+        date: DateLike | Iterable[Any],
+        step: StepLike | Iterable[Any] = ...,
+        **options: Any,
+    ) -> HerbieCollection: ...
+    def __new__(cls, *args: Any, **kwargs: Any) -> Any:
+        """Return a collection instead if there are several values for anything."""
+        given = dict(zip(("date", "step"), args, strict=False))
+        # Wrong arguments are left for __init__, which has the right message.
+        if len(args) <= 2 and not given.keys() & kwargs.keys():
+            given |= kwargs
+            if any(is_several(v) for k, v in given.items() if k != "priority"):
+                from herbie.v2._collection import HerbieCollection, expand
+
+                # Python skips __init__, because this is not a HerbieModel.
+                return HerbieCollection(expand(cls, given))
+        return super().__new__(cls)
+
     def __init__(
         self,
         date: DateLike,
@@ -197,17 +236,25 @@ class HerbieModel(ABC):
                 f"step={self.step} is not possible."
             )
 
-        self._all_sources: dict[str, Source] = dict(self._build_sources())
+        self.priority: list[str] = []
+        self._set_sources()
         self.priority = self._check_priority(priority, settings["priority"])
-        self.SOURCES: dict[str, Source] = {
-            name: self._all_sources[name] for name in self.priority
-        }
+        self._set_sources()
 
         # What has been learned so far. Only files that were found are kept, so
         # asking again later can discover data that was published meanwhile.
         self._checks: dict[str, _http.Check] = {}
         self._grib: tuple[str, str] | None = None
         self._index: tuple[str, str] | None = None
+
+    file_time: datetime | None = None
+    """The time in the file name, if it differs from ``date`` and is known."""
+
+    def _set_sources(self) -> None:
+        self._all_sources: dict[str, Source] = dict(self._build_sources())
+        self.SOURCES: dict[str, Source] = {
+            name: self._all_sources[name] for name in self.priority
+        }
 
     @property
     def valid_date(self) -> datetime:
@@ -319,6 +366,14 @@ class HerbieModel(ABC):
         >>> H = HRRR.latest()
         >>> H = GFS.latest(step=24, product="pgrb2.0p50")
         """
+        several = {"step": step} | options
+        if any(is_several(v) for k, v in several.items() if k != "priority"):
+            name = cls.__name__
+            raise TypeError(
+                "latest() looks for one file. Find the run by its last file, then "
+                f"ask for all of them: {name}({name}.latest(step=18).date, "
+                "step=range(19))"
+            )
         now = datetime.now(UTC).replace(tzinfo=None)
         hour = now.replace(minute=0, second=0, microsecond=0)
         oldest = now - parse_duration(look_back)
@@ -599,7 +654,9 @@ class HerbieModel(ABC):
         """
         main = next(iter(self._all_sources.values()))
         # Windows does not allow a colon, which a few archives have in their names.
-        path = self.save_dir / urlparse(main.url).path.strip("/").replace(":", "-")
+        name = urlparse(main.url).path.strip("/").replace(":", "-")
+        # Compressed files are unpacked while they are downloaded.
+        path = self.save_dir / name.removesuffix(".gz")
         if isinstance(main, DirectorySource):
             # The source is a folder of one-field files, joined into one file.
             path /= f"{self.MODEL_NAME}.{self.date:%Y%m%d%H}.f{self.step:03d}.grib2"
@@ -613,6 +670,19 @@ class HerbieModel(ABC):
         return full.with_name(f"{full.name}__subset-{search_key(search)}")
 
     # ── Looking for files ──────────────────────────────────────────────────
+
+    def _locate(self) -> None:
+        """
+        Find out the name of the file, if the date is not enough to know it.
+
+        It is called before anything is looked up, so it must do nothing once the
+        name is known. See ``_listing.py`` for the models that need it.
+        """
+
+    @property
+    def _is_located(self) -> bool:
+        """False if the addresses are a guess until the servers are asked."""
+        return True
 
     @property
     def _has_index(self) -> bool:
@@ -634,12 +704,13 @@ class HerbieModel(ABC):
 
     def _find_grib(self) -> tuple[str, str] | None:
         """Return ``(source, url or path)`` of the first file that exists."""
+        self._locate()
         if self._grib is None:
             if self.local_path.is_file() and not self.overwrite:
                 self._grib = ("local", str(self.local_path))
             else:
                 for name, source in self.SOURCES.items():
-                    if self._check(source.url):
+                    if self._known(source.url).exists or self._check(source.url):
                         self._grib = (name, source.url)
                         break
         return self._grib
@@ -668,6 +739,7 @@ class HerbieModel(ABC):
 
     def _find_index(self) -> tuple[str, str] | None:
         """Return ``(source, url or path)`` of the first index that exists."""
+        self._locate()
         if self._index is None:
             if local := self._local_index():
                 self._index = ("local", str(local))
@@ -740,6 +812,7 @@ class HerbieModel(ABC):
         >>> HRRR("2025-01-01").resolve("all").status()
         >>> H.resolve("nomads")  # switch to another source
         """
+        self._locate()
         if not sources:
             self._find_grib()
             self._find_index()
@@ -781,6 +854,7 @@ class HerbieModel(ABC):
     @functools.cached_property
     def _index_df(self) -> pl.DataFrame:
         """The full inventory, read once."""
+        self._locate()
         folders = [s for s in self.SOURCES.values() if isinstance(s, DirectorySource)]
         if folders:
             return self._read_folders(folders)
@@ -930,7 +1004,8 @@ class HerbieModel(ABC):
         found, translations = filter_inventory(df, search, translate=translate)
         self._report(translations)
         if found.is_empty() and not df.is_empty() and self.verbose:
-            console.print(f"[yellow]⚠ No fields matched search={search!r}[/yellow]")
+            what = escape(show_search(search))
+            console.print(f"[yellow]⚠ No fields matched {what}[/yellow]")
             hints = self._hints(search)
             for hint in hints:
                 console.print(f"  {hint}", markup=False)
@@ -969,10 +1044,12 @@ class HerbieModel(ABC):
             size = Path(location).stat().st_size
         return Contents(found, repr(self), file_size=size)
 
-    def _report(self, translations: list[Translation]) -> None:
+    def _report(
+        self, translations: list[Translation], *, verbose: bool | None = None
+    ) -> None:
         """Tell the user which other names were used for a search."""
         for item in translations:
-            if self.verbose:
+            if self.verbose if verbose is None else verbose:
                 names = ", ".join(item.names[:6]) + (" …" if item.names[6:] else "")
                 console.print(f"[dim]Search translated to[/dim] {names}")
             for note in item.notes:
@@ -992,16 +1069,44 @@ class HerbieModel(ABC):
 
     # ── Download ───────────────────────────────────────────────────────────
 
+    @overload
+    def download(
+        self,
+        search: Search | None = ...,
+        *,
+        write_to: Path | str | bool | None = ...,
+        partition_by: None = ...,
+        source: str | None = ...,
+        max_workers: int = ...,
+        overwrite: bool | None = ...,
+        verbose: bool | None = ...,
+        translate: bool = ...,
+    ) -> Path: ...
+    @overload
+    def download(
+        self,
+        search: Search | None = ...,
+        *,
+        write_to: Path | str | bool | None = ...,
+        partition_by: str | Sequence[str],
+        source: str | None = ...,
+        max_workers: int = ...,
+        overwrite: bool | None = ...,
+        verbose: bool | None = ...,
+        translate: bool = ...,
+    ) -> list[Path]: ...
     def download(
         self,
         search: Search | None = None,
         *,
+        write_to: Path | str | bool | None = None,
+        partition_by: str | Sequence[str] | None = None,
         source: str | None = None,
         max_workers: int = 5,
         overwrite: bool | None = None,
         verbose: bool | None = None,
         translate: bool = True,
-    ) -> Path:
+    ) -> Path | list[Path]:
         """
         Download the file, or only the fields that match *search*.
 
@@ -1009,6 +1114,15 @@ class HerbieModel(ABC):
         ----------
         search
             Same as for :meth:`inventory`.
+        write_to
+            Save to this file instead of in ``save_dir``. An existing file is
+            only replaced with ``overwrite=True``.
+        partition_by
+            Make one file for each value of these inventory columns, such as
+            ``"variable"`` or ``["variable", "level"]``. The value is added to
+            the name: ``write_to="sfc.grib2"`` with ``partition_by="variable"``
+            makes ``sfc__variable-TMP.grib2``, ``sfc__variable-RH.grib2`` and so
+            on.
         source
             Download from this source, for example ``'aws'``.
         max_workers
@@ -1020,10 +1134,29 @@ class HerbieModel(ABC):
 
         Returns
         -------
-        pathlib.Path
-            The local file.
+        Path or list[Path]
+            The local file, or a list of them with ``partition_by``.
         """
+        from herbie.v2._contents import plural
         from herbie.v2._download import download_file, download_groups
+
+        if write_to or partition_by is not None:
+            from herbie.v2._collection import HerbieCollection
+
+            if source is not None:
+                raise ValueError(
+                    "Use priority= instead of source= with write_to= or partition_by=."
+                )
+            return HerbieCollection([self]).download(
+                search,
+                write_to=write_to,
+                partition_by=partition_by,
+                errors="raise",
+                translate=translate,
+                max_workers=max_workers,
+                overwrite=overwrite,
+                verbose=self.verbose if verbose is None else verbose,
+            )
 
         if overwrite is None:
             overwrite = self.overwrite
@@ -1034,6 +1167,7 @@ class HerbieModel(ABC):
                 f"Source {source!r} not found. Available: {list(self.SOURCES)}"
             )
 
+        self._locate()
         dest = self._subset_path(search)
         if dest.is_file() and not overwrite:
             if verbose:
@@ -1060,10 +1194,10 @@ class HerbieModel(ABC):
             return dest
 
         df, translations = filter_inventory(self._index_df, search, translate=translate)
-        self._report(translations)
+        self._report(translations, verbose=verbose)
         if df.is_empty():
             raise DataNotFoundError(
-                f"No fields matched search={search!r} in {self!r}. "
+                f"No fields matched {show_search(search)} in {self!r}. "
                 + "".join(f"{hint}. " for hint in self._hints(search))
                 + "Use H.inventory() to see what is available."
             )
@@ -1073,8 +1207,9 @@ class HerbieModel(ABC):
         groups = create_download_groups(df)
         if verbose:
             console.print(
-                f"[bold]Downloading[/bold] {df.height} fields of {self.MODEL_NAME} "
-                f"in {groups.height} ranges from {self._describe(df['source'][0])} "
+                f"[bold]Downloading[/bold] {plural(df.height, 'field')} of "
+                f"{self.MODEL_NAME} in {plural(groups.height, 'range')} "
+                f"from {self._describe(df['source'][0])} "
                 f"→ [yellow]{dest.name}[/yellow]"
             )
             if extra := count_extra_fields(self._index_df, df):
@@ -1092,7 +1227,9 @@ class HerbieModel(ABC):
         if self.grib_source == "local":
             self._grib = None
         for name, item in self.SOURCES.items():
-            if self._grib is None and self._check(item.url):
+            if self._grib is None and (
+                self._known(item.url).exists or self._check(item.url)
+            ):
                 self._grib = (name, item.url)
         if self._grib is None:
             raise self._not_found("GRIB file", [s.url for s in self.SOURCES.values()])
@@ -1109,17 +1246,47 @@ class HerbieModel(ABC):
 
     # ── xarray ─────────────────────────────────────────────────────────────
 
+    @overload
+    def xarray(
+        self,
+        search: Search | None = ...,
+        *,
+        write_to: Path | str | bool | None = ...,
+        partition_by: None = ...,
+        engine: Literal["cfgrib", "gribberish"] = ...,
+        backend_kwargs: dict[str, Any] | None = ...,
+        remove_grib: bool = ...,
+        overwrite: bool = ...,
+        translate: bool = ...,
+        **download_kwargs: Any,
+    ) -> xr.Dataset | xr.DataTree: ...
+    @overload
+    def xarray(
+        self,
+        search: Search | None = ...,
+        *,
+        write_to: Path | str | bool | None = ...,
+        partition_by: str | Sequence[str],
+        engine: Literal["cfgrib", "gribberish"] = ...,
+        backend_kwargs: dict[str, Any] | None = ...,
+        remove_grib: bool = ...,
+        overwrite: bool = ...,
+        translate: bool = ...,
+        **download_kwargs: Any,
+    ) -> list[xr.Dataset | xr.DataTree]: ...
     def xarray(
         self,
         search: Search | None = None,
         *,
+        write_to: Path | str | bool | None = None,
+        partition_by: str | Sequence[str] | None = None,
         engine: Literal["cfgrib", "gribberish"] = "cfgrib",
         backend_kwargs: dict[str, Any] | None = None,
         remove_grib: bool = True,
         overwrite: bool = False,
         translate: bool = True,
         **download_kwargs: Any,
-    ) -> xr.Dataset | xr.DataTree:
+    ) -> xr.Dataset | xr.DataTree | list[xr.Dataset | xr.DataTree]:
         """
         Open the data with xarray, downloading it first if needed.
 
@@ -1127,6 +1294,11 @@ class HerbieModel(ABC):
         ----------
         search
             Same as for :meth:`inventory`.
+        write_to
+            Same as for :meth:`download`. The file is always kept.
+        partition_by
+            Same as for :meth:`download`. The result is a list, with one item
+            for each file.
         engine
             ``'cfgrib'`` returns a Dataset, or a DataTree if the fields do not
             fit in one. ``'gribberish'`` always returns a DataTree and needs
@@ -1154,6 +1326,27 @@ class HerbieModel(ABC):
         if isinstance(first, ZarrSource):
             return _xarray.open_zarr(first)
 
+        if write_to or partition_by is not None:
+            from herbie.v2._collection import HerbieCollection
+
+            if download_kwargs.pop("source", None) is not None:
+                raise ValueError(
+                    "Use priority= instead of source= with write_to= or partition_by=."
+                )
+            return HerbieCollection([self]).xarray(
+                search,
+                write_to=write_to,
+                partition_by=partition_by,
+                engine=engine,
+                backend_kwargs=backend_kwargs,
+                remove_grib=remove_grib,
+                errors="raise",
+                overwrite=overwrite,
+                translate=translate,
+                **{"verbose": self.verbose} | download_kwargs,
+            )
+
+        self._locate()
         local = self._subset_path(search)
         existed = local.is_file()
         if overwrite or not existed:
@@ -1185,9 +1378,12 @@ class HerbieModel(ABC):
         """Return a short description of the object."""
         params = "".join(f", {k}={v!r}" for k, v in self.params.items())
         source = f", source={self.grib_source!r}" if self.grib_source else ""
+        file = ""
+        if self.file_time not in (None, self.date):
+            file = f", file={clock(self.file_time, self.date)}"
         return (
-            f"{self.MODEL_NAME}({self.date:%Y-%m-%d %H:%M UTC}, "
-            f"F{self.step:02d}{params}{source})"
+            f"{self.MODEL_NAME}({clock(self.date)} UTC, "
+            f"F{self.step:02d}{params}{file}{source})"
         )
 
     def __rich__(self) -> Panel:

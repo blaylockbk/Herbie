@@ -2,37 +2,136 @@
 herbie.v2
 =========
 
-
-I recommend importing the Herbie Namespace or a specific model directly
-
+Import a model directly, or use the ``Herbie`` namespace:
 
 .. code-block:: python
 
-   from herbie.v2 import Herbie
+   from herbie.v2 import HRRR, Herbie
 
-   H = Herbie.HRRR('2025-01-01')
+   H = HRRR("2025-01-01")
+   H = Herbie.HRRR("2025-01-01")  # the same
 
-.. code-block:: python
-
-   from herbie.v2 import HRRR
-
-   H = HRRR('2025-01-01')
-
+All models have the same methods, which come from ``HerbieModel``. The options of
+each model are on its own page, and in the
+:doc:`list of supported models </v2/supported-models>`.
 
 .. toctree::
     :maxdepth: 2
 
 .. currentmodule:: herbie.v2
 
+Main classes
+------------
+
+.. autosummary::
+   :toctree: _autosummary
+   :template: autosummary/api.rst
+
+   HerbieModel
+   HerbieCollection
+
+Models
+------
+
+.. autosummary::
+   :toctree: _autosummary
+   :nosignatures:
+   :template: autosummary/model.rst
+
+   AIFS
+   AIGEFS
+   AIGFS
+   AQM
+   CCPA
+   CFS
+   CIP
+   CMCE
+   CORe
+   DAFS
+   Dust
+   ETSS
+   FENS
+   FENSWave
+   FourCastNetGFS
+   GALWEM
+   GDAS
+   GDASWave
+   GDPS
+   GEFS
+   GEFS_BC
+   GEFSReforecast
+   GEFSWaveReforecast
+   GFS
+   GFSWave
+   GLWU
+   GraphCastGFS
+   GTGN
+   HAFSA
+   HAFSB
+   HGEFS
+   HIRESW
+   HRDPS
+   HREF
+   HRRR
+   HRRRAK
+   HWRF
+   IFS
+   LAMP
+   MRMS
+   NAEFS
+   NAM
+   NAVGEM
+   NAVGEM_GODAE
+   NBM
+   NBMQMD
+   NDFD
+   NLDAS
+   NSST
+   NWPS
+   PETSS
+   RAP
+   RAPHistorical
+   RDPS
+   REFS
+   RRFS
+   RRFSFireWx
+   RTMA
+   RTMA_AK
+   RTMA_RU
+   RTOFS
+   SeaIce
+   Smoke
+   SPCPost
+   StageIV
+   STOFS2D
+   STOFS3D
+   URMA
+   UVI
+
+Errors
+------
+
 .. autosummary::
    :toctree: _autosummary
 
-   Herbie
-   _base
-   _config
-   _download
-   _inventory
-   _search_help
-   _sources
-   _xarray
-   fast
+   HerbieError
+   DataNotFoundError
+   SourceUnavailableError
+   DownloadError
+
+For writing templates
+---------------------
+
+See :doc:`/v2/add-a-model`.
+
+.. currentmodule:: herbie.v2.templates
+
+.. autosummary::
+   :toctree: _autosummary
+   :template: autosummary/api.rst
+
+   GribSource
+   EccodesGribSource
+   DirectorySource
+
+.. autofunction:: mirrors

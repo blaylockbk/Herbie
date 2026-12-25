@@ -8,7 +8,7 @@ import polars as pl
 import pytest
 
 from herbie.v2 import GFS, HRRR, IFS, DataNotFoundError
-from herbie.v2._search_map import PRESSURE_LEVEL, SURFACE, suggest
+from herbie.v2._search_map import PRESSURE_LEVEL, SURFACE, suggest, translate
 from tests.v2.test_inventory import load, model_with_index
 
 IFS_INDEX = "ifs_oper_0p25_f006.index"
@@ -114,6 +114,14 @@ def test_hints_name_the_levels_that_exist():
         hrrr.download("TMP:600 mb")
 
 
+def test_hints_leave_the_words_of_a_level_alone():
+    """The level is right here, so only the variable needs a hint."""
+    hrrr = load("hrrr_sfc_f06.idx")
+    assert suggest(hrrr, "TEMP:2 m above ground") == [
+        "TEMP is not in this file; similar: TMP"
+    ]
+
+
 def test_hints_translate_the_variable():
     """In an ECMWF file, a NOAA name is explained by its ECMWF fields."""
     (hint,) = suggest(load(IFS_INDEX), "TMP:640 mb")
@@ -121,17 +129,14 @@ def test_hints_translate_the_variable():
     assert "2t:sfc" in hint
 
 
-def test_bulk_requests_translate_too(fake, ecmwf_file):
-    """FastHerbie finds ECMWF fields by their NOAA name."""
-    from herbie.v2 import FastHerbie
-
-    model = type(fake.ecmwf())
-    fast = FastHerbie(
-        "2026-12-22 12:00", model=model, step=6, save_dir=fake.save_dir, verbose=False
+def test_several_files_translate_too(fake, ecmwf_file):
+    """A collection finds ECMWF fields by their NOAA name."""
+    H = type(fake.ecmwf())(
+        ["2026-12-22 12:00"], step=6, save_dir=fake.save_dir, verbose=False
     )
-    path = fast.download("TMP:(?:2 m|500 mb)|UGRD:10 m", verbose=False)
+    (path,) = H.download("TMP:(?:2 m|500 mb)|UGRD:10 m", verbose=False)
     assert path.read_bytes() == ecmwf_file
-    assert fast.inventory("TMP:2 m", translate=False, verbose=False).is_empty()
+    assert H.inventory("TMP:2 m", translate=False, verbose=False).is_empty()
 
 
 def test_the_table_uses_names_that_exist():
@@ -144,3 +149,20 @@ def test_the_table_uses_names_that_exist():
     known_missing = {"NSWRS", "NLWRS", "HTSGW", "PERPW", "MWSPER"}
     assert {v for p in SURFACE for v in p.variables} - noaa == known_missing
     assert set(PRESSURE_LEVEL) <= ecmwf
+
+
+def test_heights_that_ecmwf_has_no_name_for():
+    """``EDPARM:sfc`` would not tell which of the heights was found."""
+    levels = [f"{height} m above mean sea level" for height in (914, 10668)]
+    df = pl.DataFrame(
+        {
+            "param": "EDPARM",
+            "levtype": "sfc",
+            "variable": "EDPARM",
+            "level": levels,
+            "typeOfLevel": "heightAboveSea",
+        }
+    )
+    found = translate(df, "EDPARM:10668 m")
+    assert found.rows == [1]
+    assert found.names == ["EDPARM:10668 m above mean sea level"]

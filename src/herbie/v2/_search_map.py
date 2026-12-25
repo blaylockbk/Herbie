@@ -226,6 +226,8 @@ def translate(df: pl.DataFrame, pattern: str) -> Translation | None:
     """Find *pattern* in descriptions made in the other style, or return None."""
     if "param" in df.columns:
         described, own = _as_noaa(df), ["param", "levelist", "levtype"]
+        if "levelist" not in df.columns and "level" in df.columns:
+            own = ["param", "level"]  # An index that Herbie made.
     elif {"variable", "level"} <= set(df.columns) and "filename" not in df.columns:
         described, own = _as_ecmwf(df), ["variable", "level"]
     else:
@@ -269,6 +271,14 @@ def suggest(df: pl.DataFrame, pattern: str) -> list[str]:
     names = df[name].drop_nulls().unique(maintain_order=True).to_list()
     upper = {n.upper(): n for n in names}
     words = [w for w in re.findall(r"[A-Za-z0-9]+", pattern) if not w.isdigit()]
+    # Words of a level or a time, such as "above ground", are not misspelled names.
+    usual = {
+        word.upper()
+        for column in (level, "forecast_time")
+        if df.schema.get(column) == pl.String
+        for text in df[column].drop_nulls().unique()
+        for word in re.findall(r"[A-Za-z0-9]+", text)
+    }
 
     hints = []
     for word in dict.fromkeys(words):
@@ -282,6 +292,8 @@ def suggest(df: pl.DataFrame, pattern: str) -> list[str]:
                     more = " …" if len(shown) > 6 else ""
                     hint += f" at: {', '.join(shown[:6])}{more}"
             hints.append(hint)
+            continue
+        if word.upper() in usual:
             continue
         translation = translate(df, f":{word}:")
         if translation is not None:

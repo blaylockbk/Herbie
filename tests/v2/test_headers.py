@@ -10,8 +10,8 @@ from herbie.v2._inventory import (
     _eccodes_index,
     _read_eccodes,
     _step_text,
-    _threshold,
     read_remote_headers,
+    threshold,
 )
 from herbie.v2._sources import GribSource
 
@@ -177,7 +177,7 @@ def test_thresholds(kind, lower, upper, text):
     for name, (factor, value) in {"Lower": lower, "Upper": upper}.items():
         values[f"scaleFactorOf{name}Limit"] = missing if factor is None else str(factor)
         values[f"scaledValueOf{name}Limit"] = missing if value is None else str(value)
-    assert _threshold(values.get) == text
+    assert threshold(values.get) == text
 
 
 @pytest.mark.parametrize(

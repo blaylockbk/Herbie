@@ -6,9 +6,11 @@ temporary failures, respects per-server limits and signs Azure URLs.
 
 from __future__ import annotations
 
+import gzip
 import logging
 import random
 import time
+import zlib
 from collections.abc import Generator
 from contextlib import contextmanager
 from dataclasses import dataclass
@@ -20,7 +22,11 @@ import requests
 from requests.adapters import HTTPAdapter
 
 from herbie.v2 import _azure
-from herbie.v2._errors import DataNotFoundError, SourceUnavailableError
+from herbie.v2._errors import (
+    DataNotFoundError,
+    DownloadError,
+    SourceUnavailableError,
+)
 
 log = logging.getLogger(__name__)
 
@@ -122,6 +128,11 @@ def host_of(url: str) -> str:
 def is_remote(source: str) -> bool:
     """Return True for a web address, False for a local path."""
     return source.startswith(("http://", "https://"))
+
+
+def is_packed(source: str) -> bool:
+    """Return True for a file that is compressed with gzip."""
+    return is_remote(source) and source.endswith(".gz")
 
 
 def pause(attempt: int, response: requests.Response | None = None) -> None:
@@ -247,7 +258,9 @@ def check(url: str) -> Check:
 
 
 def _is_noaa(url: str) -> bool:
-    return host_of(url).endswith("ncep.noaa.gov")
+    host = host_of(url)
+    # The radar server uses 403 only for folders that it does not have.
+    return host.endswith("ncep.noaa.gov") and not host.startswith("mrms.")
 
 
 def _no_data_page(response: requests.Response) -> str:
@@ -278,15 +291,28 @@ def raise_for_status(response: requests.Response, url: str) -> None:
         raise SourceUnavailableError(f"{host_of(url)} answered HTTP {status} for {url}")
 
 
-def get_text(url: str) -> str:
-    """Download a small text file such as an index or a directory listing."""
+def get_bytes(url: str) -> bytes:
+    """Download a small file into memory."""
     problem = ""
     for attempt in range(ATTEMPTS):
         with open_url(url) as response:
             raise_for_status(response, url)
             try:
-                return response.content.decode("utf-8", errors="replace")
+                return response.content
             except RETRY_ERRORS as error:
                 problem = type(error).__name__
         pause(attempt)
     raise SourceUnavailableError(f"Connection lost ({problem}) while reading {url}")
+
+
+def get_text(url: str) -> str:
+    """Download a small text file such as an index or a directory listing."""
+    return get_bytes(url).decode("utf-8", errors="replace")
+
+
+def get_unpacked(url: str) -> bytes:
+    """Download a gzipped file into memory and unpack it."""
+    try:
+        return gzip.decompress(get_bytes(url))
+    except (EOFError, OSError, zlib.error) as error:
+        raise DownloadError(f"{url} is damaged: {error}") from None

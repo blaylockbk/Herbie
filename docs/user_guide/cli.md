@@ -27,7 +27,7 @@ The command uses the Herbie v2 API. Without the `[v2]` extra, the older command 
 | `download`  | Download a file or part of it                           |
 | `sources`   | Print every possible address as JSON                    |
 | `status`    | Check every source and show which has the file          |
-| `models`    | List the models, or the options of one model            |
+| `list`      | List the models, or the options of one model            |
 | `plot`      | Not available yet                                       |
 
 `herbie --help` and `herbie COMMAND --help` show all options.
@@ -66,7 +66,7 @@ herbie data -m hrrr -d 2023-03-15 -f 0 -p google
 
 Dates start with the year: `2023031512`, `2023-03-15`, `2023-03-15T12:00` or `"2023-03-15 12:00"`. Times are UTC.
 
-`herbie models` lists all models. `herbie models gefs` lists the options of one model, which you can use like any other option:
+`herbie list` shows all models. `herbie list gefs` shows the options of one model, which you can use like any other option:
 
 ```bash
 herbie download -m gefs -d 2023-03-15 -f 12 --member 5 --subset ":TMP:2 m"
@@ -74,6 +74,49 @@ herbie inventory -m rrfs --latest --product 2dfld --domain ak
 ```
 
 A few models are not in Herbie v2 yet. The command passes those on to the older tool and says so.
+
+### Ranges of lead times and dates
+
+`-f` and `-d` take lists. For a range, let your shell write the list:
+
+`````{tab-set}
+
+````{tab-item} Bash
+```bash
+# Every hour from 0 to 6, and every third hour from 0 to 18
+herbie data -m hrrr -d 2026-12-20 -f {0..6}
+herbie data -m hrrr -d 2026-12-20 -f {0..18..3}
+
+# Four days, and four runs of one day
+herbie data -m hrrr -d 2026-12-{20..23} -f 1
+herbie data -m hrrr -d 2026-12-20T{00..18..6}:00 -f 1
+
+# Days in two months
+herbie data -m hrrr -d 2026-11-{29..30} 2026-12-{01..02} -f 1
+```
+
+These also work in Zsh. The Bash that comes with macOS is too old for steps such as `{0..18..3}`; use `$(seq 0 3 18)` there.
+````
+
+````{tab-item} PowerShell
+```powershell
+# Every hour from 0 to 6, and every third hour from 0 to 18
+herbie data -m hrrr -d 2026-12-20 -f (0..6)
+herbie data -m hrrr -d 2026-12-20 -f (0..6 | % { $_ * 3 })
+
+# Four days, and four runs of one day
+herbie data -m hrrr -d (20..23 | % { "2026-12-$_" }) -f 1
+herbie data -m hrrr -d (0..3 | % { "2026-12-20T{0:00}:00" -f ($_ * 6) }) -f 1
+
+# Days in two months
+$days = 0..3 | % { (Get-Date 2026-11-29).AddDays($_).ToString("yyyy-MM-dd") }
+herbie data -m hrrr -d $days -f 1
+```
+````
+
+`````
+
+With several dates and lead times, you get every combination.
 
 ## Choosing fields
 
@@ -102,7 +145,13 @@ herbie download -m hrrr -d 2023-03-15 -f 0 1 2 3 --subset ":TMP:2 m" --combine t
 herbie download -m hrrr -d 2023-03-15 -f 0 1 2 3 --subset ":(TMP|RH):2 m" --partition-by variable
 ```
 
-Both stop with an error if one of the requested files is missing, so a combined file is always complete.
+Use both to choose the names. This makes `temperature__step-0.grib2`, `temperature__step-1.grib2` and so on:
+
+```bash
+herbie download -m hrrr -d 2023-03-15 -f 0 1 2 3 --subset ":TMP:2 m" --combine temperature.grib2 --partition-by step
+```
+
+Both stop with an error if one of the requested files is missing, so a combined file is always complete. `--combine` does not replace a file that already exists, unless you add `--overwrite`.
 
 ## Use in scripts
 

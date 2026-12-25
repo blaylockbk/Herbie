@@ -1,58 +1,71 @@
 Migration Guide
 ===============
 
-Herbie v2 introduces several architectural improvements and API changes.
-Most workflows remain similar, but a few key parameters and patterns have changed.
+Most code needs two changes: each model has its own class, and ``fxx`` is now
+``step``. Searches stay the same.
 
-This guide highlights the most common changes and how to update existing code.
+You do not have to change everything at once. ``from herbie import Herbie`` still
+gives you v1, and both versions can be used in one program.
 
-----
+First, install v2:
 
-Key API Changes
----------------
+.. code-block:: bash
+
+   pip install "herbie-data[v2,cfgrib]"
+
+At a Glance
+-----------
 
 .. list-table::
    :header-rows: 1
-   :widths: 30 35 35
+   :widths: 26 37 37
 
-   * - Change
+   * - What
      - v1
      - v2
-   * - Forecast lead time parameter
-     - ``fxx``
-     - ``step``
-   * - Default data directory
-     - ``~/data/`` or user specified
-     - ``~/herbie-data/``
-   * - DataFrame library
-     - Pandas
-     - Polars
-   * - Model access
-     - ``Herbie(model='hrrr')``
-     - ``Herbie.HRRR()``
-   * - Notebook display
-     - Plain text repr
-     - Rich HTML display
-   * - Inventory filtering
-     - Search string
-     - Search string *or* Polars expressions
-   * - Multi-hypercube datasets
-     - Flattened
-     - ``xarray.DataTree``
+   * - Model
+     - ``Herbie(date, model="hrrr")``
+     - ``HRRR(date)``
+   * - Lead time
+     - ``fxx=6``
+     - ``step=6``
+   * - Newest run
+     - ``HerbieLatest(model="hrrr")``
+     - ``HRRR.latest()``
+   * - Wait for a run
+     - ``HerbieWait(date, model="hrrr")``
+     - ``HRRR(date).wait()``
+   * - Does the file exist?
+     - Looked up when the object is made
+     - Looked up when you ask for data, or with ``H.resolve()``
+   * - Inventory
+     - pandas ``DataFrame``, column ``search_this``
+     - Polars ``DataFrame``, a column for each part
+   * - Fields that do not fit in one dataset
+     - A list of datasets
+     - One ``xarray.DataTree``
+   * - Many files
+     - ``FastHerbie(dates, model="hrrr", fxx=...)``
+     - ``HRRR(dates, step=[...])``
+   * - Save folder
+     - ``~/data``
+     - ``~/herbie-data``
+   * - Settings
+     - ``~/.config/herbie/config.toml``
+     - ``~/.config/herbie/herbie.toml``, and :doc:`others <configuration>`
+   * - Notebook view
+     - Text
+     - Status, contents, options and code to copy
 
-----
+Step by Step
+------------
 
-Common Workflows
-----------------
+Create an object
+~~~~~~~~~~~~~~~~
 
-Create a Herbie Object
-~~~~~~~~~~~~~~~~~~~~~~
-
-.. grid:: 2
+.. grid:: 1 1 2 2
 
    .. grid-item-card:: v1
-
-      Specify model with ``model=`` argument
 
       .. code-block:: python
 
@@ -61,12 +74,11 @@ Create a Herbie Object
          H = Herbie(
              "2025-01-01",
              model="hrrr",
-             fxx=12
+             product="prs",
+             fxx=12,
          )
 
    .. grid-item-card:: v2
-
-      Import and use a Herbie model class
 
       .. code-block:: python
 
@@ -74,242 +86,200 @@ Create a Herbie Object
 
          H = HRRR(
              "2025-01-01",
-             step=12
+             product="prs",
+             step=12,
          )
 
-      Or, use model class via the Herbie namespace. You can still use ``datetime`` to specify the desired date:
+``from herbie.v2 import Herbie`` gives you all models in one place. Write
+``Herbie.HRRR(...)``, not ``Herbie(..., model="hrrr")``.
 
-      .. code-block:: python
+Most classes have the name of the v1 model in capitals, such as ``GEFS`` and
+``RRFS``. These are different:
 
-         from herbie.v2 import Herbie
-         from datetime import datetime
+.. list-table::
+   :header-rows: 1
 
-         H = Herbie.HRRR(
-            datetime(2025, 1, 1),
-            step=12
-         )
+   * - v1
+     - v2
+   * - ``model="gfs_wave"``
+     - ``GFSWave``
+   * - ``model="rtma_hi"``, ``"urma_ak"``, ...
+     - ``RTMA`` or ``URMA`` with ``domain="hawaii"``, ``"alaska"``, ...
+   * - ``model="graphcast"``
+     - ``GraphCastGFS``
+   * - ``model="navgem_nomads"``
+     - ``NAVGEM``
+   * - ``model="ecmwf"`` or ``"ifs"``
+     - ``IFS``
+   * - ``model="rap_ncei"`` or ``"rap_historical"``
+     - ``RAPHistorical``
 
-----
+:doc:`Supported models <supported-models>` has all names.
 
-Forecast Lead Time
-------------------
+Find fields
+~~~~~~~~~~~
 
+Search strings are the same regular expressions as in v1:
 
-.. grid:: 2
+.. code-block:: python
+
+   H.inventory(":TMP:2 m above ground")
+
+The result is a Polars DataFrame. If your code uses the columns of the inventory,
+these are the new ones:
+
+.. list-table::
+   :header-rows: 1
+
+   * - v1
+     - v2
+   * - ``inv.search_this``
+     - ``variable``, ``level`` and ``forecast_time``
+   * - ``inv.query("variable == 'TMP'")``
+     - ``inv.filter(pl.col("variable") == "TMP")``
+   * - ``inv.iloc[0].level``
+     - ``inv["level"][0]``
+   * - ``inv.start_byte.sum()``
+     - ``inv["start_byte"].sum()``
+
+``inv.to_pandas()`` gives you a pandas DataFrame if you prefer that.
+
+New in v2: a search can also be a Polars expression, or a list of both kinds, and
+names of NOAA and ECMWF are translated. See :doc:`Finding fields <search>`.
+
+Download
+~~~~~~~~
+
+``H.download()`` works as before. Files are in other places, though: the folders
+under ``~/herbie-data`` are the same as on the server. Files that v1 downloaded
+stay where they are, but v2 does not find them.
+
+``H.download()`` always returns the path of the file.
+
+Open with xarray
+~~~~~~~~~~~~~~~~
+
+.. grid:: 1 1 2 2
 
    .. grid-item-card:: v1
 
       .. code-block:: python
 
-         H = Herbie(
-            "2025-01-01",
-            model="hrrr",
-            fxx=6
-         )
+         ds_list = H.xarray(":TMP:2 m|:UGRD:10 m")
+         wind = ds_list[1]
 
    .. grid-item-card:: v2
 
-      The ``fxx`` parameter has been renamed to ``step``.
+      .. code-block:: python
+
+         tree = H.xarray(":TMP:2 m|:UGRD:10 m")
+         wind = tree["heightAboveGround_10"].to_dataset()
+
+If everything fits in one dataset, you get a ``Dataset`` in both versions. See
+:doc:`Opening data with xarray <example_datatree>`.
+
+The accessor ``ds.herbie`` works for datasets of both versions.
+
+Check if a file exists
+~~~~~~~~~~~~~~~~~~~~~~
+
+.. grid:: 1 1 2 2
+
+   .. grid-item-card:: v1
 
       .. code-block:: python
 
-         H = HRRR(
-            "2025-01-01",
-            step=6
-         )
+         H = Herbie("2025-01-01", model="hrrr")
+         if H.grib:
+             H.download()
 
-      You can also use a ``timedelta``:
+   .. grid-item-card:: v2
 
       .. code-block:: python
 
-         from datetime import timedelta
+         H = HRRR("2025-01-01")
+         if H:
+             H.download()
+
+In v2, ``H.grib`` and ``H.idx`` are ``None`` until Herbie has looked for the file,
+so test the object itself. See :doc:`Where is my file? <example_status>`
+
+Many files
+~~~~~~~~~~
+
+.. grid:: 1 1 2 2
+
+   .. grid-item-card:: v1
+
+      .. code-block:: python
+
+         from herbie import FastHerbie
+
+         FH = FastHerbie(
+             ["2025-01-01", "2025-01-02"],
+             model="hrrr",
+             fxx=[0, 6],
+         )
+         files = FH.download(":TMP:2 m")
+
+   .. grid-item-card:: v2
+
+      .. code-block:: python
+
+         from herbie.v2 import HRRR
 
          H = HRRR(
-            "2025-01-01",
-            step=timedelta(hours=6)
+             ["2025-01-01", "2025-01-02"],
+             step=[0, 6],
          )
+         files = H.download(":TMP:2 m")
 
-----
+There is no ``FastHerbie`` in v2: a model class takes one value or several. Both
+versions make one file for each run and lead time. v2 can also join them into one:
 
-Inventory
+.. code-block:: python
+
+   file = H.download(":TMP:2 m", write_to="temperature.grib2")
+
+   # temperature__step-0.grib2 and temperature__step-6.grib2
+   files = H.download(":TMP:2 m", write_to="temperature.grib2", partition_by="step")
+
+See :doc:`Many files at once <many-files>`.
+
+Stricter Than v1
+----------------
+
+v2 stops with a clear message where v1 guessed or went on in silence:
+
+- **Unknown arguments** are an error. ``HRRR("2025-01-01", prodct="prs")`` suggests
+  ``product``.
+- **Dates as text must start with the year**, because ``"01/02/2025"`` means two
+  different days. ``"2025-01-02"`` and ``"2025010212"`` are fine.
+- **Time zones are converted** to UTC. Without one, a time is UTC.
+- **Lead times are whole hours.** Text such as ``"6h"`` or ``"1 day"`` works too.
+- **Files that are missing in a long period** are named in a warning, or stop the
+  program with ``errors="raise"``.
+- **A missing file raises an error** when you ask for its data:
+  ``DataNotFoundError`` if no server has it, and ``SourceUnavailableError`` if a
+  server did not answer.
+
+Other Values Than in v1
+-----------------------
+
+- Without ``step``, you get the first lead time of the product. For most models
+  that is 0; the NBM starts at 1.
+- The Canadian models have one row for each file, and the variable and the level
+  are the first two parts of its name, such as ``:TMP:AGL-2m:``.
+
+The Command Line
+----------------
+
+The ``herbie`` command uses v2 as soon as the ``[v2]`` extra is installed. All
+options of v1 still work, ``--fxx`` too. It now saves in ``~/herbie-data`` instead
+of ``~/data``. See :doc:`the page about the command </user_guide/cli>`.
+
+Not in v2
 ---------
 
-
-.. grid:: 2
-
-   .. grid-item-card:: v1
-
-      .. code-block:: python
-
-         H.inventory("TMP:2 m")
-
-      .. code-block:: python
-
-         H.inventory(r"TMP:/d+ mb")
-
-   .. grid-item-card:: v2
-
-      Inventories are now **Polars DataFrames**, which support fast expression-based filtering.
-
-      Same regex search strings work from v1, but you may also use Polars expressions to filter the inventory enabling more flexible filtering.
-
-      .. code-block:: python
-
-         inv = H.inventory()
-
-         inv.filter(
-             pl.col("variable") == "TMP"
-         )
-
-         inv.filter(
-             [
-               pl.col("variable") == "TMP",
-               pl.col("level").str.ends_with("mb"),
-             ]
-
-         )
-
-      The dataframe also includes the source path to the index file, which make the new FastHerbie features possible.
-
-----
-
-Download Fields
----------------
-
-.. grid:: 2
-
-   .. grid-item-card:: v1
-
-      .. code-block:: python
-
-         H.download("TMP:2 m")
-
-   .. grid-item-card:: v2
-
-      .. code-block:: python
-
-         H.download("TMP:2 m")
-
-      The basic workflow is unchanged, but...
-
-      - Downloads each subset group in **parallel threads**
-      - Displays **Rich progress bars**
-      - Preserves the **remote file path structure**
-
-----
-
-Load Data with xarray
----------------------
-
-.. grid:: 2
-
-   .. grid-item-card:: v1
-
-      .. code-block:: python
-
-         ds = H.xarray("TMP:2 m")
-
-   .. grid-item-card:: v2
-
-      .. code-block:: python
-
-         ds = H.xarray("TMP:2 m")
-
-      If multiple hypercubes are present, v2 returns an **xarray DataTree** rather than flattening them.
-
-----
-
-Checking Data Availability
---------------------------
-
-.. grid:: 2
-
-   .. grid-item-card:: v1
-
-      Source checking was mostly implicit. File existence was checked when the Herbie object was created.
-
-   .. grid-item-card:: v2
-
-      Herbie only checks for file existence when you ask to retrieve data (i.e., using the inventory, download, or xarray methods). You may also explicitly resolve sources to inspect them yourself:
-
-      .. code-block:: python
-
-         # Default resolution
-         # Look for first available file
-         H.resolve()
-
-         # Check existence at a specific source
-         H.resolve("google")
-
-         # Check all sources
-         H.resolve("all")
-
-----
-
-FastHerbie Changes
-------------------
-
-
-
-.. grid:: 2
-
-   .. grid-item-card:: v1
-
-      Focused primarily on downloading many files quickly.
-
-   .. grid-item-card:: v2
-
-      ``FastHerbie`` has been completely redesigned.
-
-      Now enables **building custom GRIB files from multiple model runs**.
-
-      Example use cases:
-
-      - Combine all ``TMP:2 m`` forecasts for a day
-      - Combine all ``GRD:10 m`` forecasts initialized at one cycle
-
-      This allows users to generate **custom GRIB datasets tailored to
-      their workflow**.
-
-----
-
-Configuration
--------------
-
-Herbie v2 introduces a **configuration file** that lets you set preferences
-without modifying Python code:
-
-- Default data directory
-- Preferred sources
-- Authentication settings
-
-----
-
-Notebook Experience
--------------------
-
-When displayed in a Jupyter notebook, a Herbie object now shows a
-**rich HTML summary** that includes:
-
-- Model configuration
-- Forecast step
-- Available sources
-- Data availability
-
-This makes exploratory analysis much easier.
-
-----
-
-Summary
--------
-
-Most workflows require **minimal code changes**, but the following updates
-are recommended:
-
-1. Replace ``fxx`` with ``step``
-2. Import models from ``herbie.v2``
-3. Update inventory workflows to use **Polars expressions**
-4. Be aware that multi-hypercube datasets now return **DataTree objects**
-
-These changes provide faster performance, improved data handling, better
-extensibility, and a more modern Python API.
+These models are only in v1 for now: GEPS and REPS of Canada. The ``herbie``
+command passes them on to v1 by itself.

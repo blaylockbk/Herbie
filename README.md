@@ -78,6 +78,17 @@ uv add herbie-data
 
 *Note: optional features require manual installation of wgrib2*
 
+**Herbie v2 (preview)** is an extra of the same package: `pip install "herbie-data[v2,cfgrib]"`. It has 69 models and observation products, each with its own class, and faster downloads:
+
+```python
+from herbie.v2 import HRRR
+
+H = HRRR("2026-12-20 12:00", step=6)
+ds = H.xarray(":TMP:2 m above ground")
+```
+
+See [Getting started with v2](https://herbie.readthedocs.io/en/latest/v2/getting-started.html). The examples below use the stable v1 API.
+
 ### Simple Example
 
 ```python

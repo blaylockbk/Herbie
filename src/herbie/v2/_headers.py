@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import logging
 import re
+import zlib
 from collections.abc import Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor
 from itertools import pairwise
@@ -33,6 +34,8 @@ and may hold many fields. NOMADS allows only two requests per second.
 """
 MAX_PARTS, _PART = 8, 16_000_000
 """Large files are read in up to 8 parts at once, each of at least 16 MB."""
+_PACKED = 16_384
+"""Bytes of a gzipped file to read at a time."""
 _GAP = 512
 """Most bytes between two messages."""
 
@@ -74,11 +77,58 @@ class _RemoteFile:
         return self._data[first : first + length]
 
 
+class _PackedFile:
+    """Read the beginning of a gzipped file, without getting the rest."""
+
+    def __init__(self, url: str) -> None:
+        self.url = url
+        self._unpacker = zlib.decompressobj(31)
+        self._data = b""
+        self._next = 0
+
+    def read(self, offset: int, length: int) -> bytes:
+        """Return *length* bytes of the unpacked file, or fewer at its end."""
+        while len(self._data) < offset + length and not self._unpacker.eof:
+            last = self._next + _PACKED - 1
+            with _http.open_url(self.url, byte_range=(self._next, last)) as response:
+                if response.status_code == 416:
+                    break
+                _http.raise_for_status(response, self.url)
+                if response.status_code != 206:
+                    raise SourceUnavailableError(
+                        f"{_http.host_of(self.url)} cannot send parts of a file."
+                    )
+                packed = response.content
+            self._next += len(packed)
+            try:
+                self._data += self._unpacker.decompress(packed)
+            except zlib.error as error:
+                raise ValueError(f"Damaged file: {error}.") from None
+        return self._data[offset : offset + length]
+
+
+def _read_packed(url: str) -> list[Header]:
+    """
+    Return the field in a gzipped file.
+
+    Only the first message is read, because what follows it cannot be reached
+    without unpacking everything. All gzipped files known have just one.
+    """
+    file = _PackedFile(url)
+    head = file.read(0, 16)
+    if len(head) < 16 or head[:4] != b"GRIB" or head[7] != 2:
+        raise DataNotFoundError("It is not a GRIB2 file.")
+    length = _number(head[8:16])
+    return [(0, length, field) for field in _fields(file, 0, length)]
+
+
 def _number(data: bytes) -> int:
     return int.from_bytes(data, "big")
 
 
-def _fields(file: _RemoteFile, start: int, length: int) -> Iterator[bytes]:
+def _fields(
+    file: _RemoteFile | _PackedFile, start: int, length: int
+) -> Iterator[bytes]:
     """
     Yield each field of a message as a small message of its own.
 
@@ -210,6 +260,8 @@ def read_headers(
     DataNotFoundError
         The file cannot be read this way: too many messages, or not GRIB2.
     """
+    if _http.is_packed(url):
+        return _read_packed(url)
     total = _Progress(url, size, progress)
     parts = 1 if _http.is_slow(url) else min(MAX_PARTS, size // _PART + 1)
     edges = [size * i // parts for i in range(parts + 1)]

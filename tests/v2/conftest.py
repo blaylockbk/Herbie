@@ -13,9 +13,11 @@ import threading
 from collections import Counter
 from collections.abc import Iterator
 from dataclasses import dataclass, field
+from html import escape
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import ClassVar
+from urllib.parse import parse_qsl
 
 import pytest
 
@@ -55,6 +57,22 @@ class FakeServer:
     requests: list[tuple[str, str, str | None]] = field(default_factory=list)
     url: str = ""
 
+    def list_files(self, folder: str, query: str) -> bytes | None:
+        """List a folder as a web page, or everything below it as Amazon S3 does."""
+        names = sorted(p.removeprefix(folder) for p in self.files if folder in p)
+        ask = dict(parse_qsl(query))
+        if "list-type" in ask:
+            keys = [
+                f"<Key>{escape(name)}</Key><Size>{len(self.files[folder + name])}</Size>"
+                for name in names
+                if name.startswith(ask["prefix"]) and name > ask.get("start-after", "")
+            ]
+            return "".join(keys[: int(ask["max-keys"])]).encode()
+        links = [
+            f'<a href="{escape(n)}">{escape(n)}</a>' for n in names if "/" not in n
+        ]
+        return "".join(links).encode() if links else None
+
     def count(self, method: str) -> Counter[str]:
         """Count requests per path for one HTTP method."""
         return Counter(path for m, path, _ in self.requests if m == method)
@@ -92,6 +110,8 @@ def server() -> Iterator[FakeServer]:
                 self._send(int(fault), b"", head=head)
                 return
             body = state.files.get(path)
+            if body is None and path.endswith("/"):
+                body = state.list_files(path, self.path.partition("?")[2])
             if body is None:
                 self._send(404, b"", head=head)
                 return
@@ -122,7 +142,7 @@ def server() -> Iterator[FakeServer]:
 
     httpd = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
     httpd.daemon_threads = True
-    thread = threading.Thread(target=httpd.serve_forever, daemon=True)
+    thread = threading.Thread(target=httpd.serve_forever, args=(0.02,), daemon=True)
     thread.start()
     state.url = f"http://127.0.0.1:{httpd.server_port}"
     yield state

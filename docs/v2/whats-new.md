@@ -8,37 +8,102 @@ The v2 API was introduced with Herbie 2026.6.0, and is imported as follows
 from herbie.v2 import Herbie
 ```
 
+New here? Begin with [Getting started](getting-started.ipynb). If you know v1, the [migration guide](migration-guide.rst) shows what to change.
+
 Herbie v2 introduces:
 
 - faster inventory processing with **Polars**
 - improved CLI and terminal output via **Rich**
 - a redesigned **model template system**
-- new **FastHerbie custom GRIB building**
+- **many files at once** from the same class, as separate files or joined into one
 - better **parallel downloads**
 - improved **Jupyter notebook display**
 - support for **Zarr model sources**
 - more flexible **inventory filtering**
+- templates for **69 models and observation products**, from HRRR to radar mosaics (MRMS), checked against the real servers every night
 
+## Performance
 
-# Major Changes
+### Downloads
 
-## New Dependencies
+The same fields, from the same server (HRRR on AWS), with v1 and v2:
 
-Herbie v2 uses additional core dependencies:
+```{image} ../_static/benchmarks/downloads-light.svg
+:class: only-light
+:alt: Bar chart of the download times of v1 and v2; the numbers are in the table below
+```
+
+```{image} ../_static/benchmarks/downloads-dark.svg
+:class: only-dark
+:alt: Bar chart of the download times of v1 and v2; the numbers are in the table below
+```
+
+| Task | Size | v1 | v2 | Speed-up |
+|---|--:|--:|--:|--:|
+| One field: 2 m temperature | 1 MB | 1.7 s | 0.95 s | 1.8× |
+| 117 fields: temperature and wind on all pressure levels | 69 MB | 70 s | 12 s | 6.1× |
+| A whole file: HRRR surface fields | 140 MB | 45 s | 33 s | 1.4× |
+| A day: 2 m temperature of 24 runs | 30 MB | 9.1 s | 5.0 s | 1.8× |
+| The index files of 24 runs, as one table | small text files | 8.1 s | 0.48 s | 16.9× |
+
+v2 gains most when there are many pieces to fetch: it asks for several at a time over connections that stay open, while v1 fetches the parts of a file one after the other. For a whole file the internet connection sets the limit, so the gain is smaller. Your numbers will differ.
+
+### Import time
+
+```{image} ../_static/benchmarks/import-light.svg
+:class: only-light
+:alt: Bar chart of import times: v1 0.68 s, v2 0.37 s
+```
+
+```{image} ../_static/benchmarks/import-dark.svg
+:class: only-dark
+:alt: Bar chart of import times: v1 0.68 s, v2 0.37 s
+```
+
+`from herbie.v2 import HRRR` takes 0.37 s, about half as long as `from herbie import Herbie` in v1 (0.68 s). Most of it is Polars. pandas, xarray and cfgrib are only loaded when you use them, for example with `H.xarray()`.
+
+The v1 API is now loaded when it is first used, so `import herbie` alone is quick too. The `ds.herbie` accessor is there as soon as xarray is imported.
+
+### How this was measured
+
+On 2026-12-24, with Python 3.13.18 on Windows and a home internet connection. Each measurement ran in a new Python process with an empty download folder, v1 and v2 took turns, and both had to return the same number of GRIB messages. Shown are the medians of 3 (117 fields, whole file), 9 (other downloads) and 10 (imports) repeats. To measure on your own computer, get the source code and run:
+
+```bash
+uv run python scripts/benchmark_v1_v2.py
+```
+
+## Supported Models
+
+Herbie v2 has a class for each of these 69 models and products. `herbie list` shows them in a terminal, and `herbie list gefs` shows every option of one model.
+
+*Runs* are the dates that can be downloaded. NOMADS and the MSC Datamart delete files after a few days; the cloud archives keep them.
+
+```{include} model_table.inc
+```
+
+## Major Changes
+
+### New Dependencies
+
+Herbie v2 needs two more packages:
 
 - **Polars** — used instead of Pandas for inventory tables and data manipulation.
   Polars provides better performance and a cleaner expression-based API.
 
 - **Rich** — used to provide improved terminal output, including formatted tables and progress bars.
 
-Polars and Rich are included in a standard installation. The Zarr stack
-remains an optional feature; install it with `pip install herbie-data[zarr]`.
-The optional gribberish xarray engine can be installed with
-`pip install "herbie-data[gribberish]"` (Python 3.12+).
+They are not part of a plain `pip install herbie-data`, which keeps the v1 API and its dependencies as they were. Choose what you need:
 
----
+| Install | Adds |
+|---|---|
+| `pip install "herbie-data[v2]"` | the v2 API and the new command line |
+| `pip install "herbie-data[v2,cfgrib]"` | xarray with cfgrib |
+| `pip install "herbie-data[v2,gribberish]"` | xarray with gribberish (Python 3.12+) |
+| `pip install "herbie-data[v2,zarr]"` | Zarr stores |
 
-## New Default Data Directory
+`herbie show-versions` in a terminal, or `herbie.show_versions()` in Python, lists every package with its version, grouped by these extras, and the command that installs what is missing. Please include it when you report a problem.
+
+### New Default Data Directory
 
 The default download directory has changed to:
 
@@ -48,13 +113,11 @@ The default download directory has changed to:
 
 Downloaded files now preserve the **original directory structure of the data source**, which makes it easier to mirror remote archives locally and pre-populate the cache using tools like `rclone`.
 
----
-
-## New Import Structure
+### New Import Structure
 
 Herbie is now a **namespace containing model-specific classes**.
 
-### Example
+**Example**
 
 ```python
 from herbie.v2 import Herbie
@@ -72,11 +135,9 @@ H = HRRR('2025-01-01')
 
 This architecture simplifies the addition of new model templates, and enables model-specific docstrings in your IDE.
 
----
+## Configuration
 
-# Configuration
-
-## Herbie Config File
+### Herbie Config File
 
 Herbie now supports a **configuration file** for controlling settings such as:
 
@@ -84,22 +145,30 @@ Herbie now supports a **configuration file** for controlling settings such as:
 - preferred data sources
 - other runtime options
 
-This allows users to customize Herbie behavior without modifying code.
+Write them in `herbie.toml` in the folder you work in, in `~/.config/herbie/herbie.toml` for all your work, or under `[tool.herbie]` in `pyproject.toml`. A section named after a model holds defaults for that model:
 
-Config files are written to `herbie.toml` file in your active directory, or maybe included in the `pyproject.toml` file
+```toml
+save_dir = "~/weather"
+priority = ["aws", "google"]
 
----
+[gfs]
+product = "pgrb2.0p50"
+step = 12
+```
 
-# Forecast Lead Time (`step`)
+Arguments given in code always win. See [Configuration](configuration.md).
+
+## Forecast Lead Time (`step`)
 
 The `fxx` parameter has been renamed to **`step`**.
 
-`step` represents the forecast lead time and may be specified as either:
+`step` represents the forecast lead time and may be specified as:
 
-- an integer number of hours
+- a whole number of hours
+- text, such as `"6h"` or `"1 day"`
 - a `timedelta` object
 
-### Example
+**Example**
 
 ```python
 from herbie.v2 import Herbie
@@ -110,52 +179,45 @@ H = Herbie.HRRR('2025-01-01', step=12)
 H = Herbie.HRRR(datetime(2025, 1, 1), step=timedelta(hours=12))
 ```
 
----
+## Jupyter Notebook Display
 
-# Jupyter Notebook Display
+In a notebook, a Herbie object shows what you would want to know about it:
 
-Herbie objects now provide a **rich HTML representation** when displayed in Jupyter notebooks.
+- the run, the lead time and the valid time
+- whether the file is available, and from which source
+- the contents of the file, once they have been read
+- all options of the model, with their values and meaning
+- code to copy for the next step
 
-The display summarizes:
-
-- selected model parameters
-- forecast time
-- available data sources
-- file status
-
-This makes interactive exploration significantly easier.
-
----
-
-# Model Template System
+## Model Template System
 
 Model templates have been redesigned.
 
-Templates are now implemented as subclasses of a base class:
+Each model is now a class of its own, a subclass of `HerbieModel`. Your editor therefore suggests the products and options of that model, and unknown options are an error that names the right ones.
 
-```
-HerbieModel
-```
+[Adding a model](add-a-model.md) takes one short class, and a plugin can add models to Herbie from another package.
 
-This simplifies:
-
-- adding support for new models
-- maintaining model metadata
-- extending model-specific behavior
-
----
-
-# Inventory Improvements
+## Inventory Improvements
 
 Inventory tables are now powered by **Polars DataFrames**.
 
-### Benefits
+**Benefits**
 
 - faster performance
 - expression-based filtering
 - easier data manipulation
 
-Users can now filter inventory records using **Polars expressions across any column**, rather than being limited to searching a single field.
+A search can be a search string, as in v1, a **Polars expression** on any column, or a list of both:
+
+```python
+import polars as pl
+
+H.inventory(":TMP:2 m")
+H.inventory(pl.col("variable") == "TMP")
+H.inventory(["TMP|RH", pl.col("level").str.ends_with("mb")])
+```
+
+NOAA and ECMWF have different names for the same field. If a search string finds nothing, Herbie **translates** it and says so: `:TMP:2 m above ground` finds `2t` in IFS files. See [Finding fields](search.ipynb).
 
 Additionally, inventory records now include:
 
@@ -164,25 +226,21 @@ Additionally, inventory records now include:
 
 This enables downloading fields from multiple GRIB files and combining them into custom datasets.
 
----
+## Download Improvements
 
-# Download Improvements
+### Parallel Subset Downloads
 
-## Parallel Subset Downloads
+Subset downloads now run in **parallel threads**. Fields that are next to each other in the file are fetched together.
 
-Subset downloads now run in **parallel threads**, with one thread per subset group.
+### Safer Downloads
 
-This can significantly improve download performance when retrieving many fields.
+A file gets its final name only when it is complete, so an interrupted download is never taken for a finished one. Short network problems are tried again, and a server that does not answer is no longer reported as a missing file.
 
----
-
-## Rich Progress Bars
+### Rich Progress Bars
 
 Downloads now include **Rich-powered progress bars**, providing clear feedback during large downloads.
 
----
-
-## Source-Preserving File Paths
+### Source-Preserving File Paths
 
 Downloaded files now preserve their **original remote paths** within `~/herbie-data/`.
 
@@ -192,17 +250,24 @@ This allows users to:
 - use external tools like `rclone`
 - easily reuse cached datasets
 
----
-
-# xarray Integration
+## xarray Integration
 
 When loading GRIB data with multiple hypercubes, Herbie now returns an **xarray DataTree**.
 
-This provides a structured representation of complex GRIB files containing multiple variables or grids.
+Each group of the tree has the fields that fit together. See [Opening data with xarray](example_datatree.ipynb).
 
----
+cfgrib skips fields that it cannot tell apart, and calls variables `unknown` that ecCodes has no name for. Herbie keeps these fields and gives them names:
 
-# See What Is in a File
+- percentiles become a dimension: `t2m_percentile`
+- probabilities have their threshold in the name: `t2m_prob_gt_300`
+- the mean and the spread of an ensemble are two variables: `t2m` and `t2m_spread`
+- other fields have the abbreviation of NCEP, such as `COLMD`
+
+If fields still cannot be told apart, a warning says how many are missing.
+
+You can choose the reader with `H.xarray(..., engine="gribberish")`. The map projection is attached to the data as `ds.herbie.crs`, now for Mercator and rotated grids too.
+
+## See What Is in a File
 
 `H.contents()` lists the variables in a file with readable names, units, levels and sizes. It only reads the small index file, so it takes a second even when the data is large.
 
@@ -212,19 +277,17 @@ H.contents(":500 mb:")     # a search string
 H.contents().to_polars()   # as a DataFrame
 ```
 
-In a notebook, `H` by itself shows the run, where it is available, its contents once they have been read, the model's options, and code to copy for the next step. Displaying an object never uses the network. `FastHerbie` objects have the same view, with a table of the runs and lead times that were found.
+In a notebook, `H` by itself shows the run, where it is available, its contents once they have been read, the model's options, and code to copy for the next step. Displaying an object never uses the network. An object for [many files](many-files.ipynb) has the same view, with a table of the runs and lead times that were found.
 
----
+## Where Is My File?
 
-# Source Status Checking
-
-Herbie now includes tools for checking data availability across sources.
-
-The notebook view of an object also has every option of the model, with its value, all the values it can have, and what they mean. In a terminal, `H.status()` and `herbie models rrfs` show the same.
+Herbie looks for a file when you ask for data, not when you make the object. You can also ask where it is. See [Where is my file?](example_status.ipynb)
 
 Some files, such as those of NAVGEM and STOFS, are published without an index. Herbie then reads only the start of each field in the remote file, which takes a few seconds, so `H.contents()`, searches and subset downloads work for them as well.
 
-## Display Source Status
+ECMWF data on Azure needs a temporary token. Herbie gets it for you. See [Data sources](sources.md).
+
+### Display Source Status
 
 ```python
 H.status()
@@ -236,9 +299,7 @@ This shows:
 - which sources have been checked
 - whether files exist
 
----
-
-## Resolve Data Sources
+### Resolve Data Sources
 
 You can manually check which source contains the data.
 
@@ -253,38 +314,55 @@ H.resolve('google')
 H.resolve('all')
 ```
 
----
+## Many Files at Once (Major New Feature)
 
-# FastHerbie (Major New Feature)
+`FastHerbie` is gone. Give the model class several dates, lead times, members or other options instead, and use the result like any other Herbie object.
 
-`FastHerbie` has been completely redesigned.
-
-It now enables **building custom GRIB files** by combining fields from many model files.
-
-### How it works
-
-1. Inventory tables from multiple files are concatenated
-2. Downloads occur in parallel
-3. Selected fields are merged into a new GRIB file
-
-### Example Use Cases
-
-- Retrieve **all 6-hour TMP:2 m forecasts for a day** into one file
-- Retrieve **all GRD:10 m forecasts initialized at a single time**
-
-This provides a powerful way to generate tailored datasets without manually managing GRIB files.
-
----
-
-# Zarr Support
-
-Infrastructure has been added to support **Zarr-based model data sources**.
-
-Example:
+It also enables **building custom GRIB files** by combining fields from many model files.
 
 ```python
-Herbie.HRRR.from_zarr('dynamical', 'analysis')
+from herbie.v2 import HRRR
+
+H = HRRR(["2025-01-01", "2025-01-02"], step=[0, 6, 12])
+
+H.download(":TMP:2 m")                              # 6 files
+H.download(":TMP:2 m", write_to="t2m.grib2")        # everything in one file
+H.download(":TMP:2 m", write_to="t2m.grib2", partition_by="step")
+# one file for each lead time: t2m__step-0.grib2, t2m__step-6.grib2, ...
+H.xarray(":TMP:2 m")                                # one dataset
 ```
 
-This enables future support for cloud-native model datasets.
+**How it works**
 
+1. The inventories of all files become one table
+2. The fields you choose are downloaded in parallel
+3. They are written to a file for each original, or to one new GRIB file
+
+See [Many files at once](many-files.ipynb).
+
+## Zarr Support
+
+Some models are also available as Zarr stores, which hold many runs in one dataset:
+
+```python
+ds = HRRR.from_zarr("dynamical", "analysis")
+```
+
+See [Zarr stores](example_zarr.ipynb).
+
+## The Newest Run
+
+`HRRR.latest()` finds the newest run that is available, and `H.wait()` waits until a file is published.
+
+## Command Line
+
+The `herbie` command uses v2 when the `[v2]` extra is installed. All v1 options still work. New are `herbie status`, `herbie list` and `herbie show-versions`, filters on columns, and joining many files into one. See [the page about the command](../user_guide/cli.md).
+
+## Behavior That Changed
+
+- Unknown arguments are an error, with a suggestion.
+- Dates as text start with the year, and times with a time zone are converted to UTC.
+- Without `step`, you get the first lead time of the product, which is not 0 for every model.
+- Files are saved in `~/herbie-data`, so v2 does not see files that v1 downloaded.
+
+The [migration guide](migration-guide.rst) has the details.

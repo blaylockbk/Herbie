@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import errno
 import json
 import os
 import subprocess
@@ -128,9 +129,21 @@ def test_combine_and_partition(command, three_files, tmp_path):
     code, out, _ = command("download", *many, "--combine", str(target))
     assert (code, out.strip()) == (0, str(target))
     assert target.read_bytes().count(b"GRIB") == 9
+    # Nothing tells which search the file was made with.
+    code, out, err = command("download", *many, "--combine", str(target))
+    assert (code, out) == (2, "")
+    assert "--overwrite" in err
+    assert command("download", *many, "--combine", str(target), "--overwrite")[0] == 0
     code, out, _ = command("download", *many, "--partition-by", "variable")
     assert code == 0
     assert len(out.splitlines()) == 2
+    named = [*many, "--combine", str(tmp_path / "t.grib2"), "--partition-by", "step"]
+    code, out, _ = command("download", *named)
+    assert code == 0
+    assert [line[-15:] for line in out.splitlines()] == [
+        f"t__step-{step}.grib2"[-15:] for step in (0, 3, 6)
+    ]
+    assert command("download", *named)[0] == 2
 
 
 def test_combine_refuses_an_incomplete_result(command, three_files, tmp_path):
@@ -152,14 +165,41 @@ def test_sources_is_json(command):
     assert list(json.loads(out)) == ["main", "backup"]
 
 
-def test_status_and_models(command, ncep_file):
+@pytest.mark.parametrize("args", [["list"], ["show-versions"], ["--help"]])
+def test_output_that_nobody_reads(args):
+    """``herbie list | head`` ends quietly when ``head`` has seen enough."""
+    process = subprocess.Popen(
+        [sys.executable, "-m", "_herbie_cli", *args],
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+    )
+    assert process.stdout and process.stderr
+    process.stdout.close()
+    errors = process.stderr.read()
+    process.stderr.close()
+    assert (process.wait(), errors) == (0, "")
+
+
+def test_other_errors_are_not_hidden(monkeypatch):
+    """Windows also reports a bad file name as "Invalid argument"."""
+
+    def fail():
+        raise OSError(errno.EINVAL, "Invalid argument", "bad?.grib2")
+
+    monkeypatch.setattr(_herbie_cli, "_run", fail)
+    with pytest.raises(OSError, match="bad"):
+        _herbie_cli.main()
+
+
+def test_status_and_list(command, ncep_file):
     """Both are meant for reading, and are on stdout."""
     code, out, _ = command("status", *RUN)
     assert code == 0
     assert "backup" in out
-    assert "HRRR" in command("models")[1]
-    assert "spread" in command("models", "gefs")[1]
-    assert command("models", "nothing")[0] == 2
+    assert "HRRR" in command("list")[1]
+    assert "spread" in command("list", "gefs")[1]
+    assert command("list", "nothing")[0] == 2
 
 
 def test_model_options_and_old_names():
@@ -213,10 +253,12 @@ def test_show_versions(monkeypatch, capsys, spelling, v2):
     assert "---- OPTIONAL [v2]" in capsys.readouterr().out
 
 
-def test_notices_from_the_package_stay_out_of_the_output(tmp_path):
-    """The boxes that v1 prints when it is imported do not break a pipe."""
+@pytest.mark.parametrize("model", ["hrrr", "nonsense"])
+def test_notices_from_the_package_stay_out_of_the_output(tmp_path, model):
+    """The boxes that v1 prints do not break a pipe, and v2 does not print them."""
+    command = ["sources", "-d", "2026-12-22", "-m", model]
     result = subprocess.run(
-        [sys.executable, "-m", "_herbie_cli", "sources", "-d", "2026-12-22"],
+        [sys.executable, "-m", "_herbie_cli", *command],
         capture_output=True,
         encoding="utf-8",
         env=os.environ
@@ -225,7 +267,11 @@ def test_notices_from_the_package_stay_out_of_the_output(tmp_path):
             "HERBIE_SAVE_DIR": str(tmp_path),
             "PYTHONIOENCODING": "utf-8",
         },
-        check=True,
+        check=False,
     )
-    assert "aws" in json.loads(result.stdout)
-    assert "HERBIE_SAVE_DIR" in result.stderr
+    if model == "hrrr":
+        assert "aws" in json.loads(result.stdout)
+        assert result.stderr == ""
+    else:  # It looks if v1 has this model.
+        assert result.stdout == ""
+        assert "HERBIE_SAVE_DIR" in result.stderr

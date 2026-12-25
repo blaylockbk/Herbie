@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import ast
-import importlib
+import importlib.util
 import inspect
 import pkgutil
 import subprocess
@@ -160,3 +160,12 @@ def test_reference_links_still_exist():
     with ThreadPoolExecutor(10) as pool:
         codes = dict(zip(links, pool.map(status, links), strict=True))
     assert not [url for url, code in codes.items() if code in (404, 410)]
+
+
+def test_the_model_table_in_the_docs_is_current():
+    """``scripts/update_model_table.py`` was run after the last change."""
+    script = Path(__file__).parents[2] / "scripts" / "update_model_table.py"
+    spec = importlib.util.spec_from_file_location("update_model_table", script)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    assert module.FILE.read_text(encoding="utf-8") == module.table()

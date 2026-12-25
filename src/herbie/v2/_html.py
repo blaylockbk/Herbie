@@ -15,6 +15,7 @@ from typing import TYPE_CHECKING
 
 from herbie.v2._contents import format_size, plural
 from herbie.v2._display import (
+    LOOKED_UP,
     SYMBOLS,
     WORDS,
     CollectionView,
@@ -27,8 +28,8 @@ from herbie.v2._display import (
 
 if TYPE_CHECKING:
     from herbie.v2._base import HerbieModel
+    from herbie.v2._collection import HerbieCollection
     from herbie.v2._contents import Contents
-    from herbie.v2.fast import FastHerbie
 
 _LINE = "rgba(128,128,128,.35)"
 _CSS = f"""
@@ -209,7 +210,7 @@ def _sources(item: ModelView) -> str:
                 f"<b>{name}</b> (in use)" if source.active else name,
                 escape(WORDS[source.state]),
                 format_size(source.size),
-                _link(source.kind, source.url),
+                _link(source.kind, source.url) if source.url else LOOKED_UP,
                 " ".join(indexes) or "none",
             ]
         )
@@ -303,24 +304,23 @@ def _grid(item: CollectionView) -> str:
     )
 
 
-def collection_html(collection: FastHerbie) -> str:
-    """Return the notebook view of a FastHerbie object."""
+def collection_html(collection: HerbieCollection) -> str:
+    """Return the notebook view of several files."""
     item = collection_view(collection)
     states = [state for state, _ in item.counts]
     # Some files missing is a warning; only all of them missing is a failure.
     state: State = states[0] if len(states) == 1 else "unsure"
-    label = f" · label <b>{escape(item.label)}</b>" if item.label else ""
     return _page(
         _tag(
             "p",
-            f"<b>FastHerbie {escape(item.name)}</b> "
+            f"<b>{escape(item.name)}, {plural(len(item.files), 'file')}</b> "
             f'<span class="hb-soft">{escape(item.description)}</span>',
             "hb-title",
         ),
         _tag(
             "p",
             f"Runs <b>{escape(item.run_text)}</b> · "
-            f"lead times <b>{escape(item.step_text)}</b>{label}",
+            f"lead times <b>{escape(item.step_text)}</b>",
         ),
         _status(state, item.status),
         _tag("p", escape(item.selection)) if item.selection else "",

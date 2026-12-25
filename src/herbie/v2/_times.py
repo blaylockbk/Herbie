@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+from collections.abc import Iterable
 from datetime import UTC, datetime, timedelta
 from datetime import date as Date
 from typing import Any
@@ -16,6 +17,11 @@ _UNITS = {"week": "w", "day": "d", "hour": "h", "hr": "h", "minute": "m", "min":
 def _kind(value: Any) -> str:
     """Return numpy's letter for the type of a numpy value, otherwise ''."""
     return getattr(getattr(value, "dtype", None), "kind", "")
+
+
+def is_several(value: Any) -> bool:
+    """Return True for a list, range, Series or array, but not for text."""
+    return isinstance(value, Iterable) and not isinstance(value, (str, bytes, Date))
 
 
 def parse_date(value: Any) -> datetime:

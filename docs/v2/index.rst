@@ -7,86 +7,154 @@ v2 (Preview)
    stable release. For production use, see the :ref:`User Guide` for the
    current stable API.
 
-.. tab-set::
-
-
-    .. tab-item:: uv
-
-        Add Herbie to your uv project with the following command:
-
-        .. code-block:: bash
-
-            uv add herbie-data
-
-    .. tab-item:: pip
-
-        .. code-block:: bash
-
-            pip install herbie-data
-
-    .. tab-item:: mamba
-
-        .. code-block:: bash
-
-            mamba install -c conda-forge herbie-data
-
-    .. tab-item:: conda
-
-        .. code-block:: bash
-
-            conda install -c conda-forge herbie-data
-
-Zarr support is optional. Install it with ``pip install herbie-data[zarr]`` or ``uv add herbie-data[zarr]``.
-
-For optional features, if you are on Linux, make sure wgrib2 is installed and in your path. You can install wgrib2 from conda-forge with mamba/conda, or really easy with pixi
-
-.. code-block:: bash
-
-    pip global install wgrib2
+Herbie v2 finds, downloads and opens weather model data from 69 models and
+observation products. Each has its own class:
 
 .. code-block:: python
 
    from herbie.v2 import HRRR
 
-   H = HRRR("2025-01-01", step=6, product="sfc")
-   H.inventory("TMP:2 m above ground")
-   ds = H.xarray("TMP:2 m above ground")
+   H = HRRR("2026-12-20 12:00", step=6)
 
-By default, ``H.xarray()`` uses **cfgrib**. To use the optional
-**gribberish** decoder, which opens GRIB files as an xarray ``DataTree``,
-install the extra (requires Python 3.12 or newer):
+   H.contents()                            # what is in the file?
+   H.download(":TMP:2 m above ground")     # only this field
+   ds = H.xarray(":TMP:2 m above ground")  # open it with xarray
+
+Install
+-------
+
+The v2 API is an extra of the ``herbie-data`` package. Without it you get the
+v1 API only.
+
+.. tab-set::
+
+    .. tab-item:: uv
+
+        .. code-block:: bash
+
+            uv add "herbie-data[v2,cfgrib]"
+
+    .. tab-item:: pip
+
+        .. code-block:: bash
+
+            pip install "herbie-data[v2,cfgrib]"
+
+    .. tab-item:: mamba
+
+        Conda packages do not have extras, so name the packages that v2 needs.
+
+        .. code-block:: bash
+
+            mamba install -c conda-forge herbie-data polars pyarrow rich
+
+    .. tab-item:: conda
+
+        Conda packages do not have extras, so name the packages that v2 needs.
+
+        .. code-block:: bash
+
+            conda install -c conda-forge herbie-data polars pyarrow rich
+
+.. list-table::
+   :header-rows: 1
+   :widths: 25 75
+
+   * - Extra
+     - Adds
+   * - ``v2``
+     - The v2 API and the new ``herbie`` command
+   * - ``cfgrib``
+     - xarray with cfgrib, the default reader
+   * - ``gribberish``
+     - xarray with gribberish, another reader; needs Python 3.12 or newer
+   * - ``zarr``
+     - :doc:`Zarr stores <example_zarr>`
+   * - ``extras``
+     - Maps, and more tools for datasets, such as ``ds.herbie.pick_points()``
+
+``herbie show-versions`` shows what is installed, and what is missing.
+
+wgrib2 is optional. Herbie uses it to make an index for the files it writes, and
+ecCodes if it is not there. On Linux and macOS, `Pixi <https://pixi.sh/>`_ is the
+easiest way to get it:
 
 .. code-block:: bash
 
-   pip install "herbie-data[gribberish]"
+    pixi global install wgrib2
 
-.. code-block:: python
+Where to start
+--------------
 
-   ds = H.xarray("TMP:2 m above ground", engine="gribberish")
+Prefer a terminal? See :doc:`the herbie command </user_guide/cli>`.
+
+.. grid:: 1 2 2 2
+    :gutter: 3
+
+    .. grid-item-card:: 🏁 Getting started
+        :link: getting-started
+        :link-type: doc
+
+        From nothing to a map in five steps
+
+    .. grid-item-card:: 🔁 Coming from v1?
+        :link: migration-guide
+        :link-type: doc
+
+        What changed, and how to update your code
+
+    .. grid-item-card:: ✨ What's new
+        :link: whats-new
+        :link-type: doc
+
+        Features and speed of v2
+
+    .. grid-item-card:: 🌍 Supported models
+        :link: supported-models
+        :link-type: doc
+
+        All models, their options, sources and dates
 
 .. toctree::
    :maxdepth: 1
-   :caption: Herbie v2
+   :caption: Start here
+   :hidden:
 
-   whats-new
+   getting-started
    migration-guide
+   whats-new
+   supported-models
 
 .. toctree::
    :maxdepth: 1
-   :caption: Examples
+   :caption: Guide
+   :hidden:
 
-   example_status.ipynb
-   example_step.ipynb
-   example_datatree.ipynb
-   example_fast.ipynb
-   example_zarr.ipynb
+   search
+   example_step
+   example_status
+   many-files
+   example_datatree
+   example_zarr
+   configuration
+   sources
+   add-a-model
 
 .. toctree::
-   :glob:
    :maxdepth: 1
-   :caption: Gallery
+   :caption: Models
+   :hidden:
 
-   models/*
-
-
-
+   models/GFS
+   models/Ensembles
+   models/IFS
+   models/AI
+   models/HRRR
+   models/RRFS
+   models/Analyses
+   models/Canada
+   models/Hurricanes
+   models/Observations
+   models/AirQuality
+   models/Waves
+   models/OceanSurge

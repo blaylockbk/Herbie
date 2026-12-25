@@ -7,7 +7,7 @@ from io import BytesIO
 import pytest
 import requests
 
-from herbie.v2 import DataNotFoundError, FastHerbie, HerbieModel, _http
+from herbie.v2 import DataNotFoundError, HerbieModel, _http
 from herbie.v2._errors import SourceUnavailableError
 from herbie.v2._sources import DirectorySource
 from tests.v2.conftest import fake_message
@@ -186,13 +186,11 @@ def test_one_file_per_field_models(fake, server):
         2, 102
     )
     assert model.download().read_bytes().count(b"GRIB") == 3
-    bulk = FastHerbie(
-        ["2026-12-22", "2026-12-23"],
-        model=Folder,
-        save_dir=fake.save_dir,
-        verbose=False,
+    several = Folder(
+        ["2026-12-22", "2026-12-23"], save_dir=fake.save_dir, verbose=False
     )
-    assert bulk.download(":RH:", verbose=False).read_bytes().count(b"GRIB") == 1
+    joined = several.download(":RH:", write_to=True, verbose=False)
+    assert joined.read_bytes().count(b"GRIB") == 1
 
 
 def test_the_inventory_is_kept_after_downloading_the_file(fake, server, ncep_file):
