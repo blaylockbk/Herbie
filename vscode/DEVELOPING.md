@@ -9,6 +9,8 @@
 | `media/map.js`     | The interactive map                                                      |
 | `python/server.py` | Answers questions about Herbie; started once with `uvx` and kept running |
 | `python/maps.py`   | Projections, wind, colors, contours and figures                          |
+| `python/points.py` | Values at points straight from GRIB messages, time series and skew-T       |
+| `python/badge.py`  | The sign "Made by Herbie" on figures                                     |
 | `python/special.py` | Recipes of the specialized plots: inputs, formulas, thresholds and colors |
 
 Downloads use the `herbie` command. Everything else uses `python/server.py`, because
@@ -42,3 +44,18 @@ In VS Code, the README shows the pictures in `images/` from the `main` branch on
 they are missing there until they are pushed. VS Code does not show those in a VSIX.
 
 To install the result, run **Extensions: Install from VSIX…** in VS Code.
+
+## Why points are slow: a case for Zarr
+
+A GRIB message holds one variable at one level for the whole grid, and it can only be
+downloaded and unpacked as a whole. That suits maps, but not points:
+
+- A skew-T of the HRRR with a level every 50 hPa needs about 84 fields and 60 MB, to use one
+  number of each. All levels need more than twice as much.
+- A time series of three variables from 40 HRRR files took about 45 seconds on a connection
+  of about 6 MB/s. Nearly all of that was the download; finding the points took almost none.
+
+So these views show the need for datasets in Zarr or a similar format. They store the grid in
+small chunks, so a sounding or a time series only has to read the chunks around its point. If
+a model has such a dataset, `read_profile` and `at_points` in `python/server.py` are the
+places to use it.

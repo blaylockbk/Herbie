@@ -16,6 +16,7 @@ import sys
 from dataclasses import dataclass, field, replace
 from typing import Any
 
+import badge
 import cartopy.crs as ccrs
 import cartopy.feature as cfeature
 import cmocean
@@ -83,6 +84,13 @@ class Layer:
             self.box[2], self.box[3], rows
         )
 
+    def around(self, lat: float, lon: float, reach: float) -> Layer:
+        """Return a square around a place, which goes *reach* km to each side."""
+        x, y = self.crs.transform_point(lon, lat, PLATE)
+        dy = reach / kilometers(self.crs)
+        dx = dy / max(0.2, np.cos(np.radians(lat))) if _degrees(self.crs) else dy
+        return self.crop((x - dx, x + dx, y - dy, y + dy))
+
     def crop(self, box: Box) -> Layer:
         """Return the cells that touch *box*."""
         (rows, columns), (x0, x1, y0, y1) = self.values.shape, self.box
@@ -124,7 +132,7 @@ def centers(start: float, end: float, count: int) -> np.ndarray:
     return np.linspace(start + half, end - half, count)
 
 
-def _projection(attrs: dict[str, Any], south: bool) -> Any:
+def projection(attrs: dict[str, Any], south: bool) -> Any:
     """Return the projection named by the GRIB keys, or None."""
     get = attrs.get
     ellipse = {4: "GRS80", 5: "WGS84"}.get(get("GRIB_shapeOfTheEarth", 6))
@@ -190,7 +198,7 @@ def layer(da: Any) -> Layer:
     ordered = _in_order(values, rows, columns, attrs)
     if lat.ndim == 1 and values.ndim == 2:
         return _from_axes(ordered, lat, lon, units, attrs)
-    crs = _projection(attrs, south)
+    crs = projection(attrs, south)
     box = crs and _edges(lat.ravel(), lon.ravel(), rows, columns, crs, attrs)
     if box:
         return Layer(ordered, box, crs, units, attrs)
@@ -362,10 +370,10 @@ def special_layer(item: dict[str, Any], parts: list[Layer]) -> Layer:
 
 def north_angle(on: Layer) -> np.ndarray:
     """Return the angle from the y axis to true north, clockwise, in radians."""
-    return _north_at(on.crs, *np.meshgrid(*on.coordinates()))[0]
+    return north_at(on.crs, *np.meshgrid(*on.coordinates()))[0]
 
 
-def _north_at(crs: Any, x: np.ndarray, y: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+def north_at(crs: Any, x: np.ndarray, y: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     """Return the angle from the y axis to true north at some places, and latitudes."""
     place = PLATE.transform_points(crs, x, y)
     lon, lat = place[..., 0], place[..., 1]
@@ -388,7 +396,7 @@ def wind_at(
     The wind in a file is relative to true north or to the grid of the model.
     """
     right, up = (part.sample(x, y, crs) * KNOTS for part in (u, v))
-    north, lat = _north_at(crs, x, y)
+    north, lat = north_at(crs, x, y)
     to_grid = u.attrs.get("GRIB_uvRelativeToGrid") == 1
     if to_grid and u.regridded:
         raise ValueError(
@@ -400,7 +408,7 @@ def wind_at(
     turn = north
     if to_grid and not isinstance(u.crs, ccrs.PlateCarree):
         there = u.crs.transform_points(crs, x, y)
-        turn = north - _north_at(u.crs, there[..., 0], there[..., 1])[0]
+        turn = north - north_at(u.crs, there[..., 0], there[..., 1])[0]
     # Clockwise, as all directions here.
     sin, cos = np.sin(turn), np.cos(turn)
     return right * cos + up * sin, up * cos - right * sin, lat
@@ -722,6 +730,8 @@ class Style:
     """Other color maps that suit the field."""
     kind: str = ""
     """Kind of quantity, which is a key of UNITS, or empty."""
+    difference: bool = False
+    """Whether it is a change, so that 1 °C is 1.8 °F and not 33.8 °F."""
 
     @property
     def shows_land(self) -> bool:
@@ -853,6 +863,52 @@ def prepare(
         if not bounds[0] <= middle <= bounds[-1]:
             look = replace(look, cmap=INSTEAD[look.cmap])
     return in_chosen_units(one, look, kind, units)
+
+
+def choices(look: Style) -> dict[str, tuple[float, float]]:
+    """Return the units to choose from, as factor and offset from the first one."""
+    found = UNITS.get(look.kind, {})
+    if look.difference:
+        return {unit: (factor, 0) for unit, (factor, _) in found.items()}
+    return found
+
+
+def change(
+    new: Layer, old: Layer, about: dict[str, str], units: dict[str, str] | None = None
+) -> tuple[Layer, Style]:
+    """Return how much a field changed from one forecast to another, and its style."""
+    one, look = prepare(new, about)
+    before, _ = prepare(old, about)
+    painted = PAINTS.get(look.cmap)
+    if painted and painted.names:
+        raise ValueError("These are categories, so there is no change to show.")
+    if one.values.shape != before.values.shape or not np.allclose(one.box, before.box):
+        raise ValueError("The two forecasts have different grids.")
+    values = one.values - before.values
+    if one.units == "°" and "direction" in about["variable"].lower():
+        values = (values + 180) % 360 - 180  # From 350° to 10° is 20°.
+    kind, wanted = look.kind, (units or {}).get(look.kind)
+    name = one.units
+    if wanted in UNITS.get(kind, {}):
+        values, name = values * UNITS[kind][wanted][0], wanted  # Without the offset.
+    # Blue for more rain, snow or moisture, but red for more of all else.
+    wet = kind in ("water", "rate", "snow") or re.search(
+        "humid|rain|snow|precip|dew|moist",
+        f"{about['variable']} {about['name']}".lower(),
+    )
+    most = float(np.ma.abs(values).max())
+    if most:
+        # A few extreme places must not make all else pale.
+        far = np.abs(values[::4, ::4].compressed())
+        most = float(np.percentile(far, 99.5)) or most if far.size else most
+    look = Style(
+        "vik_r" if wet else "vik",
+        limits=(-(most or 1), most or 1),
+        others=("RdBu" if wet else "RdBu_r", "BrBG", "PuOr"),
+        kind=kind,
+        difference=True,
+    )
+    return replace(one, values=values.astype("float32"), units=name), look
 
 
 def in_chosen_units(
@@ -1162,6 +1218,11 @@ def contour_lines(kind: str, source: Layer, crs: Any, box: Box) -> dict[str, Any
     }
 
 
+def pretty(units: str) -> str:
+    """Write units as people do, such as m s$^{-1}$, for Matplotlib."""
+    return re.sub(r"-(\d)", r"$^{-\1}$", units)
+
+
 # ---------------------------------------------------------------------------
 # Highs and lows
 # ---------------------------------------------------------------------------
@@ -1326,7 +1387,7 @@ def interactive(one: Layer, look: Style) -> dict[str, Any]:
         "least": least(look.cmap),
         "showsLand": look.shows_land,
         "kind": look.kind,
-        "choices": UNITS.get(look.kind, {}),
+        "choices": choices(look),
         "suggested": look.others,
     }
 
@@ -1388,7 +1449,7 @@ def _color_bar(
         orientation="horizontal",
         extend=extend[bool(below), bool(above)],
     )
-    units = re.sub(r"-(\d)", r"$^{-\1}$", part.units)
+    units = pretty(part.units)
     if isinstance(norm, BoundaryNorm):
         steps = [float(b) for b in norm.boundaries]
         # Every second number, if there is no space for all of them.
@@ -1566,7 +1627,12 @@ def figure(
         look_text = "dashed" if kind_of.dashed else "solid"
         notes.append(f"{kind_of.label}{every} {kind_of.units} ({look_text})")
 
-    ax.set_title(title, loc="left", fontsize=10)
+    text = ax.set_title(title, loc="left", fontsize=10)
+    extent = text.get_window_extent()
+    # Above the title if there is no space beside it.
+    beside = extent.width * 72 / fig.dpi + badge.width() + 12 < width * 72
+    up = 7 if beside else 12 + extent.height * 72 / fig.dpi
+    badge.add(fig, (1, 1), ax.transAxes, up)
     if wind:
         _draw_barbs(ax, wind, one, box, width)
         notes.append(f"Wind barbs: {wind.level}, full barb 10 kt")
@@ -1601,7 +1667,7 @@ def figure(
         "cmap": look.cmap,
         "units": one.units,
         "kind": look.kind,
-        "choices": UNITS.get(look.kind, {}),
+        "choices": choices(look),
         "suggested": look.others,
         "key": one.key,
         "box": box,

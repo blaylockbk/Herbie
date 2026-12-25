@@ -16,6 +16,9 @@ put any variable on a map, and download what you need.
 - **See it on a map.** Zoom and pan any variable, and step through lead times and runs.
 - **See what matters.** Specialized plots show red flag conditions, freezing temperatures,
   flight categories, wind thresholds and more.
+- **See what changed.** Show the difference from the run before for any variable.
+- **Follow a point.** Time series of one run or of many runs, with a map that follows the
+  pointer, and skew-T diagrams. Points can be active wildfires in the United States.
 - **Add layers.** Wind barbs of any level, contours of sea level pressure and 500 mb height,
   and labels of highs and lows.
 - **Make figures.** Save a map for a paper or a presentation as PNG, PDF or SVG.
@@ -80,8 +83,9 @@ for some models, such as HRRR and GFS, than for others.
 | Aviation         | Flight categories, low visibility, surface wind, surface gusts, density altitude, freezing level                  |
 | Severe storms    | Severe storm ingredients, instability, significant tornado parameter, rotating storms                             |
 | Moisture and sea | Moist air and atmospheric rivers, marine wind categories                                                          |
+| Wind and solar   | Wind turbine output, wind power density, wind turbine problems, solar panel output, wind and solar together       |
 
-You can change the thresholds for red flag conditions and for severe storm ingredients. The
+You can change the thresholds for red flag conditions, severe storm ingredients and turbines. The
 criteria for a red flag warning differ between offices of the National Weather Service.
 
 These plots are made from model output. They are not official warnings, and not a briefing
@@ -146,6 +150,35 @@ The contours, highs and lows are downloaded only when you turn them on, from ano
 of the same run if the chosen one does not have them. The contours are smoothed, by about 20 km for fine models,
 so that mountains and storms do not make them unreadable. A few models, such as the NBM,
 have no such fields.
+
+A map shows the forecast, or the **change since the run before** if you choose that under
+*Show*. That is the newest older run with a forecast for the same time: for the HRRR, the run
+one hour before, or six hours before for long lead times. A total since the start of a run
+cannot be compared, so choose the total of the last hours for that.
+
+### Time series and skew-T
+
+Choose points under **Time Series** or **Skew-T**: type a latitude and a longitude, choose
+**Active Wildfires**, or press **Pick Point** on a map. The value is that of the nearest grid
+point.
+
+A time series shows either some runs with all their lead times, or every run that has a
+forecast for a range of valid times (a time-lagged ensemble). There is one plot for each point
+and variable. The newest run is red, and older ones are paler. Move the pointer over a plot to
+see the map around the point for that time; the map can show another variable, such as the
+reflectivity. Click a plot to hold a time. **Save Figure** and **Save Values** keep the plots
+and the numbers (CSV).
+
+Each file needs its own download, so the page shows how many files and about how many MB it
+will be. Fewer lead times (`0-48/3`) or more hours between the runs make it faster.
+
+A skew-T shows temperature, dew point, wind, the path of a parcel, a hodograph and the usual
+indices, computed with [MetPy](https://unidata.github.io/MetPy/). For the HRRR, that is about
+60 MB with a level every 50 hPa.
+
+The wildfires come from the
+[National Interagency Fire Center](https://data-nifc.opendata.arcgis.com/) (WFIGS). Do not use
+this extension for decisions about safety.
 
 ## Settings
 

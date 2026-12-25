@@ -43,6 +43,10 @@ const state = {
   special: saved.special ?? "",
   limits: saved.limits ?? {},
   filter: "",
+  /** @type {"maps" | "series" | "sounding"} */ view: saved.view ?? "maps",
+  /** @type {{ name: string, lat: number, lon: number }[]} */ points: saved.points ?? [],
+  series: { mode: "run", runs: 1, every: 1, steps: "", start: "", end: "", reach: 200, ...saved.series },
+  sounding: { point: 0, every: 50, now: false },
 };
 
 const remember = () =>
@@ -53,6 +57,10 @@ const remember = () =>
     field: state.field,
     special: state.special,
     limits: state.limits,
+    view: state.view,
+    points: state.points,
+    // The valid times are for today, so they start anew.
+    series: { ...state.series, start: "", end: "" },
   });
 const model = () => state.models.find((item) => item.name === state.model);
 const today = () => new Date().toISOString().slice(0, 10);
@@ -87,9 +95,58 @@ const detail = el("section", { className: "detail" });
 
 function build() {
   setDrawer(false);
-  app.replaceChildren(form, about, status, legend(), scroller, detail, drawer);
+  const names = { maps: "Maps", series: "Time Series", sounding: "Skew-T" };
+  const tabs = el("div", { className: "tabs views", role: "tablist" });
+  for (const [name, text] of Object.entries(names)) {
+    const tab = el("button", { role: "tab", onclick: () => setView(name) }, text);
+    tab.setAttribute("aria-selected", String(state.view === name));
+    tabs.append(tab);
+  }
+  const parts = state.view === "maps" ? [status, legend(), scroller, detail] : [pointView];
+  app.replaceChildren(tabs, form, about, ...parts, notes, drawer);
   buildForm();
-  refresh();
+  if (state.view !== "maps") showPoints(pointView, state.view);
+  else if (gridKey !== gridNow()) refresh();
+}
+
+/** Background for those who want it; it is closed at first, and stays as the user leaves it. */
+const notes = el(
+  "details",
+  { className: "notes" },
+  el("summary", {}, "Notes"),
+  el("h3", {}, "Why time series and skew-T diagrams take a while"),
+  el(
+    "p",
+    {},
+    "Weather models are mostly shared as GRIB files. In those, each variable at each level is one " +
+      "piece for the whole map, and it can only be downloaded as a whole. That works well for maps, " +
+      "but not for a single point: a skew-T of the HRRR downloads about 84 fields, or 60 MB, to use " +
+      "one number of each.",
+  ),
+  el(
+    "p",
+    {},
+    "This shows the need for datasets in formats such as Zarr. They store the map in small chunks, " +
+      "so that a time series or a sounding only reads the chunks around its point. That makes this " +
+      "kind of work much easier and faster than with raw GRIB files.",
+  ),
+);
+
+const pointView = el("section", { className: "points" });
+/** What the grid was made for; it stays while the user looks at another view. */
+let gridKey = "";
+const gridNow = () => JSON.stringify([state.model, options(), state.provider, state.date, state.days, state.steps]);
+
+/**
+ * Go to another view.
+ * @param {"maps" | "series" | "sounding"} view
+ * @param {null | { run: string, step: number }} at the file that the user looked at
+ */
+function setView(view, at = null) {
+  state.view = view;
+  remember();
+  if (at) Object.assign(series, { wanted: at.run, step: at.step });
+  build();
 }
 
 function legend() {
@@ -175,7 +232,7 @@ function buildForm() {
       refresh();
     },
   });
-  form.append(
+  if (state.view === "maps") form.append(
     labeled("Until (UTC)", date),
     labeled(
       "Days",
@@ -189,6 +246,7 @@ function buildForm() {
     el("button", { onclick: refresh, title: "Check again" }, "Refresh"),
     infoButton(),
   );
+  else form.append(infoButton());
 
   about.replaceChildren();
   if (current.lastRun || current.replacedBy) {
@@ -227,6 +285,13 @@ function choose(name) {
 
 async function refresh() {
   remember();
+  if (state.view !== "maps") {
+    gridKey = "";
+    series.start = null;
+    showPoints(pointView, state.view);
+    return;
+  }
+  gridKey = gridNow();
   const token = ++state.token;
   state.rows = new Map();
   state.chosen = null;
@@ -250,6 +315,7 @@ async function refresh() {
       if (token !== state.token) return;
       if (event.runs) {
         state.provider = event.provider;
+        gridKey = gridNow();
         fillProviders(event.providers);
         total = event.runs.length;
         drawGrid(event);
@@ -689,6 +755,11 @@ const LIMITS = {
   wind: ["Wind at least", "mph"],
   cape: ["CAPE at least", "J/kg"],
   shear: ["Shear at least", "kt"],
+  start: ["Starts at", "m/s"],
+  full: ["Full power at", "m/s"],
+  stop: ["Stops at", "m/s"],
+  moist: ["Icing from a humidity of", "%"],
+  output: ["Output at least", "%"],
 };
 
 /**
@@ -921,6 +992,8 @@ window.addEventListener("message", ({ data }) => {
       state.date ||= model().lastRun ?? today();
       state.pinned = data.pinned ?? [];
       look.units = data.units ?? {};
+      gridKey = "";
+      series.start = null;
       showFolder(data.saveDir);
       version.textContent = `Herbie ${data.version} · Extension ${data.extension}`;
       build();

@@ -56,7 +56,7 @@ export function serverArguments(herbie: Package, server: string): string[] {
   return [
     ...(herbie.local ? ["--refresh-package", "herbie-data"] : []),
     ...["--from", herbie.spec, "--with", "matplotlib", "--with", "cartopy"],
-    ...["--with", "cmcrameri", "--with", "cmocean", "--with", "cmweather"],
+    ...["--with", "cmcrameri", "--with", "cmocean", "--with", "cmweather", "--with", "metpy"],
     ...["python", server],
   ];
 }

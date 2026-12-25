@@ -1,5 +1,5 @@
 // @ts-check
-/* global HerbieMap, bytes, ask, el, labeled, vscode, state, pad */
+/* global HerbieMap, bytes, ask, el, labeled, vscode, state, pad, addPoint, setView */
 // The preview of one field: a finished figure, or an interactive map.
 "use strict";
 
@@ -24,6 +24,8 @@ const look = {
   vmax: "",
   /** The unit for each kind of quantity, such as "°F" for "temperature". */
   units: /** @type {Record<string, string>} */ ({}),
+  /** Whether to show the change since the run before instead of the forecast. */
+  change: false,
   /** Colors belong to a variable, so another one starts with its own. */
   variable: "",
 };
@@ -62,6 +64,94 @@ function coloring(paint, data, vmin, vmax) {
   return { part, first, end };
 }
 
+/** The color maps of Python; they are only asked for once. */
+const colorMapsOf = () => (colorMaps ??= ask("colorMaps", {}));
+
+/** Return the data of a map in the unit that the user has chosen. */
+function inUnits(original) {
+  const [factor, offset] = original.choices[look.units[original.kind]] ?? [1, 0];
+  const convert = (value) => (value === null ? null : value * factor + offset);
+  const unit = factor === 1 && offset === 0 ? original.units : look.units[original.kind];
+  return {
+    ...original,
+    units: unit,
+    low: convert(original.low),
+    scale: original.scale * factor,
+    vmin: convert(original.vmin),
+    vmax: convert(original.vmax),
+    hideBelow: original.least[unit] ?? convert(original.hideBelow),
+  };
+}
+
+/** The color bar and the legend below a map. */
+function scaleParts() {
+  const strip = el("canvas", { width: 256, height: 1 });
+  const ticks = el("div", { className: "ticks" });
+  const unitText = el("div", { className: "dim" });
+  return {
+    ...{ strip, ticks, unitText },
+    scale: el("div", { className: "scale" }, strip, ticks, unitText),
+    legend: el("div", { className: "categories" }),
+  };
+}
+
+/**
+ * Color a map, and its color bar or legend. Throws if the limits make no sense.
+ * @param {any} map
+ * @param {any} colorMaps
+ * @param {{ cmap: string, reverse: boolean, vmin: number | null, vmax: number | null }} style
+ * @param {ReturnType<typeof scaleParts>} parts
+ */
+function paintMap(map, { kinds, paints }, style, { strip, ticks, unitText, scale, legend }) {
+  const { data } = map;
+  const name = style.cmap;
+  const plain = name.replace(/_r$/, "");
+  const table = bytes(Object.assign({}, ...Object.values(kinds))[plain]);
+  const flip = name.endsWith("_r") !== style.reverse;
+  const rule = coloring(paints[plain], data, style.vmin, style.vmax);
+  map.names = rule.names?.length ? rule.names : null;
+  map.setColors(table, rule.part, flip, paints[plain]?.hidden ?? null);
+  scale.hidden = Boolean(map.names);
+  legend.hidden = !map.names;
+  if (map.names) {
+    legend.replaceChildren(
+      ...map.categories().map((number) => {
+        const part = rule.part(number);
+        const at = 3 * Math.round(255 * (flip ? 1 - part : part));
+        const color = el("i");
+        color.style.background = `rgb(${table[at]} ${table[at + 1]} ${table[at + 2]})`;
+        return el("span", {}, color, map.names[number - 1]);
+      }),
+    );
+    if (!legend.children.length) legend.append("Nowhere on this map");
+    return;
+  }
+  // Uneven steps get the same width, or the first ones could not be seen.
+  const steps = rule.bounds ? rule.bounds.length - 1 : 0;
+  const context = /** @type {any} */ (strip).getContext("2d");
+  for (let i = 0; i < 256; i++) {
+    const part = steps ? Math.floor((i / 256) * steps) / (steps - 1) : i / 255;
+    const at = 3 * Math.round(255 * (flip ? 1 - part : part));
+    context.fillStyle = `rgb(${table[at]} ${table[at + 1]} ${table[at + 2]})`;
+    context.fillRect(i, 0, 1, 1);
+  }
+  let marks;
+  if (steps) {
+    const every = Math.ceil(rule.bounds.length / 10);
+    marks = rule.bounds.map((value, i) => [i / steps, value]).filter((_, i) => i % every === 0);
+  } else {
+    marks = [0, 0.25, 0.5, 0.75, 1].map((part) => [part, rule.first + part * (rule.end - rule.first)]);
+  }
+  ticks.replaceChildren(
+    ...marks.map(([part, value]) => {
+      const mark = el("span", {}, Number(value.toPrecision(3)).toLocaleString());
+      mark.style.left = `${part * 100}%`;
+      return mark;
+    }),
+  );
+  unitText.textContent = pretty(data.units);
+}
+
 /**
  * Show a field in `place`. Returns when the first picture is there.
  * @param {HTMLElement} place
@@ -74,7 +164,7 @@ function coloring(paint, data, vmin, vmax) {
 async function showPreview(place, file, field, winds, guide, current) {
   const variable = `${field.variable} ${field.units}`;
   if (look.variable !== variable) {
-    Object.assign(look, { variable, cmap: "", reverse: false, vmin: "", vmax: "" });
+    Object.assign(look, { variable, change: false, cmap: "", reverse: false, vmin: "", vmax: "" });
   }
   let request = { ...file, field };
   const problem = el("p", { className: "error" });
@@ -91,6 +181,7 @@ async function showPreview(place, file, field, winds, guide, current) {
   const number = (text) => (text.trim() === "" ? null : Number(text));
   const chosen = () => ({
     ...request,
+    change: look.change,
     overlays: [...look.overlays],
     area: look.area,
     cmap: look.cmap || look.reverse ? colorName() : null,
@@ -115,6 +206,21 @@ async function showPreview(place, file, field, winds, guide, current) {
     checked: look.reverse,
     onchange: () => ((look.reverse = reverse.checked), restyle()),
   });
+  const contents = [["Forecast", false], ["Change since the run before", true]];
+  const content = el("select", {
+    title: "The change since the newest older run that has a forecast for the same time",
+    onchange: () => {
+      look.change = contents[content.selectedIndex][1];
+      // Other colors suit a change, and other limits.
+      Object.assign(look, { cmap: "", reverse: false, vmin: "", vmax: "" });
+      reverse.checked = false;
+      for (const input of Object.values(limits)) input.value = "";
+      frames.clear();
+      if (look.tab === "map") drawMap();
+      else draw();
+    },
+  }, ...contents.map(([text]) => el("option", {}, text)));
+  content.selectedIndex = look.change ? 1 : 0;
   const units = el("select", { onchange: () => changeUnits(units.value) });
   const unitsLabel = labeled("Units", units);
   unitsLabel.hidden = true;
@@ -188,6 +294,36 @@ async function showPreview(place, file, field, winds, guide, current) {
     },
     "Select Area",
   );
+  const pointed = el("span", { className: "pointed" });
+  const point = el(
+    "button",
+    {
+      title: "Then click the map to choose a point for time series and soundings",
+      onclick: () => {
+        const on = !map?.onPoint;
+        if (map) map.setPicking(on ? picked : null);
+        point.setAttribute("aria-pressed", String(on && Boolean(map)));
+      },
+    },
+    "Pick Point",
+  );
+  function picked(lat, lon) {
+    map.setPicking(null);
+    point.setAttribute("aria-pressed", "false");
+    addPoint({ name: `Point ${state.points.length + 1}`, lat: Number(lat.toFixed(3)), lon: Number(lon.toFixed(3)) });
+    const at = { run: file.run, step: file.step };
+    pointed.replaceChildren(
+      `Added ${lat.toFixed(2)}, ${lon.toFixed(2)}. `,
+      el("button", { onclick: () => setView("series", at) }, "Time Series"),
+      " ",
+      el("button", {
+        onclick: () => {
+          Object.assign(state.sounding, { point: state.points.length - 1, now: true });
+          setView("sounding", at);
+        },
+      }, "Skew-T"),
+    );
+  }
   const useView = el("button", { onclick: () => useArea(map.view()) }, "Make Figure of This View");
   const whole = el("button", {
     onclick: () => {
@@ -216,6 +352,7 @@ async function showPreview(place, file, field, winds, guide, current) {
     el(
       "div",
       { className: "controls" },
+      ...(field.categories ? [] : [labeled("Show", content)]),
       unitsLabel,
       labeled("Color map", colors),
       el("label", { className: "check" }, reverse, "Reverse"),
@@ -224,7 +361,7 @@ async function showPreview(place, file, field, winds, guide, current) {
       el("div", { className: "checks" }, el("span", { className: "dim" }, "Overlays"), ...boxes),
       ...(winds.length ? [labeled("Wind barbs", levels), ...barbStyle] : []),
     ),
-    el("div", { className: "buttons" }, select, useView, whole, save),
+    el("div", { className: "buttons" }, select, point, useView, whole, save, pointed),
     status,
     problem,
     stage,
@@ -257,19 +394,7 @@ async function showPreview(place, file, field, winds, guide, current) {
 
   /** Give the interactive map its values in the chosen unit. */
   function showUnits() {
-    const { original } = map;
-    const [factor, offset] = original.choices[look.units[original.kind]] ?? [1, 0];
-    const convert = (value) => (value === null ? null : value * factor + offset);
-    const unit = factor === 1 && offset === 0 ? original.units : look.units[original.kind];
-    map.data = {
-      ...original,
-      units: unit,
-      low: convert(original.low),
-      scale: original.scale * factor,
-      vmin: convert(original.vmin),
-      vmax: convert(original.vmax),
-      hideBelow: original.least[unit] ?? convert(original.hideBelow),
-    };
+    map.data = inUnits(map.original);
   }
 
   function fillColors({ kinds, paints }, automatic) {
@@ -320,7 +445,7 @@ async function showPreview(place, file, field, winds, guide, current) {
     for (const button of tabs.children) {
       button.setAttribute("aria-selected", String(button.dataset.tab === tab));
     }
-    select.hidden = useView.hidden = tab !== "map";
+    select.hidden = point.hidden = pointed.hidden = useView.hidden = tab !== "map";
     save.hidden = tab !== "figure";
     whole.hidden = tab === "figure" && !look.area;
     return tab === "map" ? drawMap() : draw();
@@ -339,7 +464,7 @@ async function showPreview(place, file, field, winds, guide, current) {
   function draw() {
     return work("Drawing the figure…", async (wanted) => {
       const [kinds, result] = await Promise.all([
-        (colorMaps ??= ask("colorMaps", {})),
+        colorMapsOf(),
         ask("figure", chosen()),
       ]);
       if (!wanted()) return;
@@ -415,6 +540,7 @@ async function showPreview(place, file, field, winds, guide, current) {
   }
 
   function drawMap() {
+    if (map && map.change !== look.change) return drawOther();
     if (map) {
       stage.replaceChildren(mapView);
       showUnits(); // They may have been changed for the figure.
@@ -427,12 +553,13 @@ async function showPreview(place, file, field, winds, guide, current) {
     }
     return work("Getting the values…", async (wanted) => {
       const [kinds, data] = await Promise.all([
-        (colorMaps ??= ask("colorMaps", {})),
-        ask("values", request),
+        colorMapsOf(),
+        ask("values", { ...request, change: look.change }),
       ]);
       if (!wanted()) return;
       map = new HerbieMap(data, useArea);
       map.original = data;
+      map.change = look.change;
       showUnits();
       shown = map.data;
       fillColors(kinds, data.cmap);
@@ -442,13 +569,29 @@ async function showPreview(place, file, field, winds, guide, current) {
       map.element.append(el("div", { className: "zoom" }, zoomIn, zoomOut), compass());
       fitShape();
       caption.textContent = data.title;
-      mapView = el("div", {}, caption, map.element, scale, legend);
+      mapView = el("div", {}, caption, map.element, parts.scale, parts.legend);
       stage.replaceChildren(mapView);
       if (look.area?.key === data.key) map.show(look.area.box);
       await paint();
       showLines();
       for (const kind of Object.keys(OVERLAYS)) overlay(kind);
       showBarbs();
+    });
+  }
+
+  /** Show the change instead of the forecast on the same map, or the other way round. */
+  function drawOther() {
+    const change = look.change;
+    const text = change ? "Comparing with the run before…" : "Getting the values…";
+    return work(text, async (wanted) => {
+      const [colorMaps, data] = await Promise.all([colorMapsOf(), ask("values", { ...request, change })]);
+      if (!wanted()) return;
+      map.original = data;
+      map.change = change;
+      map.setData(data);
+      caption.textContent = data.title;
+      fillColors(colorMaps, data.cmap);
+      await drawMap();
     });
   }
 
@@ -522,7 +665,7 @@ async function showPreview(place, file, field, winds, guide, current) {
     }
   }
 
-  const frameKey = ({ run, step }) => JSON.stringify([run, step, look.barbs, [...look.overlays]]);
+  const frameKey = ({ run, step }) => JSON.stringify([run, step, look.change, look.barbs, [...look.overlays]]);
 
   /** Load all that the map shows now for another file. */
   function frame({ run, step }) {
@@ -543,7 +686,7 @@ async function showPreview(place, file, field, winds, guide, current) {
         parts.set(`wind ${level}`, ask("barbs", { ...request, barbs: chosen }));
       }
       // What goes wrong with these is shown after the map is there.
-      const [data] = await Promise.all([ask("values", request), Promise.allSettled(parts.values())]);
+      const [data] = await Promise.all([ask("values", { ...request, change: look.change }), Promise.allSettled(parts.values())]);
       return { ...next, field: same, found, request, parts, level, data };
     };
     let found = frames.get(key);
@@ -627,69 +770,18 @@ async function showPreview(place, file, field, winds, guide, current) {
 
   const caption = el("p", { className: "title" });
   /** @type {any} */ let mapView;
-  const strip = el("canvas", { width: 256, height: 1 });
-  const ticks = el("div", { className: "ticks" });
-  const unitText = el("div", { className: "dim" });
-  const scale = el("div", { className: "scale" }, strip, ticks, unitText);
-  const legend = el("div", { className: "categories" });
+  const parts = scaleParts();
 
   /** Color the interactive map. */
   async function paint() {
-    const { kinds, paints } = await /** @type {any} */ (colorMaps);
-    const { data } = map;
-    const name = look.cmap || data.cmap;
-    const plain = name.replace(/_r$/, "");
-    const table = bytes(Object.assign({}, ...Object.values(kinds))[plain]);
-    const flip = name.endsWith("_r") !== look.reverse;
-    let rule;
+    const colorMaps = await colorMapsOf();
+    const style = { reverse: look.reverse, vmin: number(look.vmin), vmax: number(look.vmax) };
     try {
-      rule = coloring(paints[plain], data, number(look.vmin), number(look.vmax));
+      paintMap(map, colorMaps, { cmap: look.cmap || map.data.cmap, ...style }, parts);
+      problem.textContent = "";
     } catch (error) {
       problem.textContent = error.message;
-      return;
     }
-    problem.textContent = "";
-    map.names = rule.names?.length ? rule.names : null;
-    map.setColors(table, rule.part, flip, paints[plain]?.hidden ?? null);
-    scale.hidden = Boolean(map.names);
-    legend.hidden = !map.names;
-    if (map.names) {
-      legend.replaceChildren(
-        ...map.categories().map((number) => {
-          const part = rule.part(number);
-          const at = 3 * Math.round(255 * (flip ? 1 - part : part));
-          const color = el("i");
-          color.style.background = `rgb(${table[at]} ${table[at + 1]} ${table[at + 2]})`;
-          return el("span", {}, color, map.names[number - 1]);
-        }),
-      );
-      if (!legend.children.length) legend.append("Nowhere on this map");
-      return;
-    }
-    // Uneven steps get the same width, or the first ones could not be seen.
-    const steps = rule.bounds ? rule.bounds.length - 1 : 0;
-    const context = /** @type {any} */ (strip).getContext("2d");
-    for (let i = 0; i < 256; i++) {
-      const part = steps ? Math.floor((i / 256) * steps) / (steps - 1) : i / 255;
-      const at = 3 * Math.round(255 * (flip ? 1 - part : part));
-      context.fillStyle = `rgb(${table[at]} ${table[at + 1]} ${table[at + 2]})`;
-      context.fillRect(i, 0, 1, 1);
-    }
-    let marks;
-    if (steps) {
-      const every = Math.ceil(rule.bounds.length / 10);
-      marks = rule.bounds.map((value, i) => [i / steps, value]).filter((_, i) => i % every === 0);
-    } else {
-      marks = [0, 0.25, 0.5, 0.75, 1].map((part) => [part, rule.first + part * (rule.end - rule.first)]);
-    }
-    ticks.replaceChildren(
-      ...marks.map(([part, value]) => {
-        const mark = el("span", {}, Number(value.toPrecision(3)).toLocaleString());
-        mark.style.left = `${part * 100}%`;
-        return mark;
-      }),
-    );
-    unitText.textContent = pretty(data.units);
   }
 
   let loaded = new Map();

@@ -32,6 +32,8 @@ class HerbieMap {
     this.opacity = 0.8;
     this.selecting = false;
     /** @type {string[] | null} */ this.names = null; // Of categories.
+    /** @type {number[] | null} */ this.marker = null; // A place to mark.
+    /** @type {null | ((lat: number, lon: number) => void)} */ this.onPoint = null;
 
     this.element = document.createElement("div");
     this.element.className = "canvas";
@@ -306,6 +308,18 @@ class HerbieMap {
     this.paintLabels(context);
     context.restore();
 
+    if (this.marker) {
+      const px = width / 2 + (this.marker[0] - this.x) * zoom;
+      const py = height / 2 - (this.marker[1] - this.y) * zoom;
+      context.beginPath();
+      context.arc(px, py, 6, 0, 2 * Math.PI);
+      context.strokeStyle = "#fff";
+      context.lineWidth = 5;
+      context.stroke();
+      context.strokeStyle = "#000";
+      context.lineWidth = 2;
+      context.stroke();
+    }
     if (this.drawn) {
       const [ax, ay, bx, by] = this.drawn;
       context.strokeStyle = "#e2192a";
@@ -520,6 +534,12 @@ class HerbieMap {
     this.canvas.classList.toggle("selecting", on);
   }
 
+  /** Tell the next place that is clicked, instead of moving the map. */
+  setPicking(action) {
+    this.onPoint = action;
+    this.canvas.classList.toggle("selecting", Boolean(action) || this.selecting);
+  }
+
   listen() {
     const { canvas } = this;
     /** @type {null | { x: number, y: number, box: boolean }} */
@@ -535,6 +555,12 @@ class HerbieMap {
     );
     canvas.addEventListener("pointerdown", (event) => {
       if (event.button !== 0) return;
+      if (this.onPoint) {
+        const [x, y] = this.place(event.offsetX, event.offsetY);
+        const { box } = this.data;
+        if (x >= box[0] && x <= box[1] && y >= box[2] && y <= box[3]) this.onPoint(...this.latLon(x, y));
+        return;
+      }
       canvas.setPointerCapture(event.pointerId);
       held = { x: event.offsetX, y: event.offsetY, box: this.selecting || event.shiftKey };
     });

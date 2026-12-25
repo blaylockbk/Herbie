@@ -84,6 +84,18 @@ export async function run() {
     ...file, field, units: { temperature: "°F" },
   });
   assert.deepEqual([fahrenheit.units, fahrenheit.cmap], ["°F", "nws.tmp"]);
+  const about = fields.find((field) => field.variable === "TMP" && field.level === "2 m above ground");
+  const results: { run?: string; fields?: { values: number[] }[] }[] = [];
+  await herbie.ask(
+    "series",
+    {
+      ...{ ...file, mode: "run", runs: 1, every: 1, steps: "1", fields: [about] },
+      points: [{ name: "Salt Lake City", lat: 40.76, lon: -111.89 }],
+    },
+    (event) => results.push(event as (typeof results)[0]),
+  );
+  const warmth = results.find((event) => event.run)?.fields?.[0]?.values[0] ?? NaN;
+  assert(warmth > -50 && warmth < 60, `a temperature, not ${warmth}`);
   await assert.rejects(herbie.ask("grid", { model: "HAFSA", date: day, days: 1 }), /storm/);
 
   const folder = mkdtempSync(join(tmpdir(), "herbie test "));

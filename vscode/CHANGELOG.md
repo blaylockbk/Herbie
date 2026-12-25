@@ -10,6 +10,12 @@ First version.
 - Choice of units, such as °C or °F
 - Wind speed and direction from U and V
 - Specialized plots, such as red flag conditions, freezing temperature and flight categories
+- Specialized plots for wind and solar power
+- Change since the run before, for every variable
+- Time series at points, of one run or as time-lagged ensembles, with a map that follows
+- Skew-T diagrams with a hodograph and indices
+- Active wildfires in the United States as points
+- "Made by Herbie" on all figures
 - Contours of sea level pressure and 500 mb height
 - Labels of highs and lows
 - Gray land below precipitation, reflectivity and other fields with empty areas

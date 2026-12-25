@@ -12,13 +12,17 @@ type Message =
   | { type: "copy" | "open"; text: string }
   | { type: "command"; name: string }
   | { type: "units"; units: Record<string, string> }
-  | { type: "saveFigure"; params: object; name: string };
+  | { type: "saveFigure"; params: object; name: string; method?: string }
+  | { type: "saveText"; text: string; name: string };
 
 /** What the page may ask of Herbie. */
 const METHODS = new Set([
   ...["grid", "describe", "check", "inventory"],
   ...["figure", "values", "base", "land", "contours", "barbs", "colorMaps"],
+  ...["begin", "plan", "series", "moment", "sounding", "fires", "stop"],
 ]);
+/** What draws a figure that can be saved. */
+const FIGURES = new Set(["figure", "seriesFigure", "sounding"]);
 const COMMANDS = new Set(["chooseSaveDirectory", "useLocalHerbie", "installUv", "restart", "showLog"]);
 
 /** Key of the units that the user has chosen, which are kept between sessions. */
@@ -63,7 +67,7 @@ export class Panel {
     this.panel.iconPath = vscode.Uri.joinPath(media, "icon.png");
     this.panel.webview.html = page(this.panel.webview, media, {
       style: "style.css",
-      scripts: ["el.js", "map.js", "preview.js", "main.js"],
+      scripts: ["el.js", "map.js", "preview.js", "points.js", "main.js"],
       body: (uri) => `<header>
   <img class="logo on-dark" src="${uri("logo", "herbie-dark-mode.svg")}" alt="Herbie">
   <img class="logo on-light" src="${uri("logo", "herbie-light-mode.svg")}" alt="Herbie">
@@ -161,30 +165,46 @@ export class Panel {
           await vscode.commands.executeCommand(`herbie.${message.name}`);
         }
         return;
-      case "saveFigure": {
+      case "saveText": {
         const target = await vscode.window.showSaveDialog({
-          defaultUri: vscode.Uri.joinPath(
-            vscode.workspace.workspaceFolders?.[0]?.uri ?? vscode.Uri.file(this.herbie.saveDir),
-            `${message.name}.png`,
-          ),
+          defaultUri: this.placeFor(message.name),
+          filters: { "Table of values": ["csv"] },
+        });
+        if (target) {
+          await vscode.workspace.fs.writeFile(target, Buffer.from(message.text, "utf8"));
+        }
+        return;
+      }
+      case "saveFigure": {
+        const method = message.method ?? "figure";
+        if (!FIGURES.has(method)) {
+          return;
+        }
+        const target = await vscode.window.showSaveDialog({
+          defaultUri: this.placeFor(`${message.name}.png`),
           filters: { "PNG image": ["png"], "PDF document": ["pdf"], "SVG drawing": ["svg"] },
         });
         if (target) {
-          await this.saveFigure(target, message.params);
+          await this.saveFigure(target, method, message.params);
         }
         return;
       }
     }
   }
 
+  private placeFor(name: string): vscode.Uri {
+    const folder = vscode.workspace.workspaceFolders?.[0]?.uri ?? vscode.Uri.file(this.herbie.saveDir);
+    return vscode.Uri.joinPath(folder, name);
+  }
+
   /** Draw a figure again, sharp enough to print, in the format of the file name. */
-  private async saveFigure(target: vscode.Uri, params: object) {
+  private async saveFigure(target: vscode.Uri, method: string, params: object) {
     const format = /\.(png|pdf|svg)$/i.exec(target.path)?.[1]?.toLowerCase() ?? "png";
     try {
       await vscode.window.withProgress(
         { location: vscode.ProgressLocation.Notification, title: "Herbie: saving the figure" },
         async () => {
-          const { image } = await this.herbie.ask<{ image: string }>("figure", {
+          const { image } = await this.herbie.ask<{ image: string }>(method, {
             ...params,
             format,
             dpi: 300,

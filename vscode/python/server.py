@@ -13,6 +13,7 @@ import html
 import importlib
 import inspect
 import json
+import math
 import os
 import re
 import sys
@@ -24,7 +25,7 @@ from collections.abc import Callable, Iterable, Iterator
 from concurrent.futures import Future, ThreadPoolExecutor, as_completed
 from datetime import UTC, datetime, timedelta
 from typing import Any
-from urllib.parse import quote, unquote, urlsplit
+from urllib.parse import quote, unquote, urlencode, urlsplit
 
 PROTOCOL = 1
 
@@ -398,7 +399,14 @@ def field_rows(df: Any) -> Iterator[dict]:
             "extra": " ".join(str(item) for item in extra if item),
             "name": name,
             "units": units,
+            "size": size_of(row),
         }
+
+
+def size_of(row: dict) -> int | None:
+    """Return the size of a message in bytes, if the index tells it."""
+    start, end = row.get("start_byte"), row.get("end_byte")
+    return None if start is None or end is None or end <= start else end - start + 1
 
 
 # Both parts of the wind, by the names of NCEP, ECMWF and Canada, and the height
@@ -504,6 +512,14 @@ def data_arrays(data: Any) -> list[Any]:
     return [data[name] for name in data.data_vars]
 
 
+def for_reading(p: dict) -> Any:
+    """Return the Herbie object for a file, which keeps its parts out of the way."""
+    model = one_file(p)
+    if model.local_path.is_file():
+        return model
+    return one_file(p | {"saveDir": _previews.name})
+
+
 def read_layer(p: dict, field: dict) -> Any:
     """Get one field of a file, as a layer on a map."""
     import maps
@@ -511,9 +527,7 @@ def read_layer(p: dict, field: dict) -> Any:
 
     from herbie.v2._xarray import _CFGRIB_READ_KEYS
 
-    model = one_file(p)
-    if not model.local_path.is_file():
-        model = one_file(p | {"saveDir": _previews.name})
+    model = for_reading(p)
     search = pl.col(field["column"]) == field["value"]
     model.download(search)
     keys = [*_CFGRIB_READ_KEYS, *maps.READ_KEYS]
@@ -583,6 +597,25 @@ class Layers:
 _layers = Layers()
 
 
+class Picker:
+    """Loads the reader of points when it is needed, because that takes a while."""
+
+    def __init__(self) -> None:
+        self._read: Any = None
+        self._lock = threading.Lock()
+
+    def __call__(self, path: Any, places: list[tuple[float, float]]) -> list[Any]:
+        """Return all messages of a file at some places."""
+        import points
+
+        with self._lock:
+            self._read = self._read or points.Picker(_drawing)
+        return self._read(path, places)
+
+
+_picker = Picker()
+
+
 def is_overlay(kind: str, field: dict) -> bool:
     """Return True if a field can be drawn as these contours."""
     name = field["name"].lower()
@@ -593,12 +626,11 @@ def is_overlay(kind: str, field: dict) -> bool:
     )
 
 
-def find_overlay(p: dict, kind: str, near: dict) -> tuple[dict, dict]:
+def inventories(p: dict) -> Iterator[tuple[dict, list[dict]]]:
     """
-    Return the file and the field for contours.
+    Yield a file with its fields, and then the other files of the same time.
 
-    Some models have them in another file of the same run, so the other products
-    are searched if the file itself does not have them.
+    Some models have the levels, the surface or the pressure in another product.
     """
     from herbie.v2 import Herbie
     from herbie.v2._errors import HerbieError
@@ -613,9 +645,14 @@ def find_overlay(p: dict, kind: str, near: dict) -> tuple[dict, dict]:
                 choices.append(p | {"options": chosen | {option: value}})
     for choice in choices:
         try:
-            fields = inventory(choice)["fields"]
+            yield choice, inventory(choice)["fields"]
         except (HerbieError, ValueError):
             continue  # This product does not exist for this run or lead time.
+
+
+def find_overlay(p: dict, kind: str, near: dict) -> tuple[dict, dict]:
+    """Return the file and the field for contours."""
+    for choice, fields in inventories(p):
         found = [field for field in fields if is_overlay(kind, field)]
         # In a file with many members, take the one that is shown.
         found.sort(
@@ -627,19 +664,105 @@ def find_overlay(p: dict, kind: str, near: dict) -> tuple[dict, dict]:
     raise ValueError(f"{p['model']} has no {label} for this run and lead time.")
 
 
+def covers(field: dict, run: datetime) -> tuple[datetime, datetime] | None:
+    """Return the hours that a total, an average or an extreme is for."""
+    found = period(field["time"])
+    if found is None:
+        return None
+    first = run + timedelta(hours=found[0])
+    return first, first + timedelta(hours=found[1])
+
+
+def run_before(p: dict, field: dict) -> tuple[dict, dict]:
+    """
+    Return the file and the field of the forecast before this one.
+
+    That is the newest older run with a forecast for the same time. The run just
+    before is left out if it does not go that far, as most runs of the HRRR.
+    """
+    from herbie.v2._errors import HerbieError
+
+    run = datetime.strptime(p["run"], "%Y-%m-%d %H:%M")
+    model = make(p, run, p["step"])
+    other_hours = False
+    for back in range(3):
+        day = (run - timedelta(days=back)).replace(hour=0, minute=0)
+        runs = [
+            day + timedelta(hours=hour, minutes=minute)
+            for hour in model.cycles
+            for minute in model.minutes
+        ]
+        for older in sorted(runs, reverse=True):
+            hours = (run - older).total_seconds() / 3600 + p["step"]
+            if older >= run or hours != int(hours):
+                continue
+            steps = make(p, older, None).steps
+            if steps and int(hours) not in steps:
+                continue
+            choice = p | {"run": f"{older:%Y-%m-%d %H:%M}", "step": int(hours)}
+            try:
+                known = inventory(choice)
+            except HerbieError:
+                continue  # It is missing, or it does not go that far.
+            fields = known["fields"] + known["specials"]
+            wanted = covers(field, run)
+            if wanted:
+                same = [f for f in fields if covers(f, older) == wanted]
+                other_hours = other_hours or not same
+                fields = same
+            if found := same_field(fields, field):
+                return choice, found
+        if other_hours:
+            break
+    if other_hours:
+        raise ValueError(
+            "The run before has no value for the same hours, because this one counts "
+            "from its own start. Choose the field for the last hours instead, if there "
+            "is one."
+        )
+    raise ValueError("There is no older run with a forecast for this time.")
+
+
+def changed(p: dict) -> tuple[Any, Any, str]:
+    """Return the change since the run before, its style and the older run."""
+    import maps
+
+    field = p["field"]
+    if field.get("categories"):
+        raise ValueError("These are categories, so there is no change to show.")
+    older, before = run_before(p, field)
+    with ThreadPoolExecutor(2) as pool:
+        new, old = pool.map(_layers.get, (p, older), (field, before))
+    if new.attrs.get("GRIB_stepType") == "accum" and not period(field["time"]):
+        raise ValueError(
+            "This field is the total since the start of each run, so two runs "
+            "cannot be compared."
+        )
+    one, look = maps.change(new, old, field, p.get("units"))
+    return one, look, f"{older['run']} UTC F{older['step']:03d}"
+
+
 def map_of(p: dict) -> tuple[Any, Any, str]:
     """Return the layer, the style and the title for the field in a request."""
     import maps
     import special
 
     field = p["field"]
-    one, look = maps.prepare(_layers.get(p, field), field, p.get("units"))
+    since = ""
+    if p.get("change"):
+        one, look, since = changed(p)
+    else:
+        one, look = maps.prepare(_layers.get(p, field), field, p.get("units"))
+    if near := p.get("around"):
+        one = one.around(near["lat"], near["lon"], near["reach"])
     label = (
         field["variable"] if "derived" in field else field["name"] or field["variable"]
     )
     if "special" in field:
         label = special.title(field)
     label = ", ".join(filter(None, [label, field["level"]]))
+    if since:
+        label = f"Change of {label}, since the run {since}"
     run = datetime.strptime(p["run"], "%Y-%m-%d %H:%M")
     valid = run + timedelta(hours=p["step"])
     title = (
@@ -757,6 +880,481 @@ def color_maps(_: dict) -> dict:
 
 
 # ---------------------------------------------------------------------------
+# Points
+# ---------------------------------------------------------------------------
+
+MOST_FILES = 1500
+
+
+def period(time: str) -> tuple[float, float, str] | None:
+    """Read a time such as ``5-6 hour acc fcst``: the start, the length and the kind."""
+    found = re.match(r"(\d+)-(\d+) (min|hour|day)\w* (\w+)", time)
+    if found is None:
+        return None
+    hours = {"min": 1 / 60, "hour": 1, "day": 24}[found[3]]
+    first, last = int(found[1]) * hours, int(found[2]) * hours
+    return first, last - first, found[4]
+
+
+def same_field(fields: list[dict], field: dict) -> dict | None:
+    """
+    Find the same field in a file for another time, as sameField in media/main.js.
+
+    The total since the start stays the total, and that of one hour that of one hour.
+    """
+    wanted = period(field["time"])
+
+    def distance(item: dict) -> float:
+        found = period(item["time"])
+        if wanted is None or found is None:
+            return 0 if wanted is found else 1e6
+        return (
+            1e5 * (found[2] != wanted[2])
+            + 1e4 * ((found[0] == 0) != (wanted[0] == 0))
+            + (0 if wanted[0] == 0 else abs(found[1] - wanted[1]))
+        )
+
+    same = [
+        item
+        for item in fields
+        if all(item[key] == field[key] for key in ("variable", "level", "extra"))
+        and item.get("special") == field.get("special")
+    ]
+    found = min(same, key=distance, default=None)
+    return found and found | {"limits": field.get("limits")}
+
+
+def at_points(p: dict, field: dict) -> dict:
+    """Return a field of one file at some points, in the first unit of its kind."""
+    import maps
+    import numpy as np
+    import points
+    import polars as pl
+    import special
+
+    model = for_reading(p)
+    read = []
+    for part in field.get("parts", [field]):
+        path = model.download(pl.col(part["column"]) == part["value"])
+        messages = _picker(path, [(at["lat"], at["lon"]) for at in p["points"]])
+        read.append(messages[min(part.get("sub", 1), len(messages)) - 1])
+    units = read[0].units
+    match field.get("derived"):
+        case None:
+            values = read[0].values
+        case "speed":
+            values = np.hypot(read[0].values, read[1].values)
+        case "direction":
+            values, units = points.direction(*read), "°"
+        case _:
+            parts = (np.ma.masked_invalid(item.values) for item in read)
+            inputs = dict(zip(field["inputs"], parts, strict=True))
+            values, units = special.make(field, inputs), field["units"]
+    values = np.ma.masked_invalid(np.ma.atleast_2d(values))
+    if values.count() == 0:
+        return {"values": [None] * len(p["points"])}
+    row = maps.Layer(values.astype("float32"), (0, 1, 0, 1), maps.PLATE, units)
+    one, look = maps.prepare(row, field)
+    return {
+        "values": [
+            None if value is None else round(value, 4)
+            for value in one.values[0].astype(float).tolist()
+        ],
+        "units": one.units,
+        "kind": look.kind,
+        "choices": maps.UNITS.get(look.kind, {}),
+    }
+
+
+def lead_times(p: dict, run: datetime, chosen: list[int] | None) -> list[int]:
+    """Return the lead times that the user has chosen, or all of the run."""
+    steps = chosen or make(p, run, None).steps
+    if not steps:
+        raise ValueError(
+            "The lead times of this model are not known in advance. "
+            "Enter them, such as 0-48/3."
+        )
+    return steps
+
+
+def series_files(p: dict) -> list[tuple[str, list[int]]]:
+    """
+    Return the runs of a time series and their lead times, the newest run first.
+
+    Either a run and some before it, or the runs with forecasts for a range of
+    valid times.
+    """
+    chosen = parse_steps(p["steps"]) if p.get("steps") else None
+    count, every = max(1, int(p.get("runs") or 1)), max(1, int(p.get("every") or 1))
+    start = end = None
+    if p["mode"] == "run":
+        last = datetime.strptime(p["run"], "%Y-%m-%d %H:%M")
+    else:
+        start, end = (
+            datetime.strptime(p[key].replace("T", " ")[:16], "%Y-%m-%d %H:%M")
+            for key in ("start", "end")
+        )
+        if end < start:
+            raise ValueError("The end of the valid times is before their start.")
+        last = min(end, datetime.now(UTC).replace(tzinfo=None))
+    day = last.replace(hour=0, minute=0)
+    model = make(p, day, chosen[0] if chosen else None)
+    hours = [(hour, minute) for hour in model.cycles for minute in model.minutes]
+    found: list[tuple[str, list[int]]] = []
+    newest = None
+    furthest = 0
+    for _ in range(60):
+        for hour, minute in sorted(hours, reverse=True):
+            run = day + timedelta(hours=hour, minutes=minute)
+            # Counted from the newest one, so that every sixth hour can be 01, 07, …
+            newest = newest or (run if run <= last else None)
+            if newest is None or run > last:
+                continue
+            if (newest - run).total_seconds() % (every * 3600):
+                continue
+            steps = lead_times(p, run, chosen)
+            furthest = max(furthest, *steps)
+            if start and end:
+                steps = [s for s in steps if start <= run + timedelta(hours=s) <= end]
+            if steps:
+                found.append((f"{run:%Y-%m-%d %H:%M}", steps))
+            if len(found) == count:
+                return found
+        # Older runs do not reach the first valid time any more.
+        if start and day + timedelta(hours=furthest) < start:
+            break
+        day -= timedelta(days=1)
+    return found
+
+
+def begin(p: dict) -> dict:
+    """
+    Return a run with its lead times and fields, to choose from.
+
+    That is the run that is asked for, or the newest one that has files.
+    """
+    from herbie.v2._errors import HerbieError
+
+    chosen = parse_steps(p["steps"]) if p.get("steps") else None
+    asked = p.get("run")
+    last = (
+        datetime.strptime(asked, "%Y-%m-%d %H:%M")
+        if asked
+        else datetime.now(UTC).replace(tzinfo=None)
+    )
+    ended = make(p, last, chosen[0] if chosen else 0).LAST_RUN
+    if ended and not asked:
+        last = min(last, ended.replace(tzinfo=None))
+    day = last.replace(hour=0, minute=0)
+    model = make(p, day, chosen[0] if chosen else 0)
+    hours = [(hour, minute) for hour in model.cycles for minute in model.minutes]
+    problem: Exception | None = None
+    tries = 0
+    for back in range(4):
+        for hour, minute in sorted(hours, reverse=True):
+            run = day - timedelta(days=back) + timedelta(hours=hour, minutes=minute)
+            if run > last or (asked and run != last) or tries >= 30:
+                continue
+            tries += 1
+            steps = chosen or make(p, run, None).steps or [0]
+            # The first one has no rain yet, so the list of its fields is shorter.
+            step = steps[min(1, len(steps) - 1)]
+            choice = p | {"run": f"{run:%Y-%m-%d %H:%M}", "step": step}
+            try:
+                known = inventory(choice)
+            except HerbieError as error:
+                problem = error
+                continue
+            return known | {
+                "run": choice["run"],
+                "step": step,
+                "steps": steps,
+                "times": [f"{h:02d}:{m:02d}" for h, m in hours],
+            }
+    raise problem or ValueError(f"{p['model']} has no run at that time.")
+
+
+def plan(p: dict) -> dict:
+    """Say how many files a time series needs. This does not use the network."""
+    runs = series_files(p)
+    return {
+        "files": sum(len(steps) for _, steps in runs),
+        "runs": [run for run, _ in runs],
+    }
+
+
+class Job:
+    """Work that sends its results one by one, and ends when a newer one begins."""
+
+    def __init__(self, action: Callable[..., dict]) -> None:
+        self._newest = 0
+        self._action = action
+
+    def begin(self) -> int:
+        """Return a number for a new request, and stop the one before it."""
+        self._newest += 1
+        return self._newest
+
+    def __call__(self, p: dict, tell: Callable[[dict], None]) -> dict:
+        """Do the work."""
+        return self._action(p, tell, lambda: self._newest == p["token"])
+
+
+def series(p: dict, tell: Callable[[dict], None], wanted: Callable[[], bool]) -> dict:
+    """Get fields at some points from many files, and tell each file as it comes."""
+    from herbie.v2._errors import DataNotFoundError
+
+    files = [(run, step) for run, steps in series_files(p) for step in steps]
+    if len(files) > MOST_FILES:
+        raise ValueError(
+            f"That would need {len(files):,} files, and {MOST_FILES:,} are the most. "
+            "Choose fewer runs or lead times."
+        )
+    times = [
+        datetime.strptime(run, "%Y-%m-%d %H:%M") + timedelta(hours=step)
+        for run, step in files
+    ]
+    if not files:
+        raise ValueError("No run has forecasts for these times.")
+    ends = [f"{time:%Y-%m-%d %H:%M}" for time in (min(times), max(times))]
+    tell({"files": len(files), "range": ends})
+
+    def one(run: str, step: int) -> dict | None:
+        if not wanted():
+            return None
+        result = {"run": run, "step": step}
+        choice = {**p, "run": run, "step": step}
+        try:
+            known = inventory(choice)
+            every = known["fields"] + known["specials"]
+            found = [same_field(every, field) for field in p["fields"]]
+            # Some are not in every file, such as the rain at the start.
+            return result | {
+                "fields": [field and at_points(choice, field) for field in found]
+            }
+        except DataNotFoundError:
+            return result | {"missing": "file"}
+        # One file that is damaged must not end all.
+        except Exception as error:  # noqa: BLE001
+            return result | {"error": str(error) or type(error).__name__}
+
+    with ThreadPoolExecutor(12) as pool:
+        jobs = [pool.submit(one, *file) for file in files]
+        for job in as_completed(jobs):
+            if (result := job.result()) is not None and wanted():
+                tell(result)
+    return {"stopped": not wanted()}
+
+
+def moment(p: dict) -> dict:
+    """Return the map around a point for one time of a time series."""
+    import maps
+
+    known = inventory(p)
+    field = same_field(known["fields"] + known["specials"], p["field"])
+    if field is None:
+        raise ValueError(f"{p['field']['variable']} is not in this file.")
+    data = values(p | {"field": field})
+    near = p["around"]
+    crs = _layers.get(p, field).crs
+    place = crs.transform_point(near["lon"], near["lat"], maps.PLATE)
+    return data | {"field": field, "place": place}
+
+
+PRESSURE = re.compile(r"([\d.]+) (mb|hPa)")
+ON_LEVELS = [
+    {"TMP", "t", "AirTemp"},
+    {"DPT"},
+    {"RH", "r", "RelativeHumidity"},
+    {"SPFH", "q"},
+    {"UGRD", "u", "WindU"},
+    {"VGRD", "v", "WindV"},
+]
+
+
+def sounding_fields(fields: list[dict], extra: str, every: int) -> list[dict]:
+    """Return the fields on pressure levels for a sounding, if the file has them."""
+    kinds: list[list[dict]] = [[] for _ in ON_LEVELS]
+    for field in fields:
+        level = PRESSURE.fullmatch(field["level"])
+        if level is None or "derived" in field or field["extra"] != extra:
+            continue
+        pressure = float(level[1])
+        # The pressures in between take time, and few of them show more.
+        between = every and pressure % every and pressure not in (925, 975, 1000)
+        if pressure < 100 or between or period(field["time"]):
+            continue
+        for kind, names in zip(kinds, ON_LEVELS, strict=True):
+            if field["variable"] in names:
+                kind.append(field)
+    t, td, rh, q, u, v = kinds
+    # One kind of humidity is enough; all levels should have it.
+    moist = max((td, rh, q), key=len)
+    return [*t, *moist, *u, *v] if len(t) >= 5 and moist else []
+
+
+# The surface files of some models have a few levels too, and another file has all.
+ENOUGH_LEVELS = 10
+
+
+def read_profile(p: dict, tell: Callable[[dict], None]) -> Any:
+    """Download the levels above a point, and what is at the ground."""
+    # This downloads whole grids to use one number of each. Zarr would be much faster;
+    # see "Why points are slow" in DEVELOPING.md.
+    import points
+    import polars as pl
+    import special
+
+    place = [(p["points"][0]["lat"], p["points"][0]["lon"])]
+    upper = lower = None
+    most = 0
+    for choice, fields in inventories(p):
+        if most < ENOUGH_LEVELS:
+            # In a file with many members, the first one is taken.
+            for extra in dict.fromkeys(f["extra"] for f in fields):
+                found = sounding_fields(fields, extra, p.get("every", 0))
+                levels = len({f["level"] for f in found})
+                if levels > most:
+                    upper, most = (choice, found), levels
+                    break
+        if lower is None:
+            for other in dict.fromkeys(f["extra"] for f in fields):
+                if found := special.ground(fields, other):
+                    lower = choice, found
+                    break
+        if most >= ENOUGH_LEVELS and lower:
+            break
+    if upper is None:
+        raise ValueError(f"{p['model']} has no pressure levels for this time.")
+
+    choice, wanted = upper
+    # Both parts of the wind can be in one message.
+    size = sum({f["value"]: f.get("size") or 0 for f in wanted}.values())
+    tell({"size": size, "fields": len(wanted)})
+    column = wanted[0]["column"]
+    path = for_reading(choice).download(
+        pl.col(column).is_in(list(dict.fromkeys(f["value"] for f in wanted))),
+        max_workers=12,
+    )
+    messages = _picker(path, place)
+    if messages and not any(m.places_inside for m in messages):
+        raise ValueError(f"This point is outside of the area of {p['model']}.")
+
+    ground: dict[str, float] = {}
+    if lower is not None:
+        choice, parts = lower
+        model = for_reading(choice)
+
+        def read(part: dict) -> Any:
+            path = model.download(pl.col(part["column"]) == part["value"])
+            found = _picker(path, place)
+            return found[min(part.get("sub", 1), len(found)) - 1]
+
+        with ThreadPoolExecutor(6) as pool:
+            at = dict(zip(parts, pool.map(read, parts.values()), strict=True))
+        ground = {name: float(item.values[0]) for name, item in at.items()}
+        if {"u", "v"} <= at.keys():
+            ground["u"], ground["v"] = points.true_wind(at["u"], at["v"], 0)
+    return points.profile(messages, ground)
+
+
+_profiles: OrderedDict[str, Any] = OrderedDict()
+
+
+def sounding(p: dict, tell: Callable[[dict], None], wanted: Callable[[], bool]) -> dict:
+    """Draw a skew-T of the air above a point."""
+    import points
+
+    keys = ("model", "options", "provider", "run", "step", "points", "every")
+    name = json.dumps([p.get(key) for key in keys], sort_keys=True)
+    one = _profiles.get(name)
+    if one is None:
+        one = _profiles[name] = read_profile(p, tell)
+        while len(_profiles) > 20:
+            _profiles.popitem(last=False)
+    if not wanted():
+        return {"stopped": True}
+    at = p["points"][0]
+    run = datetime.strptime(p["run"], "%Y-%m-%d %H:%M")
+    valid = run + timedelta(hours=p["step"])
+    title = (
+        f"{p['model']}  {at['name']} ({at['lat']:.2f}, {at['lon']:.2f})\n"
+        f"Run {run:%Y-%m-%d %H:%M} UTC   F{p['step']:03d}   "
+        f"Valid {valid:%Y-%m-%d %H:%M} UTC"
+    )
+    with _drawing:
+        return points.skew_t(one, title, p) | {
+            "levels": [
+                [round(value, 2) if math.isfinite(value) else None for value in row]
+                for row in zip(
+                    *(part.tolist() for part in (one.pressure, one.temperature)),
+                    *(part.tolist() for part in (one.dewpoint, one.u, one.v)),
+                    strict=True,
+                )
+            ],
+        }
+
+
+def series_figure(p: dict) -> dict:
+    """Draw time series that the page has, to save them."""
+    import points
+
+    with _drawing:
+        return points.series_figure(p)
+
+
+FIRES = (
+    "https://services3.arcgis.com/T4QMspbfLg3qTGWY/arcgis/rest/services/"
+    "WFIGS_Incident_Locations_Current/FeatureServer/0/query"
+)
+
+
+def fire_name(text: str) -> str:
+    """Write "GRASS CREEK" as "Grass Creek", but keep names such as "MP18"."""
+    return " ".join(
+        word if re.search(r"\d", word) else word.capitalize() for word in text.split()
+    )
+
+
+def fires(_: dict) -> dict:
+    """List the wildfires in the United States that are not out, the largest first."""
+    from herbie.v2 import _http
+
+    names = "IncidentName,IncidentSize,PercentContained,POOState,FireDiscoveryDateTime"
+    query = {
+        "where": "IncidentTypeCategory='WF' AND FireOutDateTime IS NULL",
+        "outFields": names,
+        "orderByFields": "IncidentSize DESC",
+        "outSR": "4326",
+        "resultRecordCount": "2000",
+        "f": "json",
+    }
+    answer = json.loads(_http.get_text(f"{FIRES}?{urlencode(query)}"))
+    if "features" not in answer:
+        raise ValueError("The list of fires could not be read. Try again later.")
+    found = []
+    for item in answer["features"]:
+        about, place = item["attributes"], item.get("geometry") or {}
+        if not isinstance(place.get("x"), (int, float)):
+            continue
+        began = about["FireDiscoveryDateTime"]
+        found.append(
+            {
+                "name": fire_name(about["IncidentName"] or "Unnamed"),
+                "state": (about["POOState"] or "").removeprefix("US-"),
+                "acres": about["IncidentSize"],
+                "contained": about["PercentContained"],
+                "began": f"{datetime.fromtimestamp(began / 1000, UTC):%Y-%m-%d}"
+                if began
+                else "",
+                "lat": round(place["y"], 4),
+                "lon": round(place["x"], 4),
+            }
+        )
+    return {"fires": found}
+
+
+# ---------------------------------------------------------------------------
 # Requests
 # ---------------------------------------------------------------------------
 
@@ -788,6 +1386,12 @@ def main() -> None:
         return
 
     grid = Grid()
+    jobs = {"grid": grid, "series": Job(series), "sounding": Job(sounding)}
+
+    def stop(p: dict) -> dict:
+        jobs[p["what"]].begin()
+        return {}
+
     methods: dict[str, Callable[[dict], dict]] = {
         "models": list_models,
         "describe": describe,
@@ -800,13 +1404,20 @@ def main() -> None:
         "contours": contours,
         "barbs": barbs,
         "colorMaps": color_maps,
+        "begin": begin,
+        "plan": plan,
+        "moment": moment,
+        "seriesFigure": series_figure,
+        "fires": fires,
+        "stop": stop,
     }
 
     def answer(request: dict) -> None:
         number, method, p = request["id"], request["method"], request.get("params", {})
         try:
-            if method == "grid":
-                result = grid(p, lambda data: send({"id": number, "event": data}))
+            if method in jobs:
+                tell = lambda data: send({"id": number, "event": data})
+                result = jobs[method](p, tell)
             else:
                 result = methods[method](p)
             send({"id": number, "result": result})
@@ -823,9 +1434,9 @@ def main() -> None:
         if not line.strip():
             continue
         request = json.loads(line)
-        if request["method"] == "grid":
+        if request["method"] in jobs:
             # Numbered here, because the pool may start requests in another order.
-            request["params"]["token"] = grid.begin()
+            request["params"]["token"] = jobs[request["method"]].begin()
         elif request["method"] == "figure" and "format" not in request["params"]:
             _figures.newest += 1
             request["params"]["token"] = _figures.newest

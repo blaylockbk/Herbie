@@ -25,6 +25,7 @@ Values = dict[str, Any]
 # ---------------------------------------------------------------------------
 
 _M2, _M10 = r"2 m above ground", r"10 m above ground"
+_M80, _M100 = r"80 m above ground", r"100 m above ground"
 _ANY, _GROUND, _500 = r".*", r"surface", r"500 (mb|hPa)"
 
 INPUTS: dict[str, list[tuple[str, str]]] = {
@@ -51,6 +52,12 @@ INPUTS: dict[str, list[tuple[str, str]]] = {
     "helicity": [("MXUPHL", "5000-2000 m above ground")],
     "water": [("PWAT", r"entire atmosphere.*"), ("tcwv", _ANY)],
     "freezing_level": [("HGT", "0C isotherm")],
+    "u100": [("UGRD", _M100), ("WindU", _M100), ("100u", _ANY)],
+    "v100": [("VGRD", _M100), ("WindV", _M100), ("100v", _ANY)],
+    "u80": [("UGRD", _M80), ("WindU", _M80)],
+    "v80": [("VGRD", _M80), ("WindV", _M80)],
+    "speed80": [("WIND", _M80), ("WindSpeed", _M80)],
+    "sun": [("DSWRF", _GROUND)],
     "rain": [("CRAIN", _GROUND)],
     "snow": [("CSNOW", _GROUND)],
     "ice": [("CICEP", _GROUND)],
@@ -60,14 +67,16 @@ INPUTS: dict[str, list[tuple[str, str]]] = {
 }
 """Variable and level of each input, by the names of NCEP, ECMWF and Canada."""
 
-LONG = {"helicity", "gust"}
-"""Inputs that may be the highest value of some hours."""
+LONG = {"helicity": "max", "gust": "max", "sun": "ave"}
+"""Inputs that may be the highest value or the average of some hours."""
 
 # What can stand in for an input; the first choice that the file has is used.
 CHOICES: dict[str, list[tuple[str, ...]]] = {
     "wind": [("u", "v"), ("speed",)],
     "gusts": [("gust",), ("u", "v"), ("speed",)],
     "moisture": [("rh",), ("td",)],
+    # The height of the hub of a turbine is about 80 to 120 m.
+    "hub": [("u100", "v100"), ("u80", "v80"), ("speed80",)],
     "ceiling": [("ceiling",), ("ceiling_msl", "terrain")],
     "type": [("rain", "snow", "ice", "glaze"), ("ptype", "rate"), ("ptype",)],
 }
@@ -253,6 +262,60 @@ def severe(a: Values, limits: dict[str, float]) -> Any:
 # ---------------------------------------------------------------------------
 
 
+def hub_wind(a: Values) -> Any:
+    """Return the wind at 100 or 80 m, where the hub of a turbine is, in m/s."""
+    if "u100" in a:
+        return np.ma.hypot(a["u100"], a["v100"])
+    return np.ma.hypot(a["u80"], a["v80"]) if "u80" in a else a["speed80"]
+
+
+def air_density(a: Values) -> Any:
+    """Return the density of dry air at the hub in kg/m³, about 90 m up."""
+    return a["p"] * 0.989 / (287.05 * a["t"])
+
+
+def wind_power(a: Values) -> Any:
+    """Return the power in the wind for each square meter that the blades cover."""
+    return 0.5 * air_density(a) * hub_wind(a) ** 3
+
+
+def turbine(a: Values, limits: dict[str, float]) -> Any:
+    """Return the output of a typical turbine, in percent of the most it can give."""
+    start, full, stop = (limits[name] for name in ("start", "full", "stop"))
+    speed = hub_wind(a)
+    # Thin air turns the blades less; IEC 61400-12 corrects the speed like this.
+    felt = speed * np.ma.power(air_density(a) / 1.225, 1 / 3)
+    part = (felt**3 - start**3) / max(full**3 - start**3, 1e-6)
+    # The controls stop it by the real speed.
+    return np.ma.where(speed >= stop, 0, 100 * np.ma.clip(part, 0, 1))
+
+
+def turbine_trouble(a: Values, limits: dict[str, float]) -> Any:
+    """Return 1 for too little wind, 2 for icing and 3 for a storm shutdown."""
+    speed, t = hub_wind(a), celsius(a)
+    # Below about -20 °C, there is hardly any liquid water left that could freeze on.
+    ice = (t <= 0) & (t >= -20) & (humidity(a) >= limits["moist"])
+    found = np.ma.where(speed < limits["start"], 1.0, 0.0)
+    return np.ma.where(speed >= limits["stop"], 3.0, np.ma.where(ice, 2.0, found))
+
+
+def solar(a: Values) -> Any:
+    """
+    Return the output of flat solar panels, in percent of their rated power.
+
+    The rating is for 1000 W/m² and cells of 25 °C. Cells warm up in the sun and
+    cool in the wind (Faiman), and lose 0.4 % for each degree (as in PVWatts).
+    """
+    cell = celsius(a) + a["sun"] / (25 + 6.84 * wind(a))
+    return np.ma.clip(a["sun"] / 10 * (1 - 0.004 * (cell - 25)), 0, None)
+
+
+def wind_and_sun(a: Values, limits: dict[str, float]) -> Any:
+    """Return 1 for only wind power, 2 for only solar power and 3 for both."""
+    blown, shone, output = turbine(a, limits), solar(a), limits["output"]
+    return both(blown >= output, shone >= output, 0)
+
+
 @dataclass(frozen=True)
 class Special:
     """A recipe for a specialized plot."""
@@ -293,6 +356,7 @@ class Special:
 
 
 _FIRE, _COLD, _HEAT = "Fire weather", "Cold and winter", "Heat"
+_POWER = "Wind and solar power"
 _FLY, _STORM, _SEA = "Aviation", "Severe storms", "Moisture and sea"
 _FREEZING = ("#08205c", "#8cc8ff", "#efefef", "#4a4a4a")
 _PAIR = ("#e8c37a", "#8fc1e3", "#e2192a", "#8a0f5c")
@@ -301,6 +365,16 @@ _WIND = (
     *("#e2192a", "#b3107a", "#5b1a8b"),
 )
 _WIND_KNOTS = (10, 15, 20, 25, 30, 35, 50, 64)
+
+_OUTPUT = (
+    *("#eef3c8", "#cfe8a0", "#9fd58a", "#5fbd83"),
+    *("#2b9c8c", "#1d7396", "#1f4b8f", "#2a1f6b"),
+)
+_SUN = (
+    *("#3d3a5c", "#6b4a7a", "#a55a78", "#d9705f"),
+    *("#f2954a", "#f9bd4a", "#fbe06a", "#fff6b8"),
+)
+_TURBINE = {"start": 3, "full": 12, "stop": 25}
 
 SPECIALS: dict[str, Special] = {
     "red_flag": Special(
@@ -495,6 +569,57 @@ SPECIALS: dict[str, Special] = {
             *("Storm: 48 to 63 kt", "Hurricane force: 64 kt or more"),
         ),
     ),
+    "turbine": Special(
+        *(_POWER, "Wind turbine output", ("hub", "t", "p"), turbine),
+        "Output of a typical large turbine in percent of the most it can give, from "
+        "the wind at 100 m, or at 80 m if there is no other. Set the speeds for "
+        "your turbine: where it starts, where it reaches full power and where it "
+        "stops to protect itself. Wakes and losses are not included.",
+        _OUTPUT,
+        (1, 10, 20, 35, 50, 65, 80, 95, 100),
+        units="%",
+        limits=dict(_TURBINE),
+        title="starts at {start:g} m/s, full at {full:g}, stops at {stop:g}",
+    ),
+    "wind_power": Special(
+        *(_POWER, "Wind power density", ("hub", "t", "p"), wind_power),
+        "The power in the wind at 100 m, or at 80 m, for each square meter that the "
+        "blades cover. It grows with the cube of the speed. No turbine can take "
+        "more than 59 % of it.",
+        _OUTPUT,
+        (50, 100, 200, 400, 600, 800, 1200, 2000, 4000),
+        units="W m-2",
+    ),
+    "turbine_trouble": Special(
+        *(_POWER, "Wind turbine problems", ("hub", "t", "moisture"), turbine_trouble),
+        "Where turbines stand still because the wind is too weak, or stop because "
+        "it is too strong, and where ice can grow on the blades: from 0 to -20 °C "
+        "at 2 m in air that is nearly saturated.",
+        ("#d9b26a", "#4aa3df", "#e2192a"),
+        names=("Too little wind", "Icing possible", "Shutdown in strong wind"),
+        limits={"start": 3, "stop": 25, "moist": 95},
+        title="wind < {start:g} or ≥ {stop:g} m/s, humidity ≥ {moist:g} %",
+    ),
+    "solar": Special(
+        *(_POWER, "Solar panel output", ("sun", "t", "wind"), solar),
+        "Output of panels that lie flat, in percent of their rated power. Heat "
+        "lowers it and wind helps to cool them. Panels that are tilted or follow "
+        "the sun give more when the sun is low. Some models, such as the GFS, only "
+        "have the average sunshine of the last hours.",
+        _SUN,
+        (1, 10, 20, 30, 45, 60, 75, 90, 110),
+        units="%",
+    ),
+    "wind_and_sun": Special(
+        *(_POWER, "Wind and solar power together", ("hub", "sun", "t", "p", "wind")),
+        wind_and_sun,
+        "Where wind turbines, solar panels or both give at least a part of their "
+        "rated power, to see where one makes up for the other.",
+        ("#4a90c8", "#f5b83d", "#3d9a50"),
+        names=("Only wind", "Only solar", "Both"),
+        limits={"output": 30, **_TURBINE},
+        title="at least {output:g} % of the rated power",
+    ),
 }
 
 
@@ -507,43 +632,47 @@ _STATISTIC = re.compile(r"prob|std|spread|%|level|<|>|percentile", re.IGNORECASE
 _AVERAGE = re.compile(r"\d-\d+.*\b(ave|acc|max|min)\b")
 
 
-def available(fields: list[dict]) -> Iterator[dict]:
-    """Yield the specialized plots that can be made of the fields of a file."""
-    known: dict[tuple[str, str, str], list[dict]] = {}
-    moments: dict[tuple[str, str], None] = {}
-    for item in fields:
-        if "derived" in item or _STATISTIC.search(item["extra"]):
-            continue
-        known.setdefault((item["variable"], item["time"], item["extra"]), []).append(
-            item
-        )
-        if not _AVERAGE.search(item["time"]):
-            moments[item["time"], item["extra"]] = None
-    by_name: dict[tuple[str, str], list[dict]] = {}
-    for (variable, _, extra), items in known.items():
-        by_name.setdefault((variable, extra), []).extend(items)
+class Finder:
+    """Finds the inputs of recipes among the fields of a file."""
 
-    def find(name: str, time: str, extra: str) -> dict | None:
+    def __init__(self, fields: list[dict]) -> None:
+        self.known: dict[tuple[str, str, str], list[dict]] = {}
+        self.moments: dict[tuple[str, str], None] = {}
+        for item in fields:
+            if "derived" in item or _STATISTIC.search(item["extra"]):
+                continue
+            key = (item["variable"], item["time"], item["extra"])
+            self.known.setdefault(key, []).append(item)
+            if not _AVERAGE.search(item["time"]):
+                self.moments[item["time"], item["extra"]] = None
+        self.by_name: dict[tuple[str, str], list[dict]] = {}
+        for (variable, _, extra), items in self.known.items():
+            self.by_name.setdefault((variable, extra), []).extend(items)
+
+    def find(self, name: str, time: str, extra: str) -> dict | None:
+        """Return the field for one of INPUTS."""
         for variable, level in INPUTS[name]:
-            items = list(known.get((variable, time, extra), ()))
+            items = list(self.known.get((variable, time, extra), ()))
             if name in LONG and not items:
                 # Take the one that ends now, such as "5-6 hour max fcst" at 6 hours.
                 end = re.match(r"(\d+) (hour|min)", time)
                 items = [
                     item
-                    for item in by_name.get((variable, extra), ())
-                    if end and re.match(rf"\d+-{end[1]} {end[2]} max", item["time"])
+                    for item in self.by_name.get((variable, extra), ())
+                    if end
+                    and re.match(rf"\d+-{end[1]} {end[2]} {LONG[name]}", item["time"])
                 ]
             for item in items:
                 if re.fullmatch(level, item["level"]):
                     return item
         return None
 
-    def inputs(names: tuple[str, ...], time: str, extra: str) -> dict | None:
+    def inputs(self, names: tuple[str, ...], time: str, extra: str) -> dict | None:
+        """Return the fields for some of INPUTS or CHOICES, or None if one is missing."""
         found: dict[str, dict] = {}
         for need in names:
             for choice in CHOICES.get(need, [(need,)]):
-                parts = {name: find(name, time, extra) for name in choice}
+                parts = {name: self.find(name, time, extra) for name in choice}
                 if all(parts.values()):
                     found |= {name: part for name, part in parts.items() if part}
                     break
@@ -551,9 +680,23 @@ def available(fields: list[dict]) -> Iterator[dict]:
                 return None
         return found
 
+
+def ground(fields: list[dict], extra: str) -> dict[str, dict]:
+    """Return the fields at the surface that a sounding needs, if there are any."""
+    finder = Finder(fields)
+    for time, other in finder.moments:
+        found = finder.inputs(("t", "p", "moisture"), time, other)
+        if other == extra and found:
+            return found | (finder.inputs(("u", "v"), time, other) or {})
+    return {}
+
+
+def available(fields: list[dict]) -> Iterator[dict]:
+    """Yield the specialized plots that can be made of the fields of a file."""
+    finder = Finder(fields)
     for key, recipe in SPECIALS.items():
-        for time, extra in moments:
-            parts = inputs(recipe.needs, time, extra)
+        for time, extra in finder.moments:
+            parts = finder.inputs(recipe.needs, time, extra)
             if parts is None:
                 continue
             first = next(iter(parts.values()))
@@ -573,6 +716,7 @@ def available(fields: list[dict]) -> Iterator[dict]:
                 "special": key,
                 "group": recipe.group,
                 "about": recipe.about,
+                "categories": bool(recipe.names),
                 "limits": recipe.limits,
                 "inputs": list(parts),
                 "parts": list(parts.values()),

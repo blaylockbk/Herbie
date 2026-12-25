@@ -54,7 +54,7 @@ def corner(kind: str, east: bool, north: bool) -> tuple[float, float]:
     """Return latitude and longitude of a corner of the grid."""
     if kind == "regular_ll":
         return 30.0 + north * (ROWS - 1), 250.0 + east * (COLUMNS - 1)
-    crs = maps._projection({"GRIB_gridType": kind, **CRS[kind]}, south=False)
+    crs = maps.projection({"GRIB_gridType": kind, **CRS[kind]}, south=False)
     x, y = crs.transform_point(250, 35, maps.PLATE)
     cell = 50_000.0
     if kind == "polar_stereographic":
@@ -161,7 +161,7 @@ def wind(crs, u, v, relative):
 def test_wind_direction():
     """The direction is where the wind comes from, relative to true north."""
     keys = {"GRIB_gridType": "lambert", **CRS["lambert"]}
-    crs = maps._projection(keys, south=False)
+    crs = maps.projection(keys, south=False)
     for u, v, direction in ((0, -5, 0), (-5, 0, 90), (0, 5, 180), (5, 0, 270)):
         parts = wind(crs, u, v, relative=0)
         found = maps.wind_direction(*parts).values
