@@ -1,0 +1,102 @@
+{
+  "name": "herbie-data",
+  "displayName": "Herbie Data",
+  "description": "Browse, preview and download numerical weather prediction model data with Herbie.",
+  "version": "0.1.0",
+  "publisher": "blaylockbk",
+  "license": "MIT",
+  "private": true,
+  "icon": "media/icon.png",
+  "galleryBanner": { "color": "#181818", "theme": "dark" },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/blaylockbk/Herbie.git",
+    "directory": "vscode"
+  },
+  "homepage": "https://herbie.readthedocs.io/",
+  "bugs": { "url": "https://github.com/blaylockbk/Herbie/issues" },
+  "categories": ["Data Science", "Visualization", "Other"],
+  "keywords": ["weather", "meteorology", "GRIB2", "HRRR", "GFS"],
+  "engines": { "vscode": "^1.90.0" },
+  "main": "./dist/extension.js",
+  "extensionKind": ["workspace"],
+  "activationEvents": [],
+  "capabilities": {
+    "virtualWorkspaces": true,
+    "untrustedWorkspaces": {
+      "supported": "limited",
+      "description": "Settings of the workspace are ignored until you trust it.",
+      "restrictedConfigurations": ["herbie.saveDirectory"]
+    }
+  },
+  "contributes": {
+    "viewsContainers": {
+      "activitybar": [
+        { "id": "herbie", "title": "Herbie", "icon": "media/activity.svg" }
+      ]
+    },
+    "views": {
+      "herbie": [
+        {
+          "id": "herbie.models",
+          "type": "webview",
+          "name": "Models",
+          "icon": "media/activity.svg",
+          "contextualTitle": "Herbie"
+        }
+      ]
+    },
+    "commands": [
+      { "command": "herbie.open", "title": "Browse Model Data", "category": "Herbie", "icon": "$(table)" },
+      { "command": "herbie.chooseSaveDirectory", "title": "Choose Download Folder…", "category": "Herbie", "icon": "$(folder)" },
+      { "command": "herbie.useLocalHerbie", "title": "Use a Local Herbie Folder…", "category": "Herbie" },
+      { "command": "herbie.restart", "title": "Restart", "category": "Herbie", "icon": "$(refresh)" },
+      { "command": "herbie.showLog", "title": "Show Log", "category": "Herbie" }
+    ],
+    "menus": {
+      "view/title": [
+        { "command": "herbie.chooseSaveDirectory", "when": "view == herbie.models", "group": "navigation@1" },
+        { "command": "herbie.restart", "when": "view == herbie.models", "group": "navigation@2" },
+        { "command": "herbie.useLocalHerbie", "when": "view == herbie.models" },
+        { "command": "herbie.showLog", "when": "view == herbie.models" }
+      ]
+    },
+    "configuration": {
+      "title": "Herbie",
+      "properties": {
+        "herbie.saveDirectory": {
+          "type": "string",
+          "default": "",
+          "markdownDescription": "Folder for downloaded files. Empty uses Herbie's own setting, which is `~/herbie-data` unless you changed it in `herbie.toml`."
+        },
+        "herbie.package": {
+          "type": "string",
+          "default": "",
+          "scope": "machine",
+          "markdownDescription": "What `uvx --from` runs: a package such as `herbie-data[v2]`, or a folder with a copy of the Herbie repository. Empty uses the version this extension was built for."
+        },
+        "herbie.uvxPath": {
+          "type": "string",
+          "default": "",
+          "scope": "machine",
+          "markdownDescription": "Path of the `uvx` program. Empty looks for it in `PATH` and in the usual folders of uv."
+        }
+      }
+    }
+  },
+  "scripts": {
+    "check": "tsc --noEmit",
+    "build": "node esbuild.mjs",
+    "watch": "node esbuild.mjs --watch",
+    "test": "node esbuild.mjs --test && node test/run.mjs",
+    "package": "npm run check && npm run build && node package.mjs",
+    "package:local": "npm run check && node esbuild.mjs --local && node package.mjs --local"
+  },
+  "devDependencies": {
+    "@types/node": "^20.0.0",
+    "@types/vscode": "~1.90.0",
+    "@vscode/vsce": "^3.0.0",
+    "esbuild": "^0.25.0",
+    "typescript": "^5.6.0"
+  }
+}

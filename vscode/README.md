@@ -1,0 +1,164 @@
+# Herbie Data
+
+Explore weather model data without leaving VS Code: see which forecasts are available,
+put any variable on a map, and download what you need.
+
+![The list of models, and the runs and lead times of the HRRR that are available](images/browse.png)
+
+> **You need [uv](https://docs.astral.sh/uv/getting-started/installation/).** Install it on
+> the computer where the extension runs. You do not have to install Python or Herbie; see
+> [Requirements](#requirements).
+
+## What it does
+
+- **Find data.** Search more than 60 models, such as HRRR, GFS, IFS, AIFS, GEFS, NBM and
+  RRFS, and pin your favorites. A grid shows which runs and lead times are available.
+- **See it on a map.** Zoom and pan any variable, and step through lead times and runs.
+- **See what matters.** Specialized plots show red flag conditions, freezing temperatures,
+  flight categories, wind thresholds and more.
+- **Add layers.** Wind barbs of any level, and contours of sea level pressure and 500 mb
+  height.
+- **Make figures.** Save a map for a paper or a presentation as PNG, PDF or SVG.
+- **Use your units.** °C or °F, m/s, knots or mph, mm or inches.
+- **Download.** Get one variable or the whole file, or copy the `herbie` command that does it.
+- **Learn more.** Look up what a model is, what its variables mean, and where its files are.
+
+![Reflectivity of the HRRR on the interactive map, with wind barbs of 500 mb](images/interactive-map.jpg)
+
+![A figure of the temperature at 2 m with contours of sea level pressure](images/figure.jpg)
+
+## Requirements
+
+[**Install uv**](https://docs.astral.sh/uv/getting-started/installation/) on the computer
+where the extension runs. With Remote - SSH, WSL or a dev container, that is the remote
+host and not the computer in front of you.
+
+The extension runs Herbie with `uvx`, which comes with uv. The first start downloads
+Python, Herbie and what they need, and can take a few minutes.
+
+If uv is missing, the extension shows a warning with a button that opens the installation
+page. Click **Try Again** after you have installed it. If it is still not found, restart VS
+Code, or set the path of `uvx` in the setting `herbie.uvxPath`.
+
+## Getting started
+
+1. Click the Herbie icon in the activity bar.
+2. Choose a model.
+3. Click a blue box in the grid.
+4. Choose a variable and click **Preview on Map**.
+
+### The grid
+
+Each row of the grid is a model run, and each column is a lead time. Blue files are
+available and gray ones are not. A dashed box means that the server could not be asked,
+so the file may exist. A white dot marks files you already downloaded in full. Point at a
+box to see when the run started, when the forecast is valid, and how far that is from now.
+
+Type in the search box of the side bar to find a model by its acronym or by words of its
+name, such as `hrrr`, `hurricane` or `canadian ensemble`. Enter opens the first one.
+
+Point at a model in the side bar and click the pin to keep it at the top of the list.
+The version of Herbie that is running is shown there and at the top of the page.
+
+### Sources and info
+
+**Sources & Info** opens a panel on the right that says what the model is, links to its
+websites and to pages that explain the variables, and lists every address of the file you
+clicked, with its size. Escape closes it.
+
+### Specialized plots
+
+These show where values cross thresholds that forecasters use. Choose one and click **Show
+on Map**. The list only has the plots that the file has the variables for, so it is longer
+for some models, such as HRRR and GFS, than for others.
+
+| Group            | Plots                                                                                                             |
+| ---------------- | ----------------------------------------------------------------------------------------------------------------- |
+| Fire weather     | Red flag conditions, Fosberg fire weather index                                                                   |
+| Cold and winter  | Freezing temperature, freezing wet-bulb temperature, precipitation type, dangerous wind chill, blizzard conditions |
+| Heat             | Heat index danger levels                                                                                          |
+| Aviation         | Flight categories, low visibility, surface wind, surface gusts, density altitude, freezing level                  |
+| Severe storms    | Severe storm ingredients, instability, significant tornado parameter, rotating storms                             |
+| Moisture and sea | Moist air and atmospheric rivers, marine wind categories                                                          |
+
+You can change the thresholds for red flag conditions and for severe storm ingredients. The
+criteria for a red flag warning differ between offices of the National Weather Service.
+
+These plots are made from model output. They are not official warnings, and not a briefing
+for a flight.
+
+### Maps
+
+Choose a variable and click **Preview on Map**.
+
+- **Interactive Map** zooms with the mouse wheel, moves by dragging, and shows the value
+  under the pointer. **Select Area**, or dragging with Shift, makes a figure of a box.
+  The arrows in its corner go to other files of the grid: ◀ ▶ to another lead time, ▲ to
+  a newer run and ▼ to an older one. The view and the range of the colors stay the same,
+  so that you can compare the maps.
+- **Figure** is made for papers and presentations. Drag a box on it to zoom in; it
+  then shows only that area. **Save Figure…** writes a PNG with 300 dpi, a PDF or an SVG.
+
+Both use the projection of the model. The colors come from
+[Herbie Paint](https://herbie.readthedocs.io/en/stable/user_guide/tutorial/paint.html)
+where it has some for the variable: temperature, dew point, wind chill, heat index, wind
+speed, relative humidity, cloud cover, precipitation, snow, ice, probabilities, waves,
+reflectivity, PM2.5, ozone, terrain, land use and soil type. They mean the same value on
+every map. All other variables use the
+[scientific color maps](https://www.fabiocrameri.ch/colourmaps/) of Fabio Crameri, which
+fit the values in the area.
+
+The list of color maps starts with others that suit the variable. They come
+from Crameri, [cmocean](https://matplotlib.org/cmocean/) and Matplotlib, whose colors
+change as evenly as the data, and for reflectivity from
+[cmweather](https://cmweather.readthedocs.io/), whose *ChaseSpectral* and
+*HomeyerRainbow* are also made for people who are color-blind. You can also reverse a color map and set
+the range of the colors.
+
+Where there is no rain, snow, smoke or reflectivity to show, land is light gray and water
+is white. Precipitation is shown from 0.25 mm (0.01 in), snow depth and snowfall from
+0.25 cm (0.1 in), and rates from 0.1 mm/h.
+
+Land use and soil type have a legend with the names of the categories on the map.
+
+**Units** changes the units of temperature, wind, precipitation, snow, heights, visibility
+and pressure. Your choice is kept for all variables of that kind. The colors of the
+National Weather Service change at round numbers in American units, such as 0.1 in, and at
+similar round numbers in metric units, such as 2.5 mm. So a place can get a slightly
+different color when you change the units.
+
+*Wind speed* and *Wind direction* are listed after each U component. The direction is
+where the wind comes from, relative to true north, also for models that give the wind
+relative to their grid. Downloading one of them downloads U and V.
+
+**Wind barbs** draws the wind of any level in the file on top of any variable. Their
+distance stays the same when you zoom, so you see more of them close up. *Density* and
+*Opacity* change how many there are and how much they cover. A half barb is 5 knots, a
+full one 10 and a flag 50, in all units.
+
+The contours are downloaded only when you turn them on, from another file of the same run
+if the chosen one does not have them. They are smoothed, by about 20 km for fine models,
+so that mountains and storms do not make them unreadable. A few models, such as the NBM,
+have no such fields.
+
+## Settings
+
+| Setting                | Meaning                                                                  |
+| ---------------------- | ------------------------------------------------------------------------ |
+| `herbie.saveDirectory` | Folder for downloads. Default: Herbie's own setting, `~/herbie-data`     |
+| `herbie.package`       | What `uvx --from` runs: a package, or a folder with the Herbie repository |
+| `herbie.uvxPath`       | Path of `uvx`, if it is not found by itself                              |
+
+## Herbie in Python
+
+This extension is built on [Herbie](https://github.com/blaylockbk/Herbie), a Python package.
+To get the same data in your own scripts and notebooks, see its documentation:
+
+- [Herbie documentation](https://herbie.readthedocs.io/en/stable/)
+- [Installation](https://herbie.readthedocs.io/en/stable/user_guide/install.html)
+- [User guide](https://herbie.readthedocs.io/en/stable/user_guide/index.html)
+- [Gallery of models](https://herbie.readthedocs.io/en/stable/gallery/index.html)
+- [API reference](https://herbie.readthedocs.io/en/stable/api_reference/index.html)
+
+Report problems with the extension or with Herbie
+[on GitHub](https://github.com/blaylockbk/Herbie/issues).

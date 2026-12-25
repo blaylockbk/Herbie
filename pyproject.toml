@@ -139,6 +139,7 @@ exclude = [
     "/.vscode",
     "/sample_data",
     "/tests",
+    "/vscode",
 ]
 
 [tool.hatch.build.targets.wheel]

@@ -1,0 +1,66 @@
+import * as vscode from "vscode";
+import { Herbie } from "./herbie";
+import { Panel, UNITS } from "./panel";
+import { Pins } from "./pins";
+import { Sidebar } from "./sidebar";
+
+/** Where people learn how to install uv. */
+const INSTALL_UV = "https://docs.astral.sh/uv/getting-started/installation/";
+
+export function activate(context: vscode.ExtensionContext) {
+  const log = vscode.window.createOutputChannel("Herbie", { log: true });
+  const herbie = new Herbie(context.extensionUri, log);
+  const pins = new Pins(context.globalState);
+  context.globalState.setKeysForSync([Pins.key, UNITS]);
+  const settings = () => vscode.workspace.getConfiguration("herbie");
+
+  const chooseFolder = async (title: string, start?: string) => {
+    const [folder] =
+      (await vscode.window.showOpenDialog({
+        title,
+        openLabel: "Use This Folder",
+        canSelectFiles: false,
+        canSelectFolders: true,
+        defaultUri: start ? vscode.Uri.file(start) : undefined,
+      })) ?? [];
+    return folder?.fsPath;
+  };
+
+  const commands: Record<string, (...words: never[]) => unknown> = {
+    open: (model?: string) => {
+      Panel.show(context, herbie, pins, model);
+    },
+    chooseSaveDirectory: async () => {
+      const folder = await chooseFolder("Folder for Downloads", herbie.saveDir);
+      if (folder) {
+        await settings().update("saveDirectory", folder, vscode.ConfigurationTarget.Global);
+      }
+    },
+    useLocalHerbie: async () => {
+      const folder = await chooseFolder("Folder of the Herbie Repository");
+      if (folder) {
+        await settings().update("package", folder, vscode.ConfigurationTarget.Global);
+      }
+    },
+    installUv: () => vscode.env.openExternal(vscode.Uri.parse(INSTALL_UV)),
+    restart: () => herbie.restart(),
+    showLog: () => log.show(),
+  };
+
+  const media = vscode.Uri.joinPath(context.extensionUri, "media");
+  const sidebar = new Sidebar(media, herbie, pins);
+  context.subscriptions.push(
+    log,
+    herbie,
+    vscode.window.registerWebviewViewProvider("herbie.models", sidebar),
+    vscode.workspace.onDidChangeConfiguration((event) => {
+      if (event.affectsConfiguration("herbie.package") || event.affectsConfiguration("herbie.uvxPath")) {
+        herbie.restart();
+      }
+    }),
+    ...Object.entries(commands).map(([name, run]) =>
+      vscode.commands.registerCommand(`herbie.${name}`, run),
+    ),
+  );
+  return { herbie, pins }; // For the test.
+}

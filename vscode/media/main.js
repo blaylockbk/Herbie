@@ -1,0 +1,954 @@
+// @ts-check
+// The page of the extension. It asks extension.ts, which asks python/server.py.
+"use strict";
+
+/** @type {any} */
+const vscode = /** @type {any} */ (globalThis).acquireVsCodeApi();
+const app = /** @type {HTMLElement} */ (document.getElementById("app"));
+const version = /** @type {HTMLElement} */ (document.getElementById("version"));
+const folder = /** @type {HTMLElement} */ (document.getElementById("folder"));
+
+// --- Questions to Herbie ---------------------------------------------------
+
+let lastId = 0;
+const waiting = new Map();
+
+function ask(method, params, onEvent) {
+  return new Promise((resolve, reject) => {
+    const id = ++lastId;
+    waiting.set(id, { resolve, reject, onEvent });
+    vscode.postMessage({ type: "ask", id, method, params });
+  });
+}
+
+// --- State -----------------------------------------------------------------
+
+const saved = vscode.getState() ?? {};
+const state = {
+  /** @type {any[]} */ models: [],
+  /** @type {string[]} */ pinned: [],
+  model: saved.model ?? "HRRR",
+  /** Options by model, so that they are still there after switching back. */
+  options: saved.options ?? {},
+  provider: "",
+  date: "",
+  days: saved.days ?? 2,
+  steps: "",
+  token: 0,
+  /** @type {Map<string, any>} */ rows: new Map(),
+  /** @type {any} */ chosen: null,
+  /** The field last chosen, to choose the same one in the next file. */
+  field: saved.field ?? null,
+  /** The specialized plot last chosen, and the thresholds that the user has changed. */
+  special: saved.special ?? "",
+  limits: saved.limits ?? {},
+  filter: "",
+};
+
+const remember = () =>
+  vscode.setState({
+    model: state.model,
+    options: state.options,
+    days: state.days,
+    field: state.field,
+    special: state.special,
+    limits: state.limits,
+  });
+const model = () => state.models.find((item) => item.name === state.model);
+const today = () => new Date().toISOString().slice(0, 10);
+const pad = (number) => String(number).padStart(3, "0");
+
+function options() {
+  const chosen = state.options[state.model] ?? {};
+  return Object.fromEntries(
+    Object.entries(chosen).filter(([, value]) => value !== "" && value !== null),
+  );
+}
+
+function fileOf(run, step) {
+  // With "any provider", use the one that was found to have the file.
+  const found = state.rows.get(run)?.where?.[step];
+  return {
+    model: state.model,
+    options: options(),
+    provider: found ?? state.provider,
+    run,
+    step,
+  };
+}
+
+// --- Page ------------------------------------------------------------------
+
+const form = el("section", { className: "controls" });
+const about = el("p", { className: "about" });
+const status = el("p", { className: "status", role: "status" });
+const scroller = el("div", { className: "scroller" });
+const detail = el("section", { className: "detail" });
+
+function build() {
+  setDrawer(false);
+  app.replaceChildren(form, about, status, legend(), scroller, detail, drawer);
+  buildForm();
+  refresh();
+}
+
+function legend() {
+  const item = (name, text) =>
+    el("span", {}, el("i", { className: `cell ${name}` }), text);
+  return el(
+    "p",
+    { className: "legend" },
+    item("available", "Available"),
+    item("available local", "Downloaded"),
+    item("missing", "Not available"),
+    item("unknown", "Could not check"),
+  );
+}
+
+function labeled(text, control, title = "") {
+  return el("label", { title }, el("span", {}, text), control);
+}
+
+function select(choices, value, onchange) {
+  const list = el("select", { onchange: () => onchange(list.selectedIndex) });
+  choices.forEach(([text, item, title]) => {
+    list.append(el("option", { textContent: text, title: title ?? "", selected: item === value }));
+  });
+  return list;
+}
+
+function buildForm() {
+  const current = model();
+  // The pinned models come first.
+  const pinned = (item) => state.pinned.includes(item.name);
+  const models = [...state.models.filter(pinned), ...state.models.filter((item) => !pinned(item))];
+  const names = models.map((item) => [
+    `${pinned(item) ? "★ " : ""}${item.name} — ${item.description}`,
+    item.name,
+  ]);
+  form.replaceChildren(
+    labeled("Model", select(names, state.model, (i) => choose(models[i].name))),
+  );
+
+  const chosen = (state.options[state.model] ??= {});
+  const change = (name, value) => {
+    chosen[name] = value;
+    refresh();
+  };
+  for (const option of current.options) {
+    const title = option.help;
+    const value = chosen[option.name] ?? option.default;
+    if (option.values) {
+      const choices = option.values.map((item) => {
+        const text = option.descriptions[String(item)];
+        return [text ? `${item} — ${text}` : String(item), item, text];
+      });
+      if (option.default === null) choices.unshift(["(automatic)", null, ""]);
+      const list = select(choices, value, (i) => change(option.name, choices[i][1]));
+      form.append(labeled(option.name, list, title));
+    } else {
+      const input = el("input", {
+        value: value ?? "",
+        placeholder: option.name === "storm" ? "13l" : "",
+        onchange: () => change(option.name, input.value.trim()),
+      });
+      form.append(labeled(option.name, input, title));
+    }
+  }
+
+  const date = el("input", {
+    type: "date",
+    value: state.date,
+    max: today(),
+    onchange: () => {
+      state.date = date.value || today();
+      refresh();
+    },
+  });
+  const days = [1, 2, 3, 5, 7];
+  const steps = el("input", {
+    value: state.steps,
+    placeholder: "all",
+    size: 10,
+    onchange: () => {
+      state.steps = steps.value.trim();
+      refresh();
+    },
+  });
+  form.append(
+    labeled("Until (UTC)", date),
+    labeled(
+      "Days",
+      select(days.map((n) => [String(n), n]), state.days, (i) => {
+        state.days = days[i];
+        refresh();
+      }),
+    ),
+    labeled("Lead times", steps, "For example 0-48/3 or 0, 6, 12"),
+    labeled("Provider", el("select", { id: "provider" })),
+    el("button", { onclick: refresh, title: "Check again" }, "Refresh"),
+    infoButton(),
+  );
+
+  about.replaceChildren();
+  if (current.lastRun || current.replacedBy) {
+    about.append(
+      el("strong", {}, current.lastRun ? `This model ended on ${current.lastRun}. ` : "This model has ended. "),
+      current.replacedBy ? `Use ${current.replacedBy} instead. ` : "",
+    );
+  }
+}
+
+function link(text, onclick, title = "") {
+  return el("button", { className: "link", onclick, title }, text);
+}
+
+function fillProviders(names) {
+  const list = document.getElementById("provider");
+  const choices = [...names.map((name) => [name, name]), ["any provider", "any"]];
+  const fresh = select(choices, state.provider, (i) => {
+    state.provider = choices[i][1];
+    refresh();
+  });
+  fresh.id = "provider";
+  list?.replaceWith(fresh);
+}
+
+function choose(name) {
+  state.model = name;
+  state.provider = "";
+  state.steps = "";
+  state.date = model().lastRun ?? today();
+  buildForm();
+  refresh();
+}
+
+// --- Grid ------------------------------------------------------------------
+
+async function refresh() {
+  remember();
+  const token = ++state.token;
+  state.rows = new Map();
+  state.chosen = null;
+  detail.replaceChildren();
+  scroller.replaceChildren();
+  if (drawer.isConnected && !drawer.hidden) fillDrawer();
+  status.className = "status busy";
+  status.textContent = "Looking for files…";
+  let done = 0;
+  let total = 0;
+  const params = {
+    model: state.model,
+    options: options(),
+    provider: state.provider,
+    date: state.date,
+    days: state.days,
+    steps: state.steps,
+  };
+  try {
+    await ask("grid", params, (event) => {
+      if (token !== state.token) return;
+      if (event.runs) {
+        state.provider = event.provider;
+        fillProviders(event.providers);
+        total = event.runs.length;
+        drawGrid(event);
+      } else {
+        fillRow(event);
+        done += 1;
+        status.textContent = `Looking for files… ${done} of ${total} runs`;
+      }
+    });
+    if (token === state.token) finish();
+  } catch (error) {
+    if (token !== state.token) return;
+    status.className = "status error";
+    status.textContent = error.message;
+  }
+}
+
+function finish() {
+  const cells = [...state.rows.values()].flatMap((row) => Object.values(row.cells ?? {}));
+  const found = cells.filter((cell) => cell === "available").length;
+  const unsure = cells.filter((cell) => cell === "unknown").length;
+  const from = state.provider === "any" ? "" : ` at ${state.provider}`;
+  status.className = "status";
+  status.textContent =
+    `${found.toLocaleString()} of ${cells.length.toLocaleString()} files are available${from}.` +
+    (unsure ? ` ${unsure.toLocaleString()} could not be checked.` : "") +
+    (state.unknownSteps
+      ? " The lead times of this file are not known in advance; enter some under Lead times to see more."
+      : "");
+}
+
+function drawGrid({ runs, steps, stepsUnknown }) {
+  state.unknownSteps = stepsUnknown;
+  const table = el("table", { role: "grid" });
+  table.setAttribute("aria-label", "Runs and lead times");
+  const head = el("tr", {}, el("th", { className: "corner" }, "Run (UTC) \\ Lead time (h)"));
+  const every = steps.length > 30 ? 6 : steps.length > 12 ? 3 : 1;
+  steps.forEach((step, i) => {
+    head.append(el("th", { scope: "col" }, i % every === 0 ? String(step) : ""));
+  });
+  const body = el("tbody");
+  for (const run of runs) {
+    const row = el("tr", {}, el("th", { scope: "row" }, run));
+    const cells = new Map();
+    for (const step of steps) {
+      const cell = el("td", { role: "gridcell" });
+      cell.dataset.run = run;
+      cell.dataset.step = String(step);
+      cells.set(step, cell);
+      row.append(cell);
+    }
+    row.className = "waiting";
+    state.rows.set(run, { row, elements: cells });
+    body.append(row);
+  }
+  table.append(el("thead", {}, head), body);
+  table.addEventListener("click", (event) => pick(event.target.closest("td")));
+  table.addEventListener("keydown", moveInGrid);
+  for (const type of ["pointerover", "focusin"]) {
+    table.addEventListener(type, (event) => describeCell(event.target.closest("td")));
+  }
+  scroller.replaceChildren(table);
+}
+
+function fillRow({ run, cells, where, local }) {
+  const row = state.rows.get(run);
+  if (!row) return;
+  Object.assign(row, { cells, where });
+  row.row.className = "";
+  for (const [step, name] of Object.entries(cells)) {
+    const cell = row.elements.get(Number(step));
+    if (!cell) continue;
+    const isLocal = local.includes(Number(step));
+    cell.className = `cell ${name}${isLocal ? " local" : ""}`;
+    const words = { available: "available", missing: "not available", unknown: "could not check" };
+    const text = `${words[name]}${where[step] ? ` at ${where[step]}` : ""}`;
+    cell.dataset.about = text[0].toUpperCase() + text.slice(1) + (isLocal ? ", downloaded" : "");
+    describeCell(cell);
+    if (!scroller.querySelector('td[tabindex="0"]')) cell.tabIndex = 0;
+  }
+}
+
+/** The time when a forecast is valid. */
+function validTime(run, step) {
+  return new Date(Date.parse(`${run.replace(" ", "T")}Z`) + step * 36e5);
+}
+
+/** Write a time as "2026-12-24 06:00". */
+const utc = (time) => time.toISOString().slice(0, 16).replace("T", " ");
+
+/** How far a time is from now, such as "95 minutes from now" or "27 days ago". */
+function fromNow(time) {
+  const minutes = Math.round((time.getTime() - Date.now()) / 6e4);
+  if (minutes === 0) return "right now";
+  const size = Math.abs(minutes);
+  const [count, unit] =
+    size < 120
+      ? [size, "minute"]
+      : size < 48 * 60
+        ? [Math.round(size / 60), "hour"]
+        : [Math.round(size / 1440), "day"];
+  const text = `${count.toLocaleString()} ${unit}${count === 1 ? "" : "s"}`;
+  return minutes > 0 ? `${text} from now` : `${text} ago`;
+}
+
+/** Write the text for a box of the grid; again when it is looked at, as time goes on. */
+function describeCell(cell) {
+  const { run, step, about } = cell?.dataset ?? {};
+  if (!about) return;
+  const valid = validTime(run, Number(step));
+  cell.title =
+    `Initialized ${run} UTC, F${pad(Number(step))}\n` +
+    `Valid ${utc(valid)} UTC (${fromNow(valid)})\n${about}`;
+  cell.setAttribute("aria-label", cell.title.replaceAll("\n", ". "));
+}
+
+function moveInGrid(event) {
+  const cell = event.target.closest("td");
+  if (!cell) return;
+  if (event.key === "Enter" || event.key === " ") {
+    event.preventDefault();
+    pick(cell);
+    return;
+  }
+  const moves = { ArrowLeft: [0, -1], ArrowRight: [0, 1], ArrowUp: [-1, 0], ArrowDown: [1, 0] };
+  const move = moves[event.key];
+  if (!move) return;
+  event.preventDefault();
+  let row = cell.parentElement;
+  let column = cell.cellIndex;
+  // Pass over places where the model has no lead time.
+  for (;;) {
+    if (move[0]) row = move[0] > 0 ? row.nextElementSibling : row.previousElementSibling;
+    column += move[1];
+    const next = row?.cells[column];
+    if (!next || next.tagName !== "TD") return;
+    if (next.classList.contains("cell")) {
+      cell.tabIndex = -1;
+      next.tabIndex = 0;
+      next.focus();
+      return;
+    }
+  }
+}
+
+function mark(cell) {
+  scroller.querySelector(".chosen")?.classList.remove("chosen");
+  scroller.querySelector('td[tabindex="0"]')?.setAttribute("tabindex", "-1");
+  cell.classList.add("chosen");
+  cell.tabIndex = 0;
+}
+
+/**
+ * Find the nearest available file to the left or right of another in the grid (the
+ * lead time), or above or below it (the run).
+ */
+function neighbor({ run, step }, right, down) {
+  const runs = [...state.rows.keys()];
+  const steps = [...(state.rows.get(run)?.elements.keys() ?? [])];
+  let [row, column] = [runs.indexOf(run), steps.indexOf(step)];
+  if (row < 0 || column < 0) return null;
+  for (;;) {
+    row += down;
+    column += right;
+    if (!(row in runs && column in steps)) return null;
+    const next = { run: runs[row], step: steps[column] };
+    if (state.rows.get(next.run)?.cells?.[next.step] === "available") return next;
+  }
+}
+
+/** Read a time such as "5-6 hour acc fcst": the first and the last hour, and the kind. */
+function period(time) {
+  const found = /^(\d+)-(\d+) (min|hour|day)\w* (\w+)/.exec(time);
+  if (!found) return null;
+  const hours = { min: 1 / 60, hour: 1, day: 24 }[found[3]] ?? 1;
+  return { from: found[1] * hours, length: (found[2] - found[1]) * hours, kind: found[4] };
+}
+
+/**
+ * Find the same field in a file for another time. The total since the start stays the
+ * total, and the amount of one hour stays that of one hour.
+ */
+function sameField(list, field) {
+  const same = list.filter((item) => item.variable === field.variable && item.level === field.level);
+  const exact = same.filter((item) => item.extra === field.extra);
+  const wanted = period(field.time);
+  const distance = (item) => {
+    const is = period(item.time);
+    if (!wanted || !is) return !wanted && !is ? 0 : 1e6;
+    return (
+      (is.kind === wanted.kind ? 0 : 1e5) +
+      ((is.from === 0) === (wanted.from === 0) ? 0 : 1e4) +
+      (wanted.from === 0 ? 0 : Math.abs(is.length - wanted.length))
+    );
+  };
+  return exact.sort((a, b) => distance(a) - distance(b))[0]; // Keeps the order of equal ones.
+}
+
+function pick(cell) {
+  if (!cell?.classList.contains("cell")) return;
+  mark(cell);
+  showDetail(fileOf(cell.dataset.run, Number(cell.dataset.step)), cell);
+}
+
+// --- One file --------------------------------------------------------------
+
+function megabytes(size) {
+  return size === null ? "" : `${(size / 1e6).toLocaleString(undefined, { maximumFractionDigits: 1 })} MB`;
+}
+
+/**
+ * Show the variables of a file, to choose one for the map.
+ * @param {any} file
+ * @param {any} cell its box in the grid
+ * @param {any} ready if the preview moved here: its place, and what it has already loaded
+ */
+async function showDetail(file, cell, ready = null) {
+  const chosen = (state.chosen = { file });
+  const current = () => state.chosen === chosen;
+  const available = cell.classList.contains("available");
+  const valid = validTime(file.run, file.step);
+  const fields = el("div", { className: "fields" });
+  const map = ready?.map ?? el("div", { className: "map" });
+  const download = () => vscode.postMessage({ type: "download", file });
+
+  detail.replaceChildren(
+    el(
+      "div",
+      { className: "heading" },
+      el(
+        "h2",
+        {},
+        `${file.model}  ${file.run} UTC  F${pad(file.step)} `,
+        el("span", { className: "dim" }, `valid ${utc(valid)} UTC (${fromNow(valid)})`),
+      ),
+      el("button", { disabled: !available, onclick: download }, "Download Whole File"),
+      infoButton(),
+    ),
+    fields,
+    map,
+  );
+  if (drawer.isConnected && !drawer.hidden) fillDrawer();
+  if (ready) {
+    showFields(fields, map, ready, file, current, ready.field);
+    return;
+  }
+  if (!available) {
+    const at = file.provider === "any" ? "at any provider" : `at ${file.provider}`;
+    const words = cell.classList.contains("unknown")
+      ? `Could not check if this file is available ${at}. `
+      : `This file is not available ${at}. `;
+    fields.append(el("p", {}, words, link("See all sources", openDrawer)));
+    detail.scrollIntoView({ block: "nearest" });
+    return;
+  }
+
+  fields.append(el("p", { className: "status busy" }, "Reading the list of variables…"));
+  detail.scrollIntoView({ block: "nearest" });
+  try {
+    const { fields: list, winds, specials } = await ask("inventory", file);
+    if (!current()) return;
+    showFields(fields, map, { list, winds, specials }, file, current);
+    detail.scrollIntoView({ block: "nearest" });
+  } catch (error) {
+    if (current()) fields.replaceChildren(el("p", { className: "error" }, error.message));
+  }
+}
+
+// --- Where the data is, and what it is --------------------------------------
+
+/** Pages that explain the variables. */
+const REFERENCES = {
+  "Variables of NOAA models (GRIB2 table 4.2)":
+    "https://www.nco.ncep.noaa.gov/pmb/docs/grib2/grib2_doc/grib2_table4-2.shtml",
+  "Variables of ECMWF models (parameter database)": "https://codes.ecmwf.int/grib/param-db/",
+  "About GRIB files, in the Herbie documentation":
+    "https://herbie.readthedocs.io/en/stable/grib_reference/index.html",
+};
+
+const drawer = el("aside", { id: "drawer", className: "drawer", hidden: true });
+drawer.setAttribute("aria-label", "Sources and info");
+/** Counts what the drawer has shown, so that late answers for another file are left out. */
+let drawn = 0;
+/** @type {any} */ let opener = null;
+
+function infoButton() {
+  const button = el(
+    "button",
+    { className: "info", onclick: toggleDrawer, title: "Where the data is, and what it is about" },
+    "Sources & Info",
+  );
+  button.setAttribute("aria-controls", "drawer");
+  button.setAttribute("aria-expanded", String(!drawer.hidden));
+  return button;
+}
+
+function setDrawer(open) {
+  drawer.hidden = !open;
+  for (const button of document.querySelectorAll(".info")) button.setAttribute("aria-expanded", String(open));
+}
+
+function openDrawer() {
+  opener = document.activeElement;
+  setDrawer(true);
+  fillDrawer();
+  drawer.scrollTop = 0;
+  drawer.querySelector("button")?.focus();
+}
+
+function closeDrawer() {
+  setDrawer(false);
+  drawn += 1;
+  // The page around the map is made again for each file, and its button too.
+  const button = opener?.isConnected && opener !== document.body ? opener : [...document.querySelectorAll(".info")].at(-1);
+  button?.focus({ preventScroll: true });
+}
+
+function toggleDrawer() {
+  if (drawer.hidden) openDrawer();
+  else closeDrawer();
+}
+
+window.addEventListener("keydown", (event) => {
+  if (event.key === "Escape" && drawer.isConnected && !drawer.hidden) closeDrawer();
+});
+
+function website(text, url) {
+  return el("li", {}, link(text, () => vscode.postMessage({ type: "open", text: url }), url));
+}
+
+function fillDrawer() {
+  const mine = ++drawn;
+  const current = () => mine === drawn;
+  const { name, description, about: paragraphs, websites } = model();
+  const place = el("div");
+  const scrolled = drawer.scrollTop;
+  const focused = drawer.contains(document.activeElement);
+  const close = el("button", { onclick: closeDrawer, title: "Close (Escape)" }, "✕");
+  close.setAttribute("aria-label", "Close");
+  drawer.replaceChildren(
+    el("div", { className: "heading" }, el("h2", {}, name), close),
+    ...(paragraphs.length ? paragraphs : [description]).map((text) => el("p", {}, text)),
+    el("ul", {}, ...Object.entries(websites).map(([text, url]) => website(text, url))),
+    el("h3", {}, "What the variables mean"),
+    el("ul", {}, ...Object.entries(REFERENCES).map(([text, url]) => website(text, url))),
+    el("h3", {}, "Where this file is"),
+    place,
+  );
+  drawer.scrollTop = scrolled;
+  if (focused) close.focus({ preventScroll: true });
+  if (state.chosen) showSources(place, state.chosen.file, current);
+  else place.append(el("p", { className: "dim" }, "Click a box of the grid to see the addresses of its file."));
+}
+
+async function showSources(place, file, current) {
+  const sources = el("div", { className: "sources" });
+  const copy = () => vscode.postMessage({ type: "copyCommand", file });
+  place.append(
+    el("p", { className: "dim" }, `${file.run} UTC, F${pad(file.step)}`),
+    sources,
+    el("button", { onclick: copy, title: "Copy the herbie command that downloads this file" }, "Copy Download Command"),
+  );
+  try {
+    const info = await ask("describe", file);
+    if (!current()) return;
+    sources.append(...info.sources.map((source) => sourceItem(source, file, current)));
+    if (info.isLocal) {
+      sources.append(
+        el("div", {}, el("strong", {}, "Downloaded"), el("div", { className: "url" }, info.localPath)),
+      );
+    }
+  } catch (error) {
+    if (current()) sources.replaceChildren(el("p", { className: "error" }, error.message));
+  }
+}
+
+function sourceItem(source, file, current) {
+  const result = el("span", {}, "…");
+  const copy = () => vscode.postMessage({ type: "copy", text: source.url });
+  const open = () => vscode.postMessage({ type: "open", text: source.url });
+  ask("check", { url: source.url }).then(
+    ({ exists, size, detail: why }) => {
+      if (!current()) return;
+      result.textContent = exists
+        ? `✓ ${megabytes(size)}`
+        : exists === false
+          ? "✗ not available"
+          : "? could not check";
+      result.title = why;
+      result.className = exists ? "yes" : "no";
+    },
+    (error) => (result.textContent = error.message),
+  );
+  const used = source.name === file.provider;
+  return el(
+    "div",
+    {},
+    el(
+      "div",
+      { className: "source" },
+      el("strong", {}, source.name),
+      result,
+      used ? el("span", { className: "dim" }, "used here") : null,
+      link("Copy", copy, "Copy the URL"),
+      link("Open", open, "Open the URL in the browser"),
+    ),
+    el("div", { className: "url" }, source.url),
+  );
+}
+
+/** The preview that each place shows now. */
+const previews = new WeakMap();
+
+/** What the buttons on the map need to go to another file of the grid. */
+const guide = {
+  neighbor,
+  sameField,
+  async load({ run, step }) {
+    const file = fileOf(run, step);
+    const { fields, winds, specials } = await ask("inventory", file);
+    return { file, list: fields, winds, specials };
+  },
+  /** Show the new file around the map, which stays where it is on the screen. */
+  show(next, map) {
+    const cell = state.rows.get(next.file.run)?.elements.get(next.file.step);
+    if (!cell) return;
+    const before = map.getBoundingClientRect().top;
+    mark(cell);
+    showDetail(next.file, cell, { ...next, map });
+    window.scrollBy(0, map.getBoundingClientRect().top - before);
+  },
+};
+
+/** Names of the thresholds that can be changed, and their units. */
+const LIMITS = {
+  humidity: ["Humidity at most", "%"],
+  wind: ["Wind at least", "mph"],
+  cape: ["CAPE at least", "J/kg"],
+  shear: ["Shear at least", "kt"],
+};
+
+/**
+ * Let the user choose one of the plots that show where thresholds are crossed.
+ * @param {any[]} specials those that can be made of the file
+ * @param {any} ready the one that the map shows already
+ * @param {(field: any) => void} draw
+ * @param {(type: string, field: any) => void} post
+ */
+function chooseSpecial(specials, ready, draw, post) {
+  const title = el("h3", {}, "Specialized Plots");
+  if (!specials.length) {
+    return [title, el("p", { className: "dim" }, "This file does not have the variables for any of them.")];
+  }
+  const picker = el("select", { onchange: () => describe() });
+  picker.setAttribute("aria-label", "Specialized plot");
+  const count = (item) => specials.filter((other) => other.special === item.special).length;
+  const groups = new Map();
+  specials.forEach((item, i) => {
+    const more = count(item) > 1 ? [item.time, item.extra].filter(Boolean) : [];
+    if (!groups.has(item.group)) groups.set(item.group, el("optgroup", { label: item.group }));
+    groups.get(item.group).append(el("option", { value: String(i) }, [item.variable, ...more].join(" · ")));
+  });
+  picker.append(...groups.values());
+  const last = ready ? specials.indexOf(ready) : specials.findIndex((item) => item.special === state.special);
+  picker.value = String(Math.max(0, last));
+
+  const limits = el("span", { className: "limits" });
+  const about = el("p", { className: "dim" });
+  const chosen = () => {
+    const item = specials[Number(picker.value)];
+    return { ...item, limits: { ...item.limits, ...state.limits[item.special] } };
+  };
+  function describe() {
+    const item = chosen();
+    about.textContent = item.about;
+    limits.replaceChildren(
+      ...Object.entries(item.limits).map(([name, value]) => {
+        const [text, units] = LIMITS[name];
+        const input = el("input", {
+          type: "number",
+          min: "0",
+          value: String(value),
+          onchange: () => {
+            const own = (state.limits[item.special] ??= {});
+            const wanted = input.valueAsNumber;
+            if (wanted >= 0) own[name] = wanted;
+            else delete own[name]; // Back to the usual one.
+            input.value = String(chosen().limits[name]);
+            remember();
+          },
+        });
+        return el("label", {}, `${text} `, input, ` ${units}`);
+      }),
+    );
+  }
+  const act = (what) => () => {
+    const item = chosen();
+    state.special = item.special;
+    remember();
+    what(item);
+  };
+  describe();
+  return [
+    title,
+    el("div", { className: "special" }, picker, limits),
+    about,
+    el(
+      "div",
+      { className: "buttons" },
+      el("button", { className: "primary", onclick: act(draw) }, "Show on Map"),
+      el("button", { onclick: act((item) => post("download", item)), title: "Download the variables that it is made of" }, "Download Its Variables"),
+    ),
+  ];
+}
+
+function showFields(place, map, { list, winds, specials }, file, current, ready = null) {
+  const words = (field) =>
+    [field.variable, field.level, field.time, field.extra].filter(Boolean).join(" · ");
+  const picker = el("select", { size: 8 });
+  picker.setAttribute("aria-label", "Variable");
+  const filter = el("input", {
+    type: "search",
+    value: state.filter,
+    placeholder: `Filter ${list.length.toLocaleString()} variables, such as temperature 2 m`,
+    oninput: () => {
+      state.filter = filter.value;
+      fill();
+    },
+  });
+  filter.setAttribute("aria-label", "Filter variables");
+  let shown = [];
+
+  function fill() {
+    const wanted = state.filter.toLowerCase().split(/\s+/).filter(Boolean);
+    const textOf = (field) =>
+      ` ${words(field)} ${field.name} `.toLowerCase().replace(/[^\p{L}\p{N}.]+/gu, " ");
+    // Only the start of a word counts, so that "2 m" does not find "925 mb".
+    // Fields with exactly these words come first: "2 m" before "20 mb".
+    const exact = (field) => wanted.every((word) => textOf(field).includes(` ${word} `));
+    const found = list.filter((field) => wanted.every((word) => textOf(field).includes(` ${word}`)));
+    shown = [...found.filter(exact), ...found.filter((field) => !exact(field))];
+    const last = state.field;
+    const same = (field) => last && field.variable === last.variable && field.level === last.level;
+    const index = Math.max(0, ready && !ready.special ? shown.indexOf(ready) : shown.findIndex(same));
+    picker.replaceChildren(
+      ...shown.map((field) => el("option", {}, field.name ? `${words(field)} — ${field.name}` : words(field))),
+    );
+    picker.selectedIndex = shown.length ? index : -1;
+    update();
+  }
+  const chosen = () => shown[picker.selectedIndex];
+  const update = () => {
+    for (const button of [preview, download, copy]) button.disabled = !chosen();
+  };
+  const keep = () => {
+    const { variable, level } = chosen();
+    state.field = { variable, level };
+    remember();
+  };
+  function draw() {
+    if (!chosen()) return;
+    keep();
+    show(chosen());
+  }
+  async function show(field) {
+    const mine = {};
+    previews.set(map, mine);
+    // It may move to another file, so only the grid and its own place can end it.
+    const open = () => map.isConnected && previews.get(map) === mine;
+    const shown = showPreview(map, file, field, winds, guide, open);
+    map.scrollIntoView({ block: "nearest" });
+    await shown;
+    if (open()) map.scrollIntoView({ block: "nearest" });
+  }
+
+  const post = (type) => {
+    keep();
+    vscode.postMessage({ type, file, field: chosen() });
+  };
+  const preview = el("button", { className: "primary", onclick: draw }, "Preview on Map");
+  const download = el("button", { onclick: () => post("download") }, "Download Variable");
+  const copy = el("button", { onclick: () => post("copyCommand") }, "Copy Command");
+  picker.addEventListener("change", update);
+  picker.addEventListener("dblclick", draw);
+  picker.addEventListener("keydown", (event) => {
+    if (event.key === "Enter") draw();
+  });
+  const send = (type, field) => vscode.postMessage({ type, file, field });
+  place.replaceChildren(
+    ...chooseSpecial(specials, ready?.special ? ready : null, show, send),
+    el("h3", {}, "Variables"),
+    filter,
+    picker,
+    el("div", { className: "buttons" }, preview, download, copy),
+  );
+  fill();
+}
+
+// --- Messages from the extension -------------------------------------------
+
+function command(name, text, primary = false) {
+  const onclick = () => vscode.postMessage({ type: "command", name });
+  return el("button", { onclick, className: primary ? "primary" : "" }, text);
+}
+
+function showStarting(text) {
+  app.replaceChildren(
+    el(
+      "div",
+      { className: "notice" },
+      el("p", { className: "status busy" }, "Starting Herbie…"),
+      el("p", { className: "dim" }, text || "The first start downloads Herbie and can take a few minutes."),
+    ),
+  );
+}
+
+function showFailed({ reason, message }) {
+  const body = {
+    "no-uvx": [
+      el("h2", {}, "uv needs to be installed"),
+      el("p", {}, "This extension runs Herbie with uvx, which comes with uv. If VS Code is connected to another computer, install uv on that one."),
+      command("installUv", "How to Install uv", true),
+    ],
+    "no-v2": [
+      el("p", {}, "This version of Herbie does not have the v2 models that the extension needs."),
+      command("useLocalHerbie", "Use a Local Herbie Folder…", true),
+    ],
+  }[reason] ?? [el("p", {}, "Herbie could not start."), command("useLocalHerbie", "Use a Local Herbie Folder…")];
+  app.replaceChildren(
+    el(
+      "div",
+      { className: "notice" },
+      ...body,
+      command("restart", "Try Again"),
+      command("showLog", "Show Log"),
+      el("p", { className: "error" }, message),
+    ),
+  );
+}
+
+function showFolder(path) {
+  folder.textContent = path ? `Downloads: ${path}` : "";
+}
+folder.addEventListener("click", () => vscode.postMessage({ type: "command", name: "chooseSaveDirectory" }));
+
+window.addEventListener("message", ({ data }) => {
+  switch (data.type) {
+    case "answer": {
+      const item = waiting.get(data.id);
+      waiting.delete(data.id);
+      if (data.error !== undefined) item?.reject(new Error(data.error));
+      else item?.resolve(data.result);
+      break;
+    }
+    case "event":
+      waiting.get(data.id)?.onEvent?.(data.event);
+      break;
+    case "starting":
+      showStarting(data.text);
+      break;
+    case "failed":
+      showFailed(data);
+      break;
+    case "models":
+      state.models = data.models;
+      if (data.selected) state.model = data.selected;
+      if (!model()) state.model = state.models[0].name;
+      state.provider = "";
+      state.date ||= model().lastRun ?? today();
+      state.pinned = data.pinned ?? [];
+      look.units = data.units ?? {};
+      showFolder(data.saveDir);
+      version.textContent = `Herbie ${data.version} · Extension ${data.extension}`;
+      build();
+      break;
+    case "select":
+      if (state.models.some((item) => item.name === data.model)) choose(data.model);
+      else state.model = data.model;
+      break;
+    case "pinned":
+      state.pinned = data.names;
+      if (state.models.length) buildForm();
+      break;
+    case "saveDir":
+      showFolder(data.path);
+      if (state.models.length) refresh(); // Other files are downloaded there.
+      break;
+    case "downloaded": {
+      const { model: name, run, step } = data.file;
+      if (data.whole && name === state.model) {
+        const cell = state.rows.get(run)?.elements.get(step);
+        if (cell && !cell.classList.contains("local")) {
+          cell.classList.add("local");
+          cell.dataset.about += ", downloaded";
+        }
+      }
+      break;
+    }
+  }
+});
+
+vscode.postMessage({ type: "ready" });

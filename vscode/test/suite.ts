@@ -1,0 +1,143 @@
+// Runs inside VS Code, with real data. Started by run.mjs.
+import assert from "node:assert/strict";
+import { existsSync, mkdtempSync, readdirSync, rmSync, statSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import * as vscode from "vscode";
+import type { Herbie } from "../src/herbie";
+import type { Field, FileChoice, Model } from "../src/protocol";
+import type { Pins } from "../src/pins";
+import { commandLine, downloadArguments, findUvx, herbiePackage } from "../src/uvx";
+
+export async function run() {
+  const extension = vscode.extensions.getExtension("blaylockbk.herbie-data");
+  assert(extension);
+  const { herbie, pins } = (await extension.activate()) as { herbie: Herbie; pins: Pins };
+  const commands = await vscode.commands.getCommands(true);
+  for (const { command } of extension.packageJSON.contributes.commands) {
+    assert(commands.includes(command), command);
+  }
+
+  assert(findUvx(""));
+  assert.equal(findUvx("uvx"), undefined, "a relative path is not used");
+  assert.deepEqual(herbiePackage("herbie-data[v2]"), { spec: "herbie-data[v2]", local: false });
+  assert(herbiePackage("").local, "tests use the local Herbie");
+
+  const day = new Date(Date.now() - 864e5).toISOString().slice(0, 10);
+  const file: FileChoice = {
+    model: "HRRR", options: { product: "sfc" }, provider: "aws", run: `${day} 00:00`, step: 1,
+  };
+  assert.equal(
+    commandLine(downloadArguments(file, "")),
+    `download -m HRRR -d "${day} 00:00" -f 1 --product=sfc -p aws`,
+  );
+
+  // Without uv, there is a warning, and only one.
+  const config = vscode.workspace.getConfiguration("herbie");
+  const show = vscode.window.showWarningMessage;
+  const warnings: unknown[][] = [];
+  const answer = (...words: unknown[]) => (warnings.push(words), new Promise(() => undefined));
+  await config.update("uvxPath", join(tmpdir(), "no-such-uvx"), vscode.ConfigurationTarget.Global);
+  try {
+    Object.assign(vscode.window, { showWarningMessage: answer });
+    await assert.rejects(herbie.ask("models"), /no-such-uvx/);
+    await assert.rejects(herbie.ask("models"), /no-such-uvx/);
+    assert.equal(warnings.length, 1);
+    assert(commands.includes("herbie.installUv"));
+  } finally {
+    Object.assign(vscode.window, { showWarningMessage: show });
+    await config.update("uvxPath", undefined, vscode.ConfigurationTarget.Global);
+  }
+
+  const models: Model[] = await herbie.models();
+  assert(models.some((model) => model.name === "GFS"));
+  assert.match(herbie.version, /^\d{4}\./);
+
+  // The script of the side bar asks for the models when it runs.
+  const getModels = herbie.models;
+  await new Promise<void>((resolve, reject) => {
+    setTimeout(() => reject(new Error("The side bar did not ask for the models.")), 20_000);
+    herbie.models = () => {
+      resolve();
+      return getModels.call(herbie);
+    };
+    void vscode.commands.executeCommand("herbie.models.focus");
+  });
+  herbie.models = getModels;
+  await pins.set("GFS", true);
+  assert.deepEqual(pins.names, ["GFS"]);
+  await pins.set("GFS", false);
+  assert.deepEqual(pins.names, []);
+  const { fields } = await herbie.ask<{ fields: (Field & { name: string })[] }>("inventory", file);
+  const field = fields.find((item) => item.variable === "TMP" && item.level.startsWith("2 m"));
+  assert(field);
+  const speed = fields.find((item) => item.variable === "Wind speed" && item.level.startsWith("10 m"));
+  assert(speed);
+  const overlays = ["mslp", "z500"];
+  const start = async (format: string, length: number) => {
+    const { image } = await herbie.ask<{ image: string }>("figure", { ...file, field: speed, overlays, format });
+    return Buffer.from(image, "base64").subarray(0, length).toString("latin1");
+  };
+  assert.equal((await start("png", 4)).slice(1), "PNG");
+  assert.equal(await start("pdf", 4), "%PDF");
+  const fahrenheit = await herbie.ask<{ units: string; cmap: string }>("figure", {
+    ...file, field, units: { temperature: "°F" },
+  });
+  assert.deepEqual([fahrenheit.units, fahrenheit.cmap], ["°F", "nws.tmp"]);
+  await assert.rejects(herbie.ask("grid", { model: "HAFSA", date: day, days: 1 }), /storm/);
+
+  const folder = mkdtempSync(join(tmpdir(), "herbie test "));
+  const settings = vscode.workspace.getConfiguration("herbie");
+  try {
+    await settings.update("saveDirectory", folder, vscode.ConfigurationTarget.Global);
+    const never = new vscode.CancellationTokenSource().token;
+    const both = await herbie.download(file, speed, never, () => undefined);
+    const path = await herbie.download(file, field, never, () => undefined);
+    assert(path.startsWith(folder) && existsSync(path) && statSync(path).size > 100_000, path);
+    assert(statSync(both).size > 1.5 * statSync(path).size, "both parts of the wind");
+
+    // Cancelling must stop the program that uvx started, and leave nothing behind.
+    const large = { ...file, options: { product: "nat" }, step: 2 };
+    const parts = () => readdirSync(folder, { recursive: true }).filter((name) => String(name).includes("wrfnat"));
+    const cancel = new vscode.CancellationTokenSource();
+    const cancelled = herbie.download(large, undefined, cancel.token, () => undefined);
+    const timer = setInterval(() => parts().length > 0 && cancel.cancel(), 50);
+    await assert.rejects(cancelled, vscode.CancellationError).finally(() => clearInterval(timer));
+    await new Promise((resolve) => setTimeout(resolve, 2000));
+    assert.deepEqual(parts(), []);
+
+    const wrong = herbie.download({ ...file, step: 40, run: `${day} 01:00` }, undefined, never, () => undefined);
+    await assert.rejects(wrong, /not 40/);
+  } finally {
+    await settings.update("saveDirectory", undefined, vscode.ConfigurationTarget.Global);
+    rmSync(folder, { recursive: true, force: true });
+  }
+
+  // The page works if its script runs, gets the models and asks for the grid.
+  const ask = herbie.ask;
+  const events: { cells?: object }[] = [];
+  const openPage = () => new Promise<void>((resolve, reject) => {
+    setTimeout(() => reject(new Error("The page did not show a grid.")), 40_000);
+    herbie.ask = async function <T>(method: string, params: object = {}, onEvent?: (event: unknown) => void) {
+      const listen = (event: unknown) => {
+        events.push(event as { cells?: object });
+        onEvent?.(event);
+      };
+      const answer = await ask.call(herbie, method, params, listen);
+      if (method === "grid") {
+        resolve();
+      }
+      return answer as T;
+    };
+    void vscode.commands.executeCommand("herbie.open", "HRRR");
+  });
+  // Twice, because the helper keeps running when the page is closed.
+  for (const _ of [1, 2]) {
+    events.length = 0;
+    await openPage();
+    herbie.ask = ask;
+    assert(events.filter((event) => event.cells).length >= 24);
+    await vscode.commands.executeCommand("workbench.action.closeAllEditors");
+  }
+  console.log("All tests passed.");
+}

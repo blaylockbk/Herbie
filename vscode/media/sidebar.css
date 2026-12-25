@@ -1,0 +1,35 @@
+html, body, #app { height: 100%; }
+body { padding: 0; color: var(--vscode-foreground); }
+#app { display: flex; flex-direction: column; }
+[hidden] { display: none !important; }
+
+.search { position: relative; flex: none; padding: 8px 12px; }
+.search input { width: 100%; box-sizing: border-box; padding: 4px 26px 4px 7px; font: inherit; color: var(--vscode-input-foreground); background: var(--vscode-input-background); border: 1px solid var(--vscode-input-border, transparent); border-radius: 2px; }
+.search input::placeholder { color: var(--vscode-input-placeholderForeground); }
+.search input:focus { outline: 1px solid var(--vscode-focusBorder); outline-offset: -1px; }
+.search button { position: absolute; right: 15px; top: 50%; transform: translateY(-50%); }
+
+.list { flex: 1; overflow-y: auto; padding-bottom: 8px; }
+h2 { margin: 0; padding: 6px 12px 3px; font-size: 0.85em; font-weight: 600; color: var(--vscode-descriptionForeground); }
+ul { margin: 0; padding: 0; list-style: none; }
+li { display: flex; align-items: center; padding-right: 8px; }
+li:hover { background: var(--vscode-list-hoverBackground); }
+li.current { color: var(--vscode-list-inactiveSelectionForeground, inherit); background: var(--vscode-list-inactiveSelectionBackground); }
+button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
+:focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: -1px; }
+.model { flex: 1; min-width: 0; padding: 3px 4px 3px 12px; overflow: hidden; text-align: left; text-overflow: ellipsis; white-space: nowrap; }
+.about { margin-left: 7px; font-size: 0.9em; opacity: 0.7; }
+.ended .name { opacity: 0.7; }
+mark { color: var(--vscode-list-highlightForeground, inherit); background: none; font-weight: 600; }
+
+.icon { flex: none; display: flex; padding: 3px; border-radius: 4px; }
+.icon:hover { background: var(--vscode-toolbar-hoverBackground); }
+.icon svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.3; stroke-linejoin: round; stroke-linecap: round; }
+.pin { opacity: 0; }
+li:hover .pin, .pin:focus-visible, .pin[aria-pressed="true"] { opacity: 1; }
+.pin[aria-pressed="true"] svg { fill: currentColor; }
+
+.note { margin: 0; padding: 6px 12px; }
+.failed { padding: 0 12px; }
+.failed button { display: block; width: 100%; margin-top: 8px; padding: 5px; border-radius: 2px; color: var(--vscode-button-foreground); background: var(--vscode-button-background); }
+.failed button:hover { background: var(--vscode-button-hoverBackground); }
