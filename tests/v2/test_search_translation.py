@@ -8,7 +8,7 @@ import polars as pl
 import pytest
 
 from herbie.v2 import GFS, HRRR, IFS, DataNotFoundError
-from herbie.v2._search_map import PRESSURE_LEVEL, SURFACE, suggest
+from herbie.v2._search_map import PRESSURE_LEVEL, SURFACE, suggest, translate
 from tests.v2.test_inventory import load, model_with_index
 
 IFS_INDEX = "ifs_oper_0p25_f006.index"
@@ -152,3 +152,20 @@ def test_the_table_uses_names_that_exist():
     known_missing = {"NSWRS", "NLWRS", "HTSGW", "PERPW", "MWSPER"}
     assert {v for p in SURFACE for v in p.variables} - noaa == known_missing
     assert set(PRESSURE_LEVEL) <= ecmwf
+
+
+def test_heights_that_ecmwf_has_no_name_for():
+    """``EDPARM:sfc`` would not tell which of the heights was found."""
+    levels = [f"{height} m above mean sea level" for height in (914, 10668)]
+    df = pl.DataFrame(
+        {
+            "param": "EDPARM",
+            "levtype": "sfc",
+            "variable": "EDPARM",
+            "level": levels,
+            "typeOfLevel": "heightAboveSea",
+        }
+    )
+    found = translate(df, "EDPARM:10668 m")
+    assert found.rows == [1]
+    assert found.names == ["EDPARM:10668 m above mean sea level"]

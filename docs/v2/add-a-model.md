@@ -104,6 +104,12 @@ These are optional. They never stop anybody from asking for a file. They make th
 
 If they depend on the product or the date, override the methods `_cycles()` and `_steps()`.
 
+### Files with an unknown time in the name
+
+Some files have the exact time at which they were made in their name, such as `MRMS_PrecipRate_00.00_20240507-010042.grib2.gz`. Use `ListedModel` instead of `HerbieModel` for these. It lists the files on the server the first time one is needed. You write how to list them (`_list()`), how to recognize them (`_name_pattern()`) and which one to use (`_choose()`). The templates of [MRMS](https://github.com/blaylockbk/Herbie/blob/main/src/herbie/v2/models/mrms.py) and [NDFD](https://github.com/blaylockbk/Herbie/blob/main/src/herbie/v2/models/ndfd.py) are examples.
+
+Files that end in `.gz` are unpacked while they are downloaded.
+
 ## Share it as a plugin
 
 A package can add models to Herbie. Name them in its `pyproject.toml`:

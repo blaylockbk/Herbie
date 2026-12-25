@@ -42,7 +42,9 @@ Models
    AIGEFS
    AIGFS
    AQM
+   CCPA
    CFS
+   CIP
    CMCE
    CORe
    DAFS
@@ -63,6 +65,7 @@ Models
    GFSWave
    GLWU
    GraphCastGFS
+   GTGN
    HAFSA
    HAFSB
    HGEFS
@@ -74,13 +77,16 @@ Models
    HWRF
    IFS
    LAMP
+   MRMS
    NAEFS
    NAM
    NAVGEM
    NAVGEM_GODAE
    NBM
    NBMQMD
+   NDFD
    NLDAS
+   NSST
    NWPS
    PETSS
    RAP
@@ -93,8 +99,10 @@ Models
    RTMA_AK
    RTMA_RU
    RTOFS
+   SeaIce
    Smoke
    SPCPost
+   StageIV
    STOFS2D
    STOFS3D
    URMA

@@ -7,8 +7,8 @@ v2 (Preview)
    stable release. For production use, see the :ref:`User Guide` for the
    current stable API.
 
-Herbie v2 finds, downloads and opens weather model data from 61 models. Each
-model has its own class:
+Herbie v2 finds, downloads and opens weather model data from 69 models and
+observation products. Each has its own class:
 
 .. code-block:: python
 
@@ -154,6 +154,7 @@ Prefer a terminal? See :doc:`the herbie command </user_guide/cli>`.
    models/Analyses
    models/Canada
    models/Hurricanes
+   models/Observations
    models/AirQuality
    models/Waves
    models/OceanSurge

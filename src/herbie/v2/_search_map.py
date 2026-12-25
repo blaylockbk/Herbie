@@ -226,6 +226,8 @@ def translate(df: pl.DataFrame, pattern: str) -> Translation | None:
     """Find *pattern* in descriptions made in the other style, or return None."""
     if "param" in df.columns:
         described, own = _as_noaa(df), ["param", "levelist", "levtype"]
+        if "levelist" not in df.columns and "level" in df.columns:
+            own = ["param", "level"]  # An index that Herbie made.
     elif {"variable", "level"} <= set(df.columns) and "filename" not in df.columns:
         described, own = _as_ecmwf(df), ["variable", "level"]
     else:

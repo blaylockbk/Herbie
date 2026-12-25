@@ -20,7 +20,7 @@ Herbie v2 introduces:
 - improved **Jupyter notebook display**
 - support for **Zarr model sources**
 - more flexible **inventory filtering**
-- templates for **61 models**, checked against the real servers every night
+- templates for **69 models and observation products**, from HRRR to radar mosaics (MRMS), checked against the real servers every night
 
 ## Performance
 
@@ -74,7 +74,7 @@ uv run python scripts/benchmark_v1_v2.py
 
 ## Supported Models
 
-Herbie v2 has a class for each of these 61 models. `herbie models` lists them in a terminal, and `herbie models gefs` shows every option of one model.
+Herbie v2 has a class for each of these 69 models and products. `herbie models` lists them in a terminal, and `herbie models gefs` shows every option of one model.
 
 *Runs* are the dates that can be downloaded. NOMADS and the MSC Datamart delete files after a few days; the cloud archives keep them.
 
@@ -255,6 +255,15 @@ This allows users to:
 When loading GRIB data with multiple hypercubes, Herbie now returns an **xarray DataTree**.
 
 Each group of the tree has the fields that fit together. See [Opening data with xarray](example_datatree.ipynb).
+
+cfgrib skips fields that it cannot tell apart, and calls variables `unknown` that ecCodes has no name for. Herbie keeps these fields and gives them names:
+
+- percentiles become a dimension: `t2m_percentile`
+- probabilities have their threshold in the name: `t2m_prob_gt_300`
+- the mean and the spread of an ensemble are two variables: `t2m` and `t2m_spread`
+- other fields have the abbreviation of NCEP, such as `COLMD`
+
+If fields still cannot be told apart, a warning says how many are missing.
 
 You can choose the reader with `H.xarray(..., engine="gribberish")`. The map projection is attached to the data as `ds.herbie.crs`, now for Mercator and rotated grids too.
 

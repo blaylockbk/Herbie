@@ -233,6 +233,21 @@ def _one_line_per_option(app, what, name, obj, options, lines):
                 indent = None
 
 
+def _shorten_long_literals(app, what, name, obj, options, signature, returns):
+    """Show only the first values of an option that has very many."""
+
+    def shorten(match):
+        values = match[1].split(", ")
+        if len(values) <= 12:
+            return match[0]
+        return f"Literal[{', '.join(values[:4])}, ...]"
+
+    if signature:
+        signature = re.sub(r"Literal\[([^\]]*)\]", shorten, signature)
+    return signature, returns
+
+
 def setup(app):
     # Before napoleon, which has the default priority of 500.
     app.connect("autodoc-process-docstring", _one_line_per_option, priority=400)
+    app.connect("autodoc-process-signature", _shorten_long_literals)

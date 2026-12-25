@@ -9,6 +9,7 @@ https://herbie.readthedocs.io/en/latest/v2/add-a-model.html
 
 from herbie.v2._base import HerbieModel
 from herbie.v2._hosts import NOMADS, aws, azure, google, mirrors
+from herbie.v2._listing import ListedModel, list_bucket, list_page
 from herbie.v2._sources import (
     DirectorySource,
     EccodesGribSource,
@@ -27,6 +28,7 @@ __all__ = [
     "EccodesGribSource",
     "GribSource",
     "HerbieModel",
+    "ListedModel",
     "Option",
     "Source",
     "StepLike",
@@ -35,5 +37,7 @@ __all__ = [
     "aws",
     "azure",
     "google",
+    "list_bucket",
+    "list_page",
     "mirrors",
 ]

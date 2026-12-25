@@ -219,13 +219,13 @@ class NSST(HerbieModel):
 
     References
     ----------
-    * https://polar.ncep.noaa.gov/nsst/
+    * https://www.nco.ncep.noaa.gov/pmb/products/sst/
     """
 
     MODEL_NAME = "NSST"
     MODEL_DESCRIPTION = "Sea surface temperature analysis"
     MODEL_WEBSITES = {
-        "About NSST": "https://polar.ncep.noaa.gov/nsst/",
+        "List of files": "https://www.nco.ncep.noaa.gov/pmb/products/sst/",
         "Files": "https://nomads.ncep.noaa.gov/pub/data/nccf/com/nsst/prod/",
     }
 
@@ -290,13 +290,13 @@ class SeaIce(HerbieModel):
 
     References
     ----------
-    * https://polar.ncep.noaa.gov/seaice/
+    * https://www.nco.ncep.noaa.gov/pmb/products/omb/
     """
 
     MODEL_NAME = "SeaIce"
     MODEL_DESCRIPTION = "Sea ice concentration analysis"
     MODEL_WEBSITES = {
-        "About the analysis": "https://polar.ncep.noaa.gov/seaice/",
+        "List of files": "https://www.nco.ncep.noaa.gov/pmb/products/omb/",
         "Files": (
             "https://nomads.ncep.noaa.gov/pub/data/nccf/com/seaice_analysis/prod/"
         ),

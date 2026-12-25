@@ -78,7 +78,7 @@ uv add herbie-data
 
 *Note: optional features require manual installation of wgrib2*
 
-**Herbie v2 (preview)** is an extra of the same package: `pip install "herbie-data[v2,cfgrib]"`. It has 61 models, each with its own class, and faster downloads:
+**Herbie v2 (preview)** is an extra of the same package: `pip install "herbie-data[v2,cfgrib]"`. It has 69 models and observation products, each with its own class, and faster downloads:
 
 ```python
 from herbie.v2 import HRRR
