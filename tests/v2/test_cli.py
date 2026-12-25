@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import errno
 import json
 import os
 import subprocess
@@ -162,6 +163,33 @@ def test_sources_is_json(command):
     code, out, _ = command("sources", *RUN)
     assert code == 0
     assert list(json.loads(out)) == ["main", "backup"]
+
+
+@pytest.mark.parametrize("args", [["list"], ["show-versions"], ["--help"]])
+def test_output_that_nobody_reads(args):
+    """``herbie list | head`` ends quietly when ``head`` has seen enough."""
+    process = subprocess.Popen(
+        [sys.executable, "-m", "_herbie_cli", *args],
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+    )
+    assert process.stdout and process.stderr
+    process.stdout.close()
+    errors = process.stderr.read()
+    process.stderr.close()
+    assert (process.wait(), errors) == (0, "")
+
+
+def test_other_errors_are_not_hidden(monkeypatch):
+    """Windows also reports a bad file name as "Invalid argument"."""
+
+    def fail():
+        raise OSError(errno.EINVAL, "Invalid argument", "bad?.grib2")
+
+    monkeypatch.setattr(_herbie_cli, "_run", fail)
+    with pytest.raises(OSError, match="bad"):
+        _herbie_cli.main()
 
 
 def test_status_and_list(command, ncep_file):

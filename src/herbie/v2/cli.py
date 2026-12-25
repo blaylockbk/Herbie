@@ -494,10 +494,6 @@ def main(argv: Sequence[str] | None = None) -> int:
     except (_UsageError, TypeError, ValueError, pl.exceptions.PolarsError) as error:
         _complain(error)
         return 2
-    except BrokenPipeError:
-        # The reader, such as "head", has seen enough.
-        sys.stderr.close()
-        return 0
     except KeyboardInterrupt:
         _complain("stopped")
         return 130
