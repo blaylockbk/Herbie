@@ -4,6 +4,7 @@ import sys
 from datetime import datetime
 from pathlib import Path
 
+import numpy as np
 import pytest
 
 sys.path.insert(0, str(Path(__file__).parents[1] / "python"))
@@ -191,7 +192,7 @@ def test_view_follows_the_place_and_the_distance(monkeypatch):
     known = {"fields": [field], "specials": [], "winds": []}
     monkeypatch.setattr(server, "inventory", lambda p: known)
     monkeypatch.setattr(server, "values", lambda p: {"key": "projection"})
-    layer = maps.Layer(None, (0, 1, 0, 1), maps.PLATE)
+    layer = maps.Layer(np.ma.zeros((9, 9)), (-120, -100, 30, 50), maps.PLATE)
     monkeypatch.setattr(server._layers, "get", lambda p, field: layer)
 
     def key(step=1, **near):

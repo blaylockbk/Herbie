@@ -178,6 +178,8 @@ def test_every_plot_can_be_drawn(key):
         "snow": 0,
         "ice": 0,
         "glaze": 0,
+        "z700": 3000,
+        "z500": 5500,
     }
     names = [
         n for need in recipe.needs for n in special.CHOICES.get(need, [(need,)])[0]
@@ -193,6 +195,7 @@ def test_every_plot_can_be_drawn(key):
         for name in names
     ]
     item = {"special": key, "inputs": names, "variable": recipe.label}
+    item["level"] = "850 mb" if recipe.levels else ""
     one, look = maps.prepare(maps.special_layer(item, parts), item)
     assert one.units in maps.PAINTS[look.cmap].bounds
     assert maps.interactive(one, look)["cmap"] == f"special.{key}"
@@ -238,3 +241,84 @@ def test_moist_air_in_inches():
     assert shown.units == "in"
     assert shown.values.mean() == pytest.approx(35 / 25.4)
     assert look.hide_below == pytest.approx(20 / 25.4)
+
+
+def test_moist_air():
+    """Examples that MetPy gives too, and all kinds of humidity give the same."""
+    from metpy.calc import equivalent_potential_temperature
+    from metpy.units import units
+
+    a = of(tl=293.15, tdl=291.15) | {"level": 850.0}
+    right = equivalent_potential_temperature(
+        850 * units.hPa, 293.15 * units.K, 291.15 * units.K
+    )
+    assert special.theta_e(a)[0] == pytest.approx(right.magnitude, abs=0.5)
+    e = special.vapor_at(a, "l", 850)
+    rh = 100 * e / special.vapor(np.ma.array([20.0]))
+    q = 0.622 * e / (850 - 0.378 * e)
+    for other in (of(rhl=rh[0]), of(ql=q[0])):
+        assert special.vapor_at(of(tl=293.15) | other, "l", 850) == pytest.approx(e)
+
+
+def test_indices_of_layers():
+    """Worked by hand from the definitions."""
+    a = of(t850=290.15, td850=285.15, t700=278.15, td700=275.15, t500=258.15)
+    assert special.k_index(a)[0] == pytest.approx(32 + 12 - 3)
+    assert special.total_totals(a)[0] == pytest.approx(17 + 12 + 30)
+    assert special.lapse_rate(a | of(z700=3000, z500=5500))[0] == pytest.approx(8)
+    assert special.cloud_base(of(t=293.15, td=283.15))[0] == pytest.approx(1250, abs=5)
+
+
+def test_turning_earth():
+    """Air that turns with a sphere has a vorticity that is known, on any grid."""
+    import cartopy.crs as ccrs
+
+    omega = 1e-5
+    lambert = ccrs.LambertConformal(-97.5, 38.5, standard_parallels=(38.5, 38.5))
+    for crs, box, shape in (
+        (maps.PLATE, (-130.0, -60.0, 20.0, 70.0), (100, 140)),
+        (lambert, (-2.5e6, 2.5e6, -1.5e6, 1.5e6), (120, 200)),
+    ):
+        grid = maps.grid_of(crs, box, shape)
+        east = omega * 6.371e6 * np.cos(np.radians(grid.lat))
+        layer = maps.Layer(np.ma.array(east), box, crs)
+        calm = maps.Layer(np.ma.zeros(shape), box, crs)
+        # The wind is relative to north, so it has to be turned to the grid.
+        u, v = maps.along_grid(layer, calm)
+        inner = (slice(3, -3), slice(3, -3))
+        curl = grid.curl(u, v)[inner]
+        right = 2 * omega * np.sin(np.radians(grid.lat))[inner]
+        assert np.abs(curl - right).max() < 0.02 * 2 * omega
+        # It does not stretch, so it makes no front.
+        assert np.abs(grid.divergence(u, v)[inner]).max() < 0.02 * omega
+        theta = np.ma.array(300 - 0.5 * grid.lat)
+        front = special.fronts(theta, u, v, grid)[inner]
+        assert np.abs(front).max() < 0.02
+
+
+def test_front():
+    """Wind that flows together makes a front as fast as the formula says."""
+    box, shape = (-5.0, 5.0, -5.0, 5.0), (101, 101)
+    grid = maps.grid_of(maps.PLATE, box, shape)
+    y = grid.lat * 111_195
+    theta, v = np.ma.array(300 - y * 1e-5), np.ma.array(-1e-5 * y)
+    found = special.fronts(theta, np.ma.zeros(shape), v, grid)
+    # 1 K in 100 km, which gets steeper by 1e-5 each second.
+    assert found[50, 50] == pytest.approx(1e-5 * 10_800, rel=0.01)
+    a = {"tl": theta, "ul": np.ma.zeros(shape), "vl": np.ma.zeros(shape) + 10}
+    warmer = special.temperature_advection(a | {"grid": grid})
+    assert warmer[50, 50] == pytest.approx(10 * 1e-5 * 3600, rel=0.01)
+
+
+def test_plots_on_levels():
+    """There is one plot for each level that the file has."""
+    fields = [
+        field(name, f"{level} mb")
+        for name in ("TMP", "UGRD", "VGRD")
+        for level in (850, 700)
+    ]
+    found = [i for i in special.available(fields) if i["special"] == "frontogenesis"]
+    assert [item["level"] for item in found] == ["850 mb", "700 mb"]
+    assert all(item["spatial"] for item in found)
+    assert [part["level"] for part in found[1]["parts"]] == ["700 mb"] * 3
+    assert server.same_field(found, found[1])["level"] == "700 mb"

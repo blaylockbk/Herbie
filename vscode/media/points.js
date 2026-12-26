@@ -1,5 +1,6 @@
 // @ts-check
 /* global HerbieMap, bytes, ask, el, group, labeled, select, vscode, state, look, pad, model, options, remember, today */
+/* global fieldItems, fieldMenu, sectionView */
 /* global useRuns, useOne, useFiles, pointView */
 /* global zoomButtons, OVERLAYS, LAYERS, COLORS, layerMenu, colorMenu, numberOf, placeSearch */
 /* global openApp, isFires, datePicker, firstDay, lastDay, setDate, validTime, utc, fromNow, period, inUnits, paintMap, scaleParts, pretty, short, colorMaps */
@@ -329,7 +330,7 @@ function runPicker(changed) {
  * @param {HTMLElement} place
  */
 async function showPoints(place) {
-  const show = state.view === "sounding" ? soundingView : seriesView;
+  const show = { sounding: soundingView, section: sectionView }[state.view] ?? seriesView;
   const open = () => place.isConnected;
   const begin = async (run) => {
     place.replaceChildren(el("p", { className: "status busy" }, "Looking for the run…"));
@@ -366,11 +367,11 @@ async function showPoints(place) {
   await begin(asked);
 }
 
-/** Use the box of the grid that was clicked: its run, and for a skew-T its lead time. */
+/** Use the box of the grid that was clicked: its run, and also its lead time if there is only one. */
 function pickRun(run, step) {
-  const isSounding = state.view === "sounding";
-  if (state.view === "bulk" || (!isSounding && state.series.mode !== "run")) return;
-  if (isSounding) {
+  const isOne = ["sounding", "section"].includes(state.view);
+  if (state.view === "bulk" || (!isOne && state.series.mode !== "run")) return;
+  if (isOne) {
     series.step = step;
     state.sounding.now = true;
   }
@@ -387,7 +388,7 @@ const placeKey = () => JSON.stringify([state.model, options(), state.provider, s
 
 function seriesView(place, begin) {
   const { fields, specials, run } = series.start;
-  const every = [...fields, ...specials.filter((item) => !item.categories)];
+  const every = [...fields, ...specials.filter((item) => !item.categories && !item.spatial)];
   // The same variables as before, if this model has them.
   const keys = new Set(every.map(sameKey));
   series.fields = series.fields.filter((field) => keys.has(sameKey(field)));
@@ -455,13 +456,19 @@ function seriesView(place, begin) {
 
   // --- Variables ---
   const chips = el("div", { className: "chips" });
-  const picker = el("select", { className: "wide" });
-  picker.setAttribute("aria-label", "Variable to add");
-  picker.append(...every.map((field, i) => el("option", { value: String(i) }, fieldName(field))));
-  function addField(field) {
-    if (field && !series.fields.some((other) => sameKey(other) === sameKey(field))) series.fields.push(field);
-    fillFields();
-  }
+  const items = Object.values(fieldItems(fields, every.filter((field) => field.special))).flat();
+  const indexOf = (field) => series.fields.findIndex((other) => sameKey(other) === sameKey(field));
+  const picker = fieldMenu({
+    ...{ items: () => items, dialog: "Choose variables", stays: true },
+    isCurrent: ({ value }) => indexOf(value) >= 0,
+    choose: ({ value }) => {
+      const at = indexOf(value);
+      if (at < 0) series.fields.push(value);
+      else series.fields.splice(at, 1);
+      fillFields();
+    },
+  });
+  picker.fill("Add Variables", "Search, choose and pin variables; click one again to remove it");
   function fillFields() {
     chips.replaceChildren(
       ...series.fields.map((field) =>
@@ -479,11 +486,10 @@ function seriesView(place, begin) {
         ),
       ),
     );
+    picker.refill();
     draw.disabled = !series.fields.length || !state.points.length;
     tellPlan();
   }
-  const quick = USUAL.map((item) => [item.text, usual(item, every)]).filter(([, field]) => field);
-
   // --- Start and stop ---
   const planned = el("span", { className: "dim" });
   const status = el("p", { className: "status", role: "status" });
@@ -576,15 +582,7 @@ function seriesView(place, begin) {
       "section",
       {},
       el("h3", {}, "Variables"),
-      chips,
-      el(
-        "div",
-        { className: "controls" },
-        ...(quick.length
-          ? [group("Common", ...quick.map(([text, field]) => el("button", { onclick: () => addField(field) }, `+ ${text}`)))]
-          : []),
-        group("All variables", picker, el("button", { onclick: () => addField(every[Number(picker.value)]) }, "Add")),
-      ),
+      el("div", { className: "chosen-fields" }, picker.element, chips),
     ),
     el("div", { className: "buttons" }, draw, stop, planned),
     status,
@@ -1112,7 +1110,7 @@ document.addEventListener("keydown", (event) => {
  *   isMissing: (frame: any) => boolean,
  *   byRun?: () => boolean,
  *   paused?: () => void,
- * }} movie byRun tells whether the files are runs for one valid time
+ * }} movie byRun tells whether the files are runs for one valid time or lead time
  */
 function moviePlayer({ frames, now, load, show, isMissing, byRun = () => false, paused = () => {} }) {
   let playing = false;
@@ -1211,10 +1209,12 @@ function moviePlayer({ frames, now, load, show, isMissing, byRun = () => false, 
     if (key === made) return;
     made = key;
     const hadFocus = strip.contains(document.activeElement);
+    // If the lead time is always the same, the day says more; the line above has both.
+    const byDay = byRun() && list.length > 1 && list.every(({ step: hours }) => hours === list[0].step);
     strip.replaceChildren(
       ...list.map((frame, i) => {
         const hour = byRun() ? frame.run.slice(11, 13) : utc(validTime(frame.run, frame.step)).slice(11, 13);
-        const box = el("button", {}, el("b", {}, `F${pad(frame.step)}`), el("span", {}, `${hour}Z`));
+        const box = el("button", {}, el("b", {}, byDay ? frame.run.slice(5, 10) : `F${pad(frame.step)}`), el("span", {}, `${hour}Z`));
         box.dataset.at = String(i);
         return box;
       }),
@@ -1295,9 +1295,11 @@ function moviePlayer({ frames, now, load, show, isMissing, byRun = () => false, 
 /**
  * The map around a point, which follows the time that is looked at.
  * `unitsNew` is called when its menu has changed the units.
+ * @param {{ around: any, line: any[], note: string }} [section] for a cross-section: the area and the ends of the line
  */
-function momentMap(place, request, player, unitsNew) {
-  const every = [...series.start.fields, ...series.start.specials];
+function momentMap(place, request, player, unitsNew, section) {
+  const items = Object.values(fieldItems(series.start.fields, series.start.specials)).flat();
+  const every = items.map(({ value }) => value);
   const parts = scaleParts();
   const caption = el("p", { className: "title" });
   const status = el("p", { className: "status", role: "status" });
@@ -1311,19 +1313,26 @@ function momentMap(place, request, player, unitsNew) {
   const cache = new Map();
   /** @type {Map<string, Promise<any>>} */ const coming = new Map();
 
-  const picker = el("select", {
-    ...{ title: "What the map shows", ariaLabel: "What the map shows" },
-    onchange: () => {
-      series.mapField = every[Number(picker.value)] ?? null;
+  if (series.mapField) series.mapField = every.find((field) => sameKey(field) === sameKey(series.mapField)) ?? null;
+  // At first, the map shows what the plot under the pointer shows.
+  const same = { key: "", name: "Variable of the plot", words: "", short: "", value: null };
+  const picker = fieldMenu({
+    ...{ items: () => items, dialog: "Choose what the map shows" },
+    ...(section ? {} : { above: same }),
+    isCurrent: ({ value }) => value === series.mapField,
+    choose: ({ value }) => {
+      series.mapField = value;
       colors = null;
+      nameField();
       follow(active);
     },
   });
-  picker.append(
-    el("option", { value: "" }, "Variable of the plot"),
-    ...every.map((field, i) => el("option", { value: String(i) }, fieldName(field))),
-  );
-  if (series.mapField) picker.value = String(every.findIndex((field) => sameKey(field) === sameKey(series.mapField)));
+  const nameField = () => {
+    const item = items.find(({ value }) => value === series.mapField) ?? same;
+    const hint = section ? item.title : "The map can show another variable than the plots";
+    picker.fill(item.short || item.name, `${hint}. Click to choose another`);
+  };
+  nameField();
   const reaches = [50, 100, 200, 400, 800];
   const reach = select(reaches.map((km) => [`Within ${km} km`, km]), state.series.reach, (i) => {
     state.series.reach = reaches[i];
@@ -1357,24 +1366,25 @@ function momentMap(place, request, player, unitsNew) {
     },
   }, "Skew-T for This Time");
   place.replaceChildren(
-    el("div", { className: "toolbar" }, menu.element, palette.element, picker, reach, sounding),
+    el("div", { className: "toolbar" }, menu.element, palette.element, picker.element, ...(section ? [] : [reach, sounding])),
     caption,
     stage,
     player,
     parts.scale,
     parts.legend,
     ...[status, wrong],
-    el("p", { className: "dim" }, "The map follows the pointer on the plots. Click a plot to hold a time, and again to let go."),
+    el("p", { className: "dim" }, section?.note ?? "The map follows the pointer on the plots. Click a plot to hold a time, and again to let go."),
   );
   parts.scale.hidden = parts.legend.hidden = true;
 
   const wanted = (item) => {
     const field = series.mapField ?? request.fields[item.field];
     const { lat, lon } = request.points[item.point];
-    const around = { lat, lon, reach: state.series.reach };
+    const around = section?.around ?? { lat, lon, reach: state.series.reach };
     return {
       ...{ model: request.model, options: request.options, provider: request.provider },
       ...{ run: item.run, step: item.step, field, around },
+      ...(section ? { line: section.line } : {}),
     };
   };
   const keyFor = ({ run, step, field, around }) => JSON.stringify([run, step, sameKey(field), around]);
@@ -1527,7 +1537,8 @@ function momentMap(place, request, player, unitsNew) {
       stage.replaceChildren(map.element);
     }
     map.original = original;
-    map.marker = answer.place;
+    map.marker = section ? null : answer.place;
+    map.setLine(answer.way);
     caption.textContent = data.title;
     palette.fillColors(await colorMapsOf(), data.cmap, data.suggested);
     await repaint();
@@ -1543,10 +1554,36 @@ function momentMap(place, request, player, unitsNew) {
     active = next;
     return work();
   }
-  return Object.assign(follow, { load, repaint });
+  /** Mark a place of the cross-section, by its number on the line. */
+  function point(at) {
+    if (!map?.line) return;
+    map.marker = at === null ? null : map.line[at];
+    map.draw();
+  }
+  return Object.assign(follow, { load, repaint, point });
 }
 
 // --- Skew-T ------------------------------------------------------------------
+
+/** Choose one lead time of the run, or go to the one before or after it. */
+function leadTime(steps, run, changed) {
+  const use = (i) => {
+    series.step = steps[i];
+    list.selectedIndex = i;
+    changed();
+  };
+  const list = select(steps.map((n) => [`F${pad(n)}  valid ${utc(validTime(run, n))} UTC`, n]), series.step, use);
+  const move = (by) => {
+    const next = steps.indexOf(series.step) + by;
+    if (next in steps) use(next);
+  };
+  return group(
+    "Lead time",
+    el("button", { onclick: () => move(-1), title: "Earlier lead time", ariaLabel: "Earlier lead time" }, "◀"),
+    list,
+    el("button", { onclick: () => move(1), title: "Later lead time", ariaLabel: "Later lead time" }, "▶"),
+  );
+}
 
 function soundingView(place, begin) {
   const wish = state.sounding;
@@ -1554,21 +1591,11 @@ function soundingView(place, begin) {
   const status = el("p", { className: "status", role: "status" });
   const output = el("div");
   const points = el("div", { className: "controls" });
-  const step = select(steps.map((n) => [`F${pad(n)}  valid ${utc(validTime(run, n))} UTC`, n]), series.step, (i) => {
-    series.step = steps[i];
-    load();
-  });
+  const step = leadTime(steps, run, () => load());
   const levels = [
     ["Every 50 hPa (faster)", 50],
     ["All levels", 0],
   ];
-  const move = (by) => {
-    const next = steps[steps.indexOf(series.step) + by];
-    if (next === undefined) return;
-    series.step = next;
-    step.selectedIndex = steps.indexOf(next);
-    load();
-  };
   const params = () => ({
     ...{ model: state.model, options: options(), provider: state.provider, run, step: series.step },
     ...{ points: [state.points[wish.point]], every: wish.every },
@@ -1626,12 +1653,7 @@ function soundingView(place, begin) {
         load();
       }))]),
       runPicker(begin),
-      group(
-        "Lead time",
-        el("button", { onclick: () => move(-1), title: "Earlier lead time", ariaLabel: "Earlier lead time" }, "◀"),
-        step,
-        el("button", { onclick: () => move(1), title: "Later lead time", ariaLabel: "Later lead time" }, "▶"),
-      ),
+      step,
       group("Levels", select(levels, wish.every, (i) => {
         wish.every = levels[i][1];
         remember();

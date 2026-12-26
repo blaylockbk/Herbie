@@ -4,8 +4,8 @@
 
 First version.
 
-- Six apps in the side bar, each in its own tab: Explore & Map, Time Series, Skew-T, Active Fires,
-  Hurricanes & Typhoons and Bulk Download. They share the model, the date and the points.
+- Seven apps in the side bar, each in its own tab: Explore & Map, Time Series, Skew-T, Cross-Section,
+  Active Fires, Hurricanes & Typhoons and Bulk Download. They share the model, the date and the points.
 - Grid of the available runs and lead times for each model and provider
 - Calendar to go to any date of the archive
 - The files that are used in orange, and an outline around those with the same valid time
@@ -18,22 +18,29 @@ First version.
 - Wind speed and direction from U and V
 - Specialized plots, such as red flag conditions, freezing temperature and flight categories
 - Specialized plots for wind and solar power
+- Specialized plots for fronts, upper air and storms, such as frontogenesis, temperature advection,
+  vorticity, divergence, the jet stream, equivalent potential temperature and the K index
+- Pins for variables and specialized plots, which are at the top of the lists in every app
 - Change since the run before, for every variable
 - Time series at points, of one run or as time-lagged ensembles, with a map that follows
 - Saved places, such as your home or a ski resort, for time series and skew-T diagrams
 - Skew-T diagrams with a hodograph and indices
+- Cross-sections between two places, with a choice of colors, lines and levels, and a map of any
+  variable that shows the line
 - Forecasts at the active wildfires in the United States
 - Forecasts for hurricanes and typhoons since 2014, with their best tracks from IBTrACS
 - "Made by Herbie" on all figures
 - Up to four maps or figures side by side, each with its own variable, layers and colors. They show
-  the same time, also in a movie, and move and zoom together unless you turn off **Sync**
+  the same time, also in a movie, and move and zoom together unless you turn off **Sync**. When you
+  point at one map, the others show a crosshair and their value at the same place
 - Contours of sea level pressure and 500 mb height
 - Contours of the terrain of the model
 - Labels of highs and lows
 - Gray land below precipitation, reflectivity and other fields with empty areas
-- A map right after the first click in the grid, and buttons for common variables
-- Movies of a whole run, or of every run with the same valid time: click a box of the grid a second
-  or a third time. Times without a file say so on the map
+- A map right after the first click in the grid, and buttons for pinned variables
+- Movies of a whole run, of every run with the same valid time, or of the same lead time of every run,
+  such as all analyses of some days: click a box of the grid again. Times without a file say so on
+  the map
 - A box for each file of a movie, to go through them with the pointer or the arrow keys
 - Names of cities on the maps, with more of them as you zoom in, and a choice of density and opacity
 - Search for a city by name to add it as a point or save it

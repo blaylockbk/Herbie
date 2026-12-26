@@ -305,6 +305,14 @@ function moveOthers(panel) {
   for (const other of mapsWith(panel)) other.setView(map.getView());
 }
 
+/** The mouse is on the map of a panel, or has left it, so the others show the same place. */
+function pointOthers(panel, place) {
+  const others = mapsWith(panel);
+  // With a hand, it would be hard to see which place the others show.
+  panel.view?.map()?.canvas.classList.toggle("pointing", Boolean(place) && others.length > 0);
+  for (const other of others) other.showPointed(place);
+}
+
 /** Let the map of a panel show what the others show. Returns whether there are any. */
 function joinOthers(panel) {
   const [other] = mapsWith(panel);
@@ -321,6 +329,7 @@ function syncButton(panel) {
     className: "sync",
     onclick: () => {
       panel.synced = !panel.synced;
+      for (const { view } of panels) view?.map()?.showPointed(null); // The next move of the mouse tells it again.
       if (panel.synced) joinOthers(panel);
       tell();
     },

@@ -13,7 +13,7 @@ import { commandLine, downloadArguments, findUvx, herbieSource } from "../src/uv
 export async function run() {
   const extension = vscode.extensions.getExtension("brian-blaylock.herbie-data");
   assert(extension);
-  const { herbie, pins, places } = (await extension.activate()) as { herbie: Herbie; pins: Pins; places: Places };
+  const { herbie, pins, fieldPins, places } = (await extension.activate()) as Record<"pins" | "fieldPins", Pins> & { herbie: Herbie; places: Places };
   const commands = await vscode.commands.getCommands(true);
   for (const { command } of extension.packageJSON.contributes.commands) {
     assert(commands.includes(command), command);
@@ -87,6 +87,9 @@ export async function run() {
   assert.deepEqual(pins.names, ["GFS"]);
   await pins.set("GFS", false);
   assert.deepEqual(pins.names, []);
+  assert.equal(fieldPins.chosen, undefined, "the page has its own first pins");
+  await fieldPins.replace([]);
+  assert.deepEqual(fieldPins.chosen, [], "no pins are a choice too");
   await places.save({ name: "Work", lat: 40.76, lon: -111.89 });
   await places.save({ name: "Alta", lat: 40.59, lon: -111.64 });
   await places.save({ name: " Home ", lat: 40.761, lon: -111.891 });
@@ -191,6 +194,7 @@ export async function run() {
   const first: Record<string, string> = {
     openSeries: "begin",
     openSounding: "begin",
+    openSection: "begin",
     openFires: "fires",
     openStorms: "stormYears",
     openBulk: "bulkFields",
@@ -217,7 +221,7 @@ export async function run() {
       const question = asked.find((item) => item.method === method);
       assert(["fires", "stormYears"].includes(method) || question?.model === "GFS", `${command} has the model ${question?.model}`);
     }
-    const titles = ["Explore & Map", "Time Series", "Skew-T", "Active Fires", "Hurricanes & Typhoons", "Bulk Download"];
+    const titles = ["Explore & Map", "Time Series", "Skew-T", "Cross-Section", "Active Fires", "Hurricanes & Typhoons", "Bulk Download"];
     assert.deepEqual(tabs(), titles);
     await vscode.commands.executeCommand("herbie.open");
     assert.deepEqual(tabs(), titles, "an open application is shown again");

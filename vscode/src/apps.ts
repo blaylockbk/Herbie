@@ -19,6 +19,12 @@ export const APPS = [
     about: "Soundings at a point",
   },
   {
+    id: "section",
+    command: "openSection",
+    title: "Cross-Section",
+    about: "The air between two places, from the ground up",
+  },
+  {
     id: "fires",
     command: "openFires",
     title: "Active Fires",

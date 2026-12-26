@@ -1,4 +1,5 @@
 // @ts-check
+/* global fieldItems, isPinnedField, pinField, onPins */
 /* global search, ask, el, group, labeled, link, vscode, state, pad, options, datePicker, firstDay, lastDay, useFiles */
 // Download many files: a range of dates, some lead times, and some variables or whole files.
 "use strict";
@@ -209,7 +210,14 @@ function showBulk(place) {
     });
     // Those without a name are for experts, so they come last.
     const sorted = [...bulk.example.fields].sort((a, b) => Number(!a.name) - Number(!b.name));
-    const shown = () => search(sorted, bulk.filter, (field) => `${about(field)} ${field.variable}`);
+    // Those that are pinned in the other applications come first.
+    const items = fieldItems(sorted.map((field) => ({ time: "", extra: "", ...field })), []).plain;
+    const keys = new Map(items.map(({ key, value }) => [value.search, key]));
+    const isPinned = (field) => isPinnedField(keys.get(field.search) ?? "");
+    const shown = () => {
+      const found = search(sorted, bulk.filter, (field) => `${about(field)} ${field.variable}`);
+      return [...found.filter(isPinned), ...found.filter((field) => !isPinned(field))];
+    };
     const changed = () => {
       drawChips();
       update();
@@ -250,7 +258,17 @@ function showBulk(place) {
           });
           const count = Object.keys(field.messages).length;
           const more = count > 1 ? ` · ${count} fields` : "";
-          return el("label", {}, box, el("span", {}, about(field)), el("span", { className: "dim" }, field.variable + more));
+          const pinned = isPinned(field);
+          const title = `${pinned ? "Unpin" : "Pin"} ${about(field)}`;
+          const star = el("button", {
+            ...{ type: "button", className: "pin", title, ariaLabel: title },
+            onclick: (event) => {
+              event.preventDefault(); // It is inside of the label of the box.
+              pinField(keys.get(field.search), !pinned);
+            },
+          }, pinned ? "★" : "☆");
+          star.setAttribute("aria-pressed", String(pinned));
+          return el("label", {}, star, box, el("span", {}, about(field)), el("span", { className: "dim" }, field.variable + more));
         }),
       );
       if (!found.length) list.append(el("p", { className: "dim" }, "No variable matches."));
@@ -263,6 +281,7 @@ function showBulk(place) {
     );
     drawChips();
     drawList();
+    onPins(list, drawList);
   };
 
   // --- Summary, code and download

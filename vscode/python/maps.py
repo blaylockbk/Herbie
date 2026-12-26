@@ -90,7 +90,24 @@ class Layer:
         x, y = self.crs.transform_point(lon, lat, PLATE)
         dy = reach / kilometers(self.crs)
         dx = dy / max(0.2, np.cos(np.radians(lat))) if _degrees(self.crs) else dy
-        return self.crop((x - dx, x + dx, y - dy, y + dy))
+        one = self
+        if x - dx < self.box[0] or x + dx > self.box[1]:
+            one = self.centered(x)
+            x, y = one.crs.transform_point(lon, lat, PLATE)
+        return one.crop((x - dx, x + dx, y - dy, y + dy))
+
+    def centered(self, x: float) -> Layer:
+        """Return a map of the whole earth with another middle, so that no edge is near."""
+        whole = self.box[1] - self.box[0]
+        if not isinstance(self.crs, ccrs.PlateCarree) or not 359 < whole < 361:
+            return self
+        cells = round((x - (self.box[0] + self.box[1]) / 2) / self.cell)
+        middle = self.crs.proj4_params.get("pm", 0) + cells * self.cell
+        return replace(
+            self,
+            values=np.ma.masked_invalid(np.roll(self.values, -cells, axis=1)),
+            crs=ccrs.PlateCarree(central_longitude=(middle + 180) % 360 - 180),
+        )
 
     def crop(self, box: Box) -> Layer:
         """Return the cells that touch *box*."""
@@ -362,11 +379,102 @@ def special_layer(item: dict[str, Any], parts: list[Layer]) -> Layer:
     grids = {(part.key, part.box, part.values.shape) for part in parts}
     if len(grids) > 1:
         raise ValueError("The fields for this plot are on different grids.")
-    values = dict(zip(item["inputs"], (part.values for part in parts), strict=True))
     recipe = SPECIALS[item["special"]]
+    named = dict(zip(item["inputs"], parts, strict=True))
+    values = {name: part.values for name, part in named.items()}
+    if recipe.spatial:
+        for name in [name for name in named if name in ("u", "ul")]:
+            v = name.replace("u", "v")
+            values[name], values[v] = along_grid(named[name], named[v])
+        grid = grid_of(first.crs, first.box, first.values.shape)
+        values = {name: grid.smooth(part) for name, part in values.items()}
+        values["grid"] = grid
     # The steps of categories have the name of the colors as their unit.
     units = f"special.{item['special']}" if recipe.names else recipe.units
     return replace(first, values=make_special(item, values), units=units)
+
+
+@dataclass(frozen=True, eq=False)
+class Grid:
+    """
+    Distances between the cells of a grid, for changes over a distance.
+
+    Projections stretch the map, so the distances are not the same everywhere. The
+    formulas are those for any grid whose lines cross at right angles.
+    """
+
+    dx: np.ndarray
+    """Meters to the next column; NaN next to the poles."""
+    dy: np.ndarray
+    """Meters to the next row."""
+    lat: np.ndarray
+    sigma: float
+    """How much to smooth, in cells."""
+
+    @property
+    def coriolis(self) -> np.ndarray:
+        """Return the vorticity of the earth in 1/s."""
+        return 2 * 7.292e-5 * np.sin(np.radians(self.lat))
+
+    def smooth(self, values: Any) -> np.ma.MaskedArray:
+        """Smooth what is too small to be a front."""
+        plain = np.ma.filled(values.astype("float64"), np.nan)
+        return np.ma.masked_invalid(smooth(plain, self.sigma))
+
+    def slope(self, values: Any) -> tuple[Any, Any]:
+        """Return the change for each meter along the rows and the columns."""
+        up, right = np.gradient(np.ma.filled(values, np.nan))
+        return np.ma.masked_invalid(right / self.dx), np.ma.masked_invalid(up / self.dy)
+
+    def strain(self, u: Any, v: Any) -> tuple[Any, Any, Any]:
+        """Return how the wind stretches the air along both axes, and shears it."""
+        (ux, uy), (vx, vy) = self.slope(u), self.slope(v)
+        # The lines of the grid come closer to each other, as those to the pole.
+        narrow = self.slope(self.dx)[1] / self.dx
+        low = self.slope(self.dy)[0] / self.dy
+        return ux + v * narrow, vy + u * low, vx + uy - u * narrow - v * low
+
+    def divergence(self, u: Any, v: Any) -> Any:
+        """Return the divergence of a wind along the grid."""
+        x, y, _ = self.strain(u, v)
+        return x + y
+
+    def curl(self, u: Any, v: Any) -> Any:
+        """Return the relative vorticity of a wind along the grid."""
+        x = self.slope(v * self.dy)[0] / self.dy
+        return x - self.slope(u * self.dx)[1] / self.dx
+
+
+@functools.lru_cache(2)
+def grid_of(crs: Any, box: Box, shape: tuple[int, int]) -> Grid:
+    """Measure the grid of a layer on the earth."""
+    x, y = np.meshgrid(centers(*box[:2], shape[1]), centers(*box[2:], shape[0]))
+    place = np.radians(PLATE.transform_points(crs, x, y))
+    lon, lat = place[..., 0], place[..., 1]
+    sphere = np.cos(lat) * np.cos(lon), np.cos(lat) * np.sin(lon), np.sin(lat)
+    dx, dy = (
+        6.371e6 * np.sqrt(sum(np.gradient(part, axis=axis) ** 2 for part in sphere))
+        for axis in (1, 0)
+    )
+    lat = np.degrees(lat)
+    dx = np.where(np.abs(lat) > 88, np.nan, dx)
+    size = (box[1] - box[0]) / shape[1] * kilometers(crs)
+    return Grid(dx, dy, lat, max(20 if size < 20 else 0, 0.6 * size) / size)
+
+
+def along_grid(u: Layer, v: Layer) -> tuple[Any, Any]:
+    """Return the wind along the rows and columns of its own grid."""
+    to_grid = u.attrs.get("GRIB_uvRelativeToGrid") == 1
+    if to_grid and u.regridded:
+        raise ValueError(
+            "The wind of this file is relative to its grid, and the grid is of a "
+            "kind that is not supported, so this plot cannot be made."
+        )
+    if to_grid or isinstance(u.crs, ccrs.PlateCarree):
+        return u.values, v.values
+    turn = north_angle(u)
+    sin, cos = np.sin(turn), np.cos(turn)
+    return u.values * cos + v.values * sin, v.values * cos - u.values * sin
 
 
 def north_angle(on: Layer) -> np.ndarray:
@@ -1051,10 +1159,19 @@ def shapes_near(name: str, crs: Any, box: Box, counties: bool = False) -> list[A
 
 def project(shape: Any, crs: Any, box: Box) -> Any:
     """Return a shape near an area in its projection."""
-    from shapely import segmentize, transform
+    from shapely import GeometryCollection, segmentize, transform, union_all
+    from shapely.affinity import translate
+    from shapely.geometry import box as rectangle
 
     if crs == PLATE:
         return shape
+    if isinstance(crs, ccrs.PlateCarree):
+        # Only the middle is another one. Each side of the edge is moved for itself.
+        middle = crs.proj4_params.get("pm", 0)
+        area = rectangle(box[0], box[2], box[1], box[3])
+        moved = (translate(shape, turn - middle) for turn in (-360, 0, 360))
+        parts = [part.intersection(area) for part in moved if part.intersects(area)]
+        return union_all(parts) if parts else GeometryCollection()
     west, east, _, _ = around(crs, box)
     if west <= east:
         # Far from the poles and the date line no line is cut, so its points are enough.
@@ -1791,10 +1908,19 @@ def _draw_cities(ax: Any, cities: Cities, one: Layer, box: Box, width: float) ->
     return len(taken)
 
 
-def _color_bar(
-    ax: Any, image: Any, part: Layer, look: Style, size: tuple[float, float]
+def color_bar(
+    ax: Any,
+    image: Any,
+    part: Layer,
+    look: Style,
+    size: tuple[float, float],
+    down: float = 0.21,
 ) -> float:
-    """Draw a small color bar below the left of the map; return its width in inches."""
+    """
+    Draw a small color bar below the left of the map; return its width in inches.
+
+    It ends *down* inches below the map.
+    """
     width, height = size
     norm = image.norm
     low, high = norm.vmin, norm.vmax
@@ -1805,7 +1931,7 @@ def _color_bar(
     long = min(3.8, max(0.9 * width, 2.2))
     bar = ax.figure.colorbar(
         image,
-        cax=ax.inset_axes((0.1 / width, -0.21 / height, long / width, 0.11 / height)),
+        cax=ax.inset_axes((0.1 / width, -down / height, long / width, 0.11 / height)),
         orientation="horizontal",
         extend=extend[bool(below), bool(above)],
     )
@@ -2026,7 +2152,7 @@ def figure(
             below = edge * 72 / fig.dpi - 4
     else:
         below = -44
-        used = _color_bar(ax, image, part, look, (width, height))
+        used = color_bar(ax, image, part, look, (width, height))
     # Next to the color bar, or below it if there is not enough space. The top right
     # corner is only for the sign.
     beside = bool(used) and width - used > 3

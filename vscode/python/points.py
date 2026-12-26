@@ -40,6 +40,9 @@ class Places:
     """Place in the values of a message, or -1 outside of the grid."""
     lat: np.ndarray
     lon: np.ndarray
+    near: np.ndarray | None = None
+    """Several grid points around each place, for values between them."""
+    weights: np.ndarray | None = None
 
 
 @dataclass(frozen=True)
@@ -66,38 +69,52 @@ class Picker:
         self._lock = lock or threading.Lock()  # ecCodes does not like threads.
 
     def __call__(
-        self, path: Path | str, points: list[tuple[float, float]]
+        self,
+        path: Path | str,
+        points: list[tuple[float, float]],
+        between: bool = False,
     ) -> list[Message]:
-        """Return all messages of a file, in their order."""
+        """
+        Return all messages of a file, in their order.
+
+        The values are those of the nearest grid points, or *between* them.
+        """
         found = []
         with self._lock, open(path, "rb") as file:
             eccodes.codes_grib_multi_support_on()  # Both parts of the wind in one.
             while (message := eccodes.codes_grib_new_from_file(file)) is not None:
                 try:
-                    found.append(self._read(message, points))
+                    found.append(self._read(message, points, between))
                 finally:
                     eccodes.codes_release(message)
             eccodes.codes_grib_multi_support_reset_file(file)
         return found
 
-    def _read(self, message: Any, points: list[tuple[float, float]]) -> Message:
+    def _read(
+        self, message: Any, points: list[tuple[float, float]], between: bool
+    ) -> Message:
         def get(key: str, default: Any = None, kind: type | None = None) -> Any:
             try:
                 return eccodes.codes_get(message, key, kind)
             except eccodes.CodesInternalError:
                 return default
 
-        key = (get("md5GridSection"), get("numberOfValues"), tuple(points))
+        key = (get("md5GridSection"), get("numberOfValues"), tuple(points), between)
         places = self._places.get(key)
         if places is None:
-            places = self._places[key] = nearest(message, get, points)
+            find = around if between else nearest
+            places = self._places[key] = find(message, get, points)
         inside = places.index >= 0
         values = np.full(len(points), np.nan)
         if inside.any():
             every = eccodes.codes_get_values(message)
-            values[inside] = every[places.index[inside]]
             if get("bitmapPresent"):
-                values[values == get("missingValue", kind=float)] = np.nan
+                every[every == get("missingValue", kind=float)] = np.nan
+            if places.near is None:
+                values[inside] = every[places.index[inside]]
+            else:
+                parts = every[places.near[inside]] * places.weights[inside]
+                values[inside] = parts.sum(axis=1)
         level = float(get("level", 0))
         if get("typeOfLevel") == "isobaricInPa":
             level /= 100
@@ -153,6 +170,67 @@ def nearest(message: Any, get: Callable, points: list[tuple[float, float]]) -> P
     return places
 
 
+def around(message: Any, get: Callable, points: list[tuple[float, float]]) -> Places:
+    """
+    Find the grid points around each place, and how much each one counts.
+
+    A plane is fitted to eight of them, where the closest count most. That works for
+    every kind of grid, and the values do not jump along a line.
+    """
+    from scipy.spatial import cKDTree
+
+    def sphere(lat: np.ndarray, lon: np.ndarray) -> np.ndarray:
+        a, b = np.radians(lat), np.radians(lon)
+        return np.stack([np.cos(a) * np.cos(b), np.cos(a) * np.sin(b), np.sin(a)], -1)
+
+    lat = eccodes.codes_get_array(message, "latitudes")
+    lon = eccodes.codes_get_array(message, "longitudes")
+    grid, wanted = sphere(lat, lon), sphere(*np.array(points, float).T)
+    width = get("Ny" if get("jPointsAreConsecutive", 0) else "Nx", 0) or 0
+    # Only the part of the grid near the line, because it can have millions of points.
+    middle = wanted.mean(axis=0)
+    reach = np.linalg.norm(wanted - middle, axis=1).max() * 1.05 + 0.1
+    part = np.flatnonzero(((grid - middle) ** 2).sum(axis=1) < reach**2)
+    count = len(points)
+    if len(part) < 9:
+        nothing = np.full(count, -1)
+        return Places(nothing, *np.array(points, float).T, np.zeros((count, 8), int),
+                      np.zeros((count, 8)))  # fmt: skip
+    far, found = cKDTree(grid[part]).query(wanted, k=9)
+    near = part[found]
+
+    # In a plane that touches the earth at each place, in units of the farthest one.
+    a, b = np.radians(np.array(points, float)).T
+    east = np.stack([-np.sin(b), np.cos(b), np.zeros(count)], -1)
+    north = np.stack([-np.sin(a) * np.cos(b), -np.sin(a) * np.sin(b), np.cos(a)], -1)
+    away = (grid[near[:, :8]] - wanted[:, None]) / far[:, 8, None, None]
+    x, y = (np.einsum("ijk,ik->ij", away, axis) for axis in (east, north))
+    share = far[:, :8] / far[:, 8, None]
+    # The ninth would count nothing, so that no value jumps when it is another one.
+    root = (1 - share) / (share + 1e-6)
+    plane = np.stack([np.ones_like(x), x, y], -1) * root[..., None]
+    weights = np.linalg.pinv(plane, rcond=1e-9)[:, 0] * root
+
+    # As in nearest(): a place is on the grid if it is inside of a cell.
+    first, last = near[:, 0], len(lat) - 1
+
+    def gap(step: int) -> np.ndarray:
+        sides = [
+            np.where((k < 0) | (k > last), first, k)
+            for k in (first - step, first + step)
+        ]
+        squares = [((grid[first] - grid[k]) ** 2).sum(axis=1) for k in sides]
+        return np.min([np.where(s == 0, np.inf, s) for s in squares], axis=0)
+
+    size = gap(1) + (gap(width) if width else gap(1))
+    index = np.where(far[:, 0] ** 2 <= 0.3 * size + 1e-12, first, -1)
+    places = lat[first], lon[first]
+    if get("alternativeRowScanning") and width:
+        row, column = np.divmod(near, width)
+        near = np.where(row % 2, row * width + width - 1 - column, near)
+    return Places(index, *places, near[:, :8], weights)
+
+
 def _north(get: Callable, places: Places) -> np.ndarray:
     keys = [
         *("shapeOfTheEarth", "gridType", "LoVInDegrees", "LaDInDegrees"),
@@ -193,10 +271,11 @@ HEADER = 13
 """Points from the top of a figure to the bottom of the sign of Herbie."""
 
 
-def _image(fig: Figure, p: dict) -> str:
+def image_of(fig: Figure, p: dict, edges: Any = "tight") -> str:
+    """Return a figure as a file for the page."""
     file = io.BytesIO()
     fig.savefig(
-        file, format=p.get("format", "png"), dpi=p.get("dpi", 130), bbox_inches="tight"
+        file, format=p.get("format", "png"), dpi=p.get("dpi", 130), bbox_inches=edges
     )
     return base64.b64encode(file.getvalue()).decode()
 
@@ -273,7 +352,7 @@ def series_figure(p: dict) -> dict:
         ax.xaxis.set_major_locator(locator)
         ax.xaxis.set_major_formatter(ConciseDateFormatter(locator))
     axes[-1].set_xlabel("Valid time (UTC)", fontsize=9)
-    return {"image": _image(fig, p)}
+    return {"image": image_of(fig, p)}
 
 
 # ---------------------------------------------------------------------------
@@ -524,4 +603,4 @@ def skew_t(one: Profile, title: str, p: dict) -> dict:
     if not one.ground:
         fig.text(0.735, 0.1, "Without the values at the surface:\nlevels below the "
                  "ground may be shown.", fontsize=8, color="#a02020")  # fmt: skip
-    return {"image": _image(fig, p), "title": title}
+    return {"image": image_of(fig, p), "title": title}

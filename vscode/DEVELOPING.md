@@ -9,6 +9,9 @@ The rules for building, testing, versions and the README are in [AGENTS.md](AGEN
 | `src/places.ts`    | The places that the user has saved                                       |
 | `media/sidebar.js` | The list of apps                                                         |
 | `media/main.js`    | The page of every app, its banner, and the grid                          |
+| `media/picklist.js` | A list to search, choose and pin, and a button that opens it            |
+| `media/variables.js` | Variables and specialized plots in such lists, and their pins          |
+| `media/section.js` | The page of cross-sections                                               |
 | `media/models.js`  | The menu of models in the banner, with its search box and pins           |
 | `media/cities.js`  | The search box for places                                                |
 | `media/preview.js` | The preview of a variable: controls, figure, contours                    |
@@ -20,6 +23,7 @@ The rules for building, testing, versions and the README are in [AGENTS.md](AGEN
 | `python/cities.py` | Names of cities from GeoNames, for the search box and the maps           |
 | `python/maps.py`   | Projections, wind, colors, contours and figures                          |
 | `python/points.py` | Values at points straight from GRIB messages, time series and skew-T       |
+| `python/section.py` | Cross-sections: the line, what is derived, and the figure               |
 | `python/badge.py`  | The sign "Made by Herbie" on figures                                     |
 | `python/special.py` | Recipes of the specialized plots: inputs, formulas, thresholds and colors |
 
@@ -146,6 +150,9 @@ downloaded and unpacked as a whole. That suits maps, but not points:
   number of each. All levels need more than twice as much.
 - A time series of three variables from 40 HRRR files took about 45 seconds on a connection
   of about 6 MB/s. Nearly all of that was the download; finding the points took almost none.
+
+- A cross-section of the HRRR up to 200 hPa with a level every 50 hPa needs 57 fields and 35 MB, and
+  took about 8 seconds.
 
 So these views show the need for datasets in Zarr or a similar format. They store the grid in
 small chunks, so a sounding or a time series only has to read the chunks around its point. If

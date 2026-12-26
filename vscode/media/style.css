@@ -6,15 +6,25 @@
 }
 body { padding: 0 20px 24px; color: var(--vscode-foreground); }
 html { scroll-padding-top: calc(var(--banner, 90px) + 8px); }
-header { position: sticky; top: 0; z-index: 4; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 20px; padding: 12px 0 7px; background: var(--vscode-editor-background); border-bottom: 2px solid var(--blue); }
-.choice { flex: 4 1 530px; display: flex; flex-wrap: wrap; align-items: end; gap: 6px 12px; min-width: 0; }
-.choice > label { display: flex; flex-direction: column; gap: 2px; }
-.choice > label > span { font-size: 0.85em; color: var(--vscode-descriptionForeground); }
+header { position: sticky; top: 0; z-index: 4; display: flex; flex-wrap: wrap; align-items: flex-start; gap: 6px 20px; padding: 12px 0 7px; background: var(--vscode-editor-background); border-bottom: 2px solid var(--blue); }
+.brand { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
+.brand h1 { margin: 0; font-size: 1.35em; font-weight: 600; line-height: 1.2; }
+.brand h1:empty { display: none; }
+.bar { flex: 1 0 100%; display: flex; align-items: center; gap: 4px 12px; min-width: 0; }
+.tools { flex: none; display: flex; gap: 8px; margin-left: auto; }
+.tools > button, .open-in > button { padding: 2px 9px; }
+/* The boxes are in line with the logo; the small words above them take no space, so that they stay so. */
+.choice { flex: 4 1 260px; display: flex; flex-wrap: wrap; align-items: flex-start; gap: 12px; min-width: 0; }
+.choice > * { position: relative; margin-top: 3px; }
+.choice > * > span { position: absolute; bottom: 100%; left: 1px; line-height: 12px; font-size: 10px; white-space: nowrap; color: var(--vscode-descriptionForeground); opacity: 0.8; }
 .choice select { max-width: 210px; padding-right: 20px; text-overflow: ellipsis; }
-.choice label input { width: 90px; }
-.model-picker { position: relative; min-width: 0; }
-.model-button { display: flex; align-items: baseline; gap: 8px; max-width: 340px; padding: 5px 9px; font-size: 1.1em; }
-.model-button .dim { overflow: hidden; font-size: 0.85em; text-overflow: ellipsis; white-space: nowrap; }
+.choice label input { width: 90px; height: 28px; }
+.model-picker { position: relative; display: flex; align-items: center; min-width: 0; }
+.model-button { display: flex; align-items: center; gap: 8px; box-sizing: border-box; height: 28px; padding: 0 9px; font-size: 1.1em; }
+.short-select { position: relative; box-sizing: border-box; width: fit-content; height: 28px; border-radius: 2px; color: var(--vscode-input-foreground); background: var(--vscode-input-background); border: 1px solid var(--vscode-input-border, var(--vscode-dropdown-border, transparent)); }
+.short-select > div { display: flex; align-items: center; gap: 10px; height: 100%; padding: 0 8px; white-space: nowrap; }
+.short-select select { position: absolute; inset: 0; width: 100%; max-width: none; height: 100%; opacity: 0; cursor: pointer; }
+.short-select:focus-within { outline: 1px solid var(--vscode-focusBorder); outline-offset: 1px; }
 .model-menu { position: absolute; top: calc(100% + 4px); left: 0; z-index: 8; box-sizing: border-box; width: min(520px, 88vw); padding: 8px; background: var(--vscode-editorWidget-background, var(--vscode-editor-background)); border: 1px solid var(--vscode-widget-border, var(--vscode-focusBorder)); border-radius: 5px; box-shadow: 0 4px 16px #0005; }
 .model-menu input { width: 100%; }
 .model-list { max-height: min(440px, 60vh); margin-top: 6px; overflow-y: auto; overscroll-behavior: contain; }
@@ -30,7 +40,7 @@ header { position: sticky; top: 0; z-index: 4; display: flex; flex-wrap: wrap; a
 .model-list .model { flex: 1; min-width: 0; padding: 3px 4px; overflow: hidden; text-align: left; text-overflow: ellipsis; white-space: nowrap; }
 .model-list .dim { margin-left: 8px; font-size: 0.92em; }
 mark { color: var(--vscode-list-highlightForeground, inherit); background: none; font-weight: 600; }
-.used { flex: 1 0 100%; display: flex; align-items: center; gap: 8px; min-width: 0; }
+.used { flex: 1; display: flex; align-items: center; gap: 8px; min-width: 0; }
 .used .fold { padding: 2px 9px; }
 .used i { flex: none; width: 12px; height: 12px; }
 .used-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }
@@ -188,7 +198,11 @@ button[aria-pressed="true"] { outline: 2px solid var(--red); }
 .title { white-space: pre-line; margin: 10px 0 6px; }
 .canvas { position: relative; max-width: 1500px; }
 .canvas canvas { display: block; width: 100%; max-height: 80vh; background: #fff; border-radius: 3px; cursor: grab; touch-action: none; }
+.canvas canvas.pointing { cursor: crosshair; }
 .canvas canvas:active { cursor: grabbing; }
+/* Where the mouse is on another map: black lines with white edges, to be seen on every color. */
+.cross { position: absolute; left: -12.5px; top: -12.5px; width: 25px; height: 25px; pointer-events: none; background: linear-gradient(#000, #000) center / 23px 1px no-repeat, linear-gradient(#000, #000) center / 1px 23px no-repeat, linear-gradient(#fff, #fff) center / 25px 3px no-repeat, linear-gradient(#fff, #fff) center / 3px 25px no-repeat; }
+.cross[hidden] { display: none; }
 .canvas canvas.selecting { cursor: crosshair; }
 .canvas output { position: absolute; left: 8px; bottom: 8px; padding: 3px 8px; border-radius: 3px; color: #111; background: #ffffffe0; white-space: pre; font-variant-numeric: tabular-nums; pointer-events: none; }
 .canvas output:empty { display: none; }
@@ -318,13 +332,10 @@ fieldset .chips { align-items: center; min-height: 26px; margin: 0; max-width: 6
 .bulk-progress p, .bulk-progress details { flex-basis: 100%; margin: 4px 0; }
 .code { max-width: 980px; max-height: 420px; margin: 8px 0; padding: 10px 12px; overflow: auto; font-family: var(--vscode-editor-font-family, monospace); font-size: 0.95em; background: var(--vscode-textCodeBlock-background, #8882); border-radius: 3px; user-select: text; }
 
-.top { display: flex; align-items: flex-end; gap: 12px; margin-top: 10px; border-bottom: 1px solid var(--vscode-panel-border, #8884); }
-.top h1 { flex: 1; margin: 0; padding-bottom: 6px; font-size: 1.35em; font-weight: 600; }
-.top button { margin-bottom: 4px; }
 .open-in { position: relative; }
 .menu { position: absolute; top: 100%; right: 0; z-index: 7; min-width: 150px; padding: 4px; background: var(--vscode-menu-background, var(--vscode-editor-background)); color: var(--vscode-menu-foreground, inherit); border: 1px solid var(--vscode-menu-border, var(--vscode-widget-border, #8886)); border-radius: 5px; box-shadow: 0 4px 16px #0005; }
-.top .menu button { display: block; width: 100%; margin: 0; padding: 5px 10px; border: 0; background: none; color: inherit; text-align: left; }
-.top .menu button:hover, .top .menu button:focus { background: var(--vscode-list-hoverBackground, #8883); }
+.tools .menu button { display: block; width: 100%; margin: 0; padding: 5px 10px; border: 0; background: none; color: inherit; text-align: left; }
+.tools .menu button:hover, .tools .menu button:focus { background: var(--vscode-list-hoverBackground, #8883); }
 summary { cursor: pointer; width: fit-content; }
 
 .group { box-sizing: border-box; display: flex; flex-wrap: wrap; align-items: end; gap: 8px 12px; min-width: 0; max-width: 100%; margin: 0; padding: 4px 10px 9px; border: 1px solid var(--vscode-panel-border, #8886); border-radius: 5px; }
@@ -350,3 +361,26 @@ details.group[open] { flex-basis: 100%; width: fit-content; padding-bottom: 10px
 .storm-title { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; margin-bottom: 8px; }
 .storm-title h2 { margin: 0; font-size: 1.2em; }
 .extra { max-width: 620px; margin-top: 10px; padding: 4px 14px 14px; border: 1px solid var(--vscode-panel-border, #8886); border-left: 3px solid var(--blue); border-radius: 4px; }
+
+.model-menu.to-left { left: auto; right: 0; }
+.fields .model-list { box-sizing: border-box; height: 168px; margin-top: 4px; border: 1px solid var(--vscode-input-border, var(--vscode-panel-border, #8886)); border-radius: 2px; }
+.fields .model-list .model, .toolbar .model-list .model, .chosen-fields .model { font-weight: normal; }
+.toolbar .model-button { max-width: 260px; font-size: 1em; }
+.toolbar .model-button strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: normal; }
+.chosen-fields { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
+.chosen-fields .chips { margin: 0; }
+.group .model-button { font-size: 1em; }
+.ends { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 8px 14px; max-width: 1100px; }
+.end-name { display: flex; align-items: center; gap: 8px; margin-bottom: 5px; }
+.end-name b { flex: none; width: 20px; line-height: 20px; border-radius: 50%; text-align: center; font-size: 0.9em; color: #fff; background: var(--red); }
+.end-choice { display: flex; flex-wrap: wrap; gap: 6px; }
+.end-choice .place-search { flex: 1 1 220px; }
+.end-choice select { width: 130px; }
+.about-shade { margin: 6px 0 0; }
+.section-plot { position: relative; cursor: crosshair; }
+.section-plot img { display: block; }
+.section-cross { position: absolute; width: 0; border-left: 1px solid #000; outline: 0.5px solid #fff; pointer-events: none; }
+@media (max-width: 760px) { .ends { grid-template-columns: minmax(0, 1fr); } }
+.bulk-list .pin:not(:focus-visible) { outline: none; }
+.bulk-list .pin { flex: none; padding: 0 2px; border: 0; color: inherit; background: none; }
+.bulk-list .pin[aria-pressed="false"] { opacity: 0.45; }

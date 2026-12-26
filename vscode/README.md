@@ -17,10 +17,11 @@ put any variable on a map, and download what you need.
 - **See it on a map.** Zoom and pan any variable, step through lead times and runs, or play them
   as a movie.
 - **See what matters.** Specialized plots show red flag conditions, freezing temperatures,
-  flight categories, wind thresholds and more.
+  flight categories, frontogenesis, wind thresholds and more.
 - **See what changed.** Show the difference from the run before for any variable.
 - **Follow a point.** Time series of one run or of many runs, with a map that follows the
   pointer, and skew-T diagrams. Search for a city, and save the places that you look at often.
+- **Cut through the air.** Cross-sections between two cities, with a map that shows the line.
 - **Watch wildfires.** Choose from the active fires in the United States, and compare the
   forecasts of humidity, wind and more.
 - **Look back at hurricanes and typhoons.** Choose a storm since 2014, see the forecasts from
@@ -56,19 +57,20 @@ Code, or set the path of `uvx` in the setting `herbie.uvxPath`.
 1. Click the Herbie icon in the activity bar.
 2. Click **Explore & Map**, and choose a model next to the Herbie logo.
 3. Click a blue box in the grid. The map shows the temperature, or what you looked at last.
-4. Click another common variable, such as **Wind**, or choose one from the list and click
+4. Click another pinned variable, such as **Wind**, or choose one from the list and click
    **Show on Map**. After that, each box you click shows the same variable.
 5. Click the same box again, and press **▶** to play the whole run.
 
 ### The apps
 
-The side bar has six apps:
+The side bar has seven apps:
 
 | App                   | What it is for                                                |
 | --------------------- | ------------------------------------------------------------- |
 | Explore & Map         | See which files are available, and put variables on a map      |
 | Time Series           | Plot forecasts at your points, from one or more runs          |
 | Skew-T                | Draw a sounding at a point                                    |
+| Cross-Section         | See the air between two places, from the ground up            |
 | Active Fires          | Choose wildfires, and plot the forecasts for them             |
 | Hurricanes & Typhoons | Map the forecasts for a storm, with its best track            |
 | Bulk Download         | Download a range of dates, lead times and variables           |
@@ -81,10 +83,21 @@ Point at an app and click the pin to keep it at the top of the list.
 
 ### The model
 
-The banner at the top of every app shows the model, and options such as its product. Click the
-model to choose another one. Type its acronym or words of its name, such as `hrrr`, `hurricane`
-or `canadian ensemble`; Enter chooses the first one. Click the star of a model to pin it to the
-top of the menu. Another model in one app does not change the apps that are already open.
+The banner at the top of every app shows the name of the app, the model, and options such as its
+product. Open a list to see what each choice means. Click the model to choose another one. Type its
+acronym or words of its name, such as `hrrr`, `hurricane` or `canadian ensemble`; Enter chooses the
+first one. Click the star of a model to pin it to the top of the menu. Another model in one app does
+not change the apps that are already open.
+
+### Pinned variables
+
+Click the star of a variable or a specialized plot to pin it. The pinned ones are at the top of every
+list, and in **Explore & Map** each one also has a button that shows it at once. Temperature,
+humidity, wind and a few others are pinned from the beginning; click their star to remove them.
+
+All apps have the same pins, also after a restart. With Settings Sync in VS Code, they are synced
+too. The variables that are pinned from the beginning work for every model. Others keep the name that
+their model gives them, so a pin from the HRRR also shows for the GFS, but often not for the IFS.
 
 ### The grid
 
@@ -98,7 +111,7 @@ The grid is the same in every app, and **Files** in the banner folds and unfolds
 next to it always says which files the app uses, and in the grid they are orange:
 
 - **Explore & Map** and **Hurricanes & Typhoons** use one file, or many for a movie; see below.
-- **Skew-T** uses one file. Click another box to use that one.
+- **Skew-T** and **Cross-Section** use one file. Click another box to use that one.
 - **Time Series** and **Active Fires** use many: one run with its lead times, several runs, or
   every run with a forecast for the same time. Click a box to begin with its run.
 - **Bulk Download** shows what it will download.
@@ -106,14 +119,16 @@ next to it always says which files the app uses, and in the grid they are orange
 Orange stripes mean that a file is needed but not available. For more than seven days of runs,
 the grid shows the last seven.
 
-In **Explore & Map** and **Hurricanes & Typhoons**, clicks on the same box go through three choices:
+In **Explore & Map** and **Hurricanes & Typhoons**, clicks on the same box go through four choices:
 
 1. That one file.
 2. All lead times of its run.
 3. Every run in the grid with a forecast for the same valid time, to see how that forecast has
    changed.
+4. The same lead time of every run in the grid. Begin with a box in the column of hour 0 to see all
+   analyses of the days in the grid, and choose more days with **Days shown**.
 
-For the last two, **▶** below the map plays them as a movie. You can pause it, change the speed, and
+For the last three, **▶** below the map plays them as a movie. You can pause it, change the speed, and
 turn off **Loop**. Below it is a box for each file, with its lead time and hour. Move the pointer over
 the boxes or press the ← and → keys to go through them yourself. While the movie plays, click a box
 to stop there. The file on the map is red in the grid. The first time
@@ -124,7 +139,8 @@ If a file is not available, or does not have the variable, the map is empty for 
 **+ Add Panel** shows another variable beside the first one, up to four in all. Each panel has a
 tab with its own variable, layers and colors; click a tab or its map to change them, and **×** to
 remove the panel. All panels show the same run and lead time, and the arrows and the movie change
-all of them. The maps also move and zoom together. Click **Sync** on a map to move that one alone,
+all of them. The maps also move and zoom together, and when you point at one, the others show a
+crosshair at the same place, with their own value. Click **Sync** on a map to move that one alone,
 and click it again to bring it back to the others. **Save Figure…** saves the panel whose tab is
 open.
 
@@ -155,29 +171,36 @@ clicked, with its size. Escape closes it.
 
 ### Specialized plots
 
-These show where values cross thresholds that forecasters use. Choose one under **Specialized plots**,
-next to the variables, and click **Show on Map**. The list only has the plots that the file has the variables for, so it is longer
-for some models, such as HRRR and GFS, than for others.
+These are derived from several variables, and many show where values cross thresholds that forecasters
+use. Choose one under **Specialized plots**, next to the variables, and click **Show on Map**. The list
+only has the plots that the file has the variables for, so it is longer for some models, such as HRRR
+and GFS, than for others.
 
 | Group            | Plots                                                                                                             |
 | ---------------- | ----------------------------------------------------------------------------------------------------------------- |
-| Fire weather     | Red flag conditions, Fosberg fire weather index                                                                   |
+| Fire weather     | Red flag conditions, Fosberg fire weather index, vapor pressure deficit                                           |
 | Cold and winter  | Freezing temperature, freezing wet-bulb temperature, precipitation type, dangerous wind chill, blizzard conditions |
 | Heat             | Heat index danger levels                                                                                          |
 | Aviation         | Flight categories, low visibility, surface wind, surface gusts, density altitude, freezing level                  |
-| Severe storms    | Severe storm ingredients, instability, significant tornado parameter, rotating storms                             |
-| Moisture and sea | Moist air and atmospheric rivers, marine wind categories                                                          |
+| Severe storms    | Severe storm ingredients, instability, significant tornado parameter, rotating storms, energy helicity index, K index, total totals, lapse rate, cloud base height, moisture convergence |
+| Fronts and lift  | Frontogenesis, temperature advection, absolute vorticity and its advection, divergence                            |
+| Upper air        | Equivalent potential temperature, jet stream, thickness from 1000 to 500 mb                                       |
+| Moisture and sea | Moist air and atmospheric rivers, moisture transport, marine wind categories                                      |
 | Wind and solar   | Wind turbine output, wind power density, wind turbine problems, solar panel output, wind and solar together       |
 
 You can change the thresholds for red flag conditions, severe storm ingredients and turbines. The
 criteria for a red flag warning differ between offices of the National Weather Service.
+
+Some have a choice of pressure levels, such as frontogenesis at 925, 850 and 700 mb. Those that
+compare neighboring places, such as frontogenesis and divergence, leave out details smaller than about
+50 km, and they are only for maps, not for time series.
 
 These plots are made from model output. They are not official warnings, and not a briefing
 for a flight.
 
 ### Maps
 
-Click a common variable, or choose one from the list and click **Show on Map**. **Layers** has
+Click a pinned variable, or choose one from the list and click **Show on Map**. **Layers** has
 everything that can be on top of the map, and **Colors & Units** has the units, other color maps and
 the range of values. Every map of the extension has these two menus at the same place above it, and
 your layers are kept for the next time.
@@ -256,7 +279,7 @@ A map shows the forecast, or the **change since the run before** if you choose t
 one hour before, or six hours before for long lead times. A total since the start of a run
 cannot be compared, so choose the total of the last hours for that.
 
-### Time series, skew-T and fires
+### Time series and skew-T
 
 In **Time Series** and **Skew-T**, search for a city, such as `salt lake` or `portland me`, or type a
 latitude and longitude, such as `40.76, -111.89`. Enter takes the first one. You can also press
@@ -281,12 +304,34 @@ first view back after you have moved the map.
 **Save Figure** keeps the plots of the open tab, and **Save Values** the numbers of all points
 (CSV).
 
+**Add Variables** has all variables and the specialized plots, the pinned ones first. Click as many as
+you like, and click one again to remove it.
+
 Each file needs its own download, so the page shows how many files and about how many MB it
 will be. Fewer lead times (`0-48/3`) or more hours between the runs make it faster.
 
 A skew-T shows temperature, dew point, wind, the path of a parcel, a hodograph and the usual
 indices, computed with [MetPy](https://unidata.github.io/MetPy/). For the HRRR, that is about
 60 MB with a level every 50 hPa.
+
+### Cross-sections
+
+1. Open **Cross-Section**, and search for the two cities, or type a latitude and longitude. Your saved
+   places and points are in a list next to the search. **⇄** swaps the two ends.
+2. Choose what the colors show, such as wind speed, humidity, potential temperature or the wind across
+   the section, and which lines go on top.
+3. Look at the size of the download, and click **Draw Cross-Section**.
+
+The section follows the shortest way between the two places, with the ground in brown. Point at it to
+see a value, and where that place is on the map beside it. The map can show any variable or
+specialized plot, with the same **Layers** and **Colors & Units** as the other maps. **Save Figure…**
+saves the section together with the map.
+
+A cross-section needs every variable at many levels. For the HRRR, that is about 35 MB with a level
+every 50 hPa up to 200 hPa; **All levels** is about twice as much. Fewer levels, such as only up to 500
+hPa, make it faster. What was read stays, so changes of the colors need no new download.
+
+### Active fires
 
 The wildfires come from the
 [National Interagency Fire Center](https://data-nifc.opendata.arcgis.com/) (WFIGS). Do not use

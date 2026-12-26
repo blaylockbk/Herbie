@@ -15,8 +15,9 @@ export function activate(context: vscode.ExtensionContext) {
   const herbie = new Herbie(context.extensionUri, log);
   const pins = new Pins(context.globalState);
   const appPins = new Pins(context.globalState, Pins.apps);
+  const fieldPins = new Pins(context.globalState, Pins.fields);
   const places = new Places(context.globalState);
-  context.globalState.setKeysForSync([Pins.models, Pins.apps, Places.key, UNITS]);
+  context.globalState.setKeysForSync([Pins.models, Pins.apps, Pins.fields, Places.key, UNITS]);
   const settings = () => vscode.workspace.getConfiguration("herbie");
 
   const chooseFolder = async (title: string, start?: string) => {
@@ -35,7 +36,7 @@ export function activate(context: vscode.ExtensionContext) {
     ...Object.fromEntries(
       APPS.map((app) => [
         app.command,
-        (model?: string) => Panel.show(context, herbie, pins, places, app, model ? { shared: { model } } : undefined),
+        (model?: string) => Panel.show(context, herbie, pins, fieldPins, places, app, model ? { shared: { model } } : undefined),
       ]),
     ),
     chooseSaveDirectory: async () => {
@@ -84,5 +85,5 @@ export function activate(context: vscode.ExtensionContext) {
       vscode.commands.registerCommand(`herbie.${name}`, run),
     ),
   );
-  return { herbie, pins, places }; // For the test.
+  return { herbie, pins, fieldPins, places }; // For the test.
 }

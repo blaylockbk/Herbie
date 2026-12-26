@@ -697,13 +697,15 @@ class Picker:
         self._read: Any = None
         self._lock = threading.Lock()
 
-    def __call__(self, path: Any, places: list[tuple[float, float]]) -> list[Any]:
+    def __call__(
+        self, path: Any, places: list[tuple[float, float]], between: bool = False
+    ) -> list[Any]:
         """Return all messages of a file at some places."""
         import points
 
         with self._lock:
             self._read = self._read or points.Picker(_drawing)
-        return self._read(path, places)
+        return self._read(path, places, between)
 
 
 _picker = Picker()
@@ -1131,6 +1133,8 @@ def at_points(p: dict, field: dict) -> dict:
     import polars as pl
     import special
 
+    if field.get("spatial"):
+        raise ValueError(f"{field['variable']} compares neighbors, so it needs a map.")
     model = for_reading(p)
     read = []
     for part in field.get("parts", [field]):
@@ -1528,6 +1532,7 @@ class Jobs:
             "series": lambda: Job(series),
             "sounding": lambda: Job(sounding),
             "bulk": lambda: Job(bulk),
+            "section": lambda: Job(cross_section),
         }
         self._made: dict[tuple[str, str], Any] = {}
 
@@ -1599,12 +1604,27 @@ def moment(p: dict) -> dict:
         raise ValueError(f"{p['field']['variable']} is not in this file.")
     data = values(p | {"field": field})
     near = p["around"]
-    crs = _layers.get(p, field).crs
+    whole = _layers.get(p, field)
+    # Near the date line, the map has another middle than the file.
+    crs = whole.around(near["lat"], near["lon"], near["reach"]).crs
     place = crs.transform_point(near["lon"], near["lat"], maps.PLATE)
     wind = wind_with(known["fields"], field)
     # The page keeps its view as long as the key is the same.
     key = json.dumps([data["key"], near])
+    way = None
+    if ends := p.get("line"):
+        import section
+
+        lat, lon, _, _ = section.line(*((end["lat"], end["lon"]) for end in ends))
+        way = [
+            [round(a, 3), round(b, 3)] if math.isfinite(a) else None
+            for a, b in zip(
+                *(part.tolist() for part in maps.track_on(crs, whole.box, lon, lat)),
+                strict=True,
+            )
+        ]
     return data | {
+        "way": way,
         "key": key,
         "field": field,
         "place": place,
@@ -1747,6 +1767,269 @@ def sounding(p: dict, tell: Callable[[dict], None], wanted: Callable[[], bool]) 
         }
 
 
+# ---------------------------------------------------------------------------
+# Cross-sections
+# ---------------------------------------------------------------------------
+
+_levels: OrderedDict[str, dict] = OrderedDict()
+"""What the files have on pressure levels, by the key of the file."""
+
+
+def levels_of(p: dict) -> dict:
+    """
+    Return the fields on pressure levels, and the pressure at the ground.
+
+    That is the product of the model that has the most levels, with the fields of each
+    kind by their pressure.
+    """
+    import section
+    import special
+
+    name = _file_key(p)
+    if name in _levels:
+        _levels.move_to_end(name)
+        return _levels[name]
+    best: dict[str, Any] = {"kinds": {}, "count": 0, "choice": p}
+    ground = None
+    for choice, fields in inventories(p):
+        if best["count"] < ENOUGH_LEVELS:
+            found = on_levels(fields, section.KINDS)
+            count = len(found.get("t", ()))
+            if count > best["count"]:
+                best = {"kinds": found, "count": count, "choice": choice}
+        if ground is None:
+            finder = special.Finder(fields)
+            for time, extra in finder.moments:
+                if part := finder.find("p", time, extra):
+                    ground = choice, part
+                    break
+        if best["count"] >= ENOUGH_LEVELS and ground:
+            break
+    if best["count"] < section.ENOUGH:
+        raise ValueError(
+            f"{p['model']} has too few pressure levels for a cross-section at this "
+            "time. Choose another model or lead time."
+        )
+    _levels[name] = best | {"ground": ground}
+    while len(_levels) > 40:
+        _levels.popitem(last=False)
+    return _levels[name]
+
+
+def on_levels(fields: list[dict], kinds: dict) -> dict[str, dict[float, dict]]:
+    """Return the fields on pressure levels: those of each kind, and all others."""
+    of_name = {name: kind for kind, names in kinds.items() for name in names}
+    found: dict[str, dict[float, dict]] = {}
+    first = None
+    for field in fields:
+        level = PRESSURE.fullmatch(field["level"])
+        if level is None or "derived" in field or period(field["time"]):
+            continue
+        # In a file with many members, the first one is taken.
+        first = field["extra"] if first is None else first
+        if field["extra"] != first:
+            continue
+        kind = of_name.get(field["variable"], f"field:{field['variable']}")
+        found.setdefault(kind, {}).setdefault(float(level[1]), field)
+    return {kind: rows for kind, rows in found.items() if len(rows) >= 5}
+
+
+def section_fields(p: dict, known: dict) -> dict[str, dict[float, dict]]:
+    """Return the fields to download for a cross-section, by kind and pressure."""
+    import section
+
+    kinds = known["kinds"]
+    wanted: dict[str, None] = {}
+    for key in (p["shade"], p.get("lines")):
+        if not key:
+            continue
+        parts = section.needs(key, kinds)
+        if parts is None:
+            raise ValueError(
+                f"{p['model']} does not have what this needs. Choose another variable."
+            )
+        wanted |= dict.fromkeys(parts)
+    if p.get("barbs") and {"u", "v"} <= kinds.keys():
+        wanted |= {"u": None, "v": None}
+    every, top = p.get("every", 0), float(p["top"])
+    found = {}
+    for kind in wanted:
+        rows = kinds[kind]
+        # One level above the top, so that the picture is full.
+        last = max((level for level in rows if level <= top), default=top)
+        found[kind] = {
+            level: field
+            for level, field in rows.items()
+            if level >= last
+            and not (every and level % every and level not in (925, 975, last))
+        }
+    return found
+
+
+def section_plan(p: dict) -> dict:
+    """Say what a cross-section can show and how much it downloads."""
+    import section
+
+    known = levels_of(p)
+    kinds = known["kinds"]
+    names = {
+        key: next(iter(rows.values()))
+        for key, rows in kinds.items()
+        if key.startswith("field:")
+    }
+    choices = [
+        {
+            "key": key,
+            "variable": item.label,
+            "about": item.about,
+            "group": "Heat, moisture and wind",
+            "lines": bool(item.every),
+        }
+        for key, item in section.QUANTITIES.items()
+        if section.needs(key, kinds)
+    ] + [
+        {
+            "key": key,
+            "variable": field["name"] or field["variable"],
+            "about": f"{field['variable']}, as in the file",
+            "group": "Other variables of the file",
+            "lines": False,
+        }
+        for key, field in names.items()
+    ]
+    known_keys = [item["key"] for item in choices]
+    # Another model may not have what was shown before.
+    shade = p["shade"] if p["shade"] in known_keys else "t"
+    lines = p.get("lines") if p.get("lines") in known_keys else ""
+    parts = section_fields(p | {"shade": shade, "lines": lines}, known)
+    fields = {
+        json.dumps(field["value"]): field
+        for rows in parts.values()
+        for field in rows.values()
+    }
+    sizes = [field.get("size") for field in fields.values()]
+    return {
+        "choices": choices,
+        "shade": shade,
+        "lines": lines,
+        "barbs": {"u", "v"} <= kinds.keys(),
+        "levels": max(len(rows) for rows in parts.values()),
+        "fields": len(fields),
+        "size": sum(sizes) if all(sizes) else None,
+    }
+
+
+_rows: OrderedDict[str, Any] = OrderedDict()
+"""Values along the lines that were used last, so that new colors need no download."""
+
+
+def read_air(
+    p: dict, tell: Callable[[dict], None], wanted: Callable[[], bool]
+) -> Any | None:
+    """Read the levels along a line, or return None if nobody waits for them."""
+    import numpy as np
+    import polars as pl
+    import section
+
+    known = levels_of(p)
+    parts = section_fields(p, known)
+    lat, lon, _, bearing = section.line(*section.ends(p))
+    way = list(zip(lat.round(5).tolist(), lon.round(5).tolist(), strict=True))
+    place = json.dumps([section.ends(p)])
+
+    def read(choice: dict, field: dict) -> Any:
+        """Return one field along the line."""
+        name = json.dumps([_file_key(choice), field["value"], field["sub"], place])
+        if name not in _rows:
+            if not wanted():
+                return None
+            path = for_reading(choice).download(
+                pl.col(field["column"]) == field["value"]
+            )
+            messages = _picker(path, way, True)
+            _rows[name] = messages[min(field.get("sub", 1), len(messages)) - 1]
+            while len(_rows) > 1500:
+                _rows.popitem(last=False)
+        return _rows[name]
+
+    jobs = [
+        (kind, level, known["choice"], field)
+        for kind, rows in parts.items()
+        for level, field in rows.items()
+    ]
+    if known["ground"]:
+        jobs.append(("ground", 0, *known["ground"]))
+    sizes = [field.get("size") or 0 for *_, field in jobs]
+    found: dict[str, dict[float, Any]] = {}
+    with ThreadPoolExecutor(12) as pool:
+        waiting = {
+            pool.submit(read, choice, field): (kind, level, size)
+            for (kind, level, choice, field), size in zip(jobs, sizes, strict=True)
+        }
+        done = 0
+        for i, job in enumerate(as_completed(waiting), 1):
+            kind, level, size = waiting[job]
+            if (message := job.result()) is None:
+                continue
+            found.setdefault(kind, {})[level] = message
+            done += size
+            tell({"done": i, "total": len(jobs), "read": done, "size": sum(sizes)})
+    if not wanted():
+        return None
+    messages = [one for rows in found.values() for one in rows.values()]
+    if not any(one.places_inside for one in messages):
+        raise ValueError(f"This line is outside of the area of {p['model']}.")
+    ground = found.pop("ground", {}).get(0)
+    rows = {
+        kind: {level: one.values for level, one in some.items()}
+        for kind, some in found.items()
+    }
+    if {"u", "v"} <= found.keys():
+        for level in found["u"].keys() & found["v"].keys():
+            u, v = found["u"][level], found["v"][level]
+            speed = np.hypot(u.values, v.values)
+            toward = np.arctan2(u.values, v.values) - u.north
+            rows["u"][level] = speed * np.sin(toward)
+            rows["v"][level] = speed * np.cos(toward)
+    pressure = None
+    if ground is not None and np.isfinite(ground.values).any():
+        pressure = ground.values / 100
+    units = {kind: next(iter(some.values())).units for kind, some in found.items()}
+    return section.Air(rows, bearing, units, pressure)
+
+
+def cross_section(
+    p: dict, tell: Callable[[dict], None], wanted: Callable[[], bool]
+) -> dict:
+    """Draw the air between two places."""
+    import section
+
+    air = read_air(p, tell, wanted)
+    if air is None:
+        return {"stopped": True}
+    run = datetime.strptime(p["run"], "%Y-%m-%d %H:%M")
+    valid = run + timedelta(hours=p["step"])
+    if p["shade"].startswith("field:"):
+        about = next(iter(levels_of(p)["kinds"][p["shade"]].values()))
+        p = p | {"about": about | {"level": ""}}
+        label = about["name"] or about["variable"]
+    else:
+        label = section.QUANTITIES[p["shade"]].label
+    title = (
+        f"{p['model']}  {label}, {p['from']['name']} to {p['to']['name']}\n"
+        f"Run {run:%Y-%m-%d %H:%M} UTC   F{p['step']:03d}   "
+        f"Valid {valid:%Y-%m-%d %H:%M} UTC"
+    )
+    below = None
+    if chosen := p.get("map"):
+        # The map is in a file that is saved; the page has its own.
+        asked = p | {"field": chosen["field"], "around": chosen["around"]}
+        one, look, name = map_of(asked)
+        below = one, look, name.split("\n")[0].split("  ", 1)[-1]
+    with _drawing:
+        return section.draw(air, title, p, below)
+
+
 def series_figure(p: dict) -> dict:
     """Draw time series that the page has, to save them."""
     import points
@@ -1872,6 +2155,7 @@ def main() -> None:
         "plan": plan,
         "moment": moment,
         "seriesFigure": series_figure,
+        "sectionPlan": section_plan,
         "fires": fires,
         "stormYears": storm_years,
         "storms": storms_of,

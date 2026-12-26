@@ -18,6 +18,7 @@ type Message =
   | { type: "remember"; shared: Shared; own: object }
   | ({ type: "openApp"; app: string } & Start)
   | { type: "pin"; name: string; pinned: boolean }
+  | { type: "pinFields"; names: string[] }
   | { type: "savePlace" | "forgetPlace"; place: Point }
   | { type: "units"; units: Record<string, string> }
   | { type: "saveFigure"; params: object; name: string; method?: string }
@@ -35,11 +36,11 @@ const METHODS = new Set([
   ...["grid", "describe", "check", "inventory"],
   ...["figure", "values", "base", "counties", "cities", "land", "contours", "barbs", "windLevel", "colorMaps"],
   ...["bulkPlan", "bulkFields"],
-  ...["begin", "plan", "series", "moment", "sounding", "fires", "stop", "findPlaces"],
+  ...["begin", "plan", "series", "moment", "sounding", "sectionPlan", "section", "fires", "stop", "findPlaces"],
   ...["stormYears", "storms", "storm", "track"],
 ]);
 /** What draws a figure that can be saved. */
-const FIGURES = new Set(["figure", "seriesFigure", "sounding"]);
+const FIGURES = new Set(["figure", "seriesFigure", "sounding", "section"]);
 const COMMANDS = new Set(["chooseSaveDirectory", "choosePath", "useReleased", "installUv", "restart", "showLog"]);
 
 /** Key of the units that the user has chosen, which are kept between sessions. */
@@ -61,12 +62,12 @@ export class Panel {
   private mine: Shared = {};
 
   /** Show an application, with something from another one if there is a `start`. */
-  static show(context: vscode.ExtensionContext, herbie: Herbie, pins: Pins, places: Places, app: App, start?: Start) {
+  static show(context: vscode.ExtensionContext, herbie: Herbie, pins: Pins, fieldPins: Pins, places: Places, app: App, start?: Start) {
     Panel.shared ??= context.globalState.get<Shared>(SHARED, {});
     const panel = Panel.open.get(app.id);
     if (!panel) {
       const shared = { ...Panel.shared, ...start?.shared };
-      Panel.open.set(app.id, new Panel(context, herbie, pins, places, app, { ...start, shared }));
+      Panel.open.set(app.id, new Panel(context, herbie, pins, fieldPins, places, app, { ...start, shared }));
       return;
     }
     panel.panel.reveal();
@@ -88,6 +89,7 @@ export class Panel {
     private readonly context: vscode.ExtensionContext,
     private readonly herbie: Herbie,
     private readonly pins: Pins,
+    private readonly fieldPins: Pins,
     private readonly places: Places,
     private readonly app: App,
     start: Start,
@@ -104,7 +106,7 @@ export class Panel {
     this.panel.iconPath = vscode.Uri.joinPath(media, "icon.png");
     this.panel.webview.html = page(this.panel.webview, media, {
       style: "style.css",
-      scripts: ["el.js", "calendar.js", "models.js", "cities.js", "map.js", "preview.js", "panels.js", "points.js", "bulk.js", "storms.js", "main.js"],
+      scripts: ["el.js", "calendar.js", "picklist.js", "models.js", "variables.js", "cities.js", "map.js", "preview.js", "panels.js", "points.js", "section.js", "bulk.js", "storms.js", "main.js"],
       body: (uri) => `<header>
   <img class="logo on-dark" src="${uri("logo", "herbie-dark-mode.svg")}" alt="Herbie">
   <img class="logo on-light" src="${uri("logo", "herbie-light-mode.svg")}" alt="Herbie">
@@ -131,6 +133,7 @@ export class Panel {
         }
       }),
       pins.onDidChange(() => this.post({ type: "pinned", names: pins.names })),
+      fieldPins.onDidChange(() => this.post({ type: "pinnedFields", names: fieldPins.names })),
       places.onDidChange(() => this.post({ type: "places", places: places.all })),
     );
   }
@@ -183,7 +186,7 @@ export class Panel {
         this.post({
           ...{ type: "models", models, saveDir: this.herbie.saveDir },
           ...{ apps: APPS, start: this.start, own: this.memory.get(own(this.app.id), {}) },
-          units: this.memory.get(UNITS, {}),
+          ...{ units: this.memory.get(UNITS, {}), pinnedFields: this.fieldPins.chosen },
           places: this.places.all,
           ...{ pinned: this.pins.names, version: this.herbie.version, extension: this.version },
         });
@@ -241,12 +244,14 @@ export class Panel {
         const { app: id, shared, at, point } = message;
         const app = appOf(id);
         if (app) {
-          Panel.show(this.context, this.herbie, this.pins, this.places, app, { shared, at, point });
+          Panel.show(this.context, this.herbie, this.pins, this.fieldPins, this.places, app, { shared, at, point });
         }
         return;
       }
       case "pin":
         return this.pins.set(message.name, message.pinned);
+      case "pinFields":
+        return this.fieldPins.replace(message.names);
       case "savePlace": {
         const { place } = message;
         const isNamed = place.name && !/^Point \d+$/.test(place.name);

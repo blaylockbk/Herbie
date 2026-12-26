@@ -8,6 +8,7 @@ so the same recipe works for regional and global models, and for ensembles.
 import re
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
+from itertools import product
 from typing import Any
 
 import numpy as np
@@ -27,6 +28,16 @@ Values = dict[str, Any]
 _M2, _M10 = r"2 m above ground", r"10 m above ground"
 _M80, _M100 = r"80 m above ground", r"100 m above ground"
 _ANY, _GROUND, _500 = r".*", r"surface", r"500 (mb|hPa)"
+_AT = r"{level} (mb|hPa)"
+_ON_LEVELS = {
+    "t": ("TMP", "t", "AirTemp"),
+    "td": ("DPT",),
+    "rh": ("RH", "r", "RelativeHumidity"),
+    "q": ("SPFH", "q"),
+    "u": ("UGRD", "u", "WindU"),
+    "v": ("VGRD", "v", "WindV"),
+    "z": ("HGT", "gh", "GeopotentialHeight"),
+}
 
 INPUTS: dict[str, list[tuple[str, str]]] = {
     "t": [("TMP", _M2), ("AirTemp", _M2), ("2t", _ANY)],
@@ -64,6 +75,17 @@ INPUTS: dict[str, list[tuple[str, str]]] = {
     "glaze": [("CFRZR", _GROUND)],
     "ptype": [("ptype", _ANY)],
     "rate": [("tprate", _ANY)],
+    # At the pressure level of a plot, and at fixed ones.
+    **{
+        f"{name}l": [(variable, _AT) for variable in variables]
+        for name, variables in _ON_LEVELS.items()
+    },
+    **{
+        f"{name}{level}": [(variable, rf"{level} (mb|hPa)") for variable in variables]
+        for name, variables in _ON_LEVELS.items()
+        for level in (1000, 850, 700, 500)
+        if name not in "uv"
+    },
 }
 """Variable and level of each input, by the names of NCEP, ECMWF and Canada."""
 
@@ -75,6 +97,9 @@ CHOICES: dict[str, list[tuple[str, ...]]] = {
     "wind": [("u", "v"), ("speed",)],
     "gusts": [("gust",), ("u", "v"), ("speed",)],
     "moisture": [("rh",), ("td",)],
+    "moist_l": [("tdl",), ("rhl",), ("ql",)],
+    "moist_850": [("td850",), ("rh850",), ("q850",)],
+    "moist_700": [("td700",), ("rh700",), ("q700",)],
     # The height of the hub of a turbine is about 80 to 120 m.
     "hub": [("u100", "v100"), ("u80", "v80"), ("speed80",)],
     "ceiling": [("ceiling",), ("ceiling_msl", "terrain")],
@@ -257,6 +282,151 @@ def severe(a: Values, limits: dict[str, float]) -> Any:
     return both(energy >= limits["cape"], bulk >= limits["shear"], strong)
 
 
+def saturation_deficit(a: Values) -> Any:
+    """Return how much more vapor the air at 2 m could take, in kPa."""
+    return (1 - humidity(a) / 100) * vapor(celsius(a)) / 10
+
+
+def cloud_base(a: Values) -> Any:
+    """Return the height where rising air from the ground makes clouds, in m."""
+    e = humidity(a) / 100 * vapor(celsius(a))
+    return np.ma.clip(125 * (celsius(a) - dewpoint(e)), 0, None)
+
+
+# --- Moist air ---
+
+
+def dewpoint(e: Any) -> Any:
+    """Return the dew point in °C for a vapor pressure in hPa."""
+    part = np.ma.log(np.ma.clip(e, 1e-4, None) / 6.112)
+    return 243.04 * part / (17.625 - part)
+
+
+def vapor_at(a: Values, name: str, pressure: Any) -> Any:
+    """Return the vapor pressure in hPa on a level, whose inputs end with *name*."""
+    if f"td{name}" in a:
+        return vapor(a[f"td{name}"] - 273.15)
+    if f"rh{name}" in a:
+        rh = np.ma.clip(a[f"rh{name}"], 0, 100)
+        return rh / 100 * vapor(a[f"t{name}"] - 273.15)
+    q = np.ma.clip(a[f"q{name}"], 0, None)
+    return q * pressure / (0.622 + 0.378 * q)
+
+
+def mixing_ratio(e: Any, pressure: Any) -> Any:
+    """Return the vapor in g for each kg of dry air."""
+    return 622 * e / (pressure - e)
+
+
+def equivalent(kelvin: Any, e: Any, pressure: Any) -> Any:
+    """Return the equivalent potential temperature in K (Bolton 1980, equation 39)."""
+    e = np.ma.minimum(np.ma.clip(e, 1e-4, None), vapor(kelvin - 273.15))
+    r = mixing_ratio(e, pressure) / 1000
+    dew = dewpoint(e) + 273.15
+    condensed = 56 + 1 / (1 / (dew - 56) + np.ma.log(kelvin / dew) / 800)
+    dry = np.ma.power(1000 / (pressure - e), 0.2854)
+    theta = kelvin * dry * np.ma.power(kelvin / condensed, 0.28 * r)
+    return theta * np.ma.exp((3036 / condensed - 1.78) * r * (1 + 0.448 * r))
+
+
+def theta_e(a: Values) -> Any:
+    """Return the equivalent potential temperature on a pressure level."""
+    return equivalent(a["tl"], vapor_at(a, "l", a["level"]), a["level"])
+
+
+def surface_theta_e(a: Values) -> Any:
+    """Return the equivalent potential temperature at 2 m."""
+    e = humidity(a) / 100 * vapor(celsius(a))
+    return equivalent(a["t"], e, a["p"] / 100)
+
+
+def moisture_transport(a: Values) -> Any:
+    """Return the wind times the mixing ratio, in g/kg m/s."""
+    moist = mixing_ratio(vapor_at(a, "l", a["level"]), a["level"])
+    return moist * np.ma.hypot(a["ul"], a["vl"])
+
+
+# --- Layers of air ---
+
+
+def lapse_rate(a: Values) -> Any:
+    """Return how fast it gets colder from 700 to 500 mb, in °C/km."""
+    return (a["t700"] - a["t500"]) / (a["z500"] - a["z700"]) * 1000
+
+
+def k_index(a: Values) -> Any:
+    """Return the K index, which tells how likely thunderstorms are."""
+    low, middle = (dewpoint(vapor_at(a, f"{p}", p)) for p in (850, 700))
+    return a["t850"] - a["t500"] + low - (a["t700"] - 273.15 - middle)
+
+
+def total_totals(a: Values) -> Any:
+    """Return the total totals index."""
+    low = dewpoint(vapor_at(a, "850", 850))
+    return a["t850"] - 273.15 + low - 2 * (a["t500"] - 273.15)
+
+
+def energy_helicity(a: Values) -> Any:
+    """Return the energy helicity index for the lowest 1 km."""
+    return np.ma.clip(a["cape"], 0, None) * np.ma.clip(a["srh1"], 0, None) / 160_000
+
+
+# --- Changes over a distance. These need a["grid"], a maps.Grid. ---
+
+
+def potential(kelvin: Any, pressure: Any) -> Any:
+    """Return the potential temperature in K."""
+    return kelvin * np.ma.power(1000 / pressure, 0.2857)
+
+
+def fronts(theta: Any, u: Any, v: Any, grid: Any) -> Any:
+    """Return the frontogenesis of Petterssen in K for each 100 km and 3 hours."""
+    x, y = grid.slope(theta)
+    stretch_x, stretch_y, turn = grid.strain(u, v)
+    steep = np.ma.hypot(x, y)
+    change = -(x * x * stretch_x + y * y * stretch_y + x * y * turn)
+    return change / np.ma.maximum(steep, 1e-9) * 1e5 * 10_800
+
+
+def frontogenesis(a: Values) -> Any:
+    """Return the frontogenesis on a pressure level."""
+    return fronts(potential(a["tl"], a["level"]), a["ul"], a["vl"], a["grid"])
+
+
+def surface_frontogenesis(a: Values) -> Any:
+    """Return the frontogenesis near the ground."""
+    return fronts(potential(a["t"], a["p"] / 100), a["u"], a["v"], a["grid"])
+
+
+def temperature_advection(a: Values) -> Any:
+    """Return how fast the wind brings warmer air, in °C/h."""
+    x, y = a["grid"].slope(a["tl"])
+    return -(a["ul"] * x + a["vl"] * y) * 3600
+
+
+def vorticity(a: Values) -> Any:
+    """Return the absolute vorticity in 1e-5/s, positive for lows in both halves."""
+    grid = a["grid"]
+    return (grid.curl(a["ul"], a["vl"]) + grid.coriolis) * np.sign(grid.lat) * 1e5
+
+
+def vorticity_advection(a: Values) -> Any:
+    """Return how fast the wind brings more cyclonic air, in 1e-9/s²."""
+    x, y = a["grid"].slope(vorticity(a))
+    return -(a["ul"] * x + a["vl"] * y) * 1e4
+
+
+def divergence(a: Values) -> Any:
+    """Return the divergence of the wind on a level, in 1e-5/s."""
+    return a["grid"].divergence(a["ul"], a["vl"]) * 1e5
+
+
+def moisture_convergence(a: Values) -> Any:
+    """Return how fast the wind gathers moisture near the ground, in g/kg/h."""
+    moist = mixing_ratio(humidity(a) / 100 * vapor(celsius(a)), a["p"] / 100)
+    return -a["grid"].divergence(a["u"] * moist, a["v"] * moist) * 3600
+
+
 # ---------------------------------------------------------------------------
 # Recipes
 # ---------------------------------------------------------------------------
@@ -339,6 +509,10 @@ class Special:
     """Thresholds that the user can change."""
     title: str = ""
     """Added to the title, with the thresholds in it."""
+    levels: tuple[int, ...] = ()
+    """The pressure levels in hPa to choose from, for inputs that end with l."""
+    spatial: bool = False
+    """Whether it compares neighbors, so that it only exists on a map."""
 
     @property
     def smooth(self) -> bool:
@@ -358,6 +532,13 @@ class Special:
 _FIRE, _COLD, _HEAT = "Fire weather", "Cold and winter", "Heat"
 _POWER = "Wind and solar power"
 _FLY, _STORM, _SEA = "Aviation", "Severe storms", "Moisture and sea"
+_LIFT, _UPPER = "Fronts and lift", "Upper air"
+_LOW = (925, 850, 700)
+_COLD_WARM = ("#0b3a75", "#e6f0f8", "#fbeae2", "#8f1021")
+_DRY_WET = ("#6b4410", "#f4ecdd", "#e2f1ee", "#04584c")
+_SMOOTHED = "Details smaller than about 50 km are smoothed."
+_BELOW = "Where the ground is above the level, it means nothing."
+_STRONG = ("#fdf0a8", "#fdc13a", "#f2711c", "#e2192a", "#b3107a", "#5b1a8b")
 _FREEZING = ("#08205c", "#8cc8ff", "#efefef", "#4a4a4a")
 _PAIR = ("#e8c37a", "#8fc1e3", "#e2192a", "#8a0f5c")
 _WIND = (
@@ -549,6 +730,166 @@ SPECIALS: dict[str, Special] = {
         (25, 50, 75, 100, 150, 200, 400),
         units="m2 s-2",
     ),
+    "ehi": Special(
+        *(_STORM, "Energy helicity index", ("cape", "srh1"), energy_helicity),
+        "CAPE times the helicity of the lowest 1 km. Rotating storms are more likely "
+        "above 1, and strong tornadoes above 2.",
+        *(_STRONG, (0.5, 1, 2, 3, 4, 6, 10)),
+        units="EHI",
+    ),
+    "lapse_rate": Special(
+        *(_STORM, "Lapse rate, 700 to 500 mb", ("t700", "t500", "z700", "z500")),
+        lapse_rate,
+        "How fast it gets colder with height. Above 7 °C/km, storms can grow strong; "
+        "9.8 °C/km is the most that dry air keeps.",
+        *(_STRONG, (5.5, 6, 6.5, 7, 7.5, 8, 9.8)),
+        units="°C km-1",
+    ),
+    "k_index": Special(
+        *(_STORM, "K index", ("t850", "t700", "t500", "moist_850", "moist_700")),
+        k_index,
+        "Heat and moisture up to 500 mb in one number. Thunderstorms are possible "
+        "from about 20 and likely above 35. It means little where the ground is "
+        "above 850 mb.",
+        *(_STRONG, (15, 20, 25, 30, 35, 40, 50)),
+        units="index",
+    ),
+    "total_totals": Special(
+        *(_STORM, "Total totals index", ("t850", "t500", "moist_850"), total_totals),
+        "Warm, moist air at 850 mb below cold air at 500 mb. Thunderstorms are "
+        "possible from about 44, and can be severe above 50. It means little where "
+        "the ground is above 850 mb.",
+        *(_STRONG, (40, 44, 47, 50, 53, 56, 65)),
+        units="index",
+    ),
+    "cloud_base": Special(
+        *(_STORM, "Height of the cloud base (LCL)", ("t", "moisture"), cloud_base),
+        "Where air that rises from the ground makes clouds, from the temperature and "
+        "dew point at 2 m. Below 1000 m, tornadoes are more likely in strong storms.",
+        ("#5b1a8b", "#1d7396", "#43b7b0", "#9fd58a", "#f6e84a", "#fdb52e", "#c98a4b"),
+        (0, 250, 500, 1000, 1500, 2000, 3000, 6000),
+        units="m",
+        kind="height",
+    ),
+    "moisture_convergence": Special(
+        *(_STORM, "Moisture convergence", ("t", "moisture", "p", "u", "v")),
+        moisture_convergence,
+        "Where the wind at 10 m gathers moisture (green), so that storms can start, "
+        f"and where it carries it away (brown). {_SMOOTHED}",
+        *(_DRY_WET, (-4, 4)),
+        units="g kg-1 h-1",
+        spatial=True,
+    ),
+    "frontogenesis": Special(
+        *(_LIFT, "Frontogenesis", ("tl", "ul", "vl"), frontogenesis),
+        "Where the wind makes fronts sharper, by Petterssen. Air rises on the warm "
+        "side, which often makes bands of rain or snow. Values from about 5 are "
+        f"strong. {_BELOW} {_SMOOTHED}",
+        *(_STRONG, (1, 2, 4, 7, 10, 15, 30)),
+        units="K (100 km)-1 (3 h)-1",
+        levels=_LOW,
+        spatial=True,
+    ),
+    "surface_frontogenesis": Special(
+        *(_LIFT, "Frontogenesis near the ground", ("t", "p", "u", "v")),
+        surface_frontogenesis,
+        "Where the wind at 10 m makes fronts sharper, from the potential temperature "
+        f"at 2 m. In mountains it mostly shows the terrain. {_SMOOTHED}",
+        *(_STRONG, (1, 2, 4, 7, 10, 15, 30)),
+        units="K (100 km)-1 (3 h)-1",
+        spatial=True,
+    ),
+    "temperature_advection": Special(
+        *(_LIFT, "Temperature advection", ("tl", "ul", "vl"), temperature_advection),
+        f"Where the wind brings warmer air (red) or colder air (blue). "
+        f"{_BELOW} {_SMOOTHED}",
+        *(_COLD_WARM, (-3, 3)),
+        units="°C h-1",
+        levels=_LOW,
+        spatial=True,
+    ),
+    "vorticity": Special(
+        *(_LIFT, "Absolute vorticity", ("ul", "vl"), vorticity),
+        "Rotation of the air with that of the earth. High values mark troughs and "
+        "lows; the sign is turned in the southern half, so that they are the same "
+        f"there. {_SMOOTHED}",
+        *(_STRONG, (12, 16, 20, 24, 32, 40, 60)),
+        units="10-5 s-1",
+        levels=(500, 700, 850),
+        spatial=True,
+    ),
+    "vorticity_advection": Special(
+        *(_LIFT, "Vorticity advection", ("ul", "vl"), vorticity_advection),
+        "Where the wind brings more cyclonic air (red). At 500 mb, that often means "
+        f"rising air ahead of a trough. {_SMOOTHED}",
+        *(_COLD_WARM, (-5, 5)),
+        units="10-9 s-2",
+        levels=(500, 700),
+        spatial=True,
+    ),
+    "divergence": Special(
+        *(_LIFT, "Divergence", ("ul", "vl"), divergence),
+        "Where the air spreads out (red) or comes together (blue). Divergence near "
+        f"the jet stream lets the air below it rise. {_SMOOTHED}",
+        *(_COLD_WARM, (-8, 8)),
+        units="10-5 s-1",
+        levels=(200, 250, 300, 850),
+        spatial=True,
+    ),
+    "theta_e": Special(
+        *(_UPPER, "Equivalent potential temperature", ("tl", "moist_l"), theta_e),
+        "Heat and moisture of the air in one number, by Bolton. High values are warm "
+        f"and moist air, and sharp changes are fronts. {_BELOW}",
+        *(("#14305c", "#cfe6f5", "#fff3c4", "#a3123c"), (240, 360)),
+        units="K",
+        levels=_LOW,
+    ),
+    "surface_theta_e": Special(
+        *(
+            _UPPER,
+            "Equivalent potential temperature near the ground",
+        ),
+        *(("t", "moisture", "p"), surface_theta_e),
+        "Heat and moisture of the air at 2 m in one number, by Bolton. Storms grow "
+        "where it is high.",
+        *(("#14305c", "#cfe6f5", "#fff3c4", "#a3123c"), (240, 360)),
+        units="K",
+    ),
+    "jet": Special(
+        *(_UPPER, "Jet stream", ("ul", "vl")),
+        lambda a: np.ma.hypot(a["ul"], a["vl"]) * KNOTS,
+        "Wind from 50 kt high up, where the jet streams are.",
+        ("#c9ecf2", "#7cc7ee", "#3f8ee8", "#3a4fb8", "#7a55c7", "#c2269b", "#e2192a"),
+        (50, 70, 90, 110, 130, 150, 175, 250),
+        units="kt",
+        levels=(200, 250, 300),
+    ),
+    "thickness": Special(
+        *(_UPPER, "Thickness, 1000 to 500 mb", ("z500", "z1000")),
+        lambda a: (a["z500"] - a["z1000"]) / 10,
+        "Distance between two pressure levels, which is small in cold air. The color "
+        "changes at 540 dam, which is an old rule for the line between rain and snow.",
+        *(_FREEZING, (480, 600)),
+        units="dam",
+    ),
+    "moisture_transport": Special(
+        *(_SEA, "Moisture transport", ("tl", "moist_l", "ul", "vl")),
+        moisture_transport,
+        "Mixing ratio times wind speed. It shows the streams of moist air that feed "
+        "storms and heavy rain.",
+        ("#d3efc9", "#8fd6a8", "#43b7b0", "#2a83ba", "#2b4f9e", "#4b1d73"),
+        (50, 100, 150, 200, 250, 300, 500),
+        units="g kg-1 m s-1",
+        levels=(850, 925, 700),
+    ),
+    "vpd": Special(
+        *(_FIRE, "Vapor pressure deficit", ("t", "moisture"), saturation_deficit),
+        "How much more moisture the air at 2 m could take. The higher, the faster "
+        "plants and fuels dry out.",
+        ("#fdf0a8", "#fed36a", "#fda33b", "#f0621f", "#cf1c1c", "#7d0b3a"),
+        (1, 1.5, 2, 3, 4, 5.5, 9),
+        units="kPa",
+    ),
     "moist": Special(
         *(_SEA, "Moist air and atmospheric rivers", ("water",)),
         lambda a: a["water"],
@@ -649,9 +990,10 @@ class Finder:
         for (variable, _, extra), items in self.known.items():
             self.by_name.setdefault((variable, extra), []).extend(items)
 
-    def find(self, name: str, time: str, extra: str) -> dict | None:
-        """Return the field for one of INPUTS."""
+    def find(self, name: str, time: str, extra: str, at: int = 0) -> dict | None:
+        """Return the field for one of INPUTS, some of which are *at* a pressure."""
         for variable, level in INPUTS[name]:
+            level = level.replace("{level}", str(at))
             items = list(self.known.get((variable, time, extra), ()))
             if name in LONG and not items:
                 # Take the one that ends now, such as "5-6 hour max fcst" at 6 hours.
@@ -667,12 +1009,14 @@ class Finder:
                     return item
         return None
 
-    def inputs(self, names: tuple[str, ...], time: str, extra: str) -> dict | None:
+    def inputs(
+        self, names: tuple[str, ...], time: str, extra: str, at: int = 0
+    ) -> dict | None:
         """Return the fields for some of INPUTS or CHOICES, or None if one is missing."""
         found: dict[str, dict] = {}
         for need in names:
             for choice in CHOICES.get(need, [(need,)]):
-                parts = {name: self.find(name, time, extra) for name in choice}
+                parts = {name: self.find(name, time, extra, at) for name in choice}
                 if all(parts.values()):
                     found |= {name: part for name, part in parts.items() if part}
                     break
@@ -695,8 +1039,8 @@ def available(fields: list[dict]) -> Iterator[dict]:
     """Yield the specialized plots that can be made of the fields of a file."""
     finder = Finder(fields)
     for key, recipe in SPECIALS.items():
-        for time, extra in finder.moments:
-            parts = finder.inputs(recipe.needs, time, extra)
+        for at, (time, extra) in product(recipe.levels or (0,), finder.moments):
+            parts = finder.inputs(recipe.needs, time, extra, at)
             if parts is None:
                 continue
             first = next(iter(parts.values()))
@@ -706,7 +1050,7 @@ def available(fields: list[dict]) -> Iterator[dict]:
                 "value": list(dict.fromkeys(values)),
                 "sub": 1,
                 "variable": recipe.label,
-                "level": "",
+                "level": first["level"] if at else "",
                 "time": time,
                 "extra": extra,
                 "name": "made from "
@@ -717,6 +1061,7 @@ def available(fields: list[dict]) -> Iterator[dict]:
                 "group": recipe.group,
                 "about": recipe.about,
                 "categories": bool(recipe.names),
+                "spatial": recipe.spatial,
                 "limits": recipe.limits,
                 "inputs": list(parts),
                 "parts": list(parts.values()),
@@ -727,6 +1072,8 @@ def make(item: dict, values: Values) -> Any:
     """Return the values of a specialized plot."""
     recipe = SPECIALS[item["special"]]
     limits = recipe.limits | (item.get("limits") or {})
+    if recipe.levels:
+        values = values | {"level": float(item["level"].split()[0])}
     result = recipe.make(values, limits) if recipe.limits else recipe.make(values)
     return np.ma.masked_invalid(result).astype("float32")
 

@@ -137,6 +137,11 @@ belong in `DEVELOPING.md`.
 - Each panel is one call of `showPreview` with its own `look`. Only the first panel has the movie and
   the arrows and tells the page about its file (`leads`); the others follow it. Use `panel.look`
   in a preview, not the global `look`, which has the units and the open tab for all of them.
+- Lists of variables use `fieldMenu` or `pickList` with `fieldItems`, so that the pins of the user are at
+  the top. The names of pins are saved, so do not change how `media/variables.js` makes them.
+- A recipe in `python/special.py` that compares neighbors needs `spatial=True`; it gets `a["grid"]` with
+  the distances on the earth, and is only offered for maps. Never use the size of a cell in the
+  projection as a distance.
 - A new script needs its place in the `scripts` list in `src/panel.ts`. They are loaded in
   order and share their names.
 - Settings that choose what is run (`herbie.path`, `herbie.uvxPath`) keep the scope

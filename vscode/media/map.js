@@ -64,9 +64,13 @@ class HerbieMap {
     this.opacity = 0.8;
     this.selecting = false;
     /** @type {string[] | null} */ this.names = null; // Of categories.
+    /** @type {null | (null | number[])[]} */ this.line = null; // That of a cross-section.
     /** @type {number[] | null} */ this.marker = null; // A place to mark.
     /** @type {null | ((lat: number, lon: number) => void)} */ this.onPoint = null;
     /** @type {null | (() => void)} */ this.onMove = null; // The user has moved or zoomed the map.
+    /** @type {null | ((place: number[] | null) => void)} */ this.onHover = null; // The pointer is there, or gone.
+    /** @type {number[] | null} */ this.pointer = null; // Pixels of the mouse on this map.
+    /** @type {number[] | null} */ this.pointed = null; // Place of the mouse on another map.
 
     this.element = document.createElement("div");
     this.element.className = "canvas";
@@ -75,7 +79,10 @@ class HerbieMap {
     this.canvas.setAttribute("role", "img");
     this.readout = document.createElement("output");
     this.readout.textContent = "Scroll to zoom, drag to move";
-    this.element.append(this.canvas, this.readout);
+    this.cross = document.createElement("div");
+    this.cross.className = "cross";
+    this.cross.hidden = true;
+    this.element.append(this.canvas, this.cross, this.readout);
 
     // The colored image, one pixel for each value.
     this.image = document.createElement("canvas");
@@ -320,6 +327,12 @@ class HerbieMap {
     this.draw();
   }
 
+  /** Show the line of a cross-section from A to B, or remove it. */
+  setLine(line) {
+    this.line = line ?? null;
+    this.draw();
+  }
+
   /** Show the track of a storm and where it is now, or remove it. */
   setTrack(track) {
     this.track = track;
@@ -527,6 +540,7 @@ class HerbieMap {
       context.strokeRect(left, top, (x1 - x0) * zoom, (y1 - y0) * zoom);
     }
 
+    if (this.line) this.paintLine(context);
     if (this.marker) {
       const px = width / 2 + (this.marker[0] - this.x) * zoom;
       const py = height / 2 - (this.marker[1] - this.y) * zoom;
@@ -545,6 +559,9 @@ class HerbieMap {
       context.lineWidth = 2;
       context.strokeRect(Math.min(ax, bx), Math.min(ay, by), Math.abs(bx - ax), Math.abs(by - ay));
     }
+    // The values or the view may be others now, such as in a movie.
+    if (this.pointer) this.hover(this.pointer);
+    else if (this.pointed) this.showPointed(this.pointed);
   }
 
   /** Write on the view that there is no data, and why. */
@@ -724,6 +741,49 @@ class HerbieMap {
     context.restore();
   }
 
+  paintLine(context) {
+    const { clientWidth: width, clientHeight: height } = this.canvas;
+    const at = ([x, y]) => [width / 2 + (x - this.x) * this.zoom, height / 2 - (y - this.y) * this.zoom];
+    const line = /** @type {(null | number[])[]} */ (this.line);
+    const [x0, x1] = this.data.box;
+    context.save();
+    context.lineJoin = "round";
+    context.beginPath();
+    /** @type {null | number[]} */ let last = null;
+    for (const point of line) {
+      if (point) {
+        // A jump across the whole map means that the line left on the other side.
+        const isBroken = !last || Math.abs(point[0] - last[0]) > (x1 - x0) / 2;
+        const [px, py] = at(point);
+        if (isBroken) context.moveTo(px, py);
+        else context.lineTo(px, py);
+      }
+      last = point;
+    }
+    for (const [color, size] of [["#fff", 6], ["#e2192a", 3]]) {
+      context.strokeStyle = color;
+      context.lineWidth = size;
+      context.stroke();
+    }
+    context.font = "bold 12px sans-serif";
+    context.textAlign = "center";
+    context.textBaseline = "middle";
+    for (const [point, letter] of [[line[0], "A"], [line[line.length - 1], "B"]]) {
+      if (!point) continue;
+      const [px, py] = at(point);
+      context.beginPath();
+      context.arc(px, py, 9, 0, 2 * Math.PI);
+      context.fillStyle = "#e2192a";
+      context.fill();
+      context.strokeStyle = "#fff";
+      context.lineWidth = 2;
+      context.stroke();
+      context.fillStyle = "#fff";
+      context.fillText(letter, px, py + 0.5);
+    }
+    context.restore();
+  }
+
   paintTrack(context) {
     const { points, now, label } = /** @type {any} */ (this.track);
     const { clientWidth: width, clientHeight: height } = this.canvas;
@@ -847,9 +907,41 @@ class HerbieMap {
     return code === NO_VALUE ? null : low + code * scale;
   }
 
-  tell(px, py) {
-    if (this.zoom === undefined || this.blank) return; // It has no size yet, or nothing to tell.
-    const [x, y] = this.place(px, py);
+  /**
+   * The mouse is on this map, or has left it.
+   * @param {number[] | null} pointer
+   */
+  hover(pointer) {
+    if (this.zoom === undefined) return; // It has no size yet.
+    this.pointer = pointer;
+    const place = pointer && this.place(pointer[0], pointer[1]);
+    this.tell(place);
+    this.onHover?.(place);
+  }
+
+  /**
+   * Show where the mouse is on another map, and the value there.
+   * @param {number[] | null} place
+   */
+  showPointed(place) {
+    if (this.zoom === undefined) return;
+    this.pointed = place;
+    this.tell(place);
+    const { clientWidth: width, clientHeight: height } = this.canvas;
+    const px = place ? width / 2 + (place[0] - this.x) * this.zoom : -1;
+    const py = place ? height / 2 - (place[1] - this.y) * this.zoom : -1;
+    this.cross.hidden = !place || px < 0 || px > width || py < 0 || py > height || this.valueAt(place[0], place[1]) === undefined;
+    this.cross.style.transform = `translate(${px}px, ${py}px)`;
+  }
+
+  /** Write the value and the coordinates of a place. */
+  tell(place) {
+    if (this.blank) return; // It says that there is no data.
+    if (!place) {
+      this.readout.textContent = "";
+      return;
+    }
+    const [x, y] = place;
     const value = this.valueAt(x, y);
     if (value === undefined) {
       this.readout.textContent = "";
@@ -908,7 +1000,7 @@ class HerbieMap {
     });
     canvas.addEventListener("pointermove", (event) => {
       const { offsetX: x, offsetY: y } = event;
-      this.tell(x, y);
+      this.hover([x, y]);
       if (!held) return;
       if (held.box) {
         this.drawn = [held.x, held.y, x, y];
@@ -935,6 +1027,10 @@ class HerbieMap {
       this.drawn = undefined;
       held = null;
       this.draw();
+    });
+    canvas.addEventListener("pointerleave", (event) => {
+      // A finger is always gone after a touch, and the value should stay.
+      if (event.pointerType !== "touch") this.hover(null);
     });
     canvas.addEventListener("dblclick", (event) => this.zoomAt(2, event.offsetX, event.offsetY));
     canvas.addEventListener("keydown", (event) => {

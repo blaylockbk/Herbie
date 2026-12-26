@@ -1,7 +1,7 @@
 // @ts-check
 /* global HerbieMap, WIDE, bytes, ask, el, labeled, vscode, keepLayers, moviePlayer, utc, state, pad, addPoint, openApp */
 /* global isStorms, trackLegend, placeTrack, trackBox, stormAt, describeStorm, validTime */
-/* global panels, leads, follow, prepareFollowers, arrange, moveOthers, joinOthers, syncButton, setArea, changeUnitsOfOthers */
+/* global panels, leads, follow, prepareFollowers, arrange, moveOthers, pointOthers, joinOthers, syncButton, setArea, changeUnitsOfOthers */
 // The preview of one field: a finished figure, or an interactive map.
 "use strict";
 
@@ -713,6 +713,7 @@ async function showPreview(panel, file, field, winds, guide, current) {
       palette.fillColors(kinds, data.cmap, shown.suggested);
       palette.fillUnits(shown);
       map.onMove = () => moveOthers(panel);
+      map.onHover = (place) => pointOthers(panel, place);
       const buttons = zoomButtons(map);
       buttons.append(syncButton(panel));
       map.element.append(buttons, compass());
@@ -1097,8 +1098,8 @@ async function showPreview(panel, file, field, winds, guide, current) {
     load: prepare,
     show: visit,
     isMissing: (item) => guide.isMissing(item) || empty.has(fileKey(item)),
-    // For one valid time, it is the run that changes.
-    byRun: () => guide.stage() === "valid",
+    // For one valid time or lead time, it is the run that changes.
+    byRun: () => ["valid", "lead"].includes(guide.stage()),
     paused: settle,
   });
 
