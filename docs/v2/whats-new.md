@@ -156,7 +156,7 @@ product = "pgrb2.0p50"
 step = 12
 ```
 
-Arguments given in code always win. See [Configuration](configuration.md).
+Arguments given in code always win. Herbie warns about settings that it does not know, and suggests the right name. See [Configuration](configuration.md) for all settings, and examples for each kind of model.
 
 ## Forecast Lead Time (`step`)
 

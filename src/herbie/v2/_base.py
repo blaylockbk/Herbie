@@ -40,8 +40,7 @@ from rich import box
 from rich.markup import escape
 from rich.table import Table
 
-from herbie.v2 import _http
-from herbie.v2._config import settings_for
+from herbie.v2 import _config, _http
 from herbie.v2._console import console
 from herbie.v2._errors import DataNotFoundError, SourceUnavailableError
 from herbie.v2._inventory import (
@@ -140,7 +139,8 @@ class HerbieModel(ABC):
     overwrite
         Download again even if the file is already here.
     verbose
-        Print progress and notices.
+        Print progress and notices. Default: the setting in ``herbie.toml``,
+        otherwise True.
     **kwargs
         The model's own options, listed in ``PARAMS``.
     """
@@ -199,15 +199,18 @@ class HerbieModel(ABC):
         priority: str | Sequence[str] | None = None,
         save_dir: Path | str | None = None,
         overwrite: bool | None = None,
-        verbose: bool = True,
+        verbose: bool | None = None,
         **kwargs: Any,
     ) -> None:
         kwargs["product"] = product
         kwargs = {name: value for name, value in kwargs.items() if value is not None}
         self._reject_unknown(kwargs)
-        settings = self._settings(kwargs)
+        given = set(kwargs)
+        general, own = self._settings(kwargs)
+        settings = general | own
 
         self.date = parse_date(date)
+        general_step = step is None and "step" in general and "step" not in own
         if step is None:
             step = settings.get("step")
         self.step = self.FIRST_STEP if step is None else parse_step(step)
@@ -221,15 +224,23 @@ class HerbieModel(ABC):
             self.step = self.FIRST_STEP
         self.save_dir = Path(save_dir or settings["save_dir"]).expanduser()
         self.overwrite = bool(settings["overwrite"] if overwrite is None else overwrite)
-        self.verbose = verbose
+        self.verbose = bool(settings["verbose"] if verbose is None else verbose)
         self.index_fallback_method = settings["index_fallback_method"]
 
         self.params = self._resolve_params(kwargs)
         # Options that _build_sources() decides on, such as the resolution of IFS.
         self._automatic = self.PARAMS.keys() - self.params.keys()
-        self._validate_params()
+        try:
+            self._validate_params()
+        except ValueError as error:
+            for name in sorted(kwargs.keys() - given):
+                place = _config.place_of(name, type(self).__name__, self.MODEL_NAME)
+                error.add_note(f"{name}={kwargs[name]!r} is a setting: {place}.")
+            raise
         if step is None and self.steps:
             self.step = self.steps[0]
+        if general_step and self.steps == [0]:
+            self.step = 0  # The setting is meant for forecasts.
         if self.step and self.steps == [0]:
             raise ValueError(
                 f"{self.MODEL_NAME} is an analysis without lead times, so "
@@ -465,24 +476,39 @@ class HerbieModel(ABC):
             f"Options: {', '.join(known)}."
         )
 
-    def _settings(self, kwargs: dict[str, Any]) -> dict[str, Any]:
-        """Return the settings, and add those for the model's options to *kwargs*."""
-        general, own = settings_for(type(self).__name__, self.MODEL_NAME)
+    def _settings(self, kwargs: dict[str, Any]) -> tuple[dict, dict]:
+        """
+        Return the settings for all models and those for this one.
+
+        Settings for the model's options are added to *kwargs*.
+        """
+        _config.report_problems()
+        names = type(self).__name__, self.MODEL_NAME
+        general, own = _config.settings_for(*names)
         for name, value in (general | own).items():
-            cfg = self.PARAMS.get(name)
-            if cfg is None or name in kwargs:
+            if name in kwargs or name in _config.SETTINGS:
                 continue
-            valid = cfg.get("valid")
-            if valid is None or cfg.get("aliases", {}).get(value, value) in valid:
-                kwargs[name] = value
-            elif name in own:
+            option = self.PARAMS.get(name)
+            if option is None:
+                known = [*self.PARAMS, *_config.SETTINGS]
+                hint = _config.did_you_mean(name, known)
+                problem = f"{self.MODEL_NAME} has no such option.{hint}"
+            else:
+                valid = option.get("valid")
+                value = option.get("aliases", {}).get(value, value)
+                if valid is None or value in valid:
+                    kwargs[name] = value
+                    continue
+                problem = f"It must be one of {list(valid)}."
+            # What is written for all models is only used where it fits.
+            if name in own:
                 warnings.warn(
-                    f"Ignoring the setting {name}={value!r} for {self.MODEL_NAME} in "
-                    f"herbie.toml. Must be one of {list(valid)}.",
+                    f"Ignoring {name} = {own[name]!r} of "
+                    f"{_config.place_of(name, *names)}: {problem}",
                     UserWarning,
                     stacklevel=3,
                 )
-        return general | own
+        return general, own
 
     def _resolve_params(self, kwargs: dict[str, Any]) -> dict[str, Any]:
         """Fill in defaults, replace aliases and check every value."""

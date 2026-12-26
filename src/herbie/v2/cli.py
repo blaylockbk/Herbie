@@ -420,7 +420,8 @@ def _plot(args: argparse.Namespace) -> int:
 
 
 def _complain(message: object) -> None:
-    print(f"herbie: {message}", file=sys.stderr, flush=True)
+    notes = getattr(message, "__notes__", [])
+    print(f"herbie: {message}", *notes, sep="\n  ", file=sys.stderr, flush=True)
 
 
 def _unknown_model(name: str) -> str:

@@ -159,7 +159,7 @@ class HerbieCollection:
         errors: OnError = "warn",
         translate: bool = True,
         max_workers: int = 20,
-        verbose: bool = True,
+        verbose: bool | None = None,
     ) -> pl.DataFrame:
         """
         Read all index files in parallel and return them as one DataFrame.
@@ -182,8 +182,10 @@ class HerbieCollection:
         max_workers
             Maximum simultaneous requests.
         verbose
-            Show a progress bar.
+            Show a progress bar. Default: as for the model objects.
         """
+        if verbose is None:
+            verbose = self.objects[0].verbose
         notices: dict[str, None] = {}
         varying = self._varying()
         # A member can be a number in one file and "avg" in the next.
@@ -289,7 +291,7 @@ class HerbieCollection:
         errors: OnError = "warn",
         translate: bool = True,
         max_workers: int = 20,
-        verbose: bool = True,
+        verbose: bool | None = None,
     ) -> Contents:
         """
         List the variables in all files together, with levels and sizes.
@@ -318,7 +320,7 @@ class HerbieCollection:
         translate: bool = True,
         max_workers: int = 10,
         overwrite: bool | None = None,
-        verbose: bool = True,
+        verbose: bool | None = None,
     ) -> Path | list[Path]:
         """
         Download every file, or the fields in them that match *search*.
@@ -347,13 +349,15 @@ class HerbieCollection:
         overwrite
             Download again what is already here.
         verbose
-            Show progress.
+            Show progress. Default: as for the model objects.
 
         Returns
         -------
         list[Path] or Path
             One path with only ``write_to``, otherwise a list.
         """
+        if verbose is None:
+            verbose = self.objects[0].verbose
         if write_to or partition_by is not None:
             if overwrite is None:
                 overwrite = self.objects[0].overwrite
@@ -569,7 +573,7 @@ class HerbieCollection:
         translate: bool = True,
         max_workers: int = 10,
         overwrite: bool = False,
-        verbose: bool = True,
+        verbose: bool | None = None,
     ) -> xr.Dataset | xr.DataTree | list[xr.Dataset | xr.DataTree]:
         """
         Download matching fields from every file and open them as one.
@@ -595,6 +599,8 @@ class HerbieCollection:
             with that name, or branches of a DataTree if the grids or fields
             are not the same.
         """
+        if verbose is None:
+            verbose = self.objects[0].verbose
         target = self._target(write_to, partition_by, overwrite=overwrite)
         columns = [partition_by] if isinstance(partition_by, str) else partition_by
         if mixed := [n for n in self._colliding() if n not in (columns or [])]:

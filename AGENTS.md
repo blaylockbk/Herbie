@@ -149,6 +149,7 @@ Good to know:
 2. `src/herbie/v2/_namespace.py`: the import in the class `Herbie`
 3. `scripts/update_model_table.py`: a family in `FAMILIES`. Then run it: `uv run python scripts/update_model_table.py`
 4. `docs/api_reference/v2.rst`: the list of classes
+5. `SOURCES` in `src/herbie/v2/_config.py`, only if the model has a source with a new name
 
 The `herbie` command, the notebook view and the live tests then find the model by themselves.
 
