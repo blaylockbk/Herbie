@@ -19,6 +19,7 @@ put any variable on a map, and download what you need.
 - **See what matters.** Specialized plots show red flag conditions, freezing temperatures,
   flight categories, frontogenesis, wind thresholds and more.
 - **See what changed.** Show the difference from the run before for any variable.
+- **Compare models.** Put up to six models side by side, for the same variable and the same time.
 - **Follow a point.** Time series of one run or of many runs, with a map that follows the
   pointer, and skew-T diagrams. Search for a city, and save the places that you look at often.
 - **Cut through the air.** Cross-sections between two cities, with a map that shows the line.
@@ -35,7 +36,7 @@ put any variable on a map, and download what you need.
   download them all, or copy the Python code or the command that does it.
 - **Learn more.** Look up what a model is, what its variables mean, and where its files are.
 
-![Wind of the HRRR on the interactive map, with city names, the Layers menu and a box for each lead time](https://raw.githubusercontent.com/blaylockbk/Herbie/main/vscode/images/interactive-map.jpg)
+![Wind of the HRRR on the interactive map, with city names, sea level pressure, the Layers menu and a box for each lead time](https://raw.githubusercontent.com/blaylockbk/Herbie/main/vscode/images/interactive-map.jpg)
 
 ![A figure of the temperature at 2 m with contours of sea level pressure](https://raw.githubusercontent.com/blaylockbk/Herbie/main/vscode/images/figure.jpg)
 
@@ -63,11 +64,12 @@ Code, or set the path of `uvx` in the setting `herbie.uvxPath`.
 
 ### The apps
 
-The side bar has seven apps:
+The side bar has eight apps:
 
 | App                   | What it is for                                                |
 | --------------------- | ------------------------------------------------------------- |
 | Explore & Map         | See which files are available, and put variables on a map      |
+| Compare Models        | See the same forecast from up to six models side by side      |
 | Time Series           | Plot forecasts at your points, from one or more runs          |
 | Skew-T                | Draw a sounding at a point                                    |
 | Cross-Section         | See the air between two places, from the ground up            |
@@ -110,7 +112,8 @@ The box you click turns orange, and boxes with the same valid time get an orange
 The grid is the same in every app, and **Files** in the banner folds and unfolds it. The line
 next to it always says which files the app uses, and in the grid they are orange:
 
-- **Explore & Map** and **Hurricanes & Typhoons** use one file, or many for a movie; see below.
+- **Explore & Map**, **Compare Models** and **Hurricanes & Typhoons** use one file, or many for a movie;
+  see below.
 - **Skew-T** and **Cross-Section** use one file. Click another box to use that one.
 - **Time Series** and **Active Fires** use many: one run with its lead times, several runs, or
   every run with a forecast for the same time. Click a box to begin with its run.
@@ -119,7 +122,7 @@ next to it always says which files the app uses, and in the grid they are orange
 Orange stripes mean that a file is needed but not available. For more than seven days of runs,
 the grid shows the last seven.
 
-In **Explore & Map** and **Hurricanes & Typhoons**, clicks on the same box go through four choices:
+In **Explore & Map**, **Compare Models** and **Hurricanes & Typhoons**, clicks on the same box go through four choices:
 
 1. That one file.
 2. All lead times of its run.
@@ -148,6 +151,48 @@ Click the date to open a calendar, where you can jump to any month and year. Man
 only keep the last days; if nothing is found, click **Look at every provider**.
 
 The version of Herbie that is running is shown at the top right of each app.
+
+### Compare models
+
+![Temperature of the HRRR, GFS, IFS, NBM, GDPS and AIFS for the same time, side by side](https://raw.githubusercontent.com/blaylockbk/Herbie/main/vscode/images/compare.jpg)
+
+1. Open **Compare Models**. The model in the banner is the main one, and the grid shows its files.
+2. Choose the models to compare it with, up to five. **+ Add Model** adds one, and **×** removes it.
+3. Click a box and a variable, as in **Explore & Map**. Each model gets a map of the same variable.
+
+All maps show the same valid time. Models start at different hours and have different lead times, so
+you can choose which run the other models use:
+
+- **Same run, or the last one before it** compares forecasts that were made at about the same time.
+- **Newest run for each time** compares the latest that each model says about that time.
+
+Some models skip hours; the IFS, for example, has a forecast every three hours. With **Closest time if a
+model skips one**, its map shows the closest time, at most three hours away, and an orange line below the
+map says how far off it is. Without it, that model is left out for this time. The orange line also tells
+when precipitation is for other hours than that of the main model.
+
+All models are drawn on the map projection of the main one, so a place is at the same spot on every map.
+Each spot has the closest value of the model; nothing is averaged. If a model covers less than the main
+one, the rest of its map is empty, so choose the model with the smaller area as the main one.
+
+The layers, colors and units are the same for all models. The maps move and zoom together, and pointing at one shows the value of every model at that place. The movie and the
+figures work as in **Explore & Map**. Under **Figure**, each model has its own **Save Figure…** button.
+
+**Difference from …**, above the maps, shows how much each of the other models differs from the main one,
+which stays as it is:
+
+![Temperature of the HRRR, and how much the GFS, IFS, NBM, GDPS and AIFS differ from it, in blue and red](https://raw.githubusercontent.com/blaylockbk/Herbie/main/vscode/images/compare-difference.jpg)
+
+- For most variables, red is more than the main model and blue is less. For rain, snow and moisture, blue is more.
+- All differences have the same scale, so you can compare the models with each other. Your color map and
+  range only change the main model.
+- They are on the grid of the main model, with the closest value of the other one. Next to mountains and
+  coasts, a part of the difference comes from the size of the grid cells.
+- Contours and wind barbs still show the forecast of each model.
+- Totals of precipitation for different hours are not subtracted.
+
+Variables are matched by their meaning, because models name them in different ways. If a model has the
+variable in another product, that one is used. A few variables only exist in one model.
 
 ### Bulk download
 

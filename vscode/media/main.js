@@ -2,6 +2,7 @@
 /* global LAYERS, look, datePicker, moveDay, showBulk, bulk, bulkProgress, fieldName, usual, COMMON, pointsChanged, samePlace, usePlaces */
 /* global panels, active:writable, chooser:writable, openPanels, panelTabs, startPanel, continuePanel, fieldIn, loseFields */
 /* global modelMenu, pickList, PIN_LIST, fieldItems, fieldGroups, pinnedOf, onPins, usePins */
+/* global useModels, fillCompareBar, compareBar, rivalMenus, startRivals */
 /* global showStorms, stormPlace, fillStrip, whyNoFiles, stormOption, stormAt, describeStorm */
 // The page of one application, whose name is in the element #app. It asks extension.ts, which asks python/server.py.
 "use strict";
@@ -28,7 +29,7 @@ function ask(method, params, onEvent) {
 // --- State -----------------------------------------------------------------
 
 const state = {
-  /** @type {"explore" | "series" | "sounding" | "section" | "fires" | "storms" | "bulk"} */
+  /** @type {"explore" | "compare" | "series" | "sounding" | "section" | "fires" | "storms" | "bulk"} */
   view: /** @type {any} */ (app.dataset.app),
   /** @type {{ id: string, title: string }[]} */ apps: [],
   /** @type {any[]} */ models: [],
@@ -78,14 +79,18 @@ const state = {
   /** @type {{ name: string, lat: number, lon: number }[]} */ points: [],
   series: { mode: "run", runs: 1, every: 1, steps: "", start: "", end: "", reach: 200, lineBarbs: true,
     speed: 1, loop: true, layers: LAYERS },
+  /** The other models of Compare Models, which of their runs to use, and whether another time will do. */
+  /** @type {{ models: null | string[], runs: string, closest: boolean, difference: boolean }} */
+  compare: { models: null, runs: "same", closest: true, difference: false },
   sounding: { point: 0, every: 50, now: false },
   /** @type {any} */ section: { from: null, to: null, shade: "speed", lines: "theta", barbs: true, freezing: true, top: 200, every: 50 },
 };
 
 const isFires = state.view === "fires";
 const isStorms = state.view === "storms";
+const isCompare = state.view === "compare";
 /** Whether the application shows the grid of runs, and maps below it. */
-const hasGrid = state.view === "explore" || isStorms;
+const hasGrid = ["explore", "compare"].includes(state.view) || isStorms;
 /** The others only show there what they use, so it is folded at first. */
 state.gridOpen = hasGrid;
 if (isStorms) {
@@ -112,6 +117,7 @@ const remember = () =>
       series: { ...state.series, start: "", end: "" },
       ...(isFires ? { points: state.points } : {}),
       ...(state.view === "section" ? { section: state.section } : {}),
+      ...(state.view === "compare" ? { compare: state.compare } : {}),
       ...(isStorms
         ? {
             ...{ model: state.model, storm: state.storm, stormYear: state.stormYear, stormsOk: state.stormsOk },
@@ -149,7 +155,7 @@ function takeOver({ shared: given, at, point }) {
     }
   }
   if (at) Object.assign(series, { wanted: at.run, step: at.step });
-  if (at && state.view === "explore") setDate(at.run.slice(0, 10));
+  if (at && hasGrid && !isStorms) setDate(at.run.slice(0, 10));
   if (point) {
     const index = state.points.findIndex((other) => samePlace(other, point));
     Object.assign(state.sounding, { point: index, now: true });
@@ -174,12 +180,14 @@ function setDate(day = "") {
 
 const pad = (number) => String(number).padStart(3, "0");
 
-function options() {
-  const chosen = state.options[state.model] ?? {};
+function optionsOf(name) {
+  const chosen = state.options[name] ?? {};
   return Object.fromEntries(
     Object.entries(chosen).filter(([, value]) => value !== "" && value !== null),
   );
 }
+
+const options = () => optionsOf(state.model);
 
 function fileOf(run, step) {
   // With "any provider", use the one that was found to have the file.
@@ -262,7 +270,7 @@ function build() {
   files.replaceChildren(gridControls, status, legend(), scroller, clickHint);
   app.replaceChildren(
     ...[about, files],
-    ...(isStorms ? [stormPlace] : []),
+    ...(isStorms ? [stormPlace] : isCompare ? [compareBar] : []),
     ...[hasGrid ? detail : pointView, ...(slow ? [notes] : []), drawer],
   );
   buildForm();
@@ -572,22 +580,11 @@ function shortSelect(list, names) {
   return el("div", { className: "short-select" }, shown, list);
 }
 
-function buildForm() {
-  const current = model();
-  modelBox.fill();
-  form.replaceChildren(el("div", {}, el("span", {}, "Model"), modelBox.element));
-
-  const chosen = (state.options[state.model] ??= {});
-  if (isStorms) {
-    key.hidden = !state.storm;
-    if (current.options.some((option) => option.name === "storm")) chosen.storm = stormOption();
-    if (state.storm) fillStrip();
-  }
-  const change = (name, value) => {
-    chosen[name] = value;
-    refresh();
-  };
-  for (const option of current.options) {
+/** The controls for the options of a model, such as its product. */
+function optionControls({ name: model, options }, change) {
+  const chosen = state.options[model] ?? {};
+  const controls = [];
+  for (const option of options) {
     const title = option.help;
     // Such as "level_type" in Python.
     const words = option.name.replaceAll("_", " ");
@@ -601,16 +598,39 @@ function buildForm() {
       if (option.default === null) choices.unshift(["(automatic)", null, ""]);
       const list = select(choices, value, (i) => change(option.name, choices[i][1]));
       const names = choices.map(([, item]) => (item === null ? "automatic" : String(item)));
-      form.append(labeled(text, shortSelect(list, names), title));
+      controls.push(labeled(text, shortSelect(list, names), title));
     } else {
       const input = el("input", {
         value: value ?? "",
         placeholder: option.name === "storm" ? "13l" : "",
         onchange: () => change(option.name, input.value.trim()),
       });
-      form.append(labeled(text, input, title));
+      controls.push(labeled(text, input, title));
     }
   }
+  return controls;
+}
+
+function buildForm() {
+  const current = model();
+  modelBox.fill();
+  form.replaceChildren(el("div", {}, el("span", {}, "Model"), modelBox.element));
+
+  if (isCompare) {
+    useModels();
+    fillCompareBar();
+  }
+  const chosen = (state.options[state.model] ??= {});
+  if (isStorms) {
+    key.hidden = !state.storm;
+    if (current.options.some((option) => option.name === "storm")) chosen.storm = stormOption();
+    if (state.storm) fillStrip();
+  }
+  const change = (name, value) => {
+    chosen[name] = value;
+    refresh();
+  };
+  form.append(...optionControls(current, change));
 
   const date = datePicker({
     text: "Date (UTC)",
@@ -681,6 +701,8 @@ function fillProviders(names) {
 }
 
 function choose(name) {
+  // If it was one of the others, the two change places.
+  if (isCompare) state.compare.models = (state.compare.models ?? []).map((other) => (other === name ? state.model : other));
   state.model = name;
   loseFields();
   state.provider = isStorms ? "any" : "";
@@ -1487,7 +1509,7 @@ function showFields(place, map, { list, specials }, chosenFile, current, ready =
       tellUsed();
     }
     const shown = startPanel(active, chosenFile, field);
-    tabs.replaceChildren(panelTabs());
+    fillTabs();
     if (scroll) map.scrollIntoView({ block: "nearest" });
     if ((await shown) && scroll) map.scrollIntoView({ block: "nearest" });
   }
@@ -1531,7 +1553,8 @@ function showFields(place, map, { list, specials }, chosenFile, current, ready =
     fillQuick();
     picker.fill();
   });
-  const tabs = el("div", { className: "panels-of" });
+  const tabs = el("div", { className: "panels-of", hidden: isCompare });
+  const fillTabs = () => isCompare || tabs.replaceChildren(panelTabs());
   place.replaceChildren(
     tabs,
     quick,
@@ -1564,7 +1587,8 @@ function showFields(place, map, { list, specials }, chosenFile, current, ready =
   };
   if (first) openPanels(map);
   // Another box of the grid shows the same as before, without more clicks.
-  if (first) for (const panel of panels) if (panel !== active) continuePanel(panel, chosenFile);
+  // The other models follow the first one by themselves.
+  if (first && !isCompare) for (const panel of panels) if (panel !== active) continuePanel(panel, chosenFile);
   if (first && (active.field || fieldIn(active, { list, specials }))) {
     continuePanel(active, chosenFile);
   } else if (first) {
@@ -1574,7 +1598,7 @@ function showFields(place, map, { list, specials }, chosenFile, current, ready =
     const start = last ?? (windy || unused())?.[1];
     if (start) showCommon(start, false);
   }
-  tabs.replaceChildren(panelTabs());
+  fillTabs();
 }
 
 // --- Messages from the extension -------------------------------------------
@@ -1704,6 +1728,7 @@ window.addEventListener("message", ({ data }) => {
     case "pinned":
       state.pinned = data.names;
       modelBox.fill();
+      for (const menu of rivalMenus) menu.fill();
       break;
     case "pinnedFields":
       usePins(data.names);

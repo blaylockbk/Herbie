@@ -1,6 +1,7 @@
 // @ts-check
 /* global HerbieMap, WIDE, bytes, ask, el, labeled, vscode, keepLayers, moviePlayer, utc, state, pad, addPoint, openApp */
 /* global isStorms, trackLegend, placeTrack, trackBox, stormAt, describeStorm, validTime */
+/* global rivals, alsoRivals, sameScale, leader, ontoFirst, sharedLimits, differenceButton */
 /* global panels, leads, follow, prepareFollowers, arrange, moveOthers, pointOthers, joinOthers, syncButton, setArea, changeUnitsOfOthers */
 // The preview of one field: a finished figure, or an interactive map.
 "use strict";
@@ -406,7 +407,7 @@ function paintMap(map, { kinds, paints }, style, { strip, ticks, unitText, scale
 async function showPreview(panel, file, field, winds, guide, current) {
   const { look } = panel;
   const variable = `${field.variable} ${field.units}`;
-  if (look.variable !== variable) {
+  if (!panel.rival && look.variable !== variable) {
     Object.assign(look, { variable, change: false, ...COLORS });
   }
   let request = { ...file, field };
@@ -421,46 +422,85 @@ async function showPreview(panel, file, field, winds, guide, current) {
     status.className = text ? "status busy" : "status";
     status.textContent = text;
   };
+  /** What is shown of the variable: the forecast, its change, or the difference from the first model. */
+  const mode = () => (panel.rival && state.compare.difference && !field.categories ? "minus" : look.change ? "change" : "");
+  /** The time of the first model for which `request` is. */
+  let asked = panel.rival ? panel.at : { run: file.run, step: file.step };
+  /** What to ask for besides the file and the field, for a time of the first model. */
+  async function content(time) {
+    return mode() === "minus" ? { minus: await leader().view.source(time) } : { change: look.change };
+  }
+  // The user chooses the colors of the first model, which mean nothing for a difference.
+  const colorsOf = () => (mode() === "minus" ? { ...look, cmap: "", reverse: false, vmin: "", vmax: "" } : look);
   const chosen = () => ({
     ...request,
     panel: panel.id,
-    change: look.change,
     overlays: [...look.overlays],
     counties: look.counties,
     cities: look.cities ? { density: look.cityDensity, opacity: look.cityOpacity / 100 } : null,
     track: isStorms && look.track ? storm() : null,
     area: look.area,
-    cmap: look.cmap || look.reverse ? colorName() : null,
-    vmin: numberOf(look.vmin),
-    vmax: numberOf(look.vmax),
+    cmap: colorsOf().cmap || colorsOf().reverse ? colorName() : null,
+    vmin: numberOf(colorsOf().vmin),
+    vmax: numberOf(colorsOf().vmax),
     units: look.units,
     barbs: wind() && { ...wind(), density: look.density, opacity: look.opacity / 100 },
   });
   const storm = () => ({ year: state.storm.year, id: state.storm.id, name: state.storm.name });
   /** The level of the wind barbs at the height of the variable, or empty. */
   let height = "";
-  const wind = () => winds.find((item) => item.level === (look.barbs === "same" ? height : look.barbs)) ?? null;
+  const plain = (level) => level.replace("hPa", "mb"); // The same for all models.
+  const wind = () => {
+    const level = look.barbs === "same" ? height : look.barbs;
+    return winds.find((item) => item.level === level) ?? winds.find((item) => plain(item.level) === plain(level)) ?? null;
+  };
 
   // --- Controls ---
 
   const contents = [["Forecast", false], ["Change since the run before", true]];
-  const content = el("select", {
+  const contentMenu = el("select", {
     title: "The change since the newest older run that has a forecast for the same time",
     onchange: () => {
-      look.change = contents[content.selectedIndex][1];
+      look.change = contents[contentMenu.selectedIndex][1];
       // Other colors suit a change, and other limits.
       palette.reset();
       player.pause();
-      frames.clear();
-      empty.clear();
-      failed.clear();
-      if (look.tab === "map") drawMap();
-      else draw();
+      restart();
+      alsoRivals(panel, (view) => view.restart());
     },
   }, ...contents.map(([text]) => el("option", {}, text)));
-  content.selectedIndex = look.change ? 1 : 0;
+  contentMenu.selectedIndex = look.change ? 1 : 0;
+  /** Show the forecast or its change, whichever is chosen now. */
+  function restart() {
+    frames.clear();
+    empty.clear();
+    failed.clear();
+    if (look.tab === "map") drawMap();
+    else draw();
+  }
+  /** Show the other models as differences from this one, or as they are. */
+  function differ() {
+    // The change since another run stays out of it, or nobody could tell what is subtracted.
+    if (look.change) {
+      look.change = false;
+      contentMenu.selectedIndex = 0;
+      palette.reset();
+      restart();
+    }
+    showContents();
+    player.pause();
+    alsoRivals(panel, (view) => view.restart());
+  }
+  const difference = isCompare && !panel.rival ? differenceButton(differ) : null;
+  const showContents = () => {
+    contentMenu.hidden = Boolean(field.categories) || Boolean(difference && state.compare.difference);
+    if (difference) difference.hidden = Boolean(field.categories);
+  };
   const palette = colorMenu(look, {
-    restyled: () => restyle(),
+    restyled: () => {
+      restyle();
+      alsoRivals(panel, (view) => view.restyle());
+    },
     unitChanged: (kind, unit) => {
       showNewUnits();
       changeUnitsOfOthers(panel, kind, unit);
@@ -478,20 +518,32 @@ async function showPreview(panel, file, field, winds, guide, current) {
   const layers = layerMenu(look, {
     changed: (kind) => {
       keepLayers(look);
-      if (figured()) draw();
-      else if (kind === "counties") showCounties();
-      else if (kind === "cities") showCities();
-      else if (kind === "track") showTrack();
-      else if (kind === "barbs") showBarbs();
-      else overlay(kind);
+      relayer(kind);
+      alsoRivals(panel, (view) => view.relayer(kind));
     },
     // The interactive map follows at once; a figure takes too long for that.
-    styled: () => figured() || styleLayers(),
+    styled: () => {
+      if (figured()) return;
+      styleLayers();
+      alsoRivals(panel, (view) => view.styleLayers());
+    },
     released: () => {
       keepLayers(look);
-      if (figured()) draw();
+      if (!figured()) return;
+      draw();
+      alsoRivals(panel, (view) => view.go());
     },
   }, isStorms);
+  /** A layer was turned on or off. */
+  function relayer(kind) {
+    if (figured()) draw();
+    else if (!map) return; // It is there once the map is.
+    else if (kind === "counties") showCounties();
+    else if (kind === "cities") showCities();
+    else if (kind === "track") showTrack();
+    else if (kind === "barbs") showBarbs();
+    else overlay(kind);
+  }
   const styleLayers = () => {
     map?.setBarbStyle(look.density, look.opacity / 100);
     map?.setCityStyle(look.cityDensity, look.cityOpacity / 100);
@@ -531,7 +583,7 @@ async function showPreview(panel, file, field, winds, guide, current) {
       lon: Number(lon.toFixed(3)),
     };
     addPoint(place);
-    const at = { run: file.run, step: file.step };
+    const at = { run: goal.run, step: goal.step };
     pointed.replaceChildren(
       `Added ${lat.toFixed(2)}, ${lon.toFixed(2)}. `,
       el("button", { onclick: () => openApp("series", { at }) }, "Time Series"),
@@ -548,26 +600,32 @@ async function showPreview(panel, file, field, winds, guide, current) {
         const time = file.run.replace(/\D/g, "").slice(0, 10);
         const what = field.variable.replace(/\W+/g, "-");
         const name = `${file.model}_${time}_F${pad(file.step)}_${what}`;
-        vscode.postMessage({ type: "saveFigure", params: chosen(), name });
+        vscode.postMessage({ type: "saveFigure", params: { ...chosen(), ...extra }, name });
       },
     },
     "Save Figure…",
   );
-  content.ariaLabel = "What to show of the variable";
-  content.hidden = Boolean(field.categories);
-  panel.toolbar.replaceChildren(layers.element, palette.element, content, point, useView, select, whole, save, pointed);
-  panel.cell.replaceChildren(status, problem, stage);
+  contentMenu.ariaLabel = "What to show of the variable";
+  showContents();
+  panel.toolbar.replaceChildren(layers.element, palette.element, contentMenu, difference ?? "", point, useView, select, whole, save, pointed);
+  /** What differs from the first model, such as another time. */
+  const remark = el("p", { className: "remark" }, panel.note);
+  // The controls above are those of the first model, so the figures of the others have their own button.
+  const saveThis = panel.rival ? el("button", { className: "save-this", onclick: () => save.click() }, "Save Figure…") : "";
+  panel.cell.replaceChildren(status, problem, stage, remark, saveThis);
 
   /** Give the interactive map its values in the chosen unit. */
   function showUnits() {
-    map.data = inUnits(map.original);
+    map.own = inUnits(map.original); // With its own colors.
+    map.data = mode() === "minus" ? sharedLimits(map.own) : sameScale(panel, map.own);
   }
 
   /** Name of the color map in Python, where "_r" means reversed. */
   function colorName() {
-    const name = look.cmap || shown?.cmap || "";
+    const { cmap, reverse } = colorsOf();
+    const name = cmap || shown?.cmap || "";
     if (!name) return null;
-    return look.reverse ? (name.endsWith("_r") ? name.slice(0, -2) : `${name}_r`) : name;
+    return reverse ? (name.endsWith("_r") ? name.slice(0, -2) : `${name}_r`) : name;
   }
 
   // --- Pictures ---
@@ -592,28 +650,62 @@ async function showPreview(panel, file, field, winds, guide, current) {
     select.hidden = point.hidden = pointed.hidden = useView.hidden = tab !== "map";
     save.hidden = tab !== "figure";
     whole.hidden = tab === "map" || !look.area;
+    if (saveThis) saveThis.hidden = tab !== "figure";
     player.pause();
     return tab === "map" ? drawMap() : draw();
   }
 
   function restyle() {
     if (look.tab === "figure") draw();
-    else paint();
+    else if (map) {
+      if (panel.rival) showUnits(); // The first model may have other colors now.
+      paint();
+    }
   }
 
   function useArea(box) {
     setArea(panel, { key: map.data.key, box });
   }
 
-  function draw() {
+  /** The last figure, whose area and colors the other models take. */
+  /** @type {(figure: any) => void} */ let figureBegins = () => {};
+  /** @type {Promise<any>} */ let drawn = new Promise((resolve) => (figureBegins = resolve));
+  async function draw() {
+    const done = drawNow();
+    drawn = done.then(() => (shown?.image ? shown : null));
+    figureBegins(drawn);
+    await done;
+  }
+
+  /** What makes the figure of another model like that of the first one. */
+  async function likeFirst() {
+    if (!panel.rival) return content(asked);
+    const first = await leader().view?.drawn();
+    const area = first && { key: first.key, box: first.box };
+    let like = first;
+    if (mode() === "minus") {
+      // All differences have the colors of the first one of them.
+      await Promise.all(rivals().map((other) => other.begun));
+      const lead = rivals().find(({ view }) => view)?.view;
+      like = lead && lead !== panel.view ? await lead.drawn() : null;
+    }
+    const colors = like && { like: { units: like.units, cmap: like.cmap, limits: like.limits } };
+    return first ? { onto: area, area, ...colors, ...(await content(asked)) } : content(asked);
+  }
+
+  /** What the figure was made with, to save the same one. */
+  /** @type {any} */ let extra = {};
+  function drawNow() {
     return work("Drawing the figure…", async (wanted) => {
       if (blank) {
         stage.replaceChildren();
         throw new Error(`There is no data for F${pad(blank.step)} of the run ${blank.run} UTC. Click another box of the grid.`);
       }
+      extra = await likeFirst();
+      if (!wanted()) return;
       const [kinds, result] = await Promise.all([
         colorMapsOf(),
-        ask("figure", chosen()),
+        ask("figure", { ...chosen(), ...extra }),
       ]);
       if (!wanted()) return;
       shown = result;
@@ -686,8 +778,17 @@ async function showPreview(panel, file, field, winds, guide, current) {
     return [area];
   }
 
+  /** The other models wait for the first map, also if it has not begun yet. */
+  /** @type {(map: any) => void} */ let mapBegins = () => {};
+  /** @type {Promise<any>} */ let mapping = new Promise((resolve) => (mapBegins = resolve));
   function drawMap() {
-    if (map && map.change !== look.change) return drawOther();
+    mapping = showMap();
+    mapBegins(mapping);
+    return mapping;
+  }
+
+  function showMap() {
+    if (map && map.change !== mode()) return drawOther();
     if (map) {
       stage.replaceChildren(mapView);
       player.update();
@@ -700,14 +801,16 @@ async function showPreview(panel, file, field, winds, guide, current) {
       return Promise.all([...Object.keys(OVERLAYS).map(overlay), showBarbs(), showCounties(), showCities(), showTrack()]);
     }
     return work("Getting the values…", async (wanted) => {
+      request = { ...request, ...(await ontoFirst(panel)) };
+      if (!wanted()) return;
       const [kinds, data] = await Promise.all([
         colorMapsOf(),
-        ask("values", { ...request, change: look.change }),
+        ask("values", { ...request, ...(await content(asked)) }),
       ]);
       if (!wanted()) return;
       map = new HerbieMap(data, useArea);
       map.original = data;
-      map.change = look.change;
+      map.change = mode();
       showUnits();
       shown = map.data;
       palette.fillColors(kinds, data.cmap, shown.suggested);
@@ -725,6 +828,8 @@ async function showPreview(panel, file, field, winds, guide, current) {
       if (look.area?.key === data.key) map.show(look.area.box);
       joined = joinOthers(panel);
       await paint();
+      alsoRivals(panel, (view) => view.restyle()); // They can have its colors now.
+      shareLimits();
       showLines();
       for (const kind of Object.keys(OVERLAYS)) overlay(kind);
       showBarbs();
@@ -734,10 +839,10 @@ async function showPreview(panel, file, field, winds, guide, current) {
 
   /** Show the change instead of the forecast on the same map, or the other way round. */
   function drawOther() {
-    const change = look.change;
-    const text = change ? "Comparing with the run before…" : "Getting the values…";
+    const change = mode();
+    const text = { minus: `Comparing with ${state.model}…`, change: "Comparing with the run before…", "": "Getting the values…" }[change];
     return work(text, async (wanted) => {
-      const [colorMaps, data] = await Promise.all([colorMapsOf(), ask("values", { ...request, change })]);
+      const [colorMaps, data] = await Promise.all([colorMapsOf(), ask("values", { ...request, ...(await content(asked)) })]);
       if (!wanted()) return;
       map.original = data;
       map.change = change;
@@ -747,11 +852,18 @@ async function showPreview(panel, file, field, winds, guide, current) {
       else caption.textContent = data.title;
       palette.fillColors(colorMaps, data.cmap, data.suggested);
       await drawMap();
+      shareLimits();
     });
   }
 
+  /** The other differences may need a wider range now, so that all have the same colors. */
+  function shareLimits() {
+    if (mode() !== "minus" || look.tab !== "map") return;
+    for (const { view } of rivals()) if (view && view !== panel.view) view.restyle();
+  }
+
   function fitShape() {
-    const [x0, x1, y0, y1] = map.data.box;
+    const [x0, x1, y0, y1] = ((panel.rival && leader().view?.map()) || map).data.box;
     map.canvas.style.aspectRatio = String(Math.min(2.4, Math.max(0.9, (x1 - x0) / (y1 - y0))));
   }
 
@@ -854,7 +966,8 @@ async function showPreview(panel, file, field, winds, guide, current) {
   /** The field that was chosen, which decides what is the same one in other files. */
   const wanted = field;
   /** Where the user wants to go; the map follows when it has the data. */
-  let goal = { run: file.run, step: file.step };
+  const begun = panel.rival ? panel.at : { run: file.run, step: file.step };
+  let goal = begun;
   let travels = 0;
   /** @type {Map<string, { answer: Promise<any>, size: number }>} */ const frames = new Map();
   const now = el("span", { className: "now" });
@@ -916,7 +1029,7 @@ async function showPreview(panel, file, field, winds, guide, current) {
     }
   }
 
-  const frameKey = ({ run, step }) => JSON.stringify([run, step, look.change, look.barbs, [...look.overlays]]);
+  const frameKey = ({ run, step }) => JSON.stringify([run, step, mode(), look.barbs, [...look.overlays]]);
 
   /** Load all that the map shows now for another file. */
   function frame({ run, step }) {
@@ -924,10 +1037,10 @@ async function showPreview(panel, file, field, winds, guide, current) {
     const key = frameKey({ run, step });
     const load = async () => {
       const next = await guide.load({ run, step });
-      const found = guide.sameField([...next.list, ...next.specials], wanted);
+      const found = next.field ?? guide.sameField([...next.list, ...next.specials], wanted);
       if (!found) return null;
-      const same = wanted.special ? { ...found, limits: wanted.limits } : found;
-      const request = { ...next.file, field: same };
+      const same = wanted.special && !next.field ? { ...found, limits: wanted.limits } : found;
+      const request = { ...next.file, field: same, ...(await ontoFirst(panel)) };
       const parts = new Map();
       for (const kind of look.overlays) parts.set(kind, ask("contours", { ...request, kind }));
       const u = barbs && guide.sameField(next.winds.map((item) => item.u), barbs.u);
@@ -937,12 +1050,13 @@ async function showPreview(panel, file, field, winds, guide, current) {
         parts.set(`wind ${level}`, ask("barbs", { ...request, barbs: chosen }));
       }
       // What goes wrong with these is shown after the map is there.
-      const [data, others] = await Promise.all([ask("values", { ...request, change: look.change }), Promise.allSettled(parts.values())]);
+      const [data, others] = await Promise.all([ask("values", { ...request, ...(await content({ run, step })) }), Promise.allSettled(parts.values())]);
       // A movie has many of these, so they are kept as bytes, and what is the same only once.
       data.values = bytes(data.values);
-      if (data.key === map?.data.key) data.sphere = map.original.sphere;
+      const sameArea = data.key === map?.data.key && String(data.box) === String(map.original.box);
+      if (sameArea) data.sphere = map.original.sphere;
       const size = others.reduce((sum, { value }) => sum + 4 * (value?.u?.length ?? 0), data.values.byteLength);
-      return { ...next, field: same, found, request, parts, level, data, size };
+      return { ...next, field: same, found, request, parts, level, data, size, asked: { run, step } };
     };
     let entry = frames.get(key);
     if (!entry) {
@@ -1075,7 +1189,10 @@ async function showPreview(panel, file, field, winds, guide, current) {
     empty.add(fileKey(next));
     map.setBlank(reason);
     const valid = utc(validTime(next.run, next.step));
-    caption.textContent = `${caption.textContent?.split("\n")[0]}\nRun ${next.run} UTC   F${pad(next.step)}   Valid ${valid} UTC   No data`;
+    // The run is that of the first model.
+    const which = panel.rival ? "" : `Run ${next.run} UTC   F${pad(next.step)}   `;
+    caption.textContent = `${caption.textContent?.split("\n")[0]}\n${which}Valid ${valid} UTC   No data`;
+    remark.textContent = "";
     if (leads(panel)) guide.showBlank(blank);
     player.update();
   }
@@ -1115,9 +1232,18 @@ async function showPreview(panel, file, field, winds, guide, current) {
   };
   let loading = true;
   panel.view = {
-    ...{ go, visit, prepare, player, movie },
+    ...{ go, visit, prepare, player, movie, restart, restyle, relayer, styleLayers: () => styleLayers() },
+    drawn: () => drawn,
+    mapped: () => mapping,
     map: () => map,
     goal: () => goal,
+    /** The file and the field for a time, to subtract them from those of another model. */
+    source: async (time) => {
+      if (!blank && time.run === file.run && time.step === file.step) return request;
+      const found = await frame(time);
+      if (!found) throw new Error(`${file.model} does not have this variable for this time.`);
+      return found.request;
+    },
     /** Whether it can go to another file, now or once its first map is there. */
     isReady: () => Boolean(map) || loading,
     /** Have the arrows and the movie, or leave them to another panel. */
@@ -1129,7 +1255,7 @@ async function showPreview(panel, file, field, winds, guide, current) {
     /** Another panel has changed the unit of its quantity. */
     useUnit: (kind, unit) => {
       if (shown?.kind !== kind) return;
-      palette.convertLimits(unit);
+      if (!panel.rival) palette.convertLimits(unit); // The others have the limits of the first model.
       showNewUnits();
     },
   };
@@ -1140,10 +1266,11 @@ async function showPreview(panel, file, field, winds, guide, current) {
    * @param {boolean} quick whether to leave the list of variables as it is for now
    */
   function arrive(next, quick = false) {
-    ({ file, field, winds, request } = next);
+    ({ file, field, winds, request, asked } = next);
     blank = null;
     empty.delete(fileKey(file));
-    if (look.barbs !== "same") look.barbs = next.level;
+    if (look.barbs !== "same" && !panel.rival) look.barbs = next.level;
+    remark.textContent = next.note ?? "";
     loaded = new Map(next.parts);
     const { original } = map;
     const { cmap, vmin, vmax, hideBelow, suggested } = original;
@@ -1181,9 +1308,10 @@ async function showPreview(panel, file, field, winds, guide, current) {
   /** Color the interactive map. */
   async function paint() {
     const colorMaps = await colorMapsOf();
-    const style = { reverse: look.reverse, vmin: numberOf(look.vmin), vmax: numberOf(look.vmax) };
+    const { cmap, reverse, vmin, vmax } = colorsOf();
+    const style = { reverse, vmin: numberOf(vmin), vmax: numberOf(vmax) };
     try {
-      paintMap(map, colorMaps, { cmap: look.cmap || map.data.cmap, ...style }, parts);
+      paintMap(map, colorMaps, { cmap: cmap || map.data.cmap, ...style }, parts);
       problem.textContent = "";
     } catch (error) {
       problem.textContent = error.message;
@@ -1246,7 +1374,7 @@ async function showPreview(panel, file, field, winds, guide, current) {
   await go();
   loading = false;
   // The first panel may have gone on in the meantime.
-  if (current() && !leads(panel) && (goal.run !== file.run || goal.step !== file.step)) visit(goal);
+  if (current() && !leads(panel) && (goal.run !== begun.run || goal.step !== begun.step)) visit(goal);
 }
 
 /** Buttons in the corner of a map. */

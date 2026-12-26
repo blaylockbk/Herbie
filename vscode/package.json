@@ -48,6 +48,7 @@
     },
     "commands": [
       { "command": "herbie.open", "title": "Open Explore & Map", "category": "Herbie" },
+      { "command": "herbie.openCompare", "title": "Open Compare Models", "category": "Herbie" },
       { "command": "herbie.openSeries", "title": "Open Time Series", "category": "Herbie" },
       { "command": "herbie.openSounding", "title": "Open Skew-T", "category": "Herbie" },
       { "command": "herbie.openSection", "title": "Open Cross-Section", "category": "Herbie" },

@@ -35,9 +35,10 @@ function findModels(models, text) {
  *   current: () => string,
  *   choose: (name: string) => void,
  *   pin: (name: string, pinned: boolean) => void,
- * }} on
+ *   text?: string,
+ * }} on text is on the button while no model is chosen
  */
-function modelMenu({ models, pinned, current, choose, pin }) {
+function modelMenu({ models, pinned, current, choose, pin, text: empty = "" }) {
   const isPinned = (name) => pinned().includes(name);
   const row = (item) => {
     const ended = item.lastRun !== null || item.replacedBy !== "";
@@ -64,7 +65,7 @@ function modelMenu({ models, pinned, current, choose, pin }) {
   /** Show the chosen model on the button, and the pins in the list. */
   const fill = () => {
     const item = models().find((one) => one.name === current());
-    menu.fill(item?.name ?? "", item ? `${item.name}: ${item.description}. Click to choose another model` : "");
+    menu.fill(item?.name ?? empty, item ? `${item.name}: ${item.description}. Click to choose another model` : "Choose a model");
   };
   return { element: menu.element, fill };
 }

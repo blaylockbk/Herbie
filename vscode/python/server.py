@@ -9,6 +9,7 @@ with an ``event`` reports progress. Everything else is printed to stderr.
 
 from __future__ import annotations
 
+import functools
 import html
 import importlib
 import importlib.util
@@ -27,6 +28,7 @@ from concurrent.futures import Future, ThreadPoolExecutor, as_completed
 from datetime import UTC, datetime, timedelta
 from itertools import chain, islice
 from pathlib import Path
+from time import monotonic
 from typing import Any
 from urllib.parse import quote, unquote, urlencode, urlsplit
 
@@ -642,7 +644,7 @@ def read_layer(p: dict, field: dict) -> Any:
 class Layers:
     """Keeps the fields that were used last, so that only the first look is slow."""
 
-    LIMIT = 16
+    LIMIT = 24  # The wind of six models has three for each.
 
     def __init__(self) -> None:
         self._layers: OrderedDict[str, Future] = OrderedDict()
@@ -848,6 +850,36 @@ def changed(p: dict) -> tuple[Any, Any, str]:
     return one, look, f"{older['run']} UTC F{older['step']:03d}"
 
 
+def minus(p: dict) -> tuple[Any, Any]:
+    """Return how much a model differs from the reference in *minus*, and its style."""
+    import compare
+    import maps
+
+    main, field = p["minus"], p["field"]
+    with ThreadPoolExecutor(2) as pool:
+        one, reference = pool.map(_layers.get, (p, main), (field, main["field"]))
+    if "accum" in (x.attrs.get("GRIB_stepType") for x in (one, reference)):
+        hours = [
+            compare.window(
+                file["field"],
+                datetime.strptime(file["run"], "%Y-%m-%d %H:%M"),
+                file["step"],
+            )
+            for file in (p, main)
+        ]
+        if hours[0] != hours[1]:
+            raise ValueError(
+                f"{p['model']} and {main['model']} have totals for different hours, so "
+                "there is no difference to show. Choose a time, a run or a total that "
+                "both have."
+            )
+    return maps.difference(one, reference, (field, main["field"]), p.get("units"))
+
+
+_projections: dict[str, Any] = {}
+"""Those that were shown, by their key. Other models can be drawn on them."""
+
+
 def map_of(p: dict) -> tuple[Any, Any, str]:
     """Return the layer, the style and the title for the field in a request."""
     import maps
@@ -855,10 +887,17 @@ def map_of(p: dict) -> tuple[Any, Any, str]:
 
     field = p["field"]
     since = ""
-    if p.get("change"):
+    model = p["model"]
+    if p.get("minus"):
+        one, look = minus(p)
+        model = f"{model} minus {p['minus']['model']}"
+    elif p.get("change"):
         one, look, since = changed(p)
     else:
         one, look = maps.prepare(_layers.get(p, field), field, p.get("units"))
+    if (first := p.get("onto")) and first["key"] in _projections:
+        one = one.onto(_projections[first["key"]], tuple(first["box"]))
+    _projections[one.key] = one.crs
     if near := p.get("around"):
         one = one.around(near["lat"], near["lon"], near["reach"])
     label = (
@@ -872,7 +911,7 @@ def map_of(p: dict) -> tuple[Any, Any, str]:
     run = datetime.strptime(p["run"], "%Y-%m-%d %H:%M")
     valid = run + timedelta(hours=p["step"])
     title = (
-        f"{p['model']}  {label}\n"
+        f"{model}  {label}\n"
         f"Run {run:%Y-%m-%d %H:%M} UTC   F{p['step']:03d}   "
         f"Valid {valid:%Y-%m-%d %H:%M} UTC"
     )
@@ -911,6 +950,7 @@ def figure(p: dict) -> dict:
         found = cities.on_map(one.crs, one.box)
         names = maps.Cities(found, chosen["density"], chosen["opacity"])
     area = p.get("area")
+    box = area["box"] if area and area["key"] == one.key else None
     with _drawing:
         if "token" in p and p["token"] != _figures[p.get("panel", "")]:
             raise ValueError("A newer figure was asked for.")
@@ -918,13 +958,13 @@ def figure(p: dict) -> dict:
             one,
             look,
             title,
-            # An area chosen on the map of another model means nothing here.
-            box=area["box"] if area and area["key"] == one.key else None,
+            box=box,
             overlays=overlays,
             wind=wind,
             track=track_of(p),
             counties=p.get("counties", False),
             cities=names,
+            like=p.get("like"),
             cmap=p.get("cmap"),
             vmin=p.get("vmin"),
             vmax=p.get("vmax"),
@@ -1123,6 +1163,141 @@ def same_field(fields: list[dict], field: dict) -> dict | None:
     ]
     found = min(same, key=distance, default=None)
     return found and found | {"limits": field.get("limits")}
+
+
+# ---------------------------------------------------------------------------
+# The same forecast from another model
+# ---------------------------------------------------------------------------
+
+_absent: dict[str, float] = {}
+"""Files that were not there, and when that was, because each lead time asks again."""
+ASK_AGAIN = 300
+"""Seconds after which a file that was not there may be there."""
+MOST_TRIES = 8
+_products: dict[str, dict] = {}
+"""The options with which a model has a variable, because looking takes a while. If no
+product has it, these are the ones that the user has chosen."""
+
+
+@functools.lru_cache(400)
+def _runs_on(model: str, options: str, day: datetime) -> tuple:
+    """Return the runs of one day with their lead times, the newest first."""
+    p = {"model": model, "options": json.loads(options)}
+    one = make(p, day, None)
+    return tuple(
+        (run, make(p, run, None).steps or None)
+        for hour in sorted(one.cycles, reverse=True)
+        for minute in sorted(one.minutes, reverse=True)
+        for run in [day + timedelta(hours=hour, minutes=minute)]
+    )
+
+
+def runs_of(p: dict, last: datetime, most: timedelta) -> list[tuple]:
+    """Return the runs of a model until a time with their lead times, the newest first."""
+    ended = make(p, last, None).LAST_RUN
+    if ended:
+        last = min(last, ended.replace(tzinfo=None))
+    options = json.dumps(p["options"], sort_keys=True)
+    today = last.replace(hour=0, minute=0)
+    return [
+        (run, steps)
+        for back in range(most.days + 1)
+        for run, steps in _runs_on(p["model"], options, today - timedelta(days=back))
+        if run <= last
+    ]
+
+
+def match(p: dict) -> dict:
+    """
+    Find the forecast of a model that fits the one of another model.
+
+    *main* has the model, the run, the lead time and the field to compare with. *runs*
+    is "same" for the same run or the last one before it, or "newest" for the newest
+    run that has a forecast for that time.
+    """
+    import compare
+
+    from herbie.v2._errors import HerbieError
+
+    main, name = p["main"], p["model"]
+    began = datetime.strptime(main["run"], "%Y-%m-%d %H:%M")
+    valid = began + timedelta(hours=main["step"])
+    now = datetime.now(UTC).replace(tzinfo=None, second=0, microsecond=0)
+    last = min(valid, now) if p.get("runs") == "newest" else began
+    base = {"model": name, "options": p.get("options") or {}}
+    runs = runs_of(base, last, compare.MOST_BACK)
+    fitting = compare.candidates(runs, valid, bool(p.get("closest")))
+    if not fitting:
+        times = compare.nearest(runs, valid)
+        near = " and ".join(f"{time:%Y-%m-%d %H:%M}" for time in times)
+        raise ValueError(
+            f"{name} has no forecast for {valid:%Y-%m-%d %H:%M} UTC."
+            + (f" The closest ones are for {near} UTC." if near else "")
+        )
+    wanted = compare.window(main["field"], began, main["step"])
+    which = json.dumps(
+        [base, compare.identity(main["field"])], sort_keys=True, default=str
+    )
+    lacks = False
+    first = next(iter(make(base, *fitting[0]).SOURCES))
+    # Asking every provider for a run that is not there yet can take long.
+    for provider in (first, None):
+        for run, step in fitting[:MOST_TRIES]:
+            file = {
+                **base,
+                "options": _products.get(which, base["options"]),
+                "provider": provider,
+                "run": f"{run:%Y-%m-%d %H:%M}",
+                "step": step,
+            }
+            key = _file_key(file)
+            if key in _absent and monotonic() - _absent[key] < ASK_AGAIN:
+                continue
+            try:
+                known = inventory(file)
+            except HerbieError:
+                _absent[key] = monotonic()
+                continue
+            field = compare.counterpart(
+                main["field"], wanted, known["fields"] + known["specials"], run, step
+            )
+            if field is None and which not in _products:
+                # The levels can be in another product than the surface.
+                for choice, _ in islice(inventories(file), 1, None):
+                    more = inventory(choice)
+                    field = compare.counterpart(
+                        main["field"],
+                        wanted,
+                        more["fields"] + more["specials"],
+                        run,
+                        step,
+                    )
+                    if field:
+                        file, known = choice, more
+                        break
+                _products[which] = file["options"]
+            if field is None:
+                # The first lead time often has less, but other runs have the same.
+                lacks = True
+                break
+            hours = compare.window(field, run, step)
+            names = main["model"], name
+            notes = (
+                compare.remarks(
+                    names, valid, run + timedelta(hours=step), (wanted, hours)
+                ),
+                compare.definition(names, (main["field"], field)),
+            )
+            note = " ".join(filter(None, notes))
+            return {**known, "file": file, "field": field, "note": note}
+        if lacks:
+            break
+    if lacks:
+        raise ValueError(f"{name} does not have this variable for this time.")
+    raise ValueError(
+        f"No run of {name} from {last:%Y-%m-%d %H:%M} UTC or before is available for "
+        f"{valid:%Y-%m-%d %H:%M} UTC."
+    )
 
 
 def at_points(p: dict, field: dict) -> dict:
@@ -2148,6 +2323,7 @@ def main() -> None:
         "contours": contours,
         "barbs": barbs,
         "windLevel": wind_level,
+        "match": match,
         "colorMaps": color_maps,
         "begin": begin,
         "bulkFields": bulk_fields,

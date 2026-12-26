@@ -137,6 +137,14 @@ belong in `DEVELOPING.md`.
 - Each panel is one call of `showPreview` with its own `look`. Only the first panel has the movie and
   the arrows and tells the page about its file (`leads`); the others follow it. Use `panel.look`
   in a preview, not the global `look`, which has the units and the open tab for all of them.
+- In Compare Models, the panels of the other models (`panel.rival`) share the `look` of the first one and
+  have no controls. They are drawn on its projection (`onto` in a request), so they wait for its map.
+  Their times are those of the first model, and `panel.guide` finds their own files. What the user
+  changes for the first one must also reach them, with `alsoRivals`.
+- For a difference between models, a request has the file of the first one in `minus`. `maps.difference` reads
+  the other one at the cells of the first one, so do not subtract what `onto` returns.
+- A variable that models name differently needs a line in `SAME` or `ONLY` in `python/compare.py`. Say in
+  the note when two forecasts are not for the same hours.
 - Lists of variables use `fieldMenu` or `pickList` with `fieldItems`, so that the pins of the user are at
   the top. The names of pins are saved, so do not change how `media/variables.js` makes them.
 - A recipe in `python/special.py` that compares neighbors needs `spatial=True`; it gets `a["grid"]` with

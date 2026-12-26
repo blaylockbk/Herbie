@@ -109,6 +109,67 @@ class Layer:
             crs=ccrs.PlateCarree(central_longitude=(middle + 180) % 360 - 180),
         )
 
+    def onto(self, crs: Any, box: Box) -> Layer:
+        """
+        Return this layer on the projection of another model, inside of *box*.
+
+        Each place gets the closest value of the model, so none of them are changed.
+        """
+        if replace(self, crs=crs).key == self.key:
+            return self
+        box = self.covered(crs, box)
+        width, height = box[1] - box[0], box[3] - box[2]
+        # Finer than the model, so that its cells keep their shape.
+        cell = self.cell * kilometers(self.crs) / kilometers(crs) / 3
+        cell = max(cell, (width * height / 2e6) ** 0.5)
+        shape = max(2, round(height / cell)), max(2, round(width / cell))
+        j, i, inside = _places(self.crs, self.box, self.values.shape, crs, box, shape)
+        values = np.ma.masked_where(~inside, self.values[j, i])
+        partly = self.regridded or not inside.all()
+        return replace(self, values=values, box=box, crs=crs, regridded=partly)
+
+    def covered(self, crs: Any, box: Box) -> Box:
+        """Return the part of an area on another projection that this layer has."""
+        for _ in range(2):  # Only the part that the model has, first roughly.
+            x, y = centers(*box[:2], 240), centers(*box[2:], 240)
+            _, _, inside = self._cells(crs, x, y)
+            if not inside.any():
+                raise ValueError("The model does not cover this area.")
+            (rows, columns), dx, dy = np.nonzero(inside), x[1] - x[0], y[1] - y[0]
+            box = (
+                max(box[0], float(x[columns.min()] - 1.5 * dx)),
+                min(box[1], float(x[columns.max()] + 1.5 * dx)),
+                max(box[2], float(y[rows.min()] - 1.5 * dy)),
+                min(box[3], float(y[rows.max()] + 1.5 * dy)),
+            )
+        return box
+
+    def at_cells_of(self, other: Layer) -> Layer:
+        """Return the closest value for each cell of another layer."""
+        shape = other.values.shape
+        j, i, inside = _places(
+            self.crs, self.box, self.values.shape, other.crs, other.box, shape
+        )
+        values = np.ma.masked_where(~inside, self.values[j, i])
+        partly = other.regridded or self.regridded or not inside.all()
+        return replace(
+            self, values=values, box=other.box, crs=other.crs, regridded=partly
+        )
+
+    def _cells(self, crs: Any, x: np.ndarray, y: np.ndarray) -> tuple[Any, Any, Any]:
+        """Return the row and column for each place of a grid, and if it has one."""
+        points = self.crs.transform_points(crs, *np.meshgrid(x, y))
+        x, y = points[..., 0], points[..., 1]
+        left, right, low, high = self.box
+        if _degrees(self.crs) and right - left > 359:
+            x = left + (x - left) % 360
+        rows, columns = self.values.shape
+        with np.errstate(invalid="ignore"):
+            inside = (x >= left) & (x <= right) & (y >= low) & (y <= high)
+        i = np.where(inside, (x - left) / (right - left) * columns, 0).astype("int32")
+        j = np.where(inside, (y - low) / (high - low) * rows, 0).astype("int32")
+        return np.minimum(j, rows - 1), np.minimum(i, columns - 1), inside
+
     def crop(self, box: Box) -> Layer:
         """Return the cells that touch *box*."""
         (rows, columns), (x0, x1, y0, y1) = self.values.shape, self.box
@@ -142,6 +203,20 @@ class Layer:
         south = grid[j0, i0] * (1 - a) + grid[j0, i1] * a
         north = grid[j1, i0] * (1 - a) + grid[j1, i1] * a
         return np.where(inside, south * (1 - b) + north * b, np.nan)
+
+
+@functools.lru_cache(12)  # Five models, as they are and as differences.
+def _places(
+    own: Any,
+    own_box: Box,
+    own_shape: tuple[int, int],
+    crs: Any,
+    box: Box,
+    shape: tuple[int, int],
+) -> tuple[Any, Any, Any]:
+    """Return the cells of one grid for those of another; the same for a whole movie."""
+    empty = Layer(np.ma.empty(own_shape, "bool"), own_box, own)
+    return empty._cells(crs, centers(*box[:2], shape[1]), centers(*box[2:], shape[0]))
 
 
 def centers(start: float, end: float, count: int) -> np.ndarray:
@@ -988,12 +1063,53 @@ def change(
     """Return how much a field changed from one forecast to another, and its style."""
     one, look = prepare(new, about)
     before, _ = prepare(old, about)
-    painted = PAINTS.get(look.cmap)
-    if painted and painted.names:
-        raise ValueError("These are categories, so there is no change to show.")
     if one.values.shape != before.values.shape or not np.allclose(one.box, before.box):
         raise ValueError("The two forecasts have different grids.")
+    return _subtract(one, before, look, about, units)
+
+
+SAME_UNITS = ({"m", "gpm"}, {"m s-1", "m/s"}, {"%", "percent"})
+
+
+def difference(
+    model: Layer,
+    reference: Layer,
+    about: tuple[dict[str, str], dict[str, str]],
+    units: dict[str, str] | None = None,
+) -> tuple[Layer, Style]:
+    """
+    Return how much a model differs from a reference, and its style.
+
+    It is on the grid of the reference, with the closest value of the model. *about*
+    has the field of the model and that of the reference.
+    """
+    # Only the part that the model covers.
+    reference = reference.crop(model.covered(reference.crs, reference.box))
+    one, _ = prepare(model.at_cells_of(reference), about[0])
+    base, look = prepare(reference, about[1])
+    names = {one.units, base.units}
+    if len(names) > 1 and not any(names <= same for same in SAME_UNITS):
+        raise ValueError(
+            f"The two models have different units, {one.units} and {base.units}, so "
+            "there is no difference to show."
+        )
+    return _subtract(replace(one, units=base.units), base, look, about[1], units)
+
+
+def _subtract(
+    one: Layer,
+    before: Layer,
+    look: Style,
+    about: dict[str, str],
+    units: dict[str, str] | None,
+) -> tuple[Layer, Style]:
+    """Subtract two layers on the same grid, and choose the colors for that."""
+    painted = PAINTS.get(look.cmap)
+    if painted and painted.names:
+        raise ValueError("These are categories, so there is no difference to show.")
     values = one.values - before.values
+    if not values.count():
+        raise ValueError("The two have no values at the same places.")
     if one.units == "°" and "direction" in about["variable"].lower():
         values = (values + 180) % 360 - 180  # From 350° to 10° is 20°.
     kind, wanted = look.kind, (units or {}).get(look.kind)
@@ -2018,13 +2134,24 @@ def figure(
     track: Track | None = None,
     counties: bool = False,
     cities: Cities | None = None,
+    like: dict[str, Any] | None = None,
     cmap: str | None = None,
     vmin: float | None = None,
     vmax: float | None = None,
     file_format: str = "png",
     dpi: int = 170,
 ) -> dict[str, Any]:
-    """Return a finished figure, and where the map is in it."""
+    """
+    Return a finished figure, and where the map is in it.
+
+    *like* is what this returned for another model. With the same units, this one gets
+    the same colors, so that the two can be compared.
+    """
+    if like and like["units"] == one.units:
+        cmap = cmap or like["cmap"]
+        if like["limits"]:
+            vmin = like["limits"][0] if vmin is None else vmin
+            vmax = like["limits"][1] if vmax is None else vmax
     if box:
         x0, x1 = (float(np.clip(x, *one.box[:2])) for x in sorted(box[:2]))
         y0, y1 = (float(np.clip(y, *one.box[2:])) for y in sorted(box[2:]))
@@ -2178,6 +2305,10 @@ def figure(
         "image": base64.b64encode(file.getvalue()).decode(),
         "title": title,
         "cmap": look.cmap,
+        # Without them, the colors have their own steps.
+        "limits": None
+        if isinstance(norm, BoundaryNorm)
+        else [float(norm.vmin), float(norm.vmax)],
         "units": one.units,
         "kind": look.kind,
         "choices": choices(look),

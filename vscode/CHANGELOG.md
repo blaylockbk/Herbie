@@ -4,8 +4,8 @@
 
 First version.
 
-- Seven apps in the side bar, each in its own tab: Explore & Map, Time Series, Skew-T, Cross-Section,
-  Active Fires, Hurricanes & Typhoons and Bulk Download. They share the model, the date and the points.
+- Eight apps in the side bar, each in its own tab: Explore & Map, Compare Models, Time Series, Skew-T,
+  Cross-Section, Active Fires, Hurricanes & Typhoons and Bulk Download. They share the model, the date and the points.
 - Grid of the available runs and lead times for each model and provider
 - Calendar to go to any date of the archive
 - The files that are used in orange, and an outline around those with the same valid time
@@ -33,6 +33,8 @@ First version.
 - Up to four maps or figures side by side, each with its own variable, layers and colors. They show
   the same time, also in a movie, and move and zoom together unless you turn off **Sync**. When you
   point at one map, the others show a crosshair and their value at the same place
+- Up to six models side by side, for the same variable and valid time, with the same colors, layers and
+  area, on the map projection of the first one, or as differences from it. The run and lead time of each model are found for you
 - Contours of sea level pressure and 500 mb height
 - Contours of the terrain of the model
 - Labels of highs and lows

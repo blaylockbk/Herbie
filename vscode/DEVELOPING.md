@@ -16,6 +16,7 @@ The rules for building, testing, versions and the README are in [AGENTS.md](AGEN
 | `media/cities.js`  | The search box for places                                                |
 | `media/preview.js` | The preview of a variable: controls, figure, contours                    |
 | `media/panels.js`  | Up to four previews side by side: tabs, views that move together, time   |
+| `media/compare.js` | Compare Models: the other models, which follow the first one             |
 | `media/map.js`     | The interactive map                                                      |
 | `media/storms.js`  | The storms, their days and their tracks                                  |
 | `python/server.py` | Answers questions about Herbie; started once with `uvx` and kept running |
@@ -23,6 +24,7 @@ The rules for building, testing, versions and the README are in [AGENTS.md](AGEN
 | `python/cities.py` | Names of cities from GeoNames, for the search box and the maps           |
 | `python/maps.py`   | Projections, wind, colors, contours and figures                          |
 | `python/points.py` | Values at points straight from GRIB messages, time series and skew-T       |
+| `python/compare.py` | The same variable and time in the file of another model                 |
 | `python/section.py` | Cross-sections: the line, what is derived, and the figure               |
 | `python/badge.py`  | The sign "Made by Herbie" on figures                                     |
 | `python/special.py` | Recipes of the specialized plots: inputs, formulas, thresholds and colors |

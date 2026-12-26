@@ -384,3 +384,19 @@ details.group[open] { flex-basis: 100%; width: fit-content; padding-bottom: 10px
 .bulk-list .pin:not(:focus-visible) { outline: none; }
 .bulk-list .pin { flex: none; padding: 0 2px; border: 0; color: inherit; background: none; }
 .bulk-list .pin[aria-pressed="false"] { opacity: 0.45; }
+
+/* Compare Models */
+.compare { display: flex; flex-wrap: wrap; align-items: stretch; gap: 8px 14px; margin-top: 18px; }
+.compare .group { padding-top: 12px; }
+.compare .rival { flex: none; gap: 6px; padding: 3px 2px 3px 6px; border: 1px solid var(--vscode-panel-border, #8886); border-radius: 4px; }
+.compare .rival > * { margin-top: 10px; }
+.compare .rival > .close { width: 22px; padding: 2px 0; border: 0; background: none; font-size: 15px; }
+.compare .rival > .close:hover { background: #8883; }
+.compare .add-model .model-button { border: 1px dashed var(--vscode-panel-border, #8888); color: var(--vscode-textLink-foreground); background: none; }
+.compare .group > label:not(.check) { display: flex; flex-direction: column; gap: 3px; }
+.compare .group > label:not(.check) > span { font-size: 0.85em; color: var(--vscode-descriptionForeground); }
+.compare .check { display: flex; align-items: center; gap: 6px; min-height: 26px; }
+.panels.of-5, .panels.of-6 { grid-template-columns: repeat(auto-fit, minmax(max(320px, 30%), 1fr)); }
+.panels.models .title::before { content: none; }
+.remark { margin: 6px 0 0; padding-left: 8px; border-left: 3px solid var(--orange, #f58b00); font-size: 0.92em; }
+.remark:empty { display: none; }

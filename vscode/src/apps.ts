@@ -7,6 +7,12 @@ export const APPS = [
     about: "Runs, variables, maps and figures",
   },
   {
+    id: "compare",
+    command: "openCompare",
+    title: "Compare Models",
+    about: "The same forecast from up to 6 models",
+  },
+  {
     id: "series",
     command: "openSeries",
     title: "Time Series",
