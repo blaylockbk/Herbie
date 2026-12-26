@@ -3,7 +3,7 @@
 Explore weather model data without leaving VS Code: see which forecasts are available,
 put any variable on a map, and download what you need.
 
-![The lists of apps and models, and the runs and lead times of the HRRR that are available](https://raw.githubusercontent.com/blaylockbk/Herbie/main/vscode/images/browse.png)
+![The side bar with the apps, and the runs and lead times of the HRRR that are available](https://raw.githubusercontent.com/blaylockbk/Herbie/main/vscode/images/browse.png)
 
 > **You need [uv](https://docs.astral.sh/uv/getting-started/installation/).** Install it on
 > the computer where the extension runs. You do not have to install Python or Herbie; see
@@ -14,18 +14,19 @@ put any variable on a map, and download what you need.
 - **Find data.** Search more than 60 models, such as HRRR, GFS, IFS, AIFS, GEFS, NBM and
   RRFS, and pin your favorites. A grid shows which runs and lead times are available.
 - **Go back in time.** Choose any date from a calendar, as far back as the archive goes.
-- **See it on a map.** Zoom and pan any variable, and step through lead times and runs.
+- **See it on a map.** Zoom and pan any variable, step through lead times and runs, or play them
+  as a movie.
 - **See what matters.** Specialized plots show red flag conditions, freezing temperatures,
   flight categories, wind thresholds and more.
 - **See what changed.** Show the difference from the run before for any variable.
 - **Follow a point.** Time series of one run or of many runs, with a map that follows the
-  pointer, and skew-T diagrams. Save the places that you look at often.
+  pointer, and skew-T diagrams. Search for a city, and save the places that you look at often.
 - **Watch wildfires.** Choose from the active fires in the United States, and compare the
   forecasts of humidity, wind and more.
 - **Look back at hurricanes and typhoons.** Choose a storm since 2014, see the forecasts from
   that time, and compare them with the best track on the map.
-- **Add layers.** Wind barbs of any level, contours of sea level pressure and 500 mb height,
-  and labels of highs and lows.
+- **Add layers.** City names, US county lines, wind barbs of any level, contours of sea level
+  pressure and 500 mb height, and labels of highs and lows.
 - **Make figures.** Save a map for a paper or a presentation as PNG, PDF or SVG.
 - **Use your units.** °C or °F, m/s, knots or mph, mm or inches.
 - **Download.** Get one variable or the whole file, or copy the `herbie` command that does it.
@@ -33,7 +34,7 @@ put any variable on a map, and download what you need.
   download them all, or copy the Python code or the command that does it.
 - **Learn more.** Look up what a model is, what its variables mean, and where its files are.
 
-![Reflectivity of the HRRR on the interactive map, with wind barbs of 500 mb](https://raw.githubusercontent.com/blaylockbk/Herbie/main/vscode/images/interactive-map.jpg)
+![Wind of the HRRR on the interactive map, with city names, the Layers menu and a box for each lead time](https://raw.githubusercontent.com/blaylockbk/Herbie/main/vscode/images/interactive-map.jpg)
 
 ![A figure of the temperature at 2 m with contours of sea level pressure](https://raw.githubusercontent.com/blaylockbk/Herbie/main/vscode/images/figure.jpg)
 
@@ -53,14 +54,15 @@ Code, or set the path of `uvx` in the setting `herbie.uvxPath`.
 ## Getting started
 
 1. Click the Herbie icon in the activity bar.
-2. Choose a model. It opens in **Explore & Map**.
-3. Click a blue box in the grid.
-4. Click a common variable, such as **Temperature**, or choose another one and click
+2. Click **Explore & Map**, and choose a model next to the Herbie logo.
+3. Click a blue box in the grid. The map shows the temperature, or what you looked at last.
+4. Click another common variable, such as **Wind**, or choose one from the list and click
    **Show on Map**. After that, each box you click shows the same variable.
+5. Click the same box again, and press **▶** to play the whole run.
 
 ### The apps
 
-The side bar lists six apps above the models:
+The side bar has six apps:
 
 | App                   | What it is for                                                |
 | --------------------- | ------------------------------------------------------------- |
@@ -75,9 +77,14 @@ Each app opens in its own tab, so you can put a map and a skew-T side by side. A
 begins with the model, the date and the points that you used last. **Open In** at the top of
 each app goes on in another one, with the run and lead time you are looking at.
 
-Type in the search box of the side bar to find an app, or a model by its acronym or by words
-of its name, such as `hrrr`, `hurricane` or `canadian ensemble`. Enter opens the first one.
-Point at an app or a model and click the pin to keep it at the top of its list.
+Point at an app and click the pin to keep it at the top of the list.
+
+### The model
+
+The banner at the top of every app shows the model, and options such as its product. Click the
+model to choose another one. Type its acronym or words of its name, such as `hrrr`, `hurricane`
+or `canadian ensemble`; Enter chooses the first one. Click the star of a model to pin it to the
+top of the menu. Another model in one app does not change the apps that are already open.
 
 ### The grid
 
@@ -87,10 +94,37 @@ so the file may exist. A white dot marks files you already downloaded in full. P
 box to see when the run started, when the forecast is valid, and how far that is from now.
 The box you click turns orange, and boxes with the same valid time get an orange outline.
 
+The grid is the same in every app, and **Files** in the banner folds and unfolds it. The line
+next to it always says which files the app uses, and in the grid they are orange:
+
+- **Explore & Map** and **Hurricanes & Typhoons** use one file, or many for a movie; see below.
+- **Skew-T** uses one file. Click another box to use that one.
+- **Time Series** and **Active Fires** use many: one run with its lead times, several runs, or
+  every run with a forecast for the same time. Click a box to begin with its run.
+- **Bulk Download** shows what it will download.
+
+Orange stripes mean that a file is needed but not available. For more than seven days of runs,
+the grid shows the last seven.
+
+In **Explore & Map** and **Hurricanes & Typhoons**, clicks on the same box go through three choices:
+
+1. That one file.
+2. All lead times of its run.
+3. Every run in the grid with a forecast for the same valid time, to see how that forecast has
+   changed.
+
+For the last two, **▶** below the map plays them as a movie. You can pause it, change the speed, and
+turn off **Loop**. Below it is a box for each file, with its lead time and hour. Move the pointer over
+the boxes or press the ← and → keys to go through them yourself. While the movie plays, click a box
+to stop there. The file on the map is red in the grid. The first time
+takes longer, because each file is downloaded; the movie of a long run can be more than 100 MB.
+If a file is not available, or does not have the variable, the map is empty for that time and says
+**No data**, so the movie leaves nothing out.
+
 Click the date to open a calendar, where you can jump to any month and year. Many providers
 only keep the last days; if nothing is found, click **Look at every provider**.
 
-The version of Herbie that is running is shown in the side bar and at the top of each app.
+The version of Herbie that is running is shown at the top right of each app.
 
 ### Bulk download
 
@@ -114,8 +148,8 @@ clicked, with its size. Escape closes it.
 
 ### Specialized plots
 
-These show where values cross thresholds that forecasters use. Open **Specialized plots**
-below the variables, choose one and click **Show on Map**. The list only has the plots that the file has the variables for, so it is longer
+These show where values cross thresholds that forecasters use. Choose one under **Specialized plots**,
+next to the variables, and click **Show on Map**. The list only has the plots that the file has the variables for, so it is longer
 for some models, such as HRRR and GFS, than for others.
 
 | Group            | Plots                                                                                                             |
@@ -136,8 +170,10 @@ for a flight.
 
 ### Maps
 
-Click a common variable, or choose one from the list and click **Show on Map**. **Colors**
-has other color maps and the range of values.
+Click a common variable, or choose one from the list and click **Show on Map**. **Layers** has
+everything that can be on top of the map, and **Colors & Units** has the units, other color maps and
+the range of values. Every map of the extension has these two menus at the same place above it, and
+your layers are kept for the next time.
 
 - **Interactive Map** zooms with the mouse wheel, moves by dragging, and shows the value
   under the pointer. **Figure of an Area**, or dragging with Shift, makes a figure of a box.
@@ -145,6 +181,7 @@ has other color maps and the range of values.
   a newer run and ▼ to an older one. ↖ and ↘ also change the run, but keep the valid time,
   to see how the forecast for that time has changed. The view and the range of the colors stay the same,
   so that you can compare the maps.
+  A gray checkerboard means that the area is outside of the model.
 - **Figure** is made for papers and presentations. Drag a box on it to zoom in; it
   then shows only that area. **Save Figure…** writes a PNG with 300 dpi, a PDF or an SVG.
 
@@ -191,7 +228,12 @@ every side by at least 1.5 hPa, or 2 hPa on a map of the world. Over high mounta
 sheets, sea level pressure is only an estimate, so centers there mean little. Centers
 at the edge of a regional model can be missing.
 
+**City names** come from [GeoNames](https://www.geonames.org/). From far away, only large cities
+are shown, and smaller ones appear as you zoom in, down to about 500 people. *Density* and *Opacity*
+change how many there are and how strong they look. They are downloaded once, about 14 MB.
+
 **US county lines** help when you zoom in on a small area. They are downloaded once, about 5 MB.
+The coast and the borders of the United States then come from the same data, so that all lines fit.
 
 The contours, highs and lows are downloaded only when you turn them on, from another file
 of the same run if the chosen one does not have them. The contours are smoothed, by about 20 km for fine models,
@@ -205,20 +247,28 @@ cannot be compared, so choose the total of the last hours for that.
 
 ### Time series, skew-T and fires
 
-In **Time Series** and **Skew-T**, type the latitude and longitude of a point, or press
+In **Time Series** and **Skew-T**, search for a city, such as `salt lake` or `portland me`, or type a
+latitude and longitude, such as `40.76, -111.89`. Enter takes the first one. You can also press
 **Pick a Point** on a map of **Explore & Map**. Both apps have the same points. In **Active
 Fires**, choose fires in the table instead. The value is that of the nearest grid point.
 
-Click the star of a point to save it with a name, such as your home or a ski resort. **Saved
+Click the star of a point, or of a city in the search, to save it, such as your home or a ski resort. **Saved
 places** then has it in both apps, also after a restart: click a place to use it, and its star
 to remove it from the list. If you turn on Settings Sync in VS Code, your places are synced too.
 
 A time series shows either some runs with all their lead times, or every run that has a
-forecast for a range of valid times (a time-lagged ensemble). There is one plot for each point
-and variable. The newest run is red, and older ones are paler. Move the pointer over a plot to
-see the map around the point for that time; the map can show another variable, such as the
-reflectivity. Click a plot to hold a time. **Save Figure** and **Save Values** keep the plots
-and the numbers (CSV).
+forecast for a range of valid times (a time-lagged ensemble). There is one plot for each
+variable, and a tab for each point or fire. The newest run is red, and older ones are paler.
+Plots of wind speed have **wind barbs** of the newest run above the lines.
+
+Move the pointer over a plot to see the map around the point for that time, and click the plot to
+hold a time. Or press **▶** below the map to play all times as a movie, or move the pointer
+over the boxes below it, one for each time. The map can show another variable, such as the reflectivity. **Layers**
+and **Colors & Units** are the same menus as in **Explore & Map**. The button with the round arrow brings the
+first view back after you have moved the map.
+
+**Save Figure** keeps the plots of the open tab, and **Save Values** the numbers of all points
+(CSV).
 
 Each file needs its own download, so the page shows how many files and about how many MB it
 will be. Fewer lead times (`0-48/3`) or more hours between the runs make it faster.
@@ -242,7 +292,7 @@ this extension for decisions about safety.
 
 The map and the figure show the best track, with a color for each strength. The circle is where
 the storm was at the valid time of the forecast, so you can see how far off the forecast was.
-**Best track** under *Overlays* hides it.
+**Best track of the storm**, the last one under **Layers**, hides it.
 
 The grid begins with the GFS, whose archive goes back to 2015. For long forecasts it has every
 sixth lead time until the storm ended; type others under *Lead times*. Files from before 2021

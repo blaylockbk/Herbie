@@ -1,5 +1,5 @@
 // @ts-check
-/* global search, ask, el, group, labeled, link, vscode, state, pad, options, datePicker, firstDay, lastDay */
+/* global search, ask, el, group, labeled, link, vscode, state, pad, options, datePicker, firstDay, lastDay, useFiles */
 // Download many files: a range of dates, some lead times, and some variables or whole files.
 "use strict";
 
@@ -412,6 +412,22 @@ function showBulk(place) {
     drawSummary();
   }
 
+  /** Tell the banner and the grid which files these are. */
+  function showUsed() {
+    const { runs, files, chosen } = bulk.plan;
+    const { first, last, times: some } = bulk;
+    const hours = new Set(chosen);
+    const span = Math.round((Date.parse(last) - Date.parse(first)) / 864e5) + 1;
+    const days = Math.min(7, span);
+    const dates = first === last ? last : `${first} to ${last}`;
+    const more = span > days ? `; the grid shows the last ${days} days` : "";
+    useFiles(files ? `${count(runs, "run")}, ${dates} · ${count(files, "file")}${more}` : "No files are chosen.", {
+      has: (run, step) =>
+        run.slice(0, 10) >= first && run.slice(0, 10) <= last && (!some || some.has(run.slice(11))) && hours.has(step),
+      ...{ date: last, days },
+    });
+  }
+
   /** Count the files again; false if something else was chosen in the meantime. */
   async function update() {
     const mine = ++bulk.token;
@@ -421,10 +437,14 @@ function showBulk(place) {
       if (mine !== bulk.token || !place.contains(summary)) return false;
       bulk.plan = plan;
       drawSummary();
+      showUsed();
       if (plan.files) void loadExample();
       return true;
     } catch (error) {
-      if (mine === bulk.token) drawSummary(error.message);
+      if (mine === bulk.token && place.contains(summary)) {
+        drawSummary(error.message);
+        useFiles("No files are chosen.", null);
+      }
       return false;
     }
   }

@@ -1,5 +1,7 @@
 // @ts-check
 /* global HerbieMap, bytes, ask, el, group, labeled, select, vscode, state, look, pad, model, options, remember, today */
+/* global useRuns, useOne, useFiles, pointView */
+/* global zoomButtons, OVERLAYS, LAYERS, COLORS, layerMenu, colorMenu, numberOf, placeSearch */
 /* global openApp, isFires, datePicker, firstDay, lastDay, setDate, validTime, utc, fromNow, period, inUnits, paintMap, scaleParts, pretty, short, colorMaps */
 // Time series and soundings at points.
 "use strict";
@@ -29,6 +31,8 @@ const series = {
   /** @type {any[]} */ fields: [],
   /** @type {any} */ mapField: null,
   /** @type {any} */ request: null,
+  /** The point whose tab is open. */
+  tab: "",
   /** @type {Map<string, any>} */ results: new Map(),
   run: "",
   step: 0,
@@ -68,12 +72,16 @@ function addPoint(point) {
   remember();
 }
 
+/** The search box for places that is on the page. */
+/** @type {null | { element: HTMLElement, refresh: () => void }} */ let searchBox = null;
+
 /** Show the points again, after another application has changed them. */
 let pointsChanged = () => {};
 
 /** Take the saved places, and give the points their names. */
 function usePlaces(places) {
   state.places = places;
+  searchBox?.refresh();
   if (isFires) return;
   let renamed = false;
   state.points = state.points.map((point) => {
@@ -166,42 +174,22 @@ function readPlace(text) {
 
 /** The list of points, and the ways to add one. */
 function pointList(changed) {
-  const hint = "Add a point to begin: type it here, choose a saved place, or click Pick a Point on a map of Explore & Map.";
+  const hint = "Search a city to begin, or click Pick a Point on a map of Explore & Map.";
   const saved = savedPlaces();
   const list = chipList(hint, () => (saved.fill(), changed()));
-  const problem = el("p", { className: "error" });
-  const name = el("input", { placeholder: "optional", size: 16 });
-  const place = el("input", { placeholder: "40.76, -111.89", size: 18 });
-  const add = () => {
-    const found = readPlace(place.value);
-    problem.textContent = found ? "" : "Write the latitude and the longitude, such as 40.76, -111.89.";
-    if (!found) return;
-    addPoint({ name: name.value.trim() || `Point ${state.points.length + 1}`, ...found });
-    name.value = place.value = "";
+  searchBox = placeSearch((place) => {
+    addPoint(place);
+    // A skew-T is for one point: the last one that was chosen.
+    state.sounding.point = state.points.findIndex((point) => samePlace(point, place));
     pointsChanged();
-  };
-  for (const input of [name, place]) {
-    input.addEventListener("keydown", (event) => {
-      if (event.key === "Enter") add();
-    });
-  }
+  });
   return el(
     "section",
     {},
     el("h3", {}, "Points"),
+    searchBox.element,
     list,
-    el(
-      "div",
-      { className: "controls" },
-      group(
-        "Add a point",
-        labeled("Latitude, longitude", place),
-        labeled("Name", name),
-        el("button", { onclick: add }, "Add Point"),
-      ),
-      saved.box,
-    ),
-    problem,
+    saved.box,
   );
 }
 
@@ -351,6 +339,7 @@ async function showPoints(place) {
       show(place, begin);
     } catch (error) {
       if (!open()) return;
+      useFiles("No run was found.", null);
       place.replaceChildren(
         el("p", { className: "error" }, error.message),
         el(
@@ -375,6 +364,21 @@ async function showPoints(place) {
     return;
   }
   await begin(asked);
+}
+
+/** Use the box of the grid that was clicked: its run, and for a skew-T its lead time. */
+function pickRun(run, step) {
+  const isSounding = state.view === "sounding";
+  if (state.view === "bulk" || (!isSounding && state.series.mode !== "run")) return;
+  if (isSounding) {
+    series.step = step;
+    state.sounding.now = true;
+  }
+  setDate(run.slice(0, 10));
+  remember();
+  series.wanted = run;
+  if (series.start) series.start.key = ""; // The view is made again, also for the same run.
+  showPoints(pointView);
 }
 
 const placeKey = () => JSON.stringify([state.model, options(), state.provider, state.date]);
@@ -494,7 +498,9 @@ function seriesView(place, begin) {
   });
   async function tellPlan() {
     try {
-      const { files, runs } = await ask("plan", params());
+      const { files, runs, steps } = await ask("plan", params());
+      if (!place.contains(planned)) return;
+      useRuns(steps);
       if (!state.points.length) {
         planned.textContent = isFires ? "Choose a fire first." : "Add a point first.";
         return;
@@ -502,7 +508,9 @@ function seriesView(place, begin) {
       planned.textContent =
         `${files.toLocaleString()} files of ${runs.length} run${runs.length === 1 ? "" : "s"}` + sizeOf(files);
     } catch (error) {
+      if (!place.contains(planned)) return;
       planned.textContent = error.message;
+      useFiles("No files fit these times.", null);
     }
   }
 
@@ -617,7 +625,22 @@ function summary(results, total, stopped) {
 function seriesPlots(output, request, results) {
   const charts = el("div", { className: "charts" });
   const side = el("div", { className: "side" });
-  const follow = momentMap(side, request);
+  const player = moviePlayer({
+    frames: () =>
+      [...results.values()]
+        .filter((item) => item.run === active?.run)
+        // Those without data are shown as such, so that the movie leaves nothing out.
+        .map(({ run, step, missing }) => ({ run, step, missing: missing === "file" }))
+        .sort((a, b) => a.step - b.step),
+    now: () => active,
+    isMissing: ({ run, step }) => [...results.values()].some((item) => item.run === run && item.step === step && item.missing === "file"),
+    load: (frame) => follow.load({ ...active, ...frame }),
+    show: (frame) => {
+      hold(false);
+      return activate({ ...active, ...frame });
+    },
+  });
+  const follow = momentMap(side, request, player.element, () => unitsNew());
   const save = () => {
     const what = request.fields.map((field) => field.variable.replace(/\W+/g, "-")).join("_").slice(0, 60);
     return `${request.model}_series_${what}`;
@@ -636,7 +659,38 @@ function seriesPlots(output, request, results) {
       onclick: () => vscode.postMessage({ type: "saveText", name: `${save()}.csv`, text: table() }),
     }, "Save Values…"),
   );
-  output.replaceChildren(el("div", {}, charts, buttons), side);
+  // Each point has its own tab, so that nobody has to scroll through all of them.
+  const keyOf = ({ lat, lon }) => `${lat},${lon}`;
+  let shown = Math.max(0, request.points.findIndex((point) => keyOf(point) === series.tab));
+  const tabs = el("div", { className: "tabs", role: "tablist", hidden: request.points.length < 2 });
+  tabs.setAttribute("aria-label", "Points");
+  const go = (i) => {
+    shown = i;
+    series.tab = keyOf(request.points[i]);
+    showTab();
+    draw();
+    // The map goes along, and shows the same time.
+    if (active) activate({ ...active, point: i });
+  };
+  request.points.forEach((point, i) => {
+    const text = point.name || `${point.lat.toFixed(2)}, ${point.lon.toFixed(2)}`;
+    tabs.append(el("button", { role: "tab", title: spot(point), onclick: () => go(i) }, text));
+  });
+  const showTab = () => {
+    [...tabs.children].forEach((tab, i) => {
+      tab.setAttribute("aria-selected", String(i === shown));
+      /** @type {HTMLElement} */ (tab).tabIndex = i === shown ? 0 : -1;
+    });
+  };
+  tabs.addEventListener("keydown", (event) => {
+    const move = { ArrowLeft: -1, ArrowRight: 1 }[event.key];
+    if (!move) return;
+    event.preventDefault();
+    go((shown + move + request.points.length) % request.points.length);
+    /** @type {HTMLElement} */ (tabs.children[shown]).focus();
+  });
+  showTab();
+  output.replaceChildren(el("div", {}, tabs, charts, buttons), side);
   /** @type {null | { run: string, step: number, point: number, field: number }} */ let active = null;
   let held = false;
   /** @type {(() => void)[]} */ let marks = [];
@@ -650,8 +704,9 @@ function seriesPlots(output, request, results) {
       if (!found) continue;
       if (!about && found.units) about = found;
       const value = found.values[point];
+      const wind = found.wind?.[point];
       if (!runs.has(item.run)) runs.set(item.run, []);
-      runs.get(item.run).push({ run: item.run, step: item.step, value, time: validTime(item.run, item.step).getTime() });
+      runs.get(item.run).push({ run: item.run, step: item.step, value, wind, time: validTime(item.run, item.step).getTime() });
     }
     const unit = look.units[about?.kind];
     const [factor, offset] = about?.choices?.[unit] ?? [1, 0];
@@ -666,11 +721,16 @@ function seriesPlots(output, request, results) {
 
   const isDirection = (field) => /direction/i.test(`${field.variable} ${field.name}`);
 
+  /** The plots of the tab that is open, for a figure. */
   function plots() {
-    return request.points.flatMap((point, i) =>
+    return [shown].flatMap((i) =>
       request.fields.map((field, k) => {
+        const point = request.points[i];
         const { lines, units } = linesOf(k, i);
+        const wind = state.series.lineBarbs === false ? [] : windOf(lines);
         return {
+          barbs: wind.map((item) => ({ time: utc(new Date(item.time)), wind: item.wind })),
+          south: point.lat < 0,
           name: `${spot(point)}  ${fieldName(field)}`,
           units,
           dots: isDirection(field),
@@ -683,6 +743,9 @@ function seriesPlots(output, request, results) {
       }),
     );
   }
+
+  /** The wind of the newest run, if this is a plot of its speed. */
+  const windOf = (lines) => (lines.at(-1)?.items ?? []).filter((item) => item.wind);
 
   function table() {
     const quote = (text) => `"${String(text).replaceAll('"', '""')}"`;
@@ -707,7 +770,8 @@ function seriesPlots(output, request, results) {
   function activate(next) {
     active = next;
     for (const mark of marks) mark();
-    if (next) follow(next);
+    player.update();
+    return next ? follow(next) : undefined;
   }
   const hold = (on) => {
     held = on;
@@ -725,22 +789,27 @@ function seriesPlots(output, request, results) {
     const range = [...request.range];
     if (range[0] === range[1]) range[1] += 36e5;
     charts.replaceChildren(
-      ...request.points.flatMap((point, i) => [
-        el("h3", {}, spot(point)),
+      ...[shown].flatMap((i) => [
+        el("h3", {}, spot(request.points[i])),
         ...request.fields.map((field, k) => {
+          const point = request.points[i];
           const { lines, units, about } = linesOf(k, i);
           if (!lines.some(({ items }) => items.some((item) => item.value !== null))) {
             const outside = lines.length && lines.every(({ items }) => items.every((item) => item.value === null));
             const text = outside ? "no values here. The point may be outside of the model's area." : "no values yet.";
             return el("p", { className: "dim" }, `${fieldName(field)}: ${text}`);
           }
+          const wind = windOf(lines);
           const chart = lineChart({
+            wind: state.series.lineBarbs === false ? [] : wind,
+            south: point.lat < 0,
             ...{ lines, width, range, dots: isDirection(field) },
             label: `${fieldName(field)} at ${spot(point)}`,
             units,
-            onPick: (item) => !held && activate({ ...item, point: i, field: k }),
+            onPick: (item) => !held && !player.playing() && activate({ ...item, point: i, field: k }),
             onHold: (item) => {
-              hold(!held);
+              hold(player.playing() || !held); // A click stops the movie at that time.
+              player.pause();
               activate({ ...item, point: i, field: k });
             },
           });
@@ -748,7 +817,7 @@ function seriesPlots(output, request, results) {
           return el(
             "div",
             { className: "chart" },
-            el("div", { className: "chart-title" }, fieldName(field), " ", unitPicker(about, units, draw)),
+            el("div", { className: "chart-title" }, fieldName(field), " ", unitPicker(about, units, unitsNew), wind.length ? barbBox() : ""),
             chart.element,
           );
         }),
@@ -756,13 +825,33 @@ function seriesPlots(output, request, results) {
       seriesLegend(results),
     );
     for (const mark of marks) mark();
+    player.update();
     if (!active) {
       // The first map shows the newest run, so that there is something to see.
       const last = [...results.values()]
         .filter((item) => item.fields)
         .sort((a, b) => (a.run === b.run ? a.step - b.step : a.run < b.run ? 1 : -1))[0];
-      if (last) activate({ run: last.run, step: last.step, point: 0, field: 0 });
+      if (last) activate({ run: last.run, step: last.step, point: shown, field: 0 });
     }
+  }
+  /** The plots and the map have the same units. */
+  function unitsNew() {
+    draw();
+    follow.repaint();
+  }
+
+  /** Turns the wind barbs above the lines on and off, in all plots. */
+  function barbBox() {
+    const box = el("input", {
+      type: "checkbox",
+      checked: state.series.lineBarbs !== false,
+      onchange: () => {
+        state.series.lineBarbs = box.checked;
+        remember();
+        draw();
+      },
+    });
+    return el("label", { className: "check", title: "Wind of the newest run; a half barb is 5 knots" }, box, "Wind barbs");
   }
   let width = 0;
   new ResizeObserver(() => {
@@ -824,9 +913,10 @@ function niceStep(range, count) {
  * Draw lines over time.
  * @param {any} about
  */
-function lineChart({ lines, width, range, units, dots, label, onPick, onHold }) {
-  const height = 190;
-  const edge = { left: 46, right: 10, top: 8, bottom: 34 };
+function lineChart({ lines, width, range, units, dots, label, wind, south, onPick, onHold }) {
+  const band = wind.length ? 38 : 0; // Space for wind barbs above the lines.
+  const height = 190 + band;
+  const edge = { left: 46, right: 10, top: 8 + band, bottom: 34 };
   const svg = (tag, attributes = {}, ...children) => {
     const node = document.createElementNS("http://www.w3.org/2000/svg", tag);
     for (const [name, value] of Object.entries(attributes)) node.setAttribute(name, String(value));
@@ -892,6 +982,7 @@ function lineChart({ lines, width, range, units, dots, label, onPick, onHold }) 
       }
     }
   });
+  if (band) root.append(barbRow(wind, x, band / 2 + 2, south, svg));
   const cross = svg("line", { y1: edge.top, y2: height - edge.bottom, class: "cross", visibility: "hidden" });
   const dot = svg("circle", { r: 5, class: "dot", visibility: "hidden" });
   root.append(cross, dot);
@@ -960,26 +1051,267 @@ function lineChart({ lines, width, range, units, dots, label, onPick, onHold }) 
   return { element: el("div", { className: "plot" }, root, tip), mark };
 }
 
+/** Draw a row of wind barbs over time, as many as there is space for. */
+function barbRow(wind, x, y, south, svg) {
+  const size = 18;
+  const part = () => {
+    let text = "";
+    const at = (px, py) => `${px.toFixed(1)} ${py.toFixed(1)}`;
+    return {
+      moveTo: (px, py) => (text += `M${at(px, py)}`),
+      lineTo: (px, py) => (text += `L${at(px, py)}`),
+      closePath: () => (text += "Z"),
+      // Only used for a whole circle, which means calm.
+      arc: (px, py, r) => (text += `M${at(px + r, py)}A${r} ${r} 0 1 1 ${at(px - r, py)}A${r} ${r} 0 1 1 ${at(px + r, py)}`),
+      get text() {
+        return text;
+      },
+    };
+  };
+  const [path, flags] = [part(), part()];
+  let last = -Infinity;
+  for (const { time, wind: [speed, from] } of wind) {
+    const px = x(time);
+    if (px - last < size * 1.5) continue;
+    last = px;
+    const [east, north] = [Math.sin((from * Math.PI) / 180), Math.cos((from * Math.PI) / 180)];
+    // The middle of the staff is at the time. It points to where the wind comes from.
+    const half = speed < 2.5 ? 0 : size / 2;
+    HerbieMap.barb(path, flags, px - east * half, y + north * half, -speed * east, -speed * north, size, south);
+  }
+  return svg("g", { class: "barbs" }, svg("path", { d: path.text, class: "staff" }), svg("path", { d: flags.text, class: "flag" }));
+}
+
 const pad2 = (number) => String(number).padStart(2, "0");
+
+/** How many parts of maps are kept, enough to repeat a movie with some layers. */
+const MOST_KEPT = 500;
+/** Milliseconds for one map of a movie at the normal speed. */
+const PACE = 500;
+const SPEEDS = [0.5, 1, 2, 4];
+
+/** Steps the movie that is on the page, for the arrow keys. */
+/** @type {null | ((by: number) => boolean)} */ let stepMovie = null;
+
+document.addEventListener("keydown", (event) => {
+  // Only if no other part of the page has the keyboard.
+  if (event.target !== document.body || event.ctrlKey || event.altKey || event.metaKey || event.shiftKey) return;
+  const by = { ArrowLeft: -1, ArrowRight: 1 }[event.key];
+  if (by && stepMovie?.(by)) event.preventDefault();
+});
+
+/**
+ * Buttons that go through many files, like a movie, with a box for each file.
+ * @param {{
+ *   frames: () => { run: string, step: number }[],
+ *   now: () => null | { run: string, step: number },
+ *   load: (frame: any) => Promise<void>,
+ *   show: (frame: any) => Promise<void> | undefined,
+ *   isMissing: (frame: any) => boolean,
+ *   byRun?: () => boolean,
+ *   paused?: () => void,
+ * }} movie byRun tells whether the files are runs for one valid time
+ */
+function moviePlayer({ frames, now, load, show, isMissing, byRun = () => false, paused = () => {} }) {
+  let playing = false;
+  let plays = 0;
+  const sleep = (time) => new Promise((resolve) => setTimeout(resolve, time));
+  const button = el("button", { className: "play", onclick: () => (playing ? pause() : play()) });
+  /** @type {any} */ let resting;
+  const strip = el("div", {
+    className: "frames",
+    onclick: (event) => {
+      const box = event.target.closest("button");
+      if (box) choose(Number(box.dataset.at));
+    },
+    onpointermove: (event) => {
+      const box = event.target.closest("button");
+      // When the page moves under a pointer that rests, nobody has chosen a box.
+      if (playing || !box || !(event.movementX || event.movementY)) return;
+      if (box.dataset.at === strip.dataset.over) return;
+      strip.dataset.over = box.dataset.at;
+      clearTimeout(resting);
+      // Boxes that the pointer only passes are not downloaded.
+      resting = setTimeout(() => !playing && choose(Number(box.dataset.at)), 60);
+    },
+    onpointerleave: () => {
+      clearTimeout(resting);
+      delete strip.dataset.over;
+    },
+    onkeydown: (event) => {
+      const by = { ArrowLeft: -1, ArrowRight: 1 }[event.key];
+      if (!by) return;
+      event.preventDefault();
+      step(by);
+      /** @type {HTMLElement | null} */ (strip.querySelector(".now"))?.focus();
+    },
+  });
+  strip.setAttribute("role", "group");
+  strip.setAttribute("aria-label", "Files of the movie");
+  const time = el("span", { className: "time" });
+  const speed = select(SPEEDS.map((value) => [`${value}×`, value]), state.series.speed, (i) => {
+    state.series.speed = SPEEDS[i];
+    remember();
+  });
+  speed.title = speed.ariaLabel = "Speed";
+  const loop = el("input", {
+    type: "checkbox",
+    checked: state.series.loop,
+    onchange: () => {
+      state.series.loop = loop.checked;
+      remember();
+    },
+  });
+  const element = el(
+    "div",
+    { className: "player", hidden: true },
+    el(
+      "div",
+      { className: "player-row" },
+      ...[button, time, speed],
+      el("label", { className: "check", title: "Start again after the last one" }, loop, "Loop"),
+    ),
+    strip,
+  );
+  element.setAttribute("role", "group");
+  element.setAttribute("aria-label", "Movie of the map");
+
+  const place = (list) => list.findIndex(({ run, step }) => step === now()?.step && run === now()?.run);
+
+  /** Show one file, which stops the movie. */
+  function choose(at) {
+    const next = frames()[at];
+    if (!next) return;
+    pause();
+    if (at !== place(frames())) show(next);
+  }
+
+  function step(by) {
+    const list = frames();
+    if (list.length < 2 || !element.isConnected) return false;
+    choose((place(list) + by + list.length) % list.length);
+    return true;
+  }
+  stepMovie = step;
+
+  /** All about one file, for the line above the boxes and for the boxes themselves. */
+  function about(frame) {
+    const valid = validTime(frame.run, frame.step);
+    const parts = [`F${pad(frame.step)}`, `Valid ${utc(valid)} UTC (${fromNow(valid)})`];
+    parts.splice(byRun() ? 0 : 2, 0, `Run ${frame.run} UTC`);
+    if (isMissing(frame)) parts.push("No data");
+    return parts.join(" · ");
+  }
+
+  let made = "";
+  /** Make the boxes: the lead time, and the hour that is not the same for all of them. */
+  function fill(list) {
+    const key = JSON.stringify([byRun(), list.map(({ run, step: hours }) => [run, hours])]);
+    if (key === made) return;
+    made = key;
+    const hadFocus = strip.contains(document.activeElement);
+    strip.replaceChildren(
+      ...list.map((frame, i) => {
+        const hour = byRun() ? frame.run.slice(11, 13) : utc(validTime(frame.run, frame.step)).slice(11, 13);
+        const box = el("button", {}, el("b", {}, `F${pad(frame.step)}`), el("span", {}, `${hour}Z`));
+        box.dataset.at = String(i);
+        return box;
+      }),
+    );
+    if (hadFocus) /** @type {HTMLElement | null} */ (strip.firstElementChild)?.focus();
+  }
+
+  function update() {
+    const list = frames();
+    element.hidden = list.length < 2;
+    fill(element.hidden ? [] : list);
+    const at = place(list);
+    [...strip.children].forEach((child, i) => {
+      const box = /** @type {HTMLElement} */ (child);
+      box.classList.toggle("now", i === at);
+      box.classList.toggle("missing", isMissing(list[i]));
+      box.setAttribute("aria-pressed", String(i === at));
+      box.tabIndex = i === Math.max(0, at) ? 0 : -1;
+      box.title = about(list[i]);
+      box.setAttribute("aria-label", box.title);
+    });
+    // Long runs have more rows than there is space for. Only the boxes move, not the page.
+    const box = /** @type {HTMLElement | undefined} */ (strip.children[at]);
+    if (box && !strip.matches(":hover")) {
+      const top = box.offsetTop - strip.offsetTop;
+      if (top < strip.scrollTop) strip.scrollTop = top;
+      const below = top + box.offsetHeight - strip.clientHeight;
+      if (below > strip.scrollTop) strip.scrollTop = below;
+    }
+    time.textContent = now() ? about(now()) : "";
+    button.textContent = playing ? "❚❚" : "▶";
+    button.title = button.ariaLabel = playing ? "Pause" : "Play";
+  }
+
+  function pause() {
+    playing = false;
+    plays++;
+    time.classList.remove("busy");
+    update();
+    paused();
+  }
+
+  async function play() {
+    const mine = ++plays;
+    const wanted = () => mine === plays && element.isConnected;
+    playing = true;
+    update();
+    let first = true;
+    while (wanted()) {
+      const list = frames();
+      if (list.length < 2) break;
+      const at = place(list);
+      const ended = at >= list.length - 1;
+      // Pressing the button at the end starts from the beginning.
+      if (ended && !first && !state.series.loop) break;
+      const next = ended ? 0 : at + 1;
+      const began = performance.now();
+      // The maps after it are loaded too, so that the movie does not have to wait for each.
+      for (let more = 1; more <= 3; more++) load(list[(next + more) % list.length]);
+      const slow = setTimeout(() => wanted() && time.classList.add("busy"), 300);
+      await load(list[next]);
+      clearTimeout(slow);
+      if (!wanted()) return;
+      time.classList.remove("busy");
+      // The last map stays longer, so that one sees where the movie ends.
+      const stay = first ? 0 : (PACE * (ended ? 3 : 1)) / state.series.speed;
+      await sleep(Math.max(0, stay - (performance.now() - began)));
+      if (!wanted()) return;
+      await show(list[next]);
+      first = false;
+    }
+    if (mine === plays) pause();
+  }
+
+  return { element, update, pause, step, playing: () => playing };
+}
 
 /**
  * The map around a point, which follows the time that is looked at.
- * @returns {(active: any) => void}
+ * `unitsNew` is called when its menu has changed the units.
  */
-function momentMap(place, request) {
+function momentMap(place, request, player, unitsNew) {
   const every = [...series.start.fields, ...series.start.specials];
   const parts = scaleParts();
   const caption = el("p", { className: "title" });
   const status = el("p", { className: "status", role: "status" });
+  const wrong = el("p", { className: "error" });
   const stage = el("div", {});
   /** @type {any} */ let map = null;
   /** @type {any} */ let active = null;
   /** @type {any} */ let colors = null;
   let shown = "";
-  let running = false;
+  /** @type {null | Promise<void>} */ let running = null;
   const cache = new Map();
+  /** @type {Map<string, Promise<any>>} */ const coming = new Map();
 
   const picker = el("select", {
+    ...{ title: "What the map shows", ariaLabel: "What the map shows" },
     onchange: () => {
       series.mapField = every[Number(picker.value)] ?? null;
       colors = null;
@@ -987,17 +1319,36 @@ function momentMap(place, request) {
     },
   });
   picker.append(
-    el("option", { value: "" }, "The variable of the plot"),
+    el("option", { value: "" }, "Variable of the plot"),
     ...every.map((field, i) => el("option", { value: String(i) }, fieldName(field))),
   );
   if (series.mapField) picker.value = String(every.findIndex((field) => sameKey(field) === sameKey(series.mapField)));
   const reaches = [50, 100, 200, 400, 800];
-  const reach = select(reaches.map((km) => [`${km} km`, km]), state.series.reach, (i) => {
+  const reach = select(reaches.map((km) => [`Within ${km} km`, km]), state.series.reach, (i) => {
     state.series.reach = reaches[i];
     remember();
     colors = null;
     follow(active);
   });
+  reach.title = reach.ariaLabel = "How far the map goes around the point";
+  // The same menus as in Explore & Map.
+  const saved = state.series.layers;
+  const layers = { ...LAYERS, ...saved, overlays: new Set(saved.overlays) };
+  const keep = () => {
+    state.series.layers = { ...layers, overlays: [...layers.overlays] };
+    remember();
+  };
+  const changed = () => {
+    keep();
+    follow(active);
+  };
+  const styleLayers = () => {
+    map?.setBarbStyle(layers.density, layers.opacity / 100);
+    map?.setCityStyle(layers.cityDensity, layers.cityOpacity / 100);
+  };
+  const menu = layerMenu(layers, { changed, styled: styleLayers, released: keep });
+  const tint = { ...COLORS };
+  const palette = colorMenu(tint, { restyled: () => repaint(), unitChanged: unitsNew });
   const sounding = el("button", {
     onclick: () => {
       if (!active) return;
@@ -1005,73 +1356,180 @@ function momentMap(place, request) {
     },
   }, "Skew-T for This Time");
   place.replaceChildren(
-    el("div", { className: "controls" }, labeled("Map shows", picker), labeled("Distance", reach), sounding),
+    el("div", { className: "toolbar" }, menu.element, palette.element, picker, reach, sounding),
     caption,
     stage,
+    player,
     parts.scale,
     parts.legend,
-    status,
+    ...[status, wrong],
     el("p", { className: "dim" }, "The map follows the pointer on the plots. Click a plot to hold a time, and again to let go."),
   );
   parts.scale.hidden = parts.legend.hidden = true;
 
-  const wanted = () => {
-    const field = series.mapField ?? request.fields[active.field];
-    const { lat, lon } = request.points[active.point];
+  const wanted = (item) => {
+    const field = series.mapField ?? request.fields[item.field];
+    const { lat, lon } = request.points[item.point];
     const around = { lat, lon, reach: state.series.reach };
     return {
       ...{ model: request.model, options: request.options, provider: request.provider },
-      ...{ run: active.run, step: active.step, field, around },
+      ...{ run: item.run, step: item.step, field, around },
     };
   };
+  const keyFor = ({ run, step, field, around }) => JSON.stringify([run, step, sameKey(field), around]);
 
-  /** Load the newest wish, one at a time, because the pointer is faster than the network. */
-  async function work() {
-    if (running) return;
-    running = true;
+  /** Ask for a part of a map, unless it is here or on its way. */
+  async function get(at, method, params) {
+    if (cache.has(at)) return cache.get(at);
+    if (!coming.has(at)) {
+      const made = ask(method, params).then((data) => cache.set(at, data));
+      coming.set(at, made.finally(() => coming.delete(at)));
+    }
+    await coming.get(at);
+    return cache.get(at);
+  }
+
+  /** What is on top of a map, and how to ask for it. */
+  function layersOf({ wind, winds }) {
+    const list = [...layers.overlays].map((kind) => ({
+      ...{ name: kind, method: "contours", more: { kind } },
+      put: (data) => map.setContours(kind, data),
+    }));
+    const barb = layers.barbs === "same" ? wind : winds.find(({ level }) => level === layers.barbs);
+    if (barb) {
+      const put = (data) => map.setBarbs(data);
+      list.push({ name: `barbs ${barb.level}`, method: "barbs", more: { barbs: barb }, put });
+    }
+    // They are the same for every time.
+    if (layers.counties && !map?.counties) {
+      list.push({ name: "counties", method: "counties", more: {}, put: (data) => map.setCounties(data) });
+    }
+    if (layers.cities && !map?.cities) {
+      list.push({ name: "cities", method: "cities", more: {}, put: (data) => map.setCities(data) });
+    }
+    return list;
+  }
+
+  /** Get all of a map before it is shown. What goes wrong is told when it is shown. */
+  async function load(item) {
+    if (item.missing) return;
+    const question = wanted(item);
+    const key = keyFor(question);
     try {
-      for (;;) {
-        const question = wanted();
-        const key = JSON.stringify([question.run, question.step, sameKey(question.field), question.around]);
-        if (key === shown || !place.isConnected) break;
-        status.className = "status busy";
-        status.textContent = "Getting the map…";
-        try {
-          if (!cache.has(key)) cache.set(key, await ask("moment", question));
-          if (cache.size > 80) cache.delete(cache.keys().next().value);
-          shown = key;
-          await show(cache.get(key), question);
-          status.className = "status";
-          status.textContent = "";
-        } catch (error) {
-          shown = key;
-          status.className = "status error";
-          status.textContent = error.message;
-        }
-      }
-    } finally {
-      running = false;
+      const answer = await get(key, "moment", question);
+      const file = { ...question, field: answer.field };
+      await Promise.all(layersOf(answer).map(({ name, method, more }) => get(`${name} ${key}`, method, { ...file, ...more })));
+    } catch {
+      // It is asked for again then.
     }
   }
 
+  /** Load the newest wish, one at a time, because the pointer is faster than the network. */
+  function work() {
+    running ??= catchUp().finally(() => (running = null));
+    return running;
+  }
+
+  async function catchUp() {
+    for (;;) {
+      const question = wanted(active);
+      const key = keyFor(question);
+      const wish = key + JSON.stringify([[...layers.overlays], layers.counties, layers.cities, layers.barbs]);
+      if (wish === shown || !place.isConnected) break;
+      status.className = "status busy";
+      status.textContent = "Getting the map…";
+      try {
+        if (active.missing) throw new Error("This file is not available. It may come later, or the provider does not have it.");
+        const answer = await get(key, "moment", question);
+        shown = wish;
+        await show(answer, question);
+        const notes = await showLayers(answer, question, key);
+        while (cache.size > MOST_KEPT) cache.delete(cache.keys().next().value);
+        status.className = "status";
+        status.textContent = notes.join(" ");
+      } catch (error) {
+        shown = wish;
+        status.className = "status error";
+        status.textContent = map ? "" : error.message;
+        // The map of another time would be wrong here.
+        const { run, step } = question;
+        map?.setBlank(error.message);
+        caption.textContent = `${request.model}  ${fieldName(question.field)}\nRun ${run} UTC   F${pad(step)}   Valid ${utc(validTime(run, step))} UTC   No data`;
+      }
+    }
+  }
+
+  /** Show what the user wants on top of the map. Returns what there is to say about it. */
+  async function showLayers({ wind, winds, field }, question, key) {
+    const file = { ...question, field };
+    const notes = [];
+    menu.fillBarbs(winds, wind?.level ?? "");
+    styleLayers();
+    const list = layersOf({ wind, winds });
+    const on = (name) => list.some((item) => item.name.startsWith(name));
+    for (const kind of Object.keys(OVERLAYS)) if (!on(kind)) map.setContours(kind, null);
+    if (!on("barbs")) map.setBarbs(null);
+    if (!layers.counties) map.setCounties(null);
+    if (!layers.cities) map.setCities(null);
+    const work = list.map(async ({ name, method, more, put }) => {
+      const at = `${name} ${key}`;
+      if (!cache.has(at)) {
+        put(null); // That of another time would be wrong.
+        status.textContent = "Getting the layers…";
+      }
+      try {
+        const data = await get(at, method, { ...file, ...more });
+        put(data);
+        if (name === "counties" && !data.counties.length) notes.push("There are no US counties on this map.");
+      } catch (error) {
+        notes.push(error.message);
+      }
+    });
+    await Promise.all(work);
+    return notes;
+  }
+
+  /** Color the map with the choices of the menu. */
+  async function repaint() {
+    if (!map) return;
+    const colorMaps = await colorMapsOf();
+    map.data = inUnits(map.original);
+    palette.fillUnits(map.data);
+    const style = { reverse: tint.reverse, vmin: numberOf(tint.vmin), vmax: numberOf(tint.vmax) };
+    wrong.textContent = "";
+    try {
+      paintMap(map, colorMaps, { cmap: tint.cmap || map.data.cmap, ...style }, parts);
+    } catch (error) {
+      wrong.textContent = error.message;
+    }
+  }
+
+  /** The variable that the choice of colors is for. */
+  let tinted = "";
   async function show(answer, question) {
     // The same colors for all times of a variable, wide enough for all seen so far.
     const kind = sameKey(question.field);
+    if (tinted !== kind) palette.reset(); // Colors belong to a variable.
+    tinted = kind;
     if (colors?.kind !== kind) colors = { kind, vmin: answer.vmin, vmax: answer.vmax };
     colors.vmin = Math.min(colors.vmin, answer.vmin);
     colors.vmax = Math.max(colors.vmax, answer.vmax);
-    const data = inUnits({ ...answer, vmin: colors.vmin, vmax: colors.vmax });
+    const original = { ...answer, vmin: colors.vmin, vmax: colors.vmax };
+    const data = inUnits(original);
     let moved = true;
     if (map) moved = map.setData(data);
     else {
       map = new HerbieMap(data, () => undefined);
       const [x0, x1, y0, y1] = data.box;
       map.canvas.style.aspectRatio = String(Math.min(2, Math.max(0.8, (x1 - x0) / (y1 - y0))));
+      map.element.append(zoomButtons(map));
       stage.replaceChildren(map.element);
     }
+    map.original = original;
     map.marker = answer.place;
     caption.textContent = data.title;
-    paintMap(map, await (colorMapsOf()), { cmap: data.cmap, reverse: false, vmin: null, vmax: null }, parts);
+    palette.fillColors(await colorMapsOf(), data.cmap, data.suggested);
+    await repaint();
     if (!moved) return;
     const { key, showsLand } = data;
     const file = { ...question, field: answer.field };
@@ -1080,11 +1538,11 @@ function momentMap(place, request) {
   }
 
   function follow(next) {
-    if (!next) return;
+    if (!next) return undefined;
     active = next;
-    work();
+    return work();
   }
-  return follow;
+  return Object.assign(follow, { load, repaint });
 }
 
 // --- Skew-T ------------------------------------------------------------------
@@ -1129,7 +1587,11 @@ function soundingView(place, begin) {
   const hint = el("span", { className: "dim" });
 
   let loads = 0;
+  /** The point of the diagram that is shown. */
+  /** @type {any} */ let drawn = null;
   async function load() {
+    drawn = state.points[wish.point];
+    useOne({ run, step: series.step });
     if (!state.points.length) return;
     const mine = ++loads;
     const wanted = () => mine === loads && output.isConnected;
@@ -1176,7 +1638,14 @@ function soundingView(place, begin) {
     );
   }
   fillPoints();
-  place.replaceChildren(pointList(fillPoints), el("h3", {}, "Time"), points, el("div", { className: "buttons" }, draw, hint, save), status, output);
+  const pointsNew = () => {
+    fillPoints();
+    const next = state.points[wish.point];
+    // Another point replaces the diagram that is there.
+    if (drawn && next && !samePlace(drawn, next)) load();
+  };
+  place.replaceChildren(pointList(pointsNew), el("h3", {}, "Time"), points, el("div", { className: "buttons" }, draw, hint, save), status, output);
+  useOne({ run, step: series.step });
   if (wish.now) {
     wish.now = false;
     load();

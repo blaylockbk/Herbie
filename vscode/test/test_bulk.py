@@ -143,6 +143,21 @@ def test_stop(tmp_path, monkeypatch):
     assert not list(tmp_path.iterdir())
 
 
+def test_newest_run_asks_the_main_provider_first(monkeypatch):
+    """The others may not answer, so they are only asked if it has nothing."""
+    asked = []
+
+    def inventory(p):
+        asked.append(p["provider"])
+        if p["provider"] == "aws" or len(asked) < 40:
+            raise DataNotFoundError("No file.")
+        return {"fields": []}
+
+    monkeypatch.setattr(server, "inventory", inventory)
+    server.begin({"model": "HRRR", "options": {}, "provider": ""})
+    assert asked == ["aws"] * 30 + [""] * 10
+
+
 def test_run_of_a_chosen_day(monkeypatch):
     """The newest run of that day, and never one of another day."""
 

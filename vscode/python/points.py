@@ -201,11 +201,32 @@ def _image(fig: Figure, p: dict) -> str:
     return base64.b64encode(file.getvalue()).decode()
 
 
+def _barb_row(ax: Any, barbs: list[dict], south: bool) -> None:
+    """Draw wind barbs above the lines of a plot, at most 36 of them."""
+    barbs = barbs[:: -(-len(barbs) // 36)]
+    speed, angle = np.array([barb["wind"] for barb in barbs], dtype=float).T
+    low, high = ax.get_ylim()
+    ax.set_ylim(low, high + 0.3 * (high - low))
+    ax.barbs(
+        [datetime.strptime(barb["time"], "%Y-%m-%d %H:%M") for barb in barbs],
+        np.full(len(barbs), 0.88),
+        -speed * np.sin(np.radians(angle)),
+        -speed * np.cos(np.radians(angle)),
+        transform=ax.get_xaxis_transform(),
+        length=5,
+        pivot="middle",
+        linewidth=0.6,
+        flip_barb=south,
+        sizes={"emptybarb": 0.12},
+    )
+
+
 def series_figure(p: dict) -> dict:
     """
     Draw time series that the page already has, one plot below the other.
 
     ``plots`` has a name, units and lines, which have a run, times and values.
+    It can have barbs, with a time and the speed in knots and direction of the wind.
     """
     plots = p["plots"]
     fig = Figure(figsize=(9, 0.6 + 2.7 * len(plots)), layout="constrained")
@@ -232,6 +253,8 @@ def series_figure(p: dict) -> dict:
                 marker="." if plot.get("dots") or len(times) < 2 else None,
                 label=f"{line['run']} UTC",
             )
+        if plot.get("barbs"):
+            _barb_row(ax, plot["barbs"], plot.get("south", False))
         if len(lines) > 1:
             handles, labels = ax.get_legend_handles_labels()
             ends = dict.fromkeys([len(lines) - 1, 0])

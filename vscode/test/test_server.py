@@ -132,3 +132,71 @@ def test_old_runs_are_not_looked_up_on_short_archives():
     assert server.lasting(names, datetime(2025, 12, 31), now) == names
     assert server.lasting(names, datetime(2017, 8, 26), now) == ["aws"]
     assert server.lasting(["nomads"], datetime(2017, 8, 26), now) == ["nomads"]
+
+
+def wind_field(variable, level, time="", extra="", **more):
+    """Return a field as in the inventory of a file."""
+    return {"variable": variable, "level": level, "time": time, "extra": extra} | more
+
+
+def test_barbs_have_the_height_of_the_map():
+    """Barbs of the time series map are at the level of the wind, or 10 m for gusts."""
+    ten, eighty = "10 m above ground", "80 m above ground"
+    fields = [
+        wind_field(part, level, time)
+        for level in (ten, eighty)
+        for time in ("0-1 hour ave fcst", "1 hour fcst")
+        for part in ("UGRD", "VGRD")
+    ]
+
+    def at(*field, **more):
+        found = server.wind_with(fields, wind_field(*field, **more))
+        return found and (found["level"], found["u"]["time"], found["v"]["variable"])
+
+    now = "1 hour fcst"
+    assert at("Wind speed", eighty, now, derived="speed") == (eighty, now, "VGRD")
+    assert at("UGRD", ten, "0-1 hour ave fcst")[1] == "0-1 hour ave fcst"
+    assert at("WIND", ten, "0-1 hour max fcst") == (ten, now, "VGRD")
+    assert at("GUST", "surface", now) == (ten, now, "VGRD")
+    assert at("RH", ten, now) is None
+    assert at("UGRD", "500 mb", now) is None
+
+
+def test_level_of_the_wind_for_the_menu(monkeypatch):
+    """The menu gets the level by the name that it has in the list of levels."""
+    fields = [wind_field(name, "sfc") for name in ("10u", "10v", "100u", "100v")]
+    known = {"fields": fields, "winds": server.wind_levels(fields)}
+    monkeypatch.setattr(server, "inventory", lambda p: known)
+    found = server.wind_level({"field": wind_field("100v", "sfc")})["level"]
+    assert [
+        one["u"]["variable"] for one in known["winds"] if one["level"] == found
+    ] == ["100u"]
+    assert server.wind_level({"field": wind_field("2t", "sfc")}) == {"level": ""}
+
+
+def test_barbs_of_ecmwf():
+    """ECMWF has the height in the name of the variable."""
+    fields = [wind_field(name, "sfc") for name in ("10u", "10v", "100u", "100v")]
+    for name, u in (("100v", "100u"), ("10u", "10u"), ("10fg", "10u")):
+        assert server.wind_with(fields, wind_field(name, "sfc"))["u"]["variable"] == u
+    speed = wind_field("Wind speed", "100 m above ground", derived="speed")
+    assert server.wind_with(fields, speed)["u"]["variable"] == "100u"
+
+
+def test_view_follows_the_place_and_the_distance(monkeypatch):
+    """The map keeps its view for another time, but not for another place."""
+    import maps
+
+    field = wind_field("GUST", "surface")
+    known = {"fields": [field], "specials": [], "winds": []}
+    monkeypatch.setattr(server, "inventory", lambda p: known)
+    monkeypatch.setattr(server, "values", lambda p: {"key": "projection"})
+    layer = maps.Layer(None, (0, 1, 0, 1), maps.PLATE)
+    monkeypatch.setattr(server._layers, "get", lambda p, field: layer)
+
+    def key(step=1, **near):
+        around = {"lat": 40, "lon": -110, "reach": 200} | near
+        return server.moment({"field": field, "step": step, "around": around})["key"]
+
+    assert key() == key(step=2)
+    assert len({key(), key(lat=41), key(reach=800)}) == 3

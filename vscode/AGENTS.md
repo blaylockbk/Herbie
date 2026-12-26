@@ -11,13 +11,14 @@ Without Node.js, put `uvx --from nodejs-wheel` before each `npm` command.
 ```bash
 npm install             # once
 npm run check           # types only, quick
-npm run package:local   # herbie-data-<version>-local.vsix, for this computer only
+npm run package:local   # herbie-data-<version>.vsix, for this computer only
 HERBIE_VERSION=2026.12.0 npm run package   # herbie-data-<version>.vsix, the one to publish
 ```
 
 - **`package:local`** has the path of the Herbie repository on this computer built in. Never
-  publish or share that file. Use it for all testing until a Herbie release with the `[v2]`
-  extra is on PyPI; the file of `package` does not work before that.
+  publish or share that file; its name is the same as that of the one to publish. Use it for all
+  testing until a Herbie release with the `[v2]` extra is on PyPI; the file of `package` does not
+  work before that.
 - **`package`** makes an extension that uses the newest Herbie of PyPI, but none older than
   `HERBIE_VERSION`. GitHub Actions does this for a release, so you rarely need it.
 - Install a VSIX with **Extensions: Install from VSIX…**. After changes in `python/` or
@@ -60,7 +61,7 @@ raising the version is how to say "publish it with the next release". Without th
 of Herbie leaves the extension alone; people get the new Herbie anyway.
 
 **Raise it once for each release, not for each commit or pull request.** The Marketplace
-takes each version only once, so a version that has been published can never be used again.
+and Open VSX take each version only once, so a version that has been published can never be used again.
 
 | Change                                                                          | Example       |
 | ------------------------------------------------------------------------------- | ------------- |
@@ -87,7 +88,7 @@ takes each version only once, so a version that has been published can never be 
 3. Merge into `main` and push, **including new pictures**. The README on the Marketplace
    loads them from there.
 4. Push the tag of the Herbie release. `publish_vscode.yml` then waits for PyPI, tests the
-   extension with the released Herbie, and publishes it.
+   extension with the released Herbie, and publishes it on the VS Code Marketplace and Open VSX.
 
 Only a maintainer makes a release, or an agent whom a maintainer has asked to. The setup and
 what to do when it fails are in [DEVELOPING.md](DEVELOPING.md#publishing).
@@ -128,6 +129,11 @@ belong in `DEVELOPING.md`.
   `package.json`, a picture in `media/sidebar.js`, and its part in `media/main.js`.
 - An app must not stop the work of another one, or change its choices. They only share the
   model, the date and the points.
+- The banner of every app has the model, its options and the files that are used. An app that
+  does not choose its file in the grid tells the banner with `useRuns`, `useOne` or `useFiles`.
+- Every map has the same controls in the same order: a `toolbar` that begins with `layerMenu` and
+  `colorMenu` of `media/preview.js`, the title, the map, the movie, and the colors. Put something
+  new for maps into these, not into one app. What only one app has goes last in its menu.
 - A new script needs its place in the `scripts` list in `src/panel.ts`. They are loaded in
   order and share their names.
 - Settings that choose what is run (`herbie.path`, `herbie.uvxPath`) keep the scope
@@ -149,6 +155,7 @@ belong in `DEVELOPING.md`.
   in `maps.py` for the scan order, the units and the direction of the wind.
 - Changes and differences have no offset: 10 °C is a difference of 18 °F, not of 50 °F.
 - Do not compare totals that count from the start of different runs.
+- `least` in `cities.py` and `leastPeople` in `media/map.js` must agree too.
 - `coloring` in `media/preview.js` and `normalize` in `maps.py` must give the same colors,
   and `sameField` in `media/main.js` must agree with `same_field` in `server.py`. Change
   them together.

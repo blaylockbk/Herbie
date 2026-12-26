@@ -197,6 +197,9 @@ def test_series_figure(kind):
         {"name": "A", "units": "m s-1", "lines": [line, line]},
         {"name": "B", "units": "°", "dots": True, "lines": [line]},
     ]
+    plots[0]["barbs"] = [
+        {"time": times[0], "wind": wind} for wind in ([0, 0], [65, 270])
+    ]
     p = {"title": "T", "plots": plots, "format": kind, "dpi": 40}
     start = {"png": b"\x89PNG", "pdf": b"%PDF", "svg": b"<?xml"}[kind]
     assert base64.b64decode(points.series_figure(p)["image"]).startswith(start)
@@ -211,6 +214,12 @@ def test_runs_of_a_series():
     """The newest runs first, with only the lead times that are wanted."""
     p = HRRR | {"mode": "run", "run": "2026-01-02 13:00", "steps": "0-12/6"}
     assert server.series_files(p) == [("2026-01-02 13:00", [0, 6, 12])]
+    # The grid marks these files.
+    assert server.plan(p) == {
+        "files": 3,
+        "runs": ["2026-01-02 13:00"],
+        "steps": [("2026-01-02 13:00", [0, 6, 12])],
+    }
     runs = [run for run, _ in server.series_files(p | {"runs": 4, "every": 6})]
     assert runs == [f"2026-01-0{d} {h}:00" for d, h in ((2, 13), (2, "07"), (2, "01"), (1, 19))]  # fmt: skip
 
@@ -254,6 +263,23 @@ def field(variable, time="", level="surface", **more):
         "units": "",
         **more,
     }
+
+
+def test_wind_for_barbs(monkeypatch):
+    """A series of wind speed also has knots and direction, but not outside a grid."""
+    parts = [
+        points.Message("10u", 10, "m s**-1", np.array(values), np.zeros(2))
+        for values in ([10.0, np.nan], [0.0, np.nan])
+    ]
+    model = type("Model", (), {"download": lambda self, search: "file"})()
+    monkeypatch.setattr(server, "for_reading", lambda p: model)
+    monkeypatch.setattr(server, "_picker", lambda path, places: [parts.pop(0)])
+    u, v = (field(name) for name in ("UGRD", "VGRD"))
+    speed = field("Wind speed", units="m s-1", derived="speed", parts=[u, v])
+    p = {"points": [{"lat": 40, "lon": -110}, {"lat": 0, "lon": 0}]}
+    found = server.at_points(p, speed)
+    assert found["values"] == [10, None]
+    assert found["wind"] == [[19.4, 270], None]
 
 
 def test_same_field_in_another_file():

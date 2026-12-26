@@ -1,5 +1,5 @@
 // @ts-check
-/* global datePicker, moveDay, showBulk, bulk, bulkProgress, fieldName, usual, COMMON, pointsChanged, samePlace, usePlaces */
+/* global LAYERS, look, datePicker, moveDay, showBulk, bulk, bulkProgress, fieldName, usual, COMMON, pointsChanged, samePlace, usePlaces */
 /* global showStorms, stormPlace, fillStrip, whyNoFiles, stormOption, stormAt, describeStorm */
 // The page of one application, whose name is in the element #app. It asks extension.ts, which asks python/server.py.
 "use strict";
@@ -41,6 +41,12 @@ const state = {
   stormsOk: false,
   /** Whether the storm was chosen just now. */
   newStorm: false,
+  /** Which files of the grid are chosen: one, those of its run, or those with its valid time. */
+  /** @type {"one" | "run" | "valid"} */ stage: "one",
+  /** The box that was clicked. */
+  /** @type {null | { run: string, step: number }} */ anchor: null,
+  /** The layers of the maps, if the user has changed them. */
+  /** @type {any} */ layers: null,
   /** Whether the grid leaves out lead times between every sixth hour. */
   thinned: false,
   model: "HRRR",
@@ -53,12 +59,13 @@ const state = {
   picked: false,
   days: 2,
   steps: "",
+  /** Whether the grid of files is unfolded. */
+  gridOpen: true,
   token: 0,
   /** @type {Map<string, any>} */ rows: new Map(),
   /** @type {any} */ chosen: null,
   /** What the map shows, to show the same of the next file. */
   /** @type {any} */ mapped: null,
-  specialsOpen: false,
   /** The field last chosen, to choose the same one in the next file. */
   /** @type {any} */ field: null,
   /** The specialized plot last chosen, and the thresholds that the user has changed. */
@@ -67,7 +74,8 @@ const state = {
   filter: "",
   /** For Active Fires, these are its fires; the other applications share theirs. */
   /** @type {{ name: string, lat: number, lon: number }[]} */ points: [],
-  series: { mode: "run", runs: 1, every: 1, steps: "", start: "", end: "", reach: 200 },
+  series: { mode: "run", runs: 1, every: 1, steps: "", start: "", end: "", reach: 200, lineBarbs: true,
+    speed: 1, loop: true, layers: LAYERS },
   sounding: { point: 0, every: 50, now: false },
 };
 
@@ -75,6 +83,8 @@ const isFires = state.view === "fires";
 const isStorms = state.view === "storms";
 /** Whether the application shows the grid of runs, and maps below it. */
 const hasGrid = state.view === "explore" || isStorms;
+/** The others only show there what they use, so it is folded at first. */
+state.gridOpen = hasGrid;
 if (isStorms) {
   // A global model, with every provider, because the old files are only at some.
   Object.assign(state, { model: "GFS", days: 3, provider: "any" });
@@ -94,7 +104,7 @@ const remember = () =>
     type: "remember",
     shared: shared(),
     own: {
-      ...{ days: state.days, field: state.field, special: state.special, limits: state.limits },
+      ...{ days: state.days, gridOpen: state.gridOpen, field: state.field, special: state.special, limits: state.limits, layers: state.layers },
       // The valid times are for today, so they start anew.
       series: { ...state.series, start: "", end: "" },
       ...(isFires ? { points: state.points } : {}),
@@ -106,6 +116,13 @@ const remember = () =>
         : {}),
     },
   });
+
+/** Keep the layers of the maps for the next time. */
+function keepLayers() {
+  const names = [...Object.keys(LAYERS), "track"];
+  state.layers = { ...Object.fromEntries(names.map((name) => [name, look[name]])), overlays: [...look.overlays] };
+  remember();
+}
 
 /** Take what another application gives, or the last one that was used. */
 function takeOver({ shared: given, at, point }) {
@@ -171,30 +188,219 @@ function fileOf(run, step) {
 
 // --- Page ------------------------------------------------------------------
 
-const form = el("section", { className: "controls" });
+/** The banner has the model and its options, which are the same in every application. */
+const banner = /** @type {HTMLElement} */ (document.querySelector("header"));
+const form = el("div", { className: "choice" });
 const about = el("p", { className: "about" });
 const status = el("p", { className: "status", role: "status" });
 const scroller = el("div", { className: "scroller" });
 const detail = el("section", { className: "detail" });
 
+const modelBox = modelMenu({
+  models: () => state.models,
+  pinned: () => state.pinned,
+  current: () => state.model,
+  choose: (name) => choose(name),
+  pin: (name, pinned) => vscode.postMessage({ type: "pin", name, pinned }),
+});
+
+/** Which files make the pictures, with a button that unfolds the grid. */
+const usedText = el("span", { className: "used-text" });
+const fold = el(
+  "button",
+  {
+    className: "fold",
+    onclick: () => {
+      state.gridOpen = !state.gridOpen;
+      remember();
+      showFold();
+      if (state.gridOpen) {
+        gridNeeded();
+        window.scrollTo({ top: 0 });
+      }
+    },
+  },
+);
+fold.setAttribute("aria-controls", "files");
+const usedBar = el("div", { className: "used" }, fold, el("i", { className: "cell available chosen" }), usedText);
+const gridControls = el("div", { className: "controls" });
+const files = el("section", { id: "files", className: "files", ariaLabel: "Files" });
+/** @type {HTMLElement} */ (banner.querySelector(".versions")).before(form);
+banner.append(usedBar);
+// What stays in view while scrolling must fit below the banner.
+new ResizeObserver(() =>
+  document.documentElement.style.setProperty("--banner", `${banner.offsetHeight}px`),
+).observe(banner);
+
+function showFold() {
+  fold.textContent = `${state.gridOpen ? "▾" : "▸"} Files`;
+  fold.title = state.gridOpen ? "Hide the grid of files" : "Show the grid of files, where those that are used are orange";
+  fold.setAttribute("aria-expanded", String(state.gridOpen));
+  const nothing = isStorms && !state.storm;
+  usedBar.hidden = nothing;
+  files.hidden = nothing || !state.gridOpen;
+}
+
 function build() {
   setDrawer(false);
   const title = state.apps.find((item) => item.id === state.view)?.title ?? "";
-  const parts = hasGrid ? [status, legend(), scroller, detail] : [pointView];
   // It explains why these take a while.
   const slow = ["series", "sounding", "fires"].includes(state.view);
+  files.replaceChildren(gridControls, status, legend(), scroller, clickHint);
   app.replaceChildren(
+    ...[about, files],
     el("div", { className: "top" }, el("h1", {}, title), openMenu(), infoButton()),
     ...(isStorms ? [stormPlace] : []),
-    ...[form, about, ...parts, ...(slow ? [notes] : []), drawer],
+    ...[hasGrid ? detail : pointView, ...(slow ? [notes] : []), drawer],
   );
   buildForm();
   if (state.view === "bulk") showBulk(pointView);
   else if (!hasGrid) showPoints(pointView);
   else if (isStorms) showStorms();
-  else if (gridKey !== gridNow()) refresh();
+  else if (gridKey !== gridNow()) loadGrid();
   else fillLegend();
+  if (hasGrid) tellUsed();
 }
+
+// --- Files that are used -----------------------------------------------------
+
+/**
+ * The files that the application uses, if it does not choose them in the grid.
+ * @type {null | { has: (run: string, step: number) => boolean, date: string, days: number, one?: { run: string, step: number } }}
+ */
+let used = null;
+
+/** Most days that the grid shows for the files of a time series or a bulk download. */
+const MOST_DAYS = 7;
+
+/** Tell which files are used, in the banner and in the grid. */
+function useFiles(text, next) {
+  used = next;
+  usedText.textContent = text;
+  gridNeeded();
+}
+
+/** The files of a list of runs, each with its lead times. */
+function useRuns(runs) {
+  const steps = new Map(runs.map(([run, hours]) => [run, new Set(hours)]));
+  const names = [...steps.keys()].sort();
+  if (!names.length) {
+    useFiles("No files fit these times.", null);
+    return;
+  }
+  const [first, last] = [names[0], names[names.length - 1]];
+  const hours = [...new Set(runs.flatMap(([, list]) => list))].sort((a, b) => a - b);
+  const total = runs.reduce((sum, [, list]) => sum + list.length, 0);
+  const which = names.length === 1 ? `Run ${last} UTC` : `${count(names.length, "run")}, ${first} to ${last} UTC`;
+  const times = hours.length === 1 ? `F${pad(hours[0])}` : `F${pad(hours[0])} to F${pad(hours[hours.length - 1])}`;
+  const span = Math.round((Date.parse(last.slice(0, 10)) - Date.parse(first.slice(0, 10))) / 864e5) + 1;
+  const hidden = span > MOST_DAYS ? `; the grid shows the last ${MOST_DAYS} days` : "";
+  useFiles(`${which} · ${times} · ${count(total, "file")}${hidden}`, {
+    has: (run, step) => Boolean(steps.get(run)?.has(step)),
+    ...{ date: last.slice(0, 10), days: Math.min(MOST_DAYS, span) },
+  });
+}
+
+const oneFile = ({ run, step }) => {
+  const valid = validTime(run, step);
+  return `Run ${run} UTC · F${pad(step)} · valid ${utc(valid)} UTC (${fromNow(valid)})`;
+};
+
+/** Tell about the one file of a map or a skew-T. */
+function useOne(one) {
+  const has = (run, step) => run === one.run && step === one.step;
+  useFiles(oneFile(one), { has, one, date: one.run.slice(0, 10), days: 1 });
+}
+
+/**
+ * The files that are chosen in the grid, in the order of a movie. Those that are not
+ * available are there too, so that nobody wonders where their time is.
+ */
+function framesOf(stage = state.stage) {
+  if (!state.anchor) return [];
+  const { run, step } = state.anchor;
+  if (stage === "one") return [{ run, step }];
+  if (stage === "run") {
+    const cells = state.rows.get(run)?.cells ?? {};
+    const steps = Object.keys(cells).map(Number);
+    return steps.sort((a, b) => a - b).map((hours) => ({ run, step: hours }));
+  }
+  const valid = validTime(run, step).getTime();
+  return [...state.rows]
+    .map(([name, { cells }]) => ({ run: name, step: (valid - validTime(name, 0).getTime()) / 36e5, cells }))
+    .filter((item) => item.cells?.[item.step])
+    .map(({ run: name, step: hours }) => ({ run: name, step: hours }))
+    .sort((a, b) => (a.run < b.run ? -1 : 1));
+}
+
+const sameFile = (a, b) => a.run === b.run && a.step === b.step;
+
+const isMissing = ({ run, step }) => state.rows.get(run)?.cells?.[step] === "missing";
+
+/** The time on the map now, which can be one without a file. */
+const shownNow = () => state.chosen?.at ?? state.chosen?.file;
+
+/** The same for the files that were clicked in the grid. */
+function tellUsed() {
+  const file = shownNow();
+  const list = framesOf();
+  if (!file || state.stage === "one" || !list.length) {
+    usedText.textContent = file ? oneFile(file) : "Click a box of the grid to choose a file.";
+    return;
+  }
+  const [first, last] = [list[0], list[list.length - 1]];
+  const valid = validTime(file.run, file.step);
+  const gone = list.filter(isMissing).length;
+  const without = gone ? `, ${gone.toLocaleString()} not available` : "";
+  usedText.textContent =
+    state.stage === "run"
+      ? `Run ${file.run} UTC · F${pad(first.step)} to F${pad(last.step)} · ${count(list.length, "file")}${without} · the map shows F${pad(file.step)}`
+      : `Valid ${utc(valid)} UTC (${fromNow(valid)}) · ${count(list.length, "run")} from ${first.run} to ${last.run}${without} · the map shows ${file.run}`;
+}
+
+/** Load the grid if it is open and shows something else, or mark the used files in it. */
+function gridNeeded() {
+  if (hasGrid || !state.gridOpen) return;
+  if (used && gridKey !== gridNow()) loadGrid();
+  else {
+    markUsed();
+    seeUsed();
+  }
+}
+
+/** Scroll the grid to the newest run that is used, if none of its boxes is in view. */
+function seeUsed() {
+  const row = scroller.querySelector("td.chosen")?.closest("tr");
+  const head = scroller.querySelector("thead");
+  if (hasGrid || !row || !head) return;
+  const inside = scroller.getBoundingClientRect();
+  const { top, bottom } = row.getBoundingClientRect();
+  const first = inside.top + head.offsetHeight;
+  if (top < first || bottom > inside.bottom) scroller.scrollTop += top - first - 2 * row.offsetHeight;
+}
+
+function markUsed() {
+  if (hasGrid) return;
+  const one = used?.one;
+  const cell = one && state.rows.get(one.run)?.elements.get(one.step);
+  if (cell) {
+    mark(cell);
+    return;
+  }
+  for (const [run, { elements }] of state.rows) {
+    for (const [step, box] of elements) {
+      box.classList.toggle("chosen", Boolean(used?.has(run, step)));
+      box.classList.remove("same-time");
+    }
+  }
+  fillLegend();
+}
+
+const clickHint = el(
+  "p",
+  { className: "dim hint", hidden: true },
+  "Click the same box again for its whole run, and once more for every run with the same valid time.",
+);
 
 /** Background for those who want it; it is closed at first, and stays as the user leaves it. */
 const notes = el(
@@ -222,7 +428,12 @@ const notes = el(
 const pointView = el("section", { className: "points" });
 /** What the grid was made for. */
 let gridKey = "";
-const gridNow = () => JSON.stringify([state.model, options(), state.provider, state.date, state.days, state.steps]);
+/** The days and lead times in the grid: those the user chose, or those around the used files. */
+const gridSpan = () =>
+  hasGrid
+    ? { date: state.date, days: state.days, steps: state.steps }
+    : { date: used?.date ?? state.date, days: used?.days ?? 1, steps: "" };
+const gridNow = () => JSON.stringify([state.model, options(), state.provider, gridSpan()]);
 
 /**
  * Open another application, with the same model, date and points.
@@ -289,9 +500,10 @@ function openMenu() {
 
 /** Show only what the grid has in its legend. */
 function fillLegend() {
-  for (const name of ["unknown", "chosen", "same-time"]) {
+  for (const name of ["unknown", "chosen", "now", "same-time"]) {
     key.querySelector(`.${name}`).parentElement.hidden = !scroller.querySelector(`td.${name}`);
   }
+  key.querySelector(".gone").parentElement.hidden = !scroller.querySelector("td.missing.chosen");
 }
 
 function legend() {
@@ -305,7 +517,9 @@ function legend() {
     item("available local", "Downloaded"),
     item("missing", "Not available"),
     item("unknown", "Could not check", true),
-    item("available chosen", "Selected", true),
+    item("available chosen", "Used here", true),
+    item("available chosen now", "On the map now", true),
+    item("missing chosen gone", "Used here, but not available", true),
     item("same-time", "Same valid time", true),
   ));
 }
@@ -333,19 +547,12 @@ function select(choices, value, onchange) {
 
 function buildForm() {
   const current = model();
-  // The pinned models come first.
-  const pinned = (item) => state.pinned.includes(item.name);
-  const models = [...state.models.filter(pinned), ...state.models.filter((item) => !pinned(item))];
-  const names = models.map((item) => [
-    `${pinned(item) ? "★ " : ""}${item.name} — ${item.description}`,
-    item.name,
-  ]);
-  const which = group("Model", labeled("Name", select(names, state.model, (i) => choose(models[i].name))));
-  form.replaceChildren(which);
+  modelBox.fill();
+  form.replaceChildren(modelBox.element);
 
   const chosen = (state.options[state.model] ??= {});
   if (isStorms) {
-    form.hidden = key.hidden = !state.storm;
+    key.hidden = !state.storm;
     if (current.options.some((option) => option.name === "storm")) chosen.storm = stormOption();
     if (state.storm) fillStrip();
   }
@@ -366,14 +573,14 @@ function buildForm() {
       });
       if (option.default === null) choices.unshift(["(automatic)", null, ""]);
       const list = select(choices, value, (i) => change(option.name, choices[i][1]));
-      which.append(labeled(text, list, title));
+      form.append(labeled(text, list, title));
     } else {
       const input = el("input", {
         value: value ?? "",
         placeholder: option.name === "storm" ? "13l" : "",
         onchange: () => change(option.name, input.value.trim()),
       });
-      which.append(labeled(text, input, title));
+      form.append(labeled(text, input, title));
     }
   }
 
@@ -398,7 +605,9 @@ function buildForm() {
       refresh();
     },
   });
-  if (hasGrid) form.append(group(
+  gridControls.replaceChildren();
+  const provider = labeled("Provider", el("select", { id: "provider" }));
+  if (hasGrid) gridControls.append(group(
     "Files to show",
     date,
     labeled(
@@ -410,10 +619,13 @@ function buildForm() {
       "How many days to show: the chosen date and those before it",
     ),
     labeled("Lead times", steps, "For example 0-48/3 or 0, 6, 12"),
-    labeled("Provider", el("select", { id: "provider" })),
+    provider,
   ));
+  // A bulk download takes each file from any provider that has it.
+  else if (state.view !== "bulk") gridControls.append(group("Files to use", provider));
+  showFold();
 
-  if (hasGrid && state.providers.length) fillProviders(state.providers);
+  if (state.providers.length) fillProviders(state.providers);
 
   about.replaceChildren();
   if (current.lastRun || current.replacedBy) {
@@ -432,7 +644,7 @@ function fillProviders(names) {
   state.providers = names;
   const list = document.getElementById("provider");
   const choices = [...names.map((name) => [name, name]), ["any provider", "any"]];
-  const fresh = select(choices, state.provider, (i) => {
+  const fresh = select(choices, state.provider || names[0], (i) => {
     state.provider = choices[i][1];
     refresh();
   });
@@ -454,22 +666,38 @@ function choose(name) {
 
 // --- Grid ------------------------------------------------------------------
 
+/** Show the application again, for another model, option or day. */
 async function refresh() {
   remember();
+  if (hasGrid) {
+    await loadGrid();
+    return;
+  }
+  used = null;
+  usedText.textContent = "Looking for the files…";
+  state.rows = new Map();
+  scroller.replaceChildren();
+  gridKey = "";
   if (state.view === "bulk") {
     showBulk(pointView);
     return;
   }
-  if (!hasGrid) {
-    series.start = null;
-    showPoints(pointView);
-    return;
-  }
+  series.start = null;
+  showPoints(pointView);
+}
+
+/** Look which files exist, and show them in the grid. */
+async function loadGrid() {
   gridKey = gridNow();
   const token = ++state.token;
   state.rows = new Map();
-  state.chosen = null;
-  detail.replaceChildren();
+  if (hasGrid) {
+    Object.assign(state, { chosen: null, anchor: null, stage: "one" });
+    guide.movie = null;
+    detail.replaceChildren();
+    clickHint.hidden = true;
+    tellUsed();
+  }
   scroller.replaceChildren();
   const nothing = isStorms ? (state.storm ? whyNoFiles() : " ") : "";
   key.hidden = Boolean(nothing);
@@ -487,18 +715,18 @@ async function refresh() {
     model: state.model,
     options: options(),
     provider: state.provider,
-    date: state.date,
-    days: state.days,
-    steps: state.steps,
+    ...gridSpan(),
     until: isStorms ? state.storm.last : null,
   };
   try {
     await ask("grid", params, (event) => {
       if (token !== state.token) return;
       if (event.runs) {
-        state.provider = event.provider;
-        gridKey = gridNow();
-        fillProviders(event.providers);
+        if (hasGrid) {
+          state.provider = event.provider;
+          gridKey = gridNow();
+        }
+        if (state.view !== "bulk") fillProviders(event.providers);
         total = event.runs.length;
         state.thinned = event.thinned;
         drawGrid(event);
@@ -513,16 +741,17 @@ async function refresh() {
     if (token !== state.token) return;
     status.className = "status error";
     status.textContent = error.message;
-    status.append(" ", link("Try again", refresh));
+    status.append(" ", link("Try again", loadGrid));
   }
 }
 
 function finish() {
   fillLegend();
+  seeUsed();
   const cells = [...state.rows.values()].flatMap((row) => Object.values(row.cells ?? {}));
   const found = cells.filter((cell) => cell === "available").length;
   const unsure = cells.filter((cell) => cell === "unknown").length;
-  const from = state.provider === "any" ? "" : ` at ${state.provider}`;
+  const from = !state.provider || state.provider === "any" ? "" : ` at ${state.provider}`;
   status.className = "status";
   status.textContent =
     `${found.toLocaleString()} of ${cells.length.toLocaleString()} files are available${from}.` +
@@ -533,7 +762,7 @@ function finish() {
   if (state.thinned) {
     status.append(" Every 6 hours until the storm ended; enter others under Lead times.");
   }
-  status.append(" ", link("Refresh", refresh, "Look for new files"));
+  status.append(" ", link("Refresh", loadGrid, "Look for new files"));
   // Many providers only keep the last days, and others have the archive.
   if (cells.length && !found && state.provider !== "any") {
     const everywhere = () => {
@@ -579,6 +808,7 @@ function drawGrid({ runs, steps, stepsUnknown }) {
     table.addEventListener(type, (event) => describeCell(event.target.closest("td")));
   }
   scroller.replaceChildren(table);
+  markUsed();
 }
 
 function fillRow({ run, cells, where, local }) {
@@ -591,7 +821,7 @@ function fillRow({ run, cells, where, local }) {
     if (!cell) continue;
     const isLocal = local.includes(Number(step));
     // A box can be selected while the others are still being checked.
-    const marks = ["chosen", "same-time"].filter((mark) => cell.classList.contains(mark));
+    const marks = ["chosen", "now", "same-time"].filter((mark) => cell.classList.contains(mark));
     cell.className = ["cell", name, ...(isLocal ? ["local"] : []), ...marks].join(" ");
     const words = { available: "available", missing: "not available", unknown: "could not check" };
     const text = `${words[name]}${where[step] ? ` at ${where[step]}` : ""}`;
@@ -599,18 +829,28 @@ function fillRow({ run, cells, where, local }) {
     describeCell(cell);
     if (!scroller.querySelector('td[tabindex="0"]')) cell.tabIndex = 0;
   }
+  if (hasGrid && state.stage !== "one" && state.chosen) {
+    // This run can have more files of those that are chosen.
+    const { run: now, step } = shownNow();
+    const cell = state.rows.get(now)?.elements.get(step);
+    if (cell) markCells(cell);
+    tellUsed();
+    guide.movie?.update();
+  }
 }
 
-/** The time when a forecast is valid. */
 /** Highlight the selected box, and outline the ones with the same valid time. */
 function markCells(chosen) {
   const { run, step } = chosen.dataset;
   const valid = validTime(run, Number(step)).getTime();
+  const isOne = !hasGrid || state.stage === "one";
+  const all = new Set(isOne ? [] : framesOf().map((item) => `${item.run}|${item.step}`));
   for (const [name, { elements }] of state.rows) {
     const same = (valid - validTime(name, 0).getTime()) / 36e5;
     for (const [hours, cell] of elements) {
-      cell.classList.toggle("chosen", cell === chosen);
-      cell.classList.toggle("same-time", hours === same && cell !== chosen);
+      cell.classList.toggle("chosen", cell === chosen || all.has(`${name}|${hours}`));
+      cell.classList.toggle("now", !isOne && cell === chosen);
+      cell.classList.toggle("same-time", isOne && hours === same && cell !== chosen);
     }
   }
   fillLegend();
@@ -743,8 +983,30 @@ function sameField(list, field) {
 
 function pick(cell) {
   if (!cell?.classList.contains("cell")) return;
+  if (!hasGrid) {
+    // The view of the application decides what a click means.
+    if (!cell.classList.contains("missing")) pickRun(cell.dataset.run, Number(cell.dataset.step));
+    return;
+  }
+  const here = { run: cell.dataset.run, step: Number(cell.dataset.step) };
+  const isReady = guide.movie || detail.querySelector(".status.busy");
+  if (state.anchor && sameFile(state.anchor, here) && state.chosen && isReady) {
+    // One file, its run, its valid time, and one file again; without those that have no others.
+    const stages = /** @type {const} */ (["one", "run", "valid"]);
+    let next = stages.indexOf(state.stage);
+    do next = (next + 1) % stages.length;
+    while (next && framesOf(stages[next]).length < 2);
+    state.stage = stages[next];
+    const now = state.rows.get(shownNow().run)?.elements.get(shownNow().step);
+    mark(now ?? cell);
+    tellUsed();
+    guide.movie?.choose(here);
+    return;
+  }
+  Object.assign(state, { anchor: here, stage: "one" });
+  clickHint.hidden = false;
   mark(cell);
-  showDetail(fileOf(cell.dataset.run, Number(cell.dataset.step)), cell);
+  showDetail(fileOf(here.run, here.step), cell);
 }
 
 // --- One file --------------------------------------------------------------
@@ -760,32 +1022,39 @@ function megabytes(size) {
  * @param {any} ready if the preview moved here: its place, and what it has already loaded
  */
 async function showDetail(file, cell, ready = null) {
-  const chosen = (state.chosen = { file });
+  /** What is on the map now; a movie changes it without making this part of the page again. */
+  const chosen = (state.chosen = { file, tell: () => tellTime(), ...(ready ?? {}) });
+  if (!ready) guide.movie = null;
+  tellUsed();
   const current = () => state.chosen === chosen;
   const available = cell.classList.contains("available");
-  const valid = validTime(file.run, file.step);
   const fields = el("div", { className: "fields" });
   const map = ready?.map ?? el("div", { className: "map" });
-  const download = () => vscode.postMessage({ type: "download", file });
-
-  detail.replaceChildren(
-    el(
-      "div",
-      { className: "heading" },
-      el(
-        "h2",
-        {},
-        `${file.model}  ${file.run} UTC  F${pad(file.step)} `,
-        el("span", { className: "dim" }, `valid ${utc(valid)} UTC (${fromNow(valid)})`),
-      ),
-      el("button", { disabled: !available, onclick: download }, "Download Whole File"),
-    ),
-    fields,
-    map,
+  const download = () => vscode.postMessage({ type: "download", file: chosen.file });
+  const title = el("h2");
+  const tellTime = () => {
+    const { run, step } = chosen.at ?? chosen.file;
+    const valid = validTime(run, step);
+    title.replaceChildren(
+      `${chosen.file.model}  ${run} UTC  F${pad(step)} `,
+      el("span", { className: "dim" }, `valid ${utc(valid)} UTC (${fromNow(valid)})${chosen.at ? ", no data" : ""}`),
+    );
+  };
+  tellTime();
+  const heading = el(
+    "div",
+    { className: "heading" },
+    title,
+    el("button", { disabled: !available, onclick: download }, "Download Whole File"),
   );
+  if (ready && map.parentElement === detail) {
+    // The map stays on the page, so that its buttons keep the keyboard and the pointer.
+    detail.children[0].replaceWith(heading);
+    detail.children[1].replaceWith(fields);
+  } else detail.replaceChildren(heading, fields, map);
   if (drawer.isConnected && !drawer.hidden) fillDrawer();
   if (ready) {
-    showFields(fields, map, ready, file, current, ready.field);
+    showFields(fields, map, ready, chosen, current, ready.field);
     return;
   }
   if (!available) {
@@ -803,7 +1072,8 @@ async function showDetail(file, cell, ready = null) {
   try {
     const { fields: list, winds, specials } = await ask("inventory", file);
     if (!current()) return;
-    showFields(fields, map, { list, winds, specials }, file, current);
+    Object.assign(chosen, { list, winds, specials });
+    showFields(fields, map, { list, winds, specials }, chosen, current);
     detail.scrollIntoView({ block: "nearest" });
   } catch (error) {
     if (current()) fields.replaceChildren(el("p", { className: "error" }, error.message));
@@ -957,6 +1227,20 @@ const previews = new WeakMap();
 
 /** What the buttons on the map need to go to another file of the grid. */
 const guide = {
+  /** The preview that is shown, if it can go to other files. */
+  /** @type {null | { choose: (anchor: { run: string, step: number }) => void, update: () => void }} */ movie: null,
+  frames: () => framesOf(),
+  stage: () => state.stage,
+  isMissing,
+  /** Tell that the map shows a time without data. The rest stays with the file before it. */
+  showBlank({ run, step }) {
+    const cell = state.rows.get(run)?.elements.get(step);
+    if (!cell || !state.chosen) return;
+    state.chosen.at = { run, step };
+    state.chosen.tell();
+    mark(cell);
+    tellUsed();
+  },
   neighbor,
   sameField,
   async load({ run, step }) {
@@ -964,10 +1248,24 @@ const guide = {
     const { fields, winds, specials } = await ask("inventory", file);
     return { file, list: fields, winds, specials };
   },
-  /** Show the new file around the map, which stays where it is on the screen. */
-  show(next, map) {
+  /**
+   * Show the new file around the map, which stays where it is on the screen. A movie is
+   * quick: it leaves the list of variables as it is.
+   */
+  show(next, map, quick = false) {
     const cell = state.rows.get(next.file.run)?.elements.get(next.file.step);
-    if (!cell) return;
+    if (!cell || !state.chosen) return;
+    const here = { run: next.file.run, step: next.file.step };
+    // The arrows can leave the files that are chosen; then it is the run or time of this one.
+    if (!framesOf().some((item) => sameFile(item, here))) state.anchor = here;
+    // Nor is the list made again while somebody types in it.
+    if (quick || detail.children[1]?.contains(document.activeElement)) {
+      Object.assign(state.chosen, { file: next.file, at: null, list: next.list, winds: next.winds, specials: next.specials });
+      state.chosen.tell();
+      mark(cell);
+      tellUsed();
+      return;
+    }
     const before = map.getBoundingClientRect().top;
     mark(cell);
     showDetail(next.file, cell, { ...next, map });
@@ -1047,9 +1345,9 @@ function chooseSpecial(specials, ready, draw, post) {
   };
   describe();
   const box = el(
-    "details",
-    { className: "specials", open: Boolean(ready) || state.specialsOpen, ontoggle: () => (state.specialsOpen = box.open) },
-    el("summary", {}, "Specialized plots ", el("span", { className: "dim" }, "fire weather, winter, aviation, severe storms, wind and solar power")),
+    "section",
+    { className: "specials" },
+    el("h3", {}, "Specialized plots"),
     el("div", { className: "special" }, picker, limits),
     about,
     el(
@@ -1075,7 +1373,13 @@ function search(fields, text, textOf) {
   return [...found.filter(exact), ...found.filter((field) => !exact(field))];
 }
 
-function showFields(place, map, { list, winds, specials }, file, current, ready = null) {
+function showFields(place, map, { list, specials }, chosenFile, current, ready = null) {
+  /** The same field in the file that is on the map now, which a movie may have changed. */
+  const now = (field) => {
+    const other = field.special ? chosenFile.specials : chosenFile.list;
+    const same = other.includes(field) ? field : sameField(other, field);
+    return same && (field.special ? { ...same, limits: field.limits } : same);
+  };
   // The time of the file is no news, except where a file has several.
   const names = list.map((field) => {
     const name = fieldName(field);
@@ -1088,7 +1392,7 @@ function showFields(place, map, { list, winds, specials }, file, current, ready 
   );
   // Those without a name are for experts.
   list = [...list.filter((field) => field.name), ...list.filter((field) => !field.name)];
-  const picker = el("select", { size: 8 });
+  const picker = el("select", { size: 7 });
   picker.setAttribute("aria-label", "Variable");
   const filter = el("input", {
     type: "search",
@@ -1127,21 +1431,32 @@ function showFields(place, map, { list, winds, specials }, file, current, ready 
     keep();
     show(chosen());
   }
-  async function show(field, scroll = true) {
+  async function show(wanted, scroll = true) {
+    const field = now(wanted) ?? wanted;
+    if (chosenFile.at) {
+      // The map had no data, so it goes back to the last file that was read.
+      chosenFile.at = null;
+      chosenFile.tell();
+      const { run, step } = chosenFile.file;
+      const cell = state.rows.get(run)?.elements.get(step);
+      if (cell) mark(cell);
+      tellUsed();
+    }
     state.mapped = field;
     const mine = {};
     previews.set(map, mine);
     // It may move to another file, so only the grid and its own place can end it.
     const open = () => map.isConnected && previews.get(map) === mine;
-    const shown = showPreview(map, file, field, winds, guide, open);
+    const shown = showPreview(map, chosenFile.file, field, chosenFile.winds, guide, open);
     if (scroll) map.scrollIntoView({ block: "nearest" });
     await shown;
     if (scroll && open()) map.scrollIntoView({ block: "nearest" });
   }
 
+  const send = (type, field) => vscode.postMessage({ type, file: chosenFile.file, field: now(field) ?? field });
   const post = (type) => {
     keep();
-    vscode.postMessage({ type, file, field: chosen() });
+    send(type, chosen());
   };
   const preview = el("button", { className: "primary", onclick: draw }, "Show on Map");
   const download = el("button", { onclick: () => post("download") }, "Download Variable");
@@ -1151,26 +1466,28 @@ function showFields(place, map, { list, winds, specials }, file, current, ready 
   picker.addEventListener("keydown", (event) => {
     if (event.key === "Enter") draw();
   });
-  const send = (type, field) => vscode.postMessage({ type, file, field });
   const common = COMMON.map((item) => [item.text, usual(item, list)]).filter(([, field]) => field);
-  const quick = ([text, field]) => {
-    const onclick = () => {
-      // Also in the list, so that the buttons below it are for the same one.
-      state.filter = filter.value = "";
-      state.field = { variable: field.variable, level: field.level };
-      fill();
-      picker.selectedIndex = shown.indexOf(field);
-      remember();
-      show(field);
-    };
-    return el("button", { onclick, title: `Show on the map: ${fieldName(field)}` }, text);
+  const showCommon = (field, scroll = true) => {
+    // Also in the list, so that the buttons below it are for the same one.
+    state.filter = filter.value = "";
+    state.field = { variable: field.variable, level: field.level };
+    fill();
+    picker.selectedIndex = shown.indexOf(field);
+    remember();
+    show(field, scroll);
   };
+  const quick = ([text, field]) =>
+    el("button", { onclick: () => showCommon(field), title: `Show on the map: ${fieldName(field)}` }, text);
   place.replaceChildren(
-    el("h3", {}, "Choose a variable to show on the map"),
-    ...(common.length ? [el("div", { className: "buttons" }, ...common.map(quick))] : []),
-    filter,
-    picker,
-    el("div", { className: "buttons" }, preview, download, copy),
+    ...(common.length ? [el("div", { className: "buttons common" }, ...common.map(quick))] : []),
+    el(
+      "section",
+      {},
+      el("h3", {}, "Variables in the file"),
+      filter,
+      picker,
+      el("div", { className: "buttons" }, preview, download, copy),
+    ),
     ...chooseSpecial(specials, ready?.special ? ready : null, show, send),
   );
   fill();
@@ -1178,6 +1495,13 @@ function showFields(place, map, { list, winds, specials }, file, current, ready 
   if (!ready && state.mapped) {
     const same = sameField(state.mapped.special ? specials : list, state.mapped);
     if (same) show(state.mapped.special ? { ...same, limits: state.mapped.limits } : same, false);
+  } else if (!ready) {
+    // The first box shows the variable of the last time at once, or a common one.
+    const last = list.find((field) => field.variable === state.field?.variable && field.level === state.field.level);
+    // For a storm, the wind tells more than the temperature.
+    const windy = state.view === "storms" && common.find(([text]) => text === "Wind");
+    const first = last ?? (windy || common[0])?.[1];
+    if (first) showCommon(first, false);
   }
 }
 
@@ -1188,7 +1512,14 @@ function command(name, text, primary = false) {
   return el("button", { onclick, className: primary ? "primary" : "" }, text);
 }
 
+/** The banner has nothing to choose while Herbie does not run. */
+function emptyBanner() {
+  form.replaceChildren();
+  usedBar.hidden = true;
+}
+
 function showStarting(text) {
+  emptyBanner();
   app.replaceChildren(
     el(
       "div",
@@ -1200,6 +1531,7 @@ function showStarting(text) {
 }
 
 function showFailed({ reason, message }) {
+  emptyBanner();
   const body = {
     "no-uvx": [
       el("h2", {}, "uv needs to be installed"),
@@ -1270,6 +1602,7 @@ window.addEventListener("message", ({ data }) => {
         if (!model()) state.model = state.models[0].name;
         if (stormDay) setDate(stormDay);
         Object.assign(state.series, plan);
+        if (state.layers) Object.assign(look, state.layers, { overlays: new Set(state.layers.overlays) });
         takeOver(data.start);
         remember();
       }
@@ -1296,7 +1629,7 @@ window.addEventListener("message", ({ data }) => {
       break;
     case "pinned":
       state.pinned = data.names;
-      if (state.models.length) buildForm();
+      modelBox.fill();
       break;
     case "saveDir":
       showFolder(data.path);

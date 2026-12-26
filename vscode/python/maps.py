@@ -986,30 +986,55 @@ def normalize(
 LINES = {
     "coast": (cfeature.COASTLINE, 0.7),
     "borders": (cfeature.BORDERS, 0.5),
-    "states": (cfeature.STATES, 0.3),
+    # Every border is there only once, and not again along the coast.
+    "states": (
+        cfeature.NaturalEarthFeature(
+            "cultural", "admin_1_states_provinces_lines", "10m"
+        ),
+        0.3,
+    ),
 }
 
 
+def detail(crs: Any, box: Box) -> float:
+    """Return how much lines may be simplified on a map, in degrees.
+
+    On a map of the world, every detail would be too much to send and to draw.
+    """
+    return 0.01 if (box[1] - box[0]) * kilometers(crs) > 15_000 else 0
+
+
 @functools.cache
-def shapes(name: str, scale: str) -> list[Any]:
+def shapes(name: str, simpler: float = 0) -> list[Any]:
     """Return lines of Natural Earth, which are downloaded the first time."""
-    for size in dict.fromkeys((scale, "50m")):
+    from shapely import simplify
+
+    # The coarser ones do not fit the finer lines of counties and of land.
+    for size in ("10m", "50m"):
         try:
-            found = LINES[name][0].with_scale(size).geometries()
-            # Only the lines are drawn, and polygons are slow to cut and project.
-            return [s if "Line" in s.geom_type else s.boundary for s in found if s]
+            found = [s for s in LINES[name][0].with_scale(size).geometries() if s]
+            return list(simplify(found, simpler)) if simpler else found
         except OSError as error:
             print(f"No {name} at {size}: {error}", file=sys.stderr)
     return []
 
 
-def shapes_near(name: str, scale: str, crs: Any, box: Box) -> list[Any]:
-    """Return the lines in an area; projecting those of the whole world is slow."""
+def shapes_near(name: str, crs: Any, box: Box, counties: bool = False) -> list[Any]:
+    """Return the lines in an area; projecting those of the whole world is slow.
+
+    With *counties*, those of the United States come from the same source as the
+    lines of the counties, so that they are in the same places.
+    """
     from shapely.geometry import box as rectangle
 
     west, east, south, north = around(crs, box)
     near = []
-    for shape in shapes(name, scale):
+    covered = None
+    found = shapes(name, detail(crs, box))
+    if counties:
+        covered, own = united_states()
+        found = [*found, own[name]]
+    for i, shape in enumerate(found):
         a, b, c, d = shape.bounds[0], shape.bounds[2], shape.bounds[1], shape.bounds[3]
         if d < south or c > north:
             continue
@@ -1017,9 +1042,30 @@ def shapes_near(name: str, scale: str, crs: Any, box: Box) -> list[Any]:
             if b < west or a > east:
                 continue
             shape = shape.intersection(rectangle(west, south, east, north))
+        if covered is not None and i < len(found) - 1 and covered.intersects(shape):
+            shape = shape.difference(covered)
         if not shape.is_empty:
             near.append(shape)
     return near
+
+
+def project(shape: Any, crs: Any, box: Box) -> Any:
+    """Return a shape near an area in its projection."""
+    from shapely import segmentize, transform
+
+    if crs == PLATE:
+        return shape
+    west, east, _, _ = around(crs, box)
+    if west <= east:
+        # Far from the poles and the date line no line is cut, so its points are enough.
+        # That is much faster than the way of Cartopy.
+        def move(points: np.ndarray) -> np.ndarray:
+            return crs.transform_points(PLATE, points[:, 0], points[:, 1])[:, :2]
+
+        moved = transform(segmentize(shape, 0.25), move)
+        if np.isfinite(moved.bounds).all():
+            return moved
+    return crs.project_geometry(shape, PLATE)
 
 
 LAND_COLOR = "#e4e4e4"
@@ -1027,14 +1073,19 @@ LAND_COLOR = "#e4e4e4"
 
 
 @functools.cache
-def _areas(name: str, scale: str) -> list[Any]:
+def _areas(name: str, simpler: float = 0) -> list[Any]:
     """Return the land or the lakes of Natural Earth, as valid polygons."""
-    from shapely import get_parts, make_valid
+    from shapely import get_parts, is_valid, make_valid, simplify
 
-    for size in dict.fromkeys((scale, "50m")):
+    for size in ("10m", "50m"):
         try:
             found = cfeature.NaturalEarthFeature("physical", name, size).geometries()
-            parts = get_parts(make_valid(get_parts(list(found))))
+            parts = get_parts(list(found))
+            if simpler:
+                parts = simplify(parts, simpler)
+            wrong = ~is_valid(parts)
+            parts[wrong] = make_valid(parts[wrong])
+            parts = get_parts(parts)
             return [part for part in parts if part.geom_type == "Polygon"]
         except OSError as error:
             print(f"No {name} at {size}: {error}", file=sys.stderr)
@@ -1042,7 +1093,7 @@ def _areas(name: str, scale: str) -> list[Any]:
 
 
 @functools.lru_cache(8)
-def land(crs: Any, box: Box, scale: str = "50m") -> dict[str, list[Any]]:
+def land(crs: Any, box: Box) -> dict[str, list[Any]]:
     """Return polygons of the land and the lakes in an area, in its projection."""
     from shapely import get_parts, make_valid
     from shapely.geometry import box as rectangle
@@ -1053,15 +1104,14 @@ def land(crs: Any, box: Box, scale: str = "50m") -> dict[str, list[Any]]:
     result: dict[str, list[Any]] = {}
     for name in ("land", "lakes"):
         areas = result[name] = []
-        for shape in _areas(name, scale):
+        for shape in _areas(name, detail(crs, box)):
             if shape.bounds[3] < south or shape.bounds[1] > north:
                 continue
             if near is not None:
                 shape = shape.intersection(near)
             if shape.is_empty:
                 continue
-            if crs != PLATE:
-                shape = crs.project_geometry(shape, PLATE)
+            shape = project(shape, crs, box)
             for part in get_parts(make_valid(shape).intersection(frame)):
                 if part.geom_type == "Polygon":
                     areas.append(part)
@@ -1091,9 +1141,11 @@ def kilometers(crs: Any) -> float:
 
 
 @functools.lru_cache(8)
-def base_lines(crs: Any, box: Box) -> dict[str, list[list[float]]]:
+def base_lines(
+    crs: Any, box: Box, counties: bool = False
+) -> dict[str, list[list[float]]]:
     """Return coastlines and borders as ``[x, y, x, y, …]`` for the page."""
-    from shapely import get_parts
+    from shapely import get_parts, line_merge
     from shapely.geometry import box as rectangle
 
     x0, x1, y0, y1 = box
@@ -1102,10 +1154,12 @@ def base_lines(crs: Any, box: Box) -> dict[str, list[list[float]]]:
     result: dict[str, list[list[float]]] = {}
     for name in LINES:
         lines = result[name] = []
-        for line in shapes_near(name, "50m", crs, box):
-            if crs != PLATE:
-                line = crs.project_geometry(line, PLATE)
-            for part in get_parts(line.intersection(frame)):
+        for line in shapes_near(name, crs, box, counties):
+            line = project(line, crs, box)
+            line = line.intersection(frame)
+            if line.geom_type == "MultiLineString":
+                line = line_merge(line)
+            for part in get_parts(line):
                 if part.geom_type in ("LineString", "LinearRing"):
                     points = np.asarray(part.coords)[:, :2]
                     lines.append(np.round(points, digits).ravel().tolist())
@@ -1113,16 +1167,94 @@ def base_lines(crs: Any, box: Box) -> dict[str, list[list[float]]]:
 
 
 @functools.cache
-def _counties() -> np.ndarray:
-    """Return the borders of US counties, which MetPy downloads the first time."""
-    from metpy.plots import USCOUNTIES
-    from shapely import get_parts, union_all
+def _county_shapes() -> dict[str, list[Any]]:
+    """Return the US counties of each state, which MetPy downloads the first time."""
+    from cartopy.io.shapereader import Reader
+    from metpy.cbook import get_test_data
 
     # About 5 MB, with details smaller than a cell of the finest models. The
     # finest scale is 18 MB and takes half a minute to prepare.
-    shapes = USCOUNTIES.with_scale("5m").geometries()
-    # Together, a border between two counties is there only once.
-    return get_parts(union_all([shape.boundary for shape in shapes]))
+    name = "us_counties_5m"
+    for end in ("cpg", "dbf", "prj", "shx"):
+        get_test_data(f"{name}.{end}", as_file_obj=False)
+    states: dict[str, list[Any]] = {}
+    for county in Reader(get_test_data(f"{name}.shp", as_file_obj=False)).records():
+        states.setdefault(county.attributes["STATEFP"], []).append(county.geometry)
+    return states
+
+
+@functools.cache
+def _county_borders() -> dict[str, np.ndarray]:
+    """Return the lines of US counties: all of them, those of states, and the edge.
+
+    Neighbors have exactly the same points, so counting the pieces between two points is
+    enough, and much faster than joining the areas.
+    """
+    from shapely import get_coordinates, get_parts, get_rings, line_merge, linestrings
+    from shapely.geometry import MultiLineString
+
+    pieces, owners = [], []
+    for number, counties in enumerate(_county_shapes().values()):
+        rings = get_rings(get_parts(counties))
+        points, ring = get_coordinates(rings, return_index=True)
+        same = ring[1:] == ring[:-1]
+        ends = np.stack([points[:-1][same], points[1:][same]], axis=1)
+        pieces.append(ends)
+        owners.append(np.full(len(ends), number))
+    ends, owner = np.concatenate(pieces), np.concatenate(owners)
+    # The same piece has the opposite direction in the other county.
+    turned = (ends[:, 0, 0] > ends[:, 1, 0]) | (
+        (ends[:, 0, 0] == ends[:, 1, 0]) & (ends[:, 0, 1] > ends[:, 1, 1])
+    )
+    ends[turned] = ends[turned][:, ::-1]
+    unique, which, count = np.unique(
+        ends.reshape(-1, 4), axis=0, return_inverse=True, return_counts=True
+    )
+    which = which.ravel()
+    lowest, highest = np.full(len(unique), len(owner)), np.zeros(len(unique), int)
+    np.minimum.at(lowest, which, owner)
+    np.maximum.at(highest, which, owner)
+
+    def lines(chosen: np.ndarray) -> np.ndarray:
+        if not chosen.any():
+            return np.array([], dtype=object)
+        parts = linestrings(unique[chosen].reshape(-1, 2, 2))
+        return get_parts(line_merge(MultiLineString(list(parts))))
+
+    return {
+        "counties": lines(count > 0),
+        "states": lines(lowest != highest),
+        "edge": lines(count == 1),
+    }
+
+
+@functools.cache
+def united_states() -> tuple[Any, dict[str, Any]]:
+    """Return the area of the United States, and its lines made from the counties.
+
+    The area is a little larger, to cover the lines of Natural Earth, which are up to
+    about 2 km away from these.
+    """
+    from shapely import coverage_union_all, line_merge, prepare, simplify, union_all
+    from shapely.geometry import MultiLineString
+
+    found = _county_borders()
+    edge = MultiLineString(list(found["edge"]))
+    counties = [shape for state in _county_shapes().values() for shape in state]
+    area = simplify(coverage_union_all(counties), 0.003).buffer(0.02, quad_segs=2)
+    prepare(area)
+    # The edge is a coast where no other country is near.
+    borders = [line for line in shapes("borders") if area.intersects(line)]
+    near = union_all(borders).intersection(area).buffer(0.03, quad_segs=2)
+    lines = {
+        "coast": edge.difference(near),
+        "borders": edge.intersection(near),
+        "states": MultiLineString(list(found["states"])),
+    }
+    return area, {
+        name: line_merge(line) if line.geom_type == "MultiLineString" else line
+        for name, line in lines.items()
+    }
 
 
 def counties_near(crs: Any, box: Box) -> list[Any]:
@@ -1131,7 +1263,7 @@ def counties_near(crs: Any, box: Box) -> list[Any]:
 
     west, east, south, north = around(crs, box)
     try:
-        lines = _counties()
+        lines = _county_borders()["counties"]
     except (OSError, ValueError) as error:
         raise ValueError(f"The county lines could not be downloaded: {error}") from None
     a, b, c, d = bounds(lines).T
@@ -1151,9 +1283,7 @@ def county_lines(crs: Any, box: Box) -> list[list[float]]:
     near = counties_near(crs, box)
     if not near:
         return []
-    lines = line_merge(MultiLineString(near))
-    if crs != PLATE:
-        lines = crs.project_geometry(lines, PLATE)
+    lines = project(line_merge(MultiLineString(near)), crs, box)
     digits = 3 if _degrees(crs) else -1
     return [
         np.round(np.asarray(part.coords)[:, :2], digits).ravel().tolist()
@@ -1426,6 +1556,8 @@ def interactive(one: Layer, look: Style) -> dict[str, Any]:
     return {
         "key": one.key,
         "box": one.box,
+        # Cells without values can be outside of the model.
+        "regridded": one.regridded,
         "rows": values.shape[0],
         "columns": values.shape[1],
         "low": low,
@@ -1573,6 +1705,75 @@ def _draw_barbs(ax: Any, wind: Barbs, one: Layer, box: Box, width: float) -> Non
     )
 
 
+@dataclass(frozen=True)
+class Cities:
+    """Names of cities to write on a figure."""
+
+    places: Any
+    """The table of `cities.on_map`."""
+    density: int = 3
+    """From 1, for few names, to 5."""
+    opacity: float = 0.9
+
+
+CITY_SPACE = (26, 14, 7, 3, 1)
+"""Points around the name of a city, for each density."""
+
+
+def _draw_cities(ax: Any, cities: Cities, one: Layer, box: Box, width: float) -> int:
+    """Write the names of cities, the largest first, and return how many there are."""
+    from cities import least
+
+    density = min(max(cities.density, 1), 5)
+    across = (box[1] - box[0]) * kilometers(one.crs)
+    space = CITY_SPACE[density - 1]
+    dots = width * 72 / (box[1] - box[0])  # Points for each unit of the projection.
+    high = (box[3] - box[2]) * dots
+    taken: list[tuple[float, float, float, float]] = []
+    spots: list[tuple[float, float]] = []
+    for name, x, y, people in cities.places.iter_rows():
+        if people < least(across, density) or len(taken) > 400:
+            break
+        left, down = (x - box[0]) * dots, (y - box[2]) * dots
+        long = 7 + 4.4 * len(name)
+        if left < 3 or left + long > width * 72 or not 5 < down < high - 5:
+            continue
+        place = (left - 3, left + long, down - 5, down + 5)
+        if any(
+            place[0] < b + space
+            and place[1] > a - space
+            and place[2] < d + space
+            and place[3] > c - space
+            for a, b, c, d in taken
+        ):
+            continue
+        taken.append(place)
+        spots.append((x, y))
+        ax.annotate(
+            name,
+            (x, y),
+            (4, 0),
+            textcoords="offset points",
+            va="center_baseline",
+            fontsize=7.5,
+            color="black",
+            alpha=min(max(cities.opacity, 0.05), 1),
+            path_effects=[withStroke(linewidth=1.8, foreground="white")],
+            zorder=5,
+        )
+    if spots:
+        ax.scatter(
+            *zip(*spots, strict=True),
+            s=7,
+            c="black",
+            edgecolors="white",
+            linewidths=0.6,
+            alpha=min(max(cities.opacity, 0.05), 1),
+            zorder=5,
+        )
+    return len(taken)
+
+
 def _color_bar(
     ax: Any, image: Any, part: Layer, look: Style, size: tuple[float, float]
 ) -> float:
@@ -1673,6 +1874,7 @@ def figure(
     wind: Barbs | None = None,
     track: Track | None = None,
     counties: bool = False,
+    cities: Cities | None = None,
     cmap: str | None = None,
     vmin: float | None = None,
     vmax: float | None = None,
@@ -1729,7 +1931,7 @@ def figure(
         if wide and name == "states":
             continue  # They would hide the colors.
         ax.add_geometries(
-            shapes_near(name, "10m" if small else "50m", one.crs, box),
+            shapes_near(name, one.crs, box, counties and not wide),
             crs=PLATE,
             edgecolor="#1a1a1a",
             facecolor="none",
@@ -1747,7 +1949,7 @@ def figure(
         )
 
     if look.shows_land:
-        areas = land(one.crs, box, "10m" if small else "50m")
+        areas = land(one.crs, box)
         for name, color in (("land", LAND_COLOR), ("lakes", "white")):
             ax.add_geometries(
                 areas[name],
@@ -1787,28 +1989,38 @@ def figure(
     beside = extent.width * 72 / fig.dpi + badge.width() + 12 < width * 72
     up = 7 if beside else 12 + extent.height * 72 / fig.dpi
     badge.add(fig, (1, 1), ax.transAxes, up)
+    if names:
+        notes.clear()  # The numbers on the lines have to do; the legend needs the space.
     if wind:
         _draw_barbs(ax, wind, one, box, width)
         notes.append(f"Wind barbs: {wind.level}, full barb 10 kt")
+    if cities and _draw_cities(ax, cities, one, box, width):
+        notes.append("City names: GeoNames (CC BY 4.0)")
     if track and _draw_track(ax, track, one, box):
         where = "; the circle is its place at the valid time" if track.now else ""
         notes.append(f"Best track: IBTrACS{where}")
     if names:
         _legend(ax, values, norm, color_map(colors), names, (width, height))
         used = 0.0
+        below = -20  # Under the words that no category is on the map.
+        if legend := ax.get_legend():
+            edge = legend.get_window_extent().y0 - ax.get_window_extent().y0
+            below = edge * 72 / fig.dpi - 4
     else:
+        below = -44
         used = _color_bar(ax, image, part, look, (width, height))
-    # Next to the color bar, or below it if there is not enough space.
+    # Next to the color bar, or below it if there is not enough space. The top right
+    # corner is only for the sign.
     beside = bool(used) and width - used > 3
     for i, note in enumerate(notes):
         ax.annotate(
             note,
-            (1 if beside or names else 0, 1 if names else 0),
-            (0, (4 if names else -6 if beside else -44) + (10 if names else -10) * i),
+            (1 if beside else 0, 0),
+            (0, (-6 if beside else below) - 10 * i),
             xycoords="axes fraction",
             textcoords="offset points",
-            ha="right" if beside or names else "left",
-            va="bottom" if names else "top",
+            ha="right" if beside else "left",
+            va="top",
             fontsize=7.5,
         )
 

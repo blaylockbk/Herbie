@@ -8,11 +8,12 @@ First version.
   Hurricanes & Typhoons and Bulk Download. They share the model, the date and the points.
 - Grid of the available runs and lead times for each model and provider
 - Calendar to go to any date of the archive
-- The selected box in orange, and an outline around those with the same valid time
+- The files that are used in orange, and an outline around those with the same valid time
 - Downloads of files and single variables
 - Bulk download of a range of dates, with the Python code or the command for it
 - Figures and an interactive map, with color maps from Herbie Paint, Crameri, cmocean and cmweather
-- US county lines on the maps
+- US county lines on the maps, with coasts and borders that fit them
+- Checkerboard around the interactive map where the model has no data
 - Choice of units, such as °C or °F
 - Wind speed and direction from U and V
 - Specialized plots, such as red flag conditions, freezing temperature and flight categories
@@ -27,10 +28,24 @@ First version.
 - Contours of sea level pressure and 500 mb height
 - Labels of highs and lows
 - Gray land below precipitation, reflectivity and other fields with empty areas
-- Buttons for common variables, which show them on the map with one click
+- A map right after the first click in the grid, and buttons for common variables
+- Movies of a whole run, or of every run with the same valid time: click a box of the grid a second
+  or a third time. Times without a file say so on the map
+- A box for each file of a movie, to go through them with the pointer or the arrow keys
+- Names of cities on the maps, with more of them as you zoom in, and a choice of density and opacity
+- Search for a city by name to add it as a point or save it
+- One **Layers** menu for everything on top of a map, and one for **Colors & Units**, the same in
+  every app
 - Buttons on the map to step through lead times and runs, also with the same valid time
 - Wind barbs with adjustable density and opacity
+- A tab for each point or fire in time series, and wind barbs above the lines of wind speed
+- Pressure, heights, county lines and wind barbs also on the maps beside time series
+- Movie of the map beside time series, with a choice of speed and a loop
+- Button on maps to bring the first view back
 - Panel with a description of the model, links, and the addresses of a file
 - Links to Herbie on GitHub, at the top of each app and in the menu of the side bar
-- Side bar with a search box, and pins for apps and models
+- Side bar with the apps, which can be pinned
+- Banner at the top of every app with the model and its options. The menu of models has a search
+  box and pins
+- **Files** in the banner says which files an app uses, and unfolds the grid with them in orange
 - Warning with a link to the installation page if uv is missing

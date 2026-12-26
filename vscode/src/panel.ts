@@ -17,6 +17,7 @@ type Message =
   | { type: "command"; name: string }
   | { type: "remember"; shared: Shared; own: object }
   | ({ type: "openApp"; app: string } & Start)
+  | { type: "pin"; name: string; pinned: boolean }
   | { type: "savePlace" | "forgetPlace"; place: Point }
   | { type: "units"; units: Record<string, string> }
   | { type: "saveFigure"; params: object; name: string; method?: string }
@@ -32,9 +33,9 @@ interface BulkResult {
 /** What the page may ask of Herbie. */
 const METHODS = new Set([
   ...["grid", "describe", "check", "inventory"],
-  ...["figure", "values", "base", "counties", "land", "contours", "barbs", "colorMaps"],
+  ...["figure", "values", "base", "counties", "cities", "land", "contours", "barbs", "windLevel", "colorMaps"],
   ...["bulkPlan", "bulkFields"],
-  ...["begin", "plan", "series", "moment", "sounding", "fires", "stop"],
+  ...["begin", "plan", "series", "moment", "sounding", "fires", "stop", "findPlaces"],
   ...["stormYears", "storms", "storm", "track"],
 ]);
 /** What draws a figure that can be saved. */
@@ -103,7 +104,7 @@ export class Panel {
     this.panel.iconPath = vscode.Uri.joinPath(media, "icon.png");
     this.panel.webview.html = page(this.panel.webview, media, {
       style: "style.css",
-      scripts: ["el.js", "calendar.js", "map.js", "preview.js", "points.js", "bulk.js", "storms.js", "main.js"],
+      scripts: ["el.js", "calendar.js", "models.js", "cities.js", "map.js", "preview.js", "points.js", "bulk.js", "storms.js", "main.js"],
       body: (uri) => `<header>
   <img class="logo on-dark" src="${uri("logo", "herbie-dark-mode.svg")}" alt="Herbie">
   <img class="logo on-light" src="${uri("logo", "herbie-light-mode.svg")}" alt="Herbie">
@@ -244,6 +245,8 @@ export class Panel {
         }
         return;
       }
+      case "pin":
+        return this.pins.set(message.name, message.pinned);
       case "savePlace": {
         const { place } = message;
         const isNamed = place.name && !/^Point \d+$/.test(place.name);

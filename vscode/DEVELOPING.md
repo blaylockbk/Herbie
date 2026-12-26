@@ -7,13 +7,16 @@ The rules for building, testing, versions and the README are in [AGENTS.md](AGEN
 | `src/`             | The extension: side bar, page, downloads                                 |
 | `src/apps.ts`      | The list of apps, and what they share                                    |
 | `src/places.ts`    | The places that the user has saved                                       |
-| `media/sidebar.js` | The lists of apps and models with their search box                       |
-| `media/main.js`    | The page of every app, and the grid                                      |
+| `media/sidebar.js` | The list of apps                                                         |
+| `media/main.js`    | The page of every app, its banner, and the grid                          |
+| `media/models.js`  | The menu of models in the banner, with its search box and pins           |
+| `media/cities.js`  | The search box for places                                                |
 | `media/preview.js` | The preview of a variable: controls, figure, contours                    |
 | `media/map.js`     | The interactive map                                                      |
 | `media/storms.js`  | The storms, their days and their tracks                                  |
 | `python/server.py` | Answers questions about Herbie; started once with `uvx` and kept running |
 | `python/storms.py` | Best tracks of hurricanes; downloads one year of a large CSV file        |
+| `python/cities.py` | Names of cities from GeoNames, for the search box and the maps           |
 | `python/maps.py`   | Projections, wind, colors, contours and figures                          |
 | `python/points.py` | Values at points straight from GRIB messages, time series and skew-T       |
 | `python/badge.py`  | The sign "Made by Herbie" on figures                                     |
@@ -27,7 +30,7 @@ Without Node.js installed, put `uvx --from nodejs-wheel` before each `npm` comma
 
 ```bash
 npm install
-npm run package:local   # herbie-data-<version>-local.vsix, for this computer only
+npm run package:local   # herbie-data-<version>.vsix, for this computer only
 HERBIE_VERSION=2026.12.0 npm run package   # herbie-data-<version>.vsix, which uses PyPI
 npm test                # opens a separate VS Code window and uses real data
 uvx --from "..[v2]" --refresh-package herbie-data --with pytest --with matplotlib \
@@ -50,14 +53,17 @@ To install the result, run **Extensions: Install from VSIX…** in VS Code.
 
 ## Publishing
 
-The extension is published by GitHub Actions together with a release of Herbie:
+GitHub Actions publishes the extension together with a release of Herbie, on the
+[VS Code Marketplace](https://marketplace.visualstudio.com/vscode) and on
+[Open VSX](https://open-vsx.org), which Cursor, VSCodium and other editors use:
 
 1. A tag such as `2026.12.0` starts `release_to_pypi.yml` and `publish_vscode.yml`.
-2. `publish_vscode.yml` asks the Marketplace for its versions. If it has the one in
-   `package.json`, the workflow ends there, and nothing is published.
+2. `publish_vscode.yml` asks both sites whether they have the version in `package.json`. If
+   both do, the workflow ends there, and nothing is published.
 3. It waits up to an hour until PyPI has that Herbie, and tests the extension with it in VS
    Code.
-4. It makes the VSIX, keeps it with the run on GitHub, and publishes it.
+4. It makes the VSIX, keeps it with the run on GitHub, and publishes it on each site that does
+   not have the version yet. These are two jobs: if one fails, the other still publishes.
 
 The extension uses the newest Herbie of PyPI that is not older than that tag. So people get
 later releases of Herbie without a new extension, and **a release of Herbie can break
@@ -65,7 +71,7 @@ extensions that people already have**. `python/server.py` uses private modules o
 so look at the result of `tests-vscode.yml` before every release. It runs for each change of
 `herbie.v2` or the extension.
 
-### Set it up once
+### Set up the VS Code Marketplace
 
 1. **Marketplace:** sign in at <https://marketplace.visualstudio.com/manage/publishers/brian-blaylock>,
    open **Trusted Publishing** and then **Create**:
@@ -85,6 +91,24 @@ so look at the result of `tests-vscode.yml` before every release. It runs for ea
 There is no password or token to store. Personal access tokens for all organizations, which
 older guides use, end on January 27, 2027.
 
+### Set up Open VSX
+
+1. **Account:** make one at <https://accounts.eclipse.org/user/register>, with your GitHub user
+   name in it. Sign in at <https://open-vsx.org> with GitHub, open **Settings → Profile**,
+   click **Log in with Eclipse**, and read and accept the Publisher Agreement.
+2. **Token:** make one under **Settings → Access Tokens**. Only the first version needs it.
+3. **Namespace:** it has to be the `publisher` in `package.json`. Make it with the token:
+
+   ```bash
+   npx ovsx create-namespace brian-blaylock -p <token>
+   ```
+
+4. **GitHub:** under Settings → Environments, make `open-vsx`, with the same reviewer and rules
+   as `vscode-marketplace`. Add the token to it as the secret `OVSX_PAT`.
+5. **Ownership:** claim the namespace with
+   [an issue](https://github.com/EclipseFdn/open-vsx.org/issues/new/choose). Until then, Open
+   VSX shows the extension as unverified, and Trusted Publishing is not possible.
+
 ### The first time
 
 The documentation of the Marketplace does not say whether Trusted Publishing can make an
@@ -92,14 +116,25 @@ extension that does not exist yet. If the job **Publish on the Marketplace** fai
 download the VSIX from the page of that run and upload it on the page above, with **New
 extension** → **Visual Studio Code**. Later versions then go by themselves.
 
+Open VSX accepts [Trusted Publishing](https://github.com/eclipse-openvsx/openvsx/wiki/Trusted-Publishing)
+only for an extension that it already has, so the first version uses the token. When it is
+published and you own the namespace:
+
+1. On Open VSX, open **Settings → Trusted Publishers** and add GitHub Actions with the owner
+   `blaylockbk`, the repository `Herbie`, the workflow `publish_vscode.yml` and the environment
+   `open-vsx`.
+2. Delete the secret `OVSX_PAT` on GitHub, and the token on Open VSX. The workflow uses Trusted
+   Publishing when there is no secret.
+
 ### If something fails
 
 - **Try without publishing:** Actions → Publish VS Code extension → Run workflow, with a
   Herbie version of PyPI, and leave *Publish* off. It tests and makes the VSIX.
-- **Publish again** after a failure: the same, with *Publish* on.
+- **Publish again** after a failure: the same, with *Publish* on. It only publishes where the
+  version is missing.
 - A version that is published can never be replaced. Fix it, raise the version, and run the
   workflow from `main`.
-- New versions can take some minutes to show up, because the Marketplace checks them.
+- New versions can take some minutes to show up, because the sites check them.
 
 ## Why points are slow: a case for Zarr
 

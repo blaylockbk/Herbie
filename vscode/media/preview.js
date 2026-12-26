@@ -1,5 +1,5 @@
 // @ts-check
-/* global HerbieMap, WIDE, bytes, ask, el, group, labeled, vscode, state, pad, addPoint, openApp */
+/* global HerbieMap, WIDE, bytes, ask, el, labeled, vscode, keepLayers, moviePlayer, utc, state, pad, addPoint, openApp */
 /* global isStorms, trackLegend, placeTrack, trackBox, stormAt, describeStorm, validTime */
 // The preview of one field: a finished figure, or an interactive map.
 "use strict";
@@ -10,26 +10,34 @@ const OVERLAYS = {
   centers: "Highs and lows",
 };
 
-/** What the user chose. It stays for the next field and the next file. */
-const look = {
-  tab: "map",
-  overlays: new Set(),
+/** How much memory the maps of a movie may take: about 100 of the HRRR, or 190 of the GFS. */
+const MOST_BYTES = 400e6;
+
+/** What the layers of a map are at first. */
+const LAYERS = {
+  /** @type {any} */ overlays: [],
   /** Whether to show the borders of US counties. */
   counties: false,
-  /** Whether to show the best track, in Hurricanes & Typhoons. */
-  track: true,
+  cities: false,
+  cityDensity: 3,
+  cityOpacity: 90,
   /** Level of the wind barbs, or empty. */
   barbs: "",
   density: 3,
   opacity: 80,
+};
+
+/** What the user chose. It stays for the next field and the next file. */
+const look = {
+  tab: "map",
+  ...LAYERS,
+  overlays: new Set(),
+  /** Whether to show the best track, in Hurricanes & Typhoons. */
+  track: true,
   /** @type {null | { key: string, box: number[] }} */ area: null,
-  cmap: "",
-  reverse: false,
-  vmin: "",
-  vmax: "",
+  ...{ cmap: "", reverse: false, vmin: "", vmax: "" },
   /** The unit for each kind of quantity, such as "°F" for "temperature". */
   units: /** @type {Record<string, string>} */ ({}),
-  colorsOpen: false,
   /** Whether to show the change since the run before instead of the forecast. */
   change: false,
   /** Colors belong to a variable, so another one starts with its own. */
@@ -87,6 +95,225 @@ function inUnits(original) {
     vmax: convert(original.vmax),
     hideBelow: original.least[unit] ?? convert(original.hideBelow),
   };
+}
+
+/** Drop-down menus whose content is open now. */
+const openMenus = new Set();
+document.addEventListener("pointerdown", (event) => {
+  for (const menu of openMenus) if (!menu.box.contains(/** @type {Node} */ (event.target))) menu.close();
+});
+
+/** A button that opens a box with controls below it. */
+function dropDown(text, title, ...content) {
+  const label = el("span", {}, text);
+  const count = el("span", { className: "count", hidden: true });
+  const panel = el("div", { className: "drop-panel", role: "group", ariaLabel: text, hidden: true }, ...content);
+  const button = el("button", { title, onclick: () => (panel.hidden ? open() : close()) }, label, count, " ▾");
+  const box = el("div", { className: "drop" }, button, panel);
+  const menu = { box, close };
+  function open() {
+    panel.hidden = false;
+    button.setAttribute("aria-expanded", "true");
+    openMenus.add(menu);
+    // Near the right edge of the page, it opens to the left.
+    panel.classList.remove("to-left");
+    panel.classList.toggle("to-left", panel.getBoundingClientRect().right > document.documentElement.clientWidth - 8);
+  }
+  function close() {
+    panel.hidden = true;
+    button.setAttribute("aria-expanded", "false");
+    openMenus.delete(menu);
+  }
+  close();
+  box.addEventListener("keydown", (event) => {
+    if (event.key !== "Escape" || panel.hidden) return;
+    event.stopPropagation();
+    close();
+    button.focus();
+  });
+  box.addEventListener("focusout", (event) => {
+    const next = /** @type {Node | null} */ (event.relatedTarget);
+    if (next && !box.contains(next)) close();
+  });
+  /** Tell how many things in the box are on. */
+  const tell = (number) => {
+    count.textContent = String(number);
+    count.hidden = !number;
+    button.ariaLabel = number ? `${text}, ${number} on` : text;
+  };
+  return { element: box, tell };
+}
+
+/**
+ * The menu with everything that can be on top of a map, which is the same in all apps.
+ * `fillBarbs` takes the levels of a file, and the one of the variable on the map, if it has one.
+ * @param {any} choice as LAYERS, with a set of overlays
+ * @param {{ changed: (kind: string) => void, styled: () => void, released: () => void }} on
+ *   something was turned on or off, a slider moves, and a slider was released
+ * @param {any} track whether there is a best track of a storm to show
+ */
+function layerMenu(choice, { changed, styled, released }, track = false) {
+  /** @type {string[][]} */ let known = [];
+  const check = (text, title, checked, turn, kind) => {
+    const input = el("input", {
+      ...{ type: "checkbox", checked },
+      onchange: () => {
+        turn(input.checked);
+        update();
+        changed(kind);
+      },
+    });
+    return el("label", { className: "check", title }, input, text);
+  };
+  const toggle = (name, text, title) => check(text, title, choice[name], (on) => (choice[name] = on), name);
+  const slider = (name, text, min, max, step) => {
+    const input = el("input", {
+      ...{ type: "range", min, max, step, value: choice[name] },
+      oninput: () => {
+        choice[name] = Number(input.value);
+        styled();
+      },
+      onchange: released,
+    });
+    return el("label", { className: "slide" }, el("span", {}, text), input);
+  };
+  const cityStyle = el("div", { className: "sliders" }, slider("cityDensity", "Density", 1, 5, 1), slider("cityOpacity", "Opacity", 10, 100, 10));
+  const barbStyle = el("div", { className: "sliders" }, slider("density", "Density", 1, 5, 1), slider("opacity", "Opacity", 10, 100, 10));
+  const levels = el("select", {
+    onchange: () => {
+      choice.barbs = levels.value;
+      update();
+      changed("barbs");
+    },
+  });
+  const barbs = el("div", {}, el("label", { className: "level" }, el("span", {}, "Wind barbs"), levels), barbStyle);
+  const menu = dropDown(
+    "Layers",
+    "Choose what is on top of the map",
+    toggle("cities", "City names", "Downloaded once, about 14 MB"),
+    cityStyle,
+    toggle("counties", "US county lines", "Downloaded once, about 5 MB"),
+    ...Object.entries(OVERLAYS).map(([kind, text]) =>
+      check(text, "", choice.overlays.has(kind), (on) => (on ? choice.overlays.add(kind) : choice.overlays.delete(kind)), kind),
+    ),
+    barbs,
+    // The last, so that the others are at the same place in every app.
+    ...(track ? [toggle("track", "Best track of the storm", "")] : []),
+  );
+  function update() {
+    cityStyle.hidden = !choice.cities;
+    barbStyle.hidden = !levels.value;
+    const on = [track && choice.track, choice.cities, choice.counties, levels.value].filter(Boolean).length;
+    menu.tell(on + choice.overlays.size);
+  }
+  function fillBarbs(winds, height) {
+    const same = height ? `Height of the map (${height})` : "Height of the map (it shows no wind)";
+    const items = winds.length ? [["same", same], ...winds.map(({ level }) => [level, level])] : [];
+    // A new list would close the one that the user has just opened.
+    if (JSON.stringify(items) !== JSON.stringify(known) || !levels.length) {
+      known = items;
+      levels.replaceChildren(...[["", "None"], ...items].map(([value, text]) => el("option", { value }, text)));
+    }
+    levels.value = items.some(([value]) => value === choice.barbs) ? choice.barbs : "";
+    barbs.hidden = !items.length;
+    update();
+  }
+  fillBarbs([], "");
+  return { element: menu.element, fillBarbs };
+}
+
+const numberOf = (text) => (text.trim() === "" ? null : Number(text));
+
+/** The choices of `colorMenu` before the user changes any. */
+const COLORS = { cmap: "", reverse: false, vmin: "", vmax: "" };
+
+/**
+ * The menu with the units, the color map and its range, which is the same in all apps.
+ * @param {any} choice as COLORS; the units are the same for all maps and plots
+ * @param {{ restyled: () => void, unitChanged: () => void }} on
+ */
+function colorMenu(choice, { restyled, unitChanged }) {
+  /** @type {any} */ let shown = null;
+  const colors = el("select", { onchange: () => ((choice.cmap = colors.value), restyled()) });
+  const reverse = el("input", {
+    type: "checkbox",
+    checked: choice.reverse,
+    onchange: () => ((choice.reverse = reverse.checked), restyled()),
+  });
+  const units = el("select", { onchange: () => changeUnits(units.value) });
+  const unitsLabel = labeled("Units", units);
+  unitsLabel.hidden = true;
+  /** @type {Record<string, HTMLInputElement>} */ const limits = {};
+  const limit = (name, text) => {
+    const input = (limits[name] = el("input", {
+      type: "number",
+      step: "any",
+      value: choice[name],
+      placeholder: "auto",
+      onchange: () => ((choice[name] = input.value), restyled()),
+    }));
+    return labeled(text, input);
+  };
+  // Most variables have good colors already, so these are out of the way.
+  const menu = dropDown(
+    "Colors & Units",
+    "Choose the units, the color map and its range",
+    unitsLabel,
+    labeled("Color map", colors),
+    el("div", { className: "range" }, limit("vmin", "Lowest value"), limit("vmax", "Highest value")),
+    el("label", { className: "check" }, reverse, "Reverse the colors"),
+  );
+
+  /** Offer the units of the data that is shown. */
+  function fillUnits(data) {
+    shown = data;
+    const names = Object.keys(shown.choices);
+    units.replaceChildren(...names.map((name) => el("option", { value: name }, pretty(name))));
+    units.value = shown.units;
+    unitsLabel.hidden = names.length < 2;
+  }
+
+  /** Show the field in another unit, and all fields of the same kind from now on. */
+  function changeUnits(unit) {
+    const { kind, choices } = shown;
+    const [from, to] = [choices[shown.units], choices[unit]];
+    for (const [name, input] of Object.entries(limits)) {
+      const value = numberOf(choice[name]);
+      if (value === null) continue;
+      choice[name] = input.value = short(((value - from[1]) / from[0]) * to[0] + to[1]);
+    }
+    look.units[kind] = unit;
+    vscode.postMessage({ type: "units", units: look.units });
+    unitChanged();
+  }
+
+  /** Offer the color maps that suit the data. */
+  function fillColors({ kinds, paints }, automatic, suggestions) {
+    colors.replaceChildren(el("option", { value: "" }, automatic.startsWith("special.") ? "Automatic" : `Automatic (${automatic.replace("_r", "")})`));
+    for (const [kind, names] of Object.entries(kinds)) {
+      if (kind === "Specialized") continue; // These only suit their own plot.
+      const group = el("optgroup", { label: kind });
+      for (const name of Object.keys(names)) {
+        const text = paints[name] ? `${paints[name].label} (${name})` : name;
+        group.append(el("option", { value: name }, text));
+      }
+      colors.append(group);
+    }
+    const suggested = suggestions.map((name) => el("option", { value: name }, name.replace(/_r$/, ", reversed")));
+    if (suggested.length) {
+      colors.options[0].after(el("optgroup", { label: "Suggested for this variable" }, ...suggested));
+    }
+    colors.value = choice.cmap;
+  }
+
+  /** Go back to the automatic colors, for another variable. */
+  function reset() {
+    Object.assign(choice, COLORS);
+    reverse.checked = false;
+    colors.value = "";
+    for (const input of Object.values(limits)) input.value = "";
+  }
+  return { element: menu.element, fillUnits, fillColors, reset };
 }
 
 /** The color bar and the legend below a map. */
@@ -170,7 +397,7 @@ function paintMap(map, { kinds, paints }, style, { strip, ticks, unitText, scale
 async function showPreview(place, file, field, winds, guide, current) {
   const variable = `${field.variable} ${field.units}`;
   if (look.variable !== variable) {
-    Object.assign(look, { variable, change: false, cmap: "", reverse: false, vmin: "", vmax: "" });
+    Object.assign(look, { variable, change: false, ...COLORS });
   }
   let request = { ...file, field };
   const problem = el("p", { className: "error" });
@@ -184,22 +411,24 @@ async function showPreview(place, file, field, winds, guide, current) {
     status.className = text ? "status busy" : "status";
     status.textContent = text;
   };
-  const number = (text) => (text.trim() === "" ? null : Number(text));
   const chosen = () => ({
     ...request,
     change: look.change,
     overlays: [...look.overlays],
     counties: look.counties,
+    cities: look.cities ? { density: look.cityDensity, opacity: look.cityOpacity / 100 } : null,
     track: isStorms && look.track ? storm() : null,
     area: look.area,
     cmap: look.cmap || look.reverse ? colorName() : null,
-    vmin: number(look.vmin),
-    vmax: number(look.vmax),
+    vmin: numberOf(look.vmin),
+    vmax: numberOf(look.vmax),
     units: look.units,
     barbs: wind() && { ...wind(), density: look.density, opacity: look.opacity / 100 },
   });
   const storm = () => ({ year: state.storm.year, id: state.storm.id, name: state.storm.name });
-  const wind = () => winds.find((item) => item.level === look.barbs) ?? null;
+  /** The level of the wind barbs at the height of the variable, or empty. */
+  let height = "";
+  const wind = () => winds.find((item) => item.level === (look.barbs === "same" ? height : look.barbs)) ?? null;
 
   // --- Controls ---
 
@@ -209,112 +438,56 @@ async function showPreview(place, file, field, winds, guide, current) {
     tab.dataset.tab = name;
     tabs.append(tab);
   }
-  const colors = el("select", { onchange: () => ((look.cmap = colors.value), restyle()) });
-  const reverse = el("input", {
-    type: "checkbox",
-    checked: look.reverse,
-    onchange: () => ((look.reverse = reverse.checked), restyle()),
-  });
   const contents = [["Forecast", false], ["Change since the run before", true]];
   const content = el("select", {
     title: "The change since the newest older run that has a forecast for the same time",
     onchange: () => {
       look.change = contents[content.selectedIndex][1];
       // Other colors suit a change, and other limits.
-      Object.assign(look, { cmap: "", reverse: false, vmin: "", vmax: "" });
-      reverse.checked = false;
-      for (const input of Object.values(limits)) input.value = "";
+      palette.reset();
+      player.pause();
       frames.clear();
+      empty.clear();
+      failed.clear();
       if (look.tab === "map") drawMap();
       else draw();
     },
   }, ...contents.map(([text]) => el("option", {}, text)));
   content.selectedIndex = look.change ? 1 : 0;
-  const units = el("select", { onchange: () => changeUnits(units.value) });
-  const unitsLabel = labeled("Units", units);
-  unitsLabel.hidden = true;
-  /** @type {Record<string, HTMLInputElement>} */ const limits = {};
-  const limit = (name, text) => {
-    const input = (limits[name] = el("input", {
-      type: "number",
-      step: "any",
-      value: look[name],
-      placeholder: "auto",
-      onchange: () => ((look[name] = input.value), restyle()),
-    }));
-    return labeled(text, input);
-  };
-  const boxes = Object.entries(OVERLAYS).map(([kind, text]) => {
-    const input = el("input", {
-      type: "checkbox",
-      checked: look.overlays.has(kind),
-      onchange: () => {
-        if (input.checked) look.overlays.add(kind);
-        else look.overlays.delete(kind);
-        if (look.tab === "figure") draw();
-        else overlay(kind);
-      },
-    });
-    return el("label", { className: "check" }, input, text);
-  });
-  if (isStorms) {
-    const best = el("input", {
-      type: "checkbox",
-      checked: look.track,
-      onchange: () => {
-        look.track = best.checked;
-        if (look.tab === "figure") draw();
-        else showTrack();
-      },
-    });
-    boxes.unshift(el("label", { className: "check" }, best, "Best track"));
-  }
-  const counties = el("input", {
-    type: "checkbox",
-    checked: look.counties,
-    onchange: () => {
-      look.counties = counties.checked;
-      if (look.tab === "figure") draw();
-      else showCounties();
+  const palette = colorMenu(look, {
+    restyled: () => restyle(),
+    unitChanged: () => {
+      if (look.tab === "map") {
+        showUnits();
+        shown = map.data;
+        palette.fillUnits(shown);
+      }
+      restyle();
     },
   });
-  boxes.push(
-    el("label", { className: "check", title: "Downloaded once, about 5 MB" }, counties, "US county lines"),
-  );
-  const levels = el(
-    "select",
-    {
-      onchange: () => {
-        look.barbs = levels.value;
-        fillBarbs();
-        if (look.tab === "figure") draw();
-        else showBarbs();
-      },
+  const figured = () => look.tab === "figure";
+  const layers = layerMenu(look, {
+    changed: (kind) => {
+      keepLayers();
+      if (figured()) draw();
+      else if (kind === "counties") showCounties();
+      else if (kind === "cities") showCities();
+      else if (kind === "track") showTrack();
+      else if (kind === "barbs") showBarbs();
+      else overlay(kind);
     },
-  );
-  const slider = (name, text, min, max, step) => {
-    const input = el("input", {
-      ...{ type: "range", min, max, step, value: look[name] },
-      // The interactive map follows at once; a figure takes too long for that.
-      oninput: () => {
-        look[name] = Number(input.value);
-        if (look.tab === "map") map?.setBarbStyle(look.density, look.opacity / 100);
-      },
-      onchange: () => {
-        if (look.tab === "figure") draw();
-      },
-    });
-    return labeled(text, input);
+    // The interactive map follows at once; a figure takes too long for that.
+    styled: () => figured() || styleLayers(),
+    released: () => {
+      keepLayers();
+      if (figured()) draw();
+    },
+  }, isStorms);
+  const styleLayers = () => {
+    map?.setBarbStyle(look.density, look.opacity / 100);
+    map?.setCityStyle(look.cityDensity, look.cityOpacity / 100);
   };
-  const barbStyle = [slider("density", "Density", 1, 5, 1), slider("opacity", "Opacity", 10, 100, 10)];
-  function fillBarbs() {
-    levels.replaceChildren(
-      el("option", { value: "" }, "None"),
-      ...winds.map((item) => el("option", { value: item.level }, item.level)),
-    );
-    levels.value = wind()?.level ?? "";
-    for (const item of barbStyle) item.hidden = !wind();
-  }
+  const fillBarbs = () => layers.fillBarbs(winds, height);
   fillBarbs();
   const select = el(
     "button",
@@ -360,12 +533,8 @@ async function showPreview(place, file, field, winds, guide, current) {
   const useView = el("button", { onclick: () => useArea(map.view()) }, "Figure of This View");
   const whole = el("button", {
     onclick: () => {
-      if (look.tab === "map") {
-        map?.reset();
-      } else {
-        look.area = null;
-        draw();
-      }
+      look.area = null;
+      draw();
     },
   }, "Whole Map");
   const save = el(
@@ -380,88 +549,17 @@ async function showPreview(place, file, field, winds, guide, current) {
     },
     "Save Figure…",
   );
-  // Most variables have good colors already, so these are out of the way.
-  const own = look.cmap || look.reverse || look.vmin || look.vmax;
-  const colorBox = el(
-    "details",
-    { className: "group", open: Boolean(own) || look.colorsOpen, ontoggle: () => (look.colorsOpen = colorBox.open) },
-    el("summary", {}, "Colors"),
-    el(
-      "div",
-      { className: "controls" },
-      labeled("Color map", colors),
-      limit("vmin", "Lowest value"),
-      limit("vmax", "Highest value"),
-      el("label", { className: "check" }, reverse, "Reverse"),
-    ),
-  );
-  const valuesBox = group("Values", ...(field.categories ? [] : [labeled("Show", content)]), unitsLabel);
-  valuesBox.hidden = Boolean(field.categories);
+  content.ariaLabel = "What to show of the variable";
+  content.hidden = Boolean(field.categories);
   place.replaceChildren(
     tabs,
-    el(
-      "div",
-      { className: "controls" },
-      valuesBox,
-      group("Overlays", ...boxes),
-      ...(winds.length ? [group("Wind barbs", labeled("Level", levels), ...barbStyle)] : []),
-      colorBox,
-    ),
-    el("div", { className: "buttons" }, point, useView, select, whole, save, pointed),
-    status,
-    problem,
-    stage,
+    el("div", { className: "toolbar" }, layers.element, palette.element, content, point, useView, select, whole, save, pointed),
+    ...[status, problem, stage],
   );
-
-  function fillUnits() {
-    const names = Object.keys(shown.choices);
-    units.replaceChildren(...names.map((name) => el("option", { value: name }, pretty(name))));
-    units.value = shown.units;
-    unitsLabel.hidden = names.length < 2;
-    valuesBox.hidden = unitsLabel.hidden && Boolean(field.categories);
-  }
-
-  /** Show the field in another unit, and all fields of the same kind from now on. */
-  function changeUnits(unit) {
-    const { kind, choices } = shown;
-    const [from, to] = [choices[shown.units], choices[unit]];
-    for (const [name, input] of Object.entries(limits)) {
-      const value = number(look[name]);
-      if (value === null) continue;
-      look[name] = input.value = short(((value - from[1]) / from[0]) * to[0] + to[1]);
-    }
-    look.units[kind] = unit;
-    vscode.postMessage({ type: "units", units: look.units });
-    if (look.tab === "map") {
-      showUnits();
-      shown = map.data;
-    }
-    restyle();
-  }
 
   /** Give the interactive map its values in the chosen unit. */
   function showUnits() {
     map.data = inUnits(map.original);
-  }
-
-  function fillColors({ kinds, paints }, automatic) {
-    colors.replaceChildren(el("option", { value: "" }, automatic.startsWith("special.") ? "Automatic" : `Automatic (${automatic.replace("_r", "")})`));
-    for (const [kind, names] of Object.entries(kinds)) {
-      if (kind === "Specialized") continue; // These only suit their own plot.
-      const group = el("optgroup", { label: kind });
-      for (const name of Object.keys(names)) {
-        const text = paints[name] ? `${paints[name].label} (${name})` : name;
-        group.append(el("option", { value: name }, text));
-      }
-      colors.append(group);
-    }
-    const suggested = shown.suggested.map((name) =>
-      el("option", { value: name }, name.replace(/_r$/, ", reversed")),
-    );
-    if (suggested.length) {
-      colors.options[0].after(el("optgroup", { label: "Suggested for this variable" }, ...suggested));
-    }
-    colors.value = look.cmap;
   }
 
   /** Name of the color map in Python, where "_r" means reversed. */
@@ -494,7 +592,8 @@ async function showPreview(place, file, field, winds, guide, current) {
     }
     select.hidden = point.hidden = pointed.hidden = useView.hidden = tab !== "map";
     save.hidden = tab !== "figure";
-    whole.hidden = tab === "figure" && !look.area;
+    whole.hidden = tab === "map" || !look.area;
+    player.pause();
     return tab === "map" ? drawMap() : draw();
   }
 
@@ -510,14 +609,18 @@ async function showPreview(place, file, field, winds, guide, current) {
 
   function draw() {
     return work("Drawing the figure…", async (wanted) => {
+      if (blank) {
+        stage.replaceChildren();
+        throw new Error(`There is no data for F${pad(blank.step)} of the run ${blank.run} UTC. Click another box of the grid.`);
+      }
       const [kinds, result] = await Promise.all([
         colorMapsOf(),
         ask("figure", chosen()),
       ]);
       if (!wanted()) return;
       shown = result;
-      fillColors(kinds, result.cmap);
-      fillUnits();
+      palette.fillColors(kinds, result.cmap, shown.suggested);
+      palette.fillUnits(shown);
       whole.hidden = result.whole;
       const image = el("img", {
         src: `data:image/png;base64,${result.image}`,
@@ -590,13 +693,14 @@ async function showPreview(place, file, field, winds, guide, current) {
     if (map && map.change !== look.change) return drawOther();
     if (map) {
       stage.replaceChildren(mapView);
+      player.update();
       showUnits(); // They may have been changed for the figure.
       shown = map.data;
-      fillUnits();
+      palette.fillUnits(shown);
       busy("");
       problem.textContent = "";
       paint();
-      return Promise.all([...Object.keys(OVERLAYS).map(overlay), showBarbs(), showCounties(), showTrack()]);
+      return Promise.all([...Object.keys(OVERLAYS).map(overlay), showBarbs(), showCounties(), showCities(), showTrack()]);
     }
     return work("Getting the values…", async (wanted) => {
       const [kinds, data] = await Promise.all([
@@ -609,20 +713,19 @@ async function showPreview(place, file, field, winds, guide, current) {
       map.change = look.change;
       showUnits();
       shown = map.data;
-      fillColors(kinds, data.cmap);
-      fillUnits();
-      const zoomIn = el("button", { onclick: () => map.zoomAt(1.6), title: "Zoom in" }, "+");
-      const zoomOut = el("button", { onclick: () => map.zoomAt(1 / 1.6), title: "Zoom out" }, "−");
-      map.element.append(el("div", { className: "zoom" }, zoomIn, zoomOut), compass());
+      palette.fillColors(kinds, data.cmap, shown.suggested);
+      palette.fillUnits(shown);
+      map.element.append(zoomButtons(map), compass());
       fitShape();
       caption.textContent = data.title;
-      mapView = el("div", {}, caption, map.element, storms, parts.scale, parts.legend);
+      mapView = el("div", {}, caption, map.element, player.element, storms, parts.scale, parts.legend);
       stage.replaceChildren(mapView);
       if (look.area?.key === data.key) map.show(look.area.box);
       await paint();
       showLines();
       for (const kind of Object.keys(OVERLAYS)) overlay(kind);
       showBarbs();
+      player.update();
     });
   }
 
@@ -635,9 +738,11 @@ async function showPreview(place, file, field, winds, guide, current) {
       if (!wanted()) return;
       map.original = data;
       map.change = change;
+      const reason = map.blank;
       map.setData(data);
-      caption.textContent = data.title;
-      fillColors(colorMaps, data.cmap);
+      if (blank) map.setBlank(reason);
+      else caption.textContent = data.title;
+      palette.fillColors(colorMaps, data.cmap, data.suggested);
       await drawMap();
     });
   }
@@ -653,6 +758,7 @@ async function showPreview(place, file, field, winds, guide, current) {
     ask("base", request).then((lines) => key === map.data.key && map.setLines(lines), wrong);
     if (showsLand) ask("land", request).then((land) => key === map.data.key && map.setLand(land), wrong);
     showCounties();
+    showCities();
     showTrack();
   }
 
@@ -707,13 +813,32 @@ async function showPreview(place, file, field, winds, guide, current) {
       if (!current()) return;
       busy("");
       if (!look.counties) return;
-      if (!lines.length) status.textContent = "There are no US counties on this map.";
+      if (!lines.counties.length) status.textContent = "There are no US counties on this map.";
       else if (map.across() > WIDE) status.textContent = "Zoom in to see the county lines.";
     } catch (error) {
       if (key !== map.data.key || !current()) return;
       busy("");
       problem.textContent = error.message;
     }
+  }
+
+  /** Show or hide the names of cities, which are also downloaded only when they are needed. */
+  async function showCities() {
+    styleLayers();
+    if (!look.cities) {
+      map.setCities(null);
+      return;
+    }
+    if (map.cities) return;
+    const { key } = map.data;
+    busy("Getting the names of cities…");
+    try {
+      const found = await ask("cities", request);
+      if (key === map.data.key && look.cities) map.setCities(found);
+    } catch (error) {
+      if (key === map.data.key && current()) problem.textContent = error.message;
+    }
+    if (key === map.data.key && current()) busy("");
   }
 
   // --- Other times ---
@@ -723,7 +848,7 @@ async function showPreview(place, file, field, winds, guide, current) {
   /** Where the user wants to go; the map follows when it has the data. */
   let goal = { run: file.run, step: file.step };
   let travels = 0;
-  /** @type {Map<string, Promise<any>>} */ const frames = new Map();
+  /** @type {Map<string, { answer: Promise<any>, size: number }>} */ const frames = new Map();
   const now = el("span", { className: "now" });
   /** @type {{ button: any, right: number, down: number, words: string }[]} */ let arrows = [];
 
@@ -766,7 +891,12 @@ async function showPreview(place, file, field, winds, guide, current) {
     now.textContent = `${goal.run.slice(11, 13)}Z\nF${pad(goal.step)}`;
     now.title = `Run ${goal.run} UTC, F${pad(goal.step)}`;
     for (const { button, right, down, words } of arrows) {
-      const next = guide.neighbor(goal, right, down);
+      let next = guide.neighbor(goal, right, down);
+      if (guide.stage() === "run" && !down) {
+        const list = guide.frames();
+        const at = list.findIndex(({ run, step }) => run === goal.run && step === goal.step);
+        next = list[(at + right + list.length) % list.length];
+      }
       // Not "disabled", which would take the focus away at the end of the grid.
       button.setAttribute("aria-disabled", String(!next));
       button.title = next
@@ -797,24 +927,46 @@ async function showPreview(place, file, field, winds, guide, current) {
         parts.set(`wind ${level}`, ask("barbs", { ...request, barbs: chosen }));
       }
       // What goes wrong with these is shown after the map is there.
-      const [data] = await Promise.all([ask("values", { ...request, change: look.change }), Promise.allSettled(parts.values())]);
-      return { ...next, field: same, found, request, parts, level, data };
+      const [data, others] = await Promise.all([ask("values", { ...request, change: look.change }), Promise.allSettled(parts.values())]);
+      // A movie has many of these, so they are kept as bytes, and what is the same only once.
+      data.values = bytes(data.values);
+      if (data.key === map?.data.key) data.sphere = map.original.sphere;
+      const size = others.reduce((sum, { value }) => sum + 4 * (value?.u?.length ?? 0), data.values.byteLength);
+      return { ...next, field: same, found, request, parts, level, data, size };
     };
-    let found = frames.get(key);
-    if (!found) {
-      found = load();
-      found.catch(() => frames.delete(key));
+    let entry = frames.get(key);
+    if (!entry) {
+      const made = (entry = { answer: load(), size: 0 });
+      made.answer.then(
+        (found) => {
+          made.size = found?.size ?? 0;
+          forgetOld();
+        },
+        () => frames.delete(key),
+      );
     }
-    // Keep the last ones, to go back and forth without waiting.
+    // The last one that was used is at the end.
     frames.delete(key);
-    frames.set(key, found);
-    if (frames.size > 8) frames.delete(frames.keys().next().value);
-    return found;
+    frames.set(key, entry);
+    return entry.answer;
+  }
+
+  /** Keep as many maps as there is space for, to go back and forth and to repeat a movie. */
+  function forgetOld() {
+    let total = [...frames.values()].reduce((sum, { size }) => sum + size, 0);
+    for (const [key, { size }] of frames) {
+      if (total <= MOST_BYTES || frames.size < 3) return;
+      frames.delete(key);
+      total -= size;
+    }
   }
 
   /** Go to the next file in a direction, and pass over those without the field. */
   async function travel(right, down) {
-    const start = { run: file.run, step: file.step };
+    // In the files of one run, the arrows go where the movie goes, also to those without data.
+    if (guide.stage() === "run" && !down && player.step(right)) return;
+    player.pause();
+    const start = blank ?? { run: file.run, step: file.step };
     let next = guide.neighbor(goal, right, down);
     if (!next) return;
     const mine = ++travels;
@@ -850,10 +1002,110 @@ async function showPreview(place, file, field, winds, guide, current) {
     }
   }
 
-  /** Show another file on the same map. */
-  function arrive(next) {
+  /** Why a file of the movie could not be shown, until it was shown that way. */
+  /** @type {Map<string, string>} */ const failed = new Map();
+  const fileKey = ({ run, step }) => `${run}|${step}`;
+  /** Files that turned out to have no data when they were shown. */
+  const empty = new Set();
+  /** The time that is shown without data, if there is one. */
+  /** @type {null | { run: string, step: number }} */ let blank = null;
+  /** A map that is shown while the list of variables is still that of another file. */
+  /** @type {any} */ let unsettled = null;
+  /** @type {any} */ let settling;
+
+  /** Load a map for the movie. What goes wrong is told when its turn comes. */
+  async function prepare(next) {
+    if (guide.isMissing(next)) return;
+    try {
+      await frame(next);
+    } catch (error) {
+      failed.set(fileKey(next), error.message);
+    }
+  }
+
+  /** Go to a file of the movie. Without data, the map says so, and nothing is left out. */
+  async function visit(next) {
+    if (!next) return;
+    const mine = ++travels;
+    const wanted = () => mine === travels && current();
+    goal = next;
+    showGoal();
+    now.classList.add("busy");
+    problem.textContent = "";
+    let reason = guide.isMissing(next)
+      ? "This file is not available. It may come later, or the provider does not have it."
+      : (failed.get(fileKey(next)) ?? "");
+    failed.delete(fileKey(next)); // The next time, it is tried again.
+    let found = null;
+    if (!reason) {
+      try {
+        found = await frame(next);
+        if (!found) reason = `${field.variable} ${field.level} is not in this file.`;
+      } catch (error) {
+        reason = error.message;
+      }
+    }
+    if (!wanted()) return;
+    if (found) arrive(found, true);
+    else showBlank(next, reason);
+    now.classList.remove("busy");
+    showGoal();
+  }
+
+  function showBlank(next, reason) {
+    blank = { run: next.run, step: next.step };
+    empty.add(fileKey(next));
+    map.setBlank(reason);
+    const valid = utc(validTime(next.run, next.step));
+    caption.textContent = `${caption.textContent?.split("\n")[0]}\nRun ${next.run} UTC   F${pad(next.step)}   Valid ${valid} UTC   No data`;
+    guide.showBlank(blank);
+    player.update();
+  }
+
+  /** Make the list of variables fit the map, once the movie or the slider rests. */
+  function settle() {
+    clearTimeout(settling);
+    settling = setTimeout(() => {
+      if (!unsettled || blank || !current() || player.playing()) return;
+      const next = unsettled;
+      unsettled = null;
+      guide.show({ ...next, field: next.found }, place);
+    }, 400);
+  }
+
+  const player = moviePlayer({
+    // The files that are chosen in the grid.
+    frames: () => (map && look.tab === "map" ? guide.frames() : []),
+    now: () => blank ?? { run: file.run, step: file.step },
+    load: prepare,
+    show: visit,
+    isMissing: (item) => guide.isMissing(item) || empty.has(fileKey(item)),
+    // For one valid time, it is the run that changes.
+    byRun: () => guide.stage() === "valid",
+    paused: settle,
+  });
+
+  /** The user has chosen other files in the grid. */
+  guide.movie = {
+    choose(anchor) {
+      player.pause();
+      failed.clear();
+      if (anchor.run !== goal.run || anchor.step !== goal.step) visit(anchor);
+      player.update();
+    },
+    update: () => player.update(),
+  };
+
+  /**
+   * Show another file on the same map.
+   * @param {any} next
+   * @param {boolean} quick whether to leave the list of variables as it is for now
+   */
+  function arrive(next, quick = false) {
     ({ file, field, winds, request } = next);
-    look.barbs = next.level;
+    blank = null;
+    empty.delete(fileKey(file));
+    if (look.barbs !== "same") look.barbs = next.level;
     loaded = new Map(next.parts);
     const { original } = map;
     const { cmap, vmin, vmax, hideBelow, suggested } = original;
@@ -861,7 +1113,10 @@ async function showPreview(place, file, field, winds, guide, current) {
     const data = { ...next.data, cmap, vmin, vmax, hideBelow, suggested };
     map.original = data;
     const moved = map.setData(data);
-    guide.show({ ...next, field: next.found }, place);
+    guide.show({ ...next, field: next.found }, place, quick);
+    unsettled = quick ? next : null;
+    if (quick) settle();
+    player.update();
     fillBarbs();
     caption.textContent = data.title;
     if (look.tab !== "map") {
@@ -888,7 +1143,7 @@ async function showPreview(place, file, field, winds, guide, current) {
   /** Color the interactive map. */
   async function paint() {
     const colorMaps = await colorMapsOf();
-    const style = { reverse: look.reverse, vmin: number(look.vmin), vmax: number(look.vmax) };
+    const style = { reverse: look.reverse, vmin: numberOf(look.vmin), vmax: numberOf(look.vmax) };
     try {
       paintMap(map, colorMaps, { cmap: look.cmap || map.data.cmap, ...style }, parts);
       problem.textContent = "";
@@ -923,7 +1178,7 @@ async function showPreview(place, file, field, winds, guide, current) {
   /** Show or hide wind barbs on the interactive map. */
   async function showBarbs() {
     const chosen = wind();
-    map.setBarbStyle(look.density, look.opacity / 100);
+    styleLayers();
     if (!chosen) {
       map.setBarbs(null);
       return;
@@ -945,5 +1200,26 @@ async function showPreview(place, file, field, winds, guide, current) {
     if (current()) busy("");
   }
 
+  if (winds.length) {
+    height = await ask("windLevel", request).then(({ level }) => level, () => "");
+    if (!current()) return;
+    fillBarbs();
+  }
   await go(look.tab);
+}
+
+/** Buttons in the corner of a map. */
+function zoomButtons(map) {
+  const button = (text, title, onclick) => {
+    const made = el("button", { title, onclick }, text);
+    made.setAttribute("aria-label", title);
+    return made;
+  };
+  return el(
+    "div",
+    { className: "zoom" },
+    button("+", "Zoom in", () => map.zoomAt(1.6)),
+    button("−", "Zoom out", () => map.zoomAt(1 / 1.6)),
+    button("⟲", "Reset the view", () => map.home()),
+  );
 }

@@ -379,15 +379,21 @@ def test_colors_of_categories(name):
 @pytest.fixture
 def two_counties(monkeypatch):
     """Two squares with a border between them, instead of a download."""
-    from shapely import get_parts, union_all
     from shapely.geometry import box
 
-    shapes = [box(-101, 39, -100, 40), box(-100, 39, -99, 40)]
-    lines = get_parts(union_all([shape.boundary for shape in shapes]))
-    monkeypatch.setattr(maps, "_counties", lambda: lines)
-    maps.county_lines.cache_clear()
+    states = {"1": [box(-101, 39, -100, 40)], "2": [box(-100, 39, -99, 40)]}
+    monkeypatch.setattr(maps, "_county_shapes", lambda: states)
+    cached = (
+        maps._county_borders,
+        maps.united_states,
+        maps.county_lines,
+        maps.base_lines,
+    )
+    for function in cached:
+        function.cache_clear()
     yield
-    maps.county_lines.cache_clear()
+    for function in cached:
+        function.cache_clear()
 
 
 def test_county_lines(two_counties):
@@ -399,13 +405,37 @@ def test_county_lines(two_counties):
     assert maps.county_lines(maps.PLATE, (0.0, 20.0, 40.0, 60.0)) == []
 
 
+def test_other_lines_fit_the_counties(two_counties, monkeypatch):
+    """With counties, those of the United States have the same points."""
+    from shapely.geometry import LineString
+
+    earth = {
+        # A coast near the southern edge that goes on to the west, and a border in the north.
+        "coast": [LineString([(-103, 39.01), (-99, 39.01)])],
+        "borders": [LineString([(-101, 40.01), (-99, 40.01)])],
+        "states": [LineString([(-100.01, 39), (-100.01, 40)])],
+    }
+    monkeypatch.setattr(maps, "shapes", lambda name, simpler=0: earth[name])
+    box = (-105.0, -95.0, 35.0, 45.0)
+    assert maps.base_lines(maps.PLATE, box)["states"] == [[-100.01, 39, -100.01, 40]]
+    found = maps.base_lines(maps.PLATE, box, counties=True)
+    assert [sorted(line[::2]) for line in found["states"]] == [[-100, -100]]
+    assert all(40 in line[1::2] for line in found["borders"])
+    west, south = min(found["coast"], key=lambda line: min(line[::2]))[:2]
+    assert (west, south) == (-103, 39.01)  # Outside, it is still there.
+    points = {xy for one in found["coast"] for xy in zip(one[::2], one[1::2])}
+    assert {(-101, 39), (-99, 39)} <= points
+    assert (-99, 39.01) not in points
+
+
 def test_county_lines_need_a_download(monkeypatch):
     """Without a network, the message says what is missing."""
 
     def fail():
         raise OSError("no network")
 
-    monkeypatch.setattr(maps, "_counties", fail)
+    maps._county_borders.cache_clear()
+    monkeypatch.setattr(maps, "_county_shapes", fail)
     with pytest.raises(ValueError, match="could not be downloaded: no network"):
         maps.counties_near(maps.PLATE, (-105.0, -95.0, 35.0, 45.0))
 
@@ -656,3 +686,26 @@ def test_track_on_both_sides_of_the_date_line():
     x, y = maps.track_on(maps.PLATE, world, [-179.0, 179.0], [14.0, 15.0])
     np.testing.assert_allclose(x, [181, 179])
     np.testing.assert_allclose(y, [14, 15])
+
+
+def test_figure_with_cities():
+    """Names do not cover each other, and small places are left out from far away."""
+    import polars as pl
+    from matplotlib.figure import Figure
+
+    box = (-125.0, -65.0, 25.0, 50.0)
+    layer = maps.Layer(np.ma.zeros((25, 60)), box, maps.PLATE, "K")
+    table = pl.DataFrame(
+        {
+            "name": ["Denver", "Aurora", "Chicago", "Alta"],
+            "x": [-105.0, -104.8, -87.6, -111.6],
+            "y": [39.7, 39.7, 41.9, 40.6],
+            "population": [700_000, 380_000, 2_700_000, 380],
+        }
+    ).sort("population", descending=True)
+    ax = Figure(figsize=(9, 6)).add_axes((0, 0, 1, 1))
+    names = maps.Cities(table)
+    assert maps._draw_cities(ax, names, layer, box, 9) == 2
+    assert [text.get_text() for text in ax.texts] == ["Chicago", "Denver"]
+    close = (-112.0, -111.0, 40.2, 41.0)
+    assert maps._draw_cities(ax, names, layer, close, 9) == 1

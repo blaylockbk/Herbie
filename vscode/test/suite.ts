@@ -72,10 +72,10 @@ export async function run() {
   assert(models.some((model) => model.name === "GFS"));
   assert.match(herbie.version, /^\d{4}\./);
 
-  // The script of the side bar asks for the models when it runs.
+  // The script of the side bar runs, and Herbie starts with it.
   const getModels = herbie.models;
   await new Promise<void>((resolve, reject) => {
-    setTimeout(() => reject(new Error("The side bar did not ask for the models.")), 20_000);
+    setTimeout(() => reject(new Error("The side bar did not start Herbie.")), 20_000);
     herbie.models = () => {
       resolve();
       return getModels.call(herbie);

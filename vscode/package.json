@@ -40,7 +40,7 @@
         {
           "id": "herbie.models",
           "type": "webview",
-          "name": "Apps and Models",
+          "name": "Apps",
           "icon": "media/activity.svg",
           "contextualTitle": "Herbie"
         }
@@ -101,7 +101,7 @@
     "watch": "node esbuild.mjs --watch",
     "test": "node esbuild.mjs --test && node test/run.mjs",
     "package": "npm run check && npm run build && node package.mjs",
-    "package:local": "npm run check && node esbuild.mjs --local && node package.mjs --local"
+    "package:local": "npm run check && node esbuild.mjs --local && node package.mjs"
   },
   "devDependencies": {
     "@types/node": "^20.0.0",
@@ -109,6 +109,7 @@
     "@vscode/test-electron": "^4.0.0",
     "@vscode/vsce": "^4.1.1",
     "esbuild": "^0.25.0",
+    "ovsx": "^1.5.0",
     "typescript": "^5.6.0"
   }
 }

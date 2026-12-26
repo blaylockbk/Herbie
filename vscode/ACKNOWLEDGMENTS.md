@@ -32,6 +32,8 @@ The maps and the lists of wildfires and storms use:
 
 - [Natural Earth](https://www.naturalearthdata.com/), for coastlines, borders, land and lakes
 - The [U.S. Census Bureau](https://www.census.gov/), for county lines, which come with MetPy
+- [GeoNames](https://www.geonames.org/), for the names of cities and towns. Its data has the license
+  [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 - The [National Interagency Fire Center](https://data-nifc.opendata.arcgis.com/), for active
   wildfires
 - [IBTrACS](https://www.ncei.noaa.gov/products/international-best-track-archive) of NOAA, version 4r01,

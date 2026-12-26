@@ -70,7 +70,7 @@ export function activate(context: vscode.ExtensionContext) {
   };
 
   const media = vscode.Uri.joinPath(context.extensionUri, "media");
-  const sidebar = new Sidebar(media, herbie, pins, appPins);
+  const sidebar = new Sidebar(media, herbie, appPins);
   context.subscriptions.push(
     log,
     herbie,

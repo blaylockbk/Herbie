@@ -474,6 +474,7 @@ WINDS = {
 }
 SPEEDS = {"WIND", "WindSpeed", "ws", "10si"}
 DIRECTIONS = {"WDIR", "WindDir", "wdir"}
+GUSTS = {"GUST", "WindGust", "10fg", "i10fg"}
 
 
 def with_wind(fields: list[dict]) -> list[dict]:
@@ -530,6 +531,42 @@ def wind_levels(fields: list[dict]) -> list[dict]:
             more = [item["u"]["time"], item["u"]["extra"]]
             item["level"] = " · ".join([item["level"], *filter(None, more)])
     return list({item["level"]: item for item in found}.values())
+
+
+def wind_with(fields: list[dict], field: dict) -> dict | None:
+    """Return the parts of the wind at the height of a field that shows wind."""
+    winds = {*WINDS, *(v for v, _ in WINDS.values()), *SPEEDS, *DIRECTIONS, *GUSTS}
+    if field["variable"] not in winds and "derived" not in field:
+        return None
+    level = field["level"]
+    if field["variable"] in GUSTS or level == "surface":
+        level = "10 m above ground"  # Gusts are given for the surface.
+    for names, there in WINDS.items():
+        if there[1] and field["variable"] in (names, there[0]):
+            level = there[1]
+    found = [
+        {"level": level, "u": one["u"], "v": one["v"]}
+        for one in wind_levels(fields)
+        if level in (one["u"]["level"], WINDS[one["u"]["variable"]][1])
+    ]
+    # The same time and member are best, then the wind at one moment.
+    return min(
+        found,
+        key=lambda one: (
+            one["u"]["extra"] != field["extra"],
+            one["u"]["time"] != field["time"],
+            period(one["u"]["time"]) is not None,
+        ),
+        default=None,
+    )
+
+
+def wind_level(p: dict) -> dict:
+    """Return which level of the wind is at the height of a field, for the menu of layers."""
+    known = inventory(p)
+    wind = wind_with(known["fields"], p["field"])
+    same = [one["level"] for one in known["winds"] if wind and one["u"] == wind["u"]]
+    return {"level": same[0] if same else ""}
 
 
 def inventory(p: dict) -> dict:
@@ -858,6 +895,12 @@ def figure(p: dict) -> dict:
         wind = maps.Barbs(
             *wind_of(p), chosen["level"], chosen["density"], chosen["opacity"]
         )
+    names = None
+    if chosen := p.get("cities"):
+        import cities
+
+        found = cities.on_map(one.crs, one.box)
+        names = maps.Cities(found, chosen["density"], chosen["opacity"])
     area = p.get("area")
     with _drawing:
         if p.get("token", _figures.newest) != _figures.newest:
@@ -872,6 +915,7 @@ def figure(p: dict) -> dict:
             wind=wind,
             track=track_of(p),
             counties=p.get("counties", False),
+            cities=names,
             cmap=p.get("cmap"),
             vmin=p.get("vmin"),
             vmax=p.get("vmax"),
@@ -897,13 +941,40 @@ def base(p: dict) -> dict:
         return maps.base_lines(one.crs, one.box)
 
 
-def counties(p: dict) -> list:
-    """Return the borders of US counties for the interactive map."""
+def counties(p: dict) -> dict:
+    """Return the borders of US counties for the interactive map.
+
+    The other lines are there too, with those of the United States from the same source.
+    """
     import maps
 
     one, _, _ = map_of(p)
     with _drawing:
-        return maps.county_lines(one.crs, one.box)
+        lines = maps.county_lines(one.crs, one.box)
+        base = maps.base_lines(one.crs, one.box, counties=True) if lines else None
+        return {"counties": lines, "base": base}
+
+
+def find_places(p: dict) -> dict:
+    """Find cities by name. The list of cities is downloaded the first time."""
+    import cities
+
+    return {"places": cities.search(p["text"])}
+
+
+def city_names(p: dict) -> dict:
+    """Return the cities on the interactive map, the largest first."""
+    import cities
+
+    one, _, _ = map_of(p)
+    digits = 1 if one.box[3] - one.box[2] > 400 else 4
+    found = cities.on_map(one.crs, one.box)
+    return {
+        "names": found["name"].to_list(),
+        "x": found["x"].round(digits).to_list(),
+        "y": found["y"].round(digits).to_list(),
+        "people": found["population"].to_list(),
+    }
 
 
 def storm_years(_: dict) -> dict:
@@ -1060,6 +1131,15 @@ def at_points(p: dict, field: dict) -> dict:
         messages = _picker(path, [(at["lat"], at["lon"]) for at in p["points"]])
         read.append(messages[min(part.get("sub", 1), len(messages)) - 1])
     units = read[0].units
+    wind = None
+    if field.get("derived") == "speed":
+        # Speed in knots and where it comes from, for barbs.
+        speeds = np.hypot(read[0].values, read[1].values) * maps.KNOTS
+        both = zip(speeds.tolist(), points.direction(*read).tolist(), strict=True)
+        wind = [
+            [round(a, 1), round(b)] if np.isfinite([a, b]).all() else None
+            for a, b in both
+        ]
     match field.get("derived"):
         case None:
             values = read[0].values
@@ -1084,6 +1164,7 @@ def at_points(p: dict, field: dict) -> dict:
         "units": one.units,
         "kind": look.kind,
         "choices": maps.UNITS.get(look.kind, {}),
+        "wind": wind,
     }
 
 
@@ -1173,29 +1254,36 @@ def begin(p: dict) -> dict:
     model = make(p, day, chosen[0] if chosen else 0)
     hours = [(hour, minute) for hour in model.cycles for minute in model.minutes]
     problem: Exception | None = None
-    tries = 0
     # A chosen day is not silently replaced by another one.
-    for back in range(1 if p.get("day") else 4):
-        for hour, minute in sorted(hours, reverse=True):
-            run = day - timedelta(days=back) + timedelta(hours=hour, minutes=minute)
-            if run > last or (asked and run != last) or tries >= 30:
-                continue
-            tries += 1
+    runs = [
+        run
+        for back in range(1 if p.get("day") else 4)
+        for hour, minute in sorted(hours, reverse=True)
+        if (run := day - timedelta(days=back) + timedelta(hours=hour, minutes=minute))
+        <= last
+        and (not asked or run == last)
+    ][:30]
+    places = [p.get("provider")]
+    if not asked and not p.get("day") and places[0] in (None, "", "any"):
+        # Asking every provider for a run that is not there yet can take a minute, if
+        # one of them does not answer. So the first one is asked alone before that.
+        places.insert(0, next(iter(model.SOURCES)))
+    for provider in places:
+        for run in runs:
             steps = chosen or make(p, run, None).steps or [0]
             # The first one has no rain yet, so the list of its fields is shorter.
             step = steps[min(1, len(steps) - 1)]
-            choice = p | {"run": f"{run:%Y-%m-%d %H:%M}", "step": step}
+            choice = {"run": f"{run:%Y-%m-%d %H:%M}", "step": step}
             try:
-                known = inventory(choice)
+                known = inventory(p | choice | {"provider": provider})
             except HerbieError as error:
                 problem = error
                 continue
-            return known | {
-                "run": choice["run"],
-                "step": step,
-                "steps": steps,
-                "times": [f"{h:02d}:{m:02d}" for h, m in hours],
-            }
+            return (
+                known
+                | choice
+                | {"steps": steps, "times": [f"{h:02d}:{m:02d}" for h, m in hours]}
+            )
     raise problem or ValueError(f"{p['model']} has no run at that time.")
 
 
@@ -1205,6 +1293,7 @@ def plan(p: dict) -> dict:
     return {
         "files": sum(len(steps) for _, steps in runs),
         "runs": [run for run, _ in runs],
+        "steps": runs,
     }
 
 
@@ -1505,7 +1594,16 @@ def moment(p: dict) -> dict:
     near = p["around"]
     crs = _layers.get(p, field).crs
     place = crs.transform_point(near["lon"], near["lat"], maps.PLATE)
-    return data | {"field": field, "place": place}
+    wind = wind_with(known["fields"], field)
+    # The page keeps its view as long as the key is the same.
+    key = json.dumps([data["key"], near])
+    return data | {
+        "key": key,
+        "field": field,
+        "place": place,
+        "wind": wind,
+        "winds": known["winds"],
+    }
 
 
 PRESSURE = re.compile(r"([\d.]+) (mb|hPa)")
@@ -1754,9 +1852,12 @@ def main() -> None:
         "values": values,
         "base": base,
         "counties": counties,
+        "cities": city_names,
+        "findPlaces": find_places,
         "land": land,
         "contours": contours,
         "barbs": barbs,
+        "windLevel": wind_level,
         "colorMaps": color_maps,
         "begin": begin,
         "bulkFields": bulk_fields,

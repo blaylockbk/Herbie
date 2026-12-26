@@ -1,26 +1,12 @@
 html, body, #app { height: 100%; }
 body { padding: 0; color: var(--vscode-foreground); }
-#app { display: flex; flex-direction: column; }
 [hidden] { display: none !important; }
 
-.search { position: relative; flex: none; padding: 8px 12px; }
-.search input { width: 100%; box-sizing: border-box; padding: 4px 26px 4px 7px; font: inherit; color: var(--vscode-input-foreground); background: var(--vscode-input-background); border: 1px solid var(--vscode-input-border, transparent); border-radius: 2px; }
-.search input::placeholder { color: var(--vscode-input-placeholderForeground); }
-.search input:focus { outline: 1px solid var(--vscode-focusBorder); outline-offset: -1px; }
-.search button { position: absolute; right: 15px; top: 50%; transform: translateY(-50%); }
-
-.list { flex: 1; overflow-y: auto; padding-bottom: 8px; }
-h2 { margin: 0; padding: 6px 12px 3px; font-size: 0.85em; font-weight: 600; color: var(--vscode-descriptionForeground); }
 ul { margin: 0; padding: 0; list-style: none; }
 li { display: flex; align-items: center; padding-right: 8px; }
 li:hover { background: var(--vscode-list-hoverBackground); }
-li.current { color: var(--vscode-list-inactiveSelectionForeground, inherit); background: var(--vscode-list-inactiveSelectionBackground); }
 button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
 :focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: -1px; }
-.model { flex: 1; min-width: 0; padding: 3px 4px 3px 12px; overflow: hidden; text-align: left; text-overflow: ellipsis; white-space: nowrap; }
-.about { margin-left: 7px; font-size: 0.9em; opacity: 0.7; }
-.ended .name { opacity: 0.7; }
-mark { color: var(--vscode-list-highlightForeground, inherit); background: none; font-weight: 600; }
 
 .icon { flex: none; display: flex; padding: 3px; border-radius: 4px; }
 .icon:hover { background: var(--vscode-toolbar-hoverBackground); }
@@ -34,9 +20,10 @@ li:hover .pin, .pin:focus-visible, .pin[aria-pressed="true"] { opacity: 1; }
 .failed button { display: block; width: 100%; margin-top: 8px; padding: 5px; border-radius: 2px; color: var(--vscode-button-foreground); background: var(--vscode-button-background); }
 .failed button:hover { background: var(--vscode-button-hoverBackground); }
 
+.apps { padding: 6px 0; }
 .apps li { border-radius: 4px; margin: 0 6px; padding-right: 2px; }
 .app { flex: 1; display: flex; align-items: center; gap: 9px; min-width: 0; padding: 4px 6px; text-align: left; }
 .app > svg { flex: none; width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.2; stroke-linejoin: round; stroke-linecap: round; }
 .app > span { min-width: 0; }
+.app .about { font-size: 0.9em; opacity: 0.7; }
 .app .name, .app .about { display: block; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-section + .note { padding-top: 10px; }

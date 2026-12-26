@@ -17,8 +17,32 @@ function bytes(text) {
   return found;
 }
 
+/** Gray and white squares, which say that there is nothing, like in a program for pictures. */
+function checkerboard() {
+  const size = 8;
+  const canvas = document.createElement("canvas");
+  canvas.width = canvas.height = 2 * size;
+  const context = /** @type {CanvasRenderingContext2D} */ (canvas.getContext("2d"));
+  context.fillStyle = "#fff";
+  context.fillRect(0, 0, 2 * size, 2 * size);
+  context.fillStyle = "#d4d4d4";
+  context.fillRect(0, 0, size, size);
+  context.fillRect(size, size, size, size);
+  return canvas;
+}
+
+/** Pixels around the name of a city, for each density. */
+const CITY_SPACE = [44, 24, 12, 5, 1];
+/** Views wider than this, in kilometers, only have cities with this many people or more. */
+const LEAST_PEOPLE = [[9000, 2e6], [4000, 3e5], [2000, 6e4], [900, 1.5e4], [400, 4000]];
+
+/** How many people a city must have to be on the map; `least` in python/cities.py is the same. */
+const leastPeople = (across, density) => (LEAST_PEOPLE.find(([wide]) => across > wide)?.[1] ?? 0) * 4 ** (3 - density);
+
 /** Views with more kilometers than this have no lines of states and counties. */
 const WIDE = 15_000;
+
+/** @typedef {{ fine: Path2D, coarse: Path2D, box: number[] }} Tile */
 
 class HerbieMap {
   /**
@@ -28,11 +52,14 @@ class HerbieMap {
   constructor(data, onArea) {
     this.onArea = onArea;
     this.lines = [];
-    /** @type {null | { fine: Path2D, coarse: Path2D, box: number[] }[]} */ this.counties = null;
+    /** @type {null | { tiles: Tile[], lines: any[] | null }} */ this.counties = null;
     /** @type {null | { land: Path2D, lakes: Path2D }} */ this.ground = null;
     this.contours = new Map();
     /** @type {any} */ this.wind = null;
     /** @type {null | { points: any[], now: any, label: string }} */ this.track = null;
+    /** @type {null | { name: string, x: number, y: number, people: number, width: number }[]} */ this.cities = null;
+    this.cityDensity = 3;
+    this.cityOpacity = 0.9;
     this.density = 3;
     this.opacity = 0.8;
     this.selecting = false;
@@ -66,8 +93,12 @@ class HerbieMap {
   setData(data) {
     const moved = this.data !== undefined && this.data.key !== data.key;
     this.data = data;
-    this.values = new Uint16Array(bytes(data.values).buffer);
+    if (this.blank) this.readout.textContent = "";
+    this.blank = "";
+    // Those of a movie are bytes already.
+    this.values = new Uint16Array((typeof data.values === "string" ? bytes(data.values) : data.values).buffer);
     this.sphere = new Float32Array(bytes(data.sphere).buffer);
+    this.inside = data.regridded ? this.cells() : null;
     this.image.width = data.columns;
     this.image.height = data.rows;
     this.canvas.setAttribute(
@@ -77,13 +108,40 @@ class HerbieMap {
     if (moved) {
       this.lines = [];
       this.counties = null;
+      this.cities = null;
       this.ground = null;
       this.contours.clear();
       this.wind = null;
       this.track = null;
+      this.first = null;
       this.reset();
     }
     return moved;
+  }
+
+  /** A white picture of the cells that have values, for models whose area is not a rectangle. */
+  cells() {
+    const { rows, columns } = this.data;
+    const canvas = document.createElement("canvas");
+    canvas.width = columns;
+    canvas.height = rows;
+    const context = /** @type {CanvasRenderingContext2D} */ (canvas.getContext("2d"));
+    const picture = context.createImageData(columns, rows);
+    const pixels = new Uint32Array(picture.data.buffer);
+    for (let row = 0; row < rows; row++) {
+      const from = (rows - 1 - row) * columns; // The first row is the southernmost.
+      for (let i = 0; i < columns; i++) if (this.values[from + i] !== NO_VALUE) pixels[row * columns + i] = 0xffffffff;
+    }
+    context.putImageData(picture, 0, 0);
+    return canvas;
+  }
+
+  /** Say that there is no data for this time, instead of showing the values of another one. */
+  setBlank(reason) {
+    this.blank = reason;
+    this.readout.textContent = "No data";
+    this.canvas.setAttribute("aria-label", `Interactive map without data. ${reason}`);
+    this.draw();
   }
 
   // --- What is drawn --------------------------------------------------------
@@ -137,13 +195,67 @@ class HerbieMap {
     return path;
   }
 
-  setLines(lines) {
+  /**
+   * Put lines in tiles, so that only those in view are drawn, and simpler ones from far away.
+   * @returns {Tile[]}
+   */
+  tiles(parts) {
+    const [x0, x1, y0, y1] = this.data.box;
+    const size = Math.max(x1 - x0, y1 - y0) / 16;
+    const tiles = new Map();
+    const most = 200; // Numbers of one piece of a long line, such as a coast.
+    for (const line of parts) {
+      for (let start = 0; start < line.length - 2; start += most) {
+        const part = line.slice(start, start + most + 2); // The next one begins at the last point.
+        const key = `${Math.floor(part[0] / size)} ${Math.floor(part[1] / size)}`;
+        let tile = tiles.get(key);
+        if (!tile) {
+          tile = { fine: new Path2D(), coarse: new Path2D(), box: [Infinity, -Infinity, Infinity, -Infinity] };
+          tiles.set(key, tile);
+        }
+        const { box } = tile;
+        const few = part.slice(0, 2);
+        for (let i = 0; i < part.length; i += 2) {
+          const [x, y] = [part[i], part[i + 1]];
+          box[0] = Math.min(box[0], x);
+          box[1] = Math.max(box[1], x);
+          box[2] = Math.min(box[2], y);
+          box[3] = Math.max(box[3], y);
+          const far = Math.hypot(x - few[few.length - 2], y - few[few.length - 1]) > this.gap();
+          if (far || i === part.length - 2) few.push(x, y);
+        }
+        tile.fine.addPath(HerbieMap.path(part));
+        tile.coarse.addPath(HerbieMap.path(few));
+      }
+    }
+    return [...tiles.values()];
+  }
+
+  /** The smallest detail of simple lines: less than a pixel or two on a map of everything. */
+  gap() {
+    const [x0, x1, y0, y1] = this.data.box;
+    return Math.max(x1 - x0, y1 - y0) / 1280;
+  }
+
+  /** Draw the lines that are in view. The canvas has the coordinates of the map. */
+  paintTiles(context, tiles) {
+    const [w, h] = [this.canvas.clientWidth / this.zoom / 2, this.canvas.clientHeight / this.zoom / 2];
+    const far = this.gap() * this.zoom < 1.5;
+    for (const { fine, coarse, box } of tiles) {
+      const seen = box[0] < this.x + w && box[1] > this.x - w && box[2] < this.y + h && box[3] > this.y - h;
+      if (seen) context.stroke(far ? coarse : fine);
+    }
+  }
+
+  layered(lines) {
     const widths = { coast: 1.1, borders: 0.8, states: 0.5 };
-    this.lines = Object.entries(lines).map(([name, parts]) => {
-      const path = new Path2D();
-      for (const part of parts) path.addPath(HerbieMap.path(part));
-      return { path, width: widths[name], fine: name === "states" };
-    });
+    return Object.entries(lines).map(([name, parts]) => ({
+      ...{ tiles: this.tiles(parts), width: widths[name], fine: name === "states" },
+    }));
+  }
+
+  setLines(lines) {
+    this.lines = this.layered(lines);
     this.draw();
   }
 
@@ -155,35 +267,29 @@ class HerbieMap {
     return Math.min(x1 - x0, view) * kilometers;
   }
 
-  /** Show the borders of counties, or remove them if there are none. */
-  setCounties(parts) {
-    // There are many, so they are in tiles, and only those in view are drawn.
-    const [x0, x1, y0, y1] = this.data.box;
-    const size = Math.max(x1 - x0, y1 - y0) / 16;
-    const gap = size / 80; // Less than a pixel or two on a map of everything.
-    const tiles = new Map();
-    for (const part of parts ?? []) {
-      const key = `${Math.floor(part[0] / size)} ${Math.floor(part[1] / size)}`;
-      let tile = tiles.get(key);
-      if (!tile) {
-        tile = { fine: new Path2D(), coarse: new Path2D(), box: [Infinity, -Infinity, Infinity, -Infinity] };
-        tiles.set(key, tile);
-      }
-      const { box } = tile;
-      const few = part.slice(0, 2);
-      for (let i = 0; i < part.length; i += 2) {
-        const [x, y] = [part[i], part[i + 1]];
-        box[0] = Math.min(box[0], x);
-        box[1] = Math.max(box[1], x);
-        box[2] = Math.min(box[2], y);
-        box[3] = Math.max(box[3], y);
-        const far = Math.hypot(x - few[few.length - 2], y - few[few.length - 1]) > gap;
-        if (far || i === part.length - 2) few.push(x, y);
-      }
-      tile.fine.addPath(HerbieMap.path(part));
-      tile.coarse.addPath(HerbieMap.path(few));
-    }
-    this.counties = parts && [...tiles.values()];
+  /**
+   * Show the borders of counties, or remove them if there are none. The other lines are
+   * then those that fit them.
+   * @param {null | { counties: number[][], base: any }} found
+   */
+  setCounties(found) {
+    this.counties = found && {
+      tiles: this.tiles(found.counties),
+      lines: found.base && this.layered(found.base),
+    };
+    this.draw();
+  }
+
+  /** Show the names of cities, the largest first, or remove them if there are none. */
+  setCities(found) {
+    this.cities =
+      found && found.names.map((name, i) => ({ name, x: found.x[i], y: found.y[i], people: found.people[i], width: 0 }));
+    this.draw();
+  }
+
+  setCityStyle(density, opacity) {
+    this.cityDensity = density;
+    this.cityOpacity = opacity;
     this.draw();
   }
 
@@ -256,6 +362,11 @@ class HerbieMap {
     this.show(this.data.box);
   }
 
+  /** Go back to the view that the map had at first. */
+  home() {
+    this.show(this.first ?? this.data.box);
+  }
+
   /** Start with a part of the map, also if the map does not have its size yet. */
   startAt(box) {
     this.first = box;
@@ -321,13 +432,17 @@ class HerbieMap {
     const [x0, x1, y0, y1] = this.data.box;
     const { zoom } = this;
     context.setTransform(ratio, 0, 0, ratio, 0, 0);
-    context.fillStyle = "#fff";
-    context.fillRect(0, 0, width, height);
-
+    context.clearRect(0, 0, width, height);
     const left = width / 2 + (x0 - this.x) * zoom;
     const top = height / 2 - (y1 - this.y) * zoom;
+    // The model is white where it has no values, and the rest is a checkerboard.
+    context.imageSmoothingEnabled = false;
+    context.fillStyle = "#fff";
+    if (this.inside) context.drawImage(this.inside, left, top, (x1 - x0) * zoom, (y1 - y0) * zoom);
+    else context.fillRect(left, top, (x1 - x0) * zoom, (y1 - y0) * zoom);
     if (this.ground) {
       context.save();
+      context.globalCompositeOperation = "source-atop";
       context.transform(zoom, 0, 0, -zoom, width / 2 - this.x * zoom, height / 2 + this.y * zoom);
       context.fillStyle = LAND_COLOR;
       context.fill(this.ground.land, "evenodd"); // Rings inside of others are holes.
@@ -335,10 +450,16 @@ class HerbieMap {
       context.fill(this.ground.lakes, "evenodd");
       context.restore();
     }
+    context.save();
+    context.globalCompositeOperation = "destination-over";
+    this.checks ??= /** @type {CanvasPattern} */ (context.createPattern(checkerboard(), "repeat"));
+    context.fillStyle = this.checks;
+    context.fillRect(0, 0, width, height);
+    context.restore();
     // Close up, every cell of the model is shown as it is.
     context.imageSmoothingEnabled = ((x1 - x0) * zoom) / this.data.columns < 1.5;
     context.imageSmoothingQuality = "high";
-    context.drawImage(this.image, left, top, (x1 - x0) * zoom, (y1 - y0) * zoom);
+    if (!this.blank) context.drawImage(this.image, left, top, (x1 - x0) * zoom, (y1 - y0) * zoom);
 
     context.save();
     context.beginPath();
@@ -355,28 +476,32 @@ class HerbieMap {
       // Thin on a map of the whole country, where they are close together.
       const far = across > 2500;
       context.lineWidth = (far ? 0.25 : 0.5) / zoom;
-      const [w, h] = [width / zoom / 2, height / zoom / 2];
-      for (const { fine, coarse, box } of this.counties) {
-        const seen = box[0] < this.x + w && box[1] > this.x - w && box[2] < this.y + h && box[3] > this.y - h;
-        if (seen) context.stroke(far ? coarse : fine);
-      }
+      this.paintTiles(context, this.counties.tiles);
     }
-    for (const { path, width: line, fine } of this.lines) {
+    for (const { tiles, width: line, fine } of (!wide && this.counties?.lines) || this.lines) {
       if (fine && wide) continue;
       context.lineWidth = line / zoom;
-      context.stroke(path);
+      this.paintTiles(context, tiles);
     }
-    for (const { lines, color, dashed } of this.contours.values()) {
+    for (const { lines, color, dashed } of this.blank ? [] : this.contours.values()) {
       context.strokeStyle = color;
       context.lineWidth = 1.2 / zoom;
       context.setLineDash(dashed ? [5 / zoom, 3 / zoom] : []);
       for (const { path } of lines) context.stroke(path);
     }
     context.restore();
-    if (this.wind) this.paintBarbs(context);
-    this.paintLabels(context);
-    if (this.track) this.paintTrack(context);
+    if (!this.blank) {
+      if (this.wind) this.paintBarbs(context);
+      this.paintLabels(context);
+      if (this.track) this.paintTrack(context);
+    }
     context.restore();
+    if (this.blank) this.paintBlank(context);
+    if (!this.inside) {
+      context.strokeStyle = "#555";
+      context.lineWidth = 1;
+      context.strokeRect(left, top, (x1 - x0) * zoom, (y1 - y0) * zoom);
+    }
 
     if (this.marker) {
       const px = width / 2 + (this.marker[0] - this.x) * zoom;
@@ -396,6 +521,34 @@ class HerbieMap {
       context.lineWidth = 2;
       context.strokeRect(Math.min(ax, bx), Math.min(ay, by), Math.abs(bx - ax), Math.abs(by - ay));
     }
+  }
+
+  /** Write on the view that there is no data, and why. */
+  paintBlank(context) {
+    const { clientWidth: width, clientHeight: height } = this.canvas;
+    context.save();
+    context.textAlign = "center";
+    context.textBaseline = "middle";
+    context.font = "13px sans-serif";
+    // Long reasons go on in the next line.
+    const lines = [""];
+    for (const word of this.blank.split(/\s+/)) {
+      const longer = `${lines[lines.length - 1]} ${word}`.trim();
+      if (context.measureText(longer).width > Math.min(460, width - 60)) lines.push(word);
+      else lines[lines.length - 1] = longer;
+    }
+    const wide = Math.max(150, ...lines.map((line) => context.measureText(line).width)) + 36;
+    const high = 58 + 18 * lines.length;
+    const top = (height - high) * 0.3; // Above the middle, where the point of a time series is.
+    context.fillStyle = "#fffffff0";
+    context.strokeStyle = "#888";
+    context.fillRect((width - wide) / 2, top, wide, high);
+    context.strokeRect((width - wide) / 2, top, wide, high);
+    context.fillStyle = "#333";
+    lines.forEach((line, i) => context.fillText(line, width / 2, top + 56 + 18 * i));
+    context.font = "bold 22px sans-serif";
+    context.fillText("No data", width / 2, top + 26);
+    context.restore();
   }
 
   /** Draw wind barbs, as many as there is space for. */
@@ -509,6 +662,44 @@ class HerbieMap {
     return taken;
   }
 
+  /** Write the names of cities, the largest first, where there is space, and add their places to `taken`. */
+  paintCities(context, taken) {
+    const { clientWidth: width, clientHeight: height } = this.canvas;
+    const least = leastPeople(this.across(), this.cityDensity);
+    const space = CITY_SPACE[this.cityDensity - 1];
+    const boxes = taken.map(([x, y]) => [x - 14, x + 14, y - 11, y + 11]);
+    context.save();
+    context.globalAlpha = this.cityOpacity;
+    context.font = "12px sans-serif";
+    context.textAlign = "left";
+    context.lineJoin = "round";
+    context.lineWidth = 3;
+    const edge = 160; // Those just outside also count, so that names stay while the map moves.
+    for (const city of this.cities ?? []) {
+      if (city.people < least || boxes.length > 700) break;
+      const px = width / 2 + (city.x - this.x) * this.zoom;
+      const py = height / 2 - (city.y - this.y) * this.zoom;
+      if (px < -edge || px > width + edge || py < -edge || py > height + edge) continue;
+      city.width ||= context.measureText(city.name).width;
+      const box = [px - 4, px + 7 + city.width, py - 8, py + 8];
+      const isTaken = boxes.some(
+        ([a, b, c, d]) => box[0] < b + space && box[1] > a - space && box[2] < d + space && box[3] > c - space,
+      );
+      if (isTaken) continue;
+      boxes.push(box);
+      taken.push([px + city.width / 2, py]);
+      context.beginPath();
+      context.arc(px, py, 2.5, 0, 2 * Math.PI);
+      context.strokeStyle = "#fff";
+      context.stroke();
+      context.strokeText(city.name, px + 6, py);
+      context.fillStyle = "#000";
+      context.fill();
+      context.fillText(city.name, px + 6, py);
+    }
+    context.restore();
+  }
+
   paintTrack(context) {
     const { points, now, label } = /** @type {any} */ (this.track);
     const { clientWidth: width, clientHeight: height } = this.canvas;
@@ -573,6 +764,7 @@ class HerbieMap {
     context.lineWidth = 3;
     context.strokeStyle = "#ffffffd0";
     const taken = this.paintCenters(context);
+    if (this.cities) this.paintCities(context, taken);
     for (const { lines, color } of this.contours.values()) {
       context.fillStyle = color;
       for (const { level, points } of lines) {
@@ -632,7 +824,7 @@ class HerbieMap {
   }
 
   tell(px, py) {
-    if (this.zoom === undefined) return; // It has no size yet.
+    if (this.zoom === undefined || this.blank) return; // It has no size yet, or nothing to tell.
     const [x, y] = this.place(px, py);
     const value = this.valueAt(x, y);
     if (value === undefined) {
