@@ -21,11 +21,11 @@ if TYPE_CHECKING:
 
 
 def _utah_store(
-    date=None,
-    product: str = "analysis",
+    date: DateLike | None = None,
+    *,
+    product: Literal["analysis", "forecast"],
     variable: str = "TMP",
     level: str = "surface",
-    **_,
 ) -> xr.Dataset:
     """
     Open one variable from the Utah/MesoWest HRRR Zarr PDS bucket.
@@ -183,8 +183,6 @@ class HRRR(HerbieModel):
             description=(
                 "dynamical.org HRRR analysis | 2014–present | 1-hr | dims: time × y × x"
             ),
-            time_dim="time",
-            lead_time_dim=None,
             open_kwargs={"chunks": "auto"},
         ),
         ("dynamical", "forecast"): ZarrCatalogEntry(
@@ -193,8 +191,6 @@ class HRRR(HerbieModel):
                 "dynamical.org HRRR 48-hr forecast | 2018–present | "
                 "00/06/12/18Z only | dims: init_time × lead_time × y × x"
             ),
-            time_dim="init_time",
-            lead_time_dim="lead_time",
             open_kwargs={"chunks": "auto"},
         ),
         # ── Utah / MesoWest hrrrzarr (AWS Open Data) ───────────────────────
@@ -206,7 +202,6 @@ class HRRR(HerbieModel):
                 "Utah/MesoWest hrrrzarr | 2015–present | per-variable | "
                 "pass date=, variable=, level= to from_zarr()"
             ),
-            time_dim="time",
             storage_options={"anon": True},
             store_factory=lambda **kw: _utah_store(product="analysis", **kw),
         ),
@@ -216,7 +211,6 @@ class HRRR(HerbieModel):
                 "Utah/MesoWest hrrrzarr | 2015–present | per-variable | "
                 "pass date=, variable=, level= to from_zarr()"
             ),
-            time_dim="time",
             storage_options={"anon": True},
             store_factory=lambda **kw: _utah_store(product="forecast", **kw),
         ),

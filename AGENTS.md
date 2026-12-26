@@ -34,7 +34,8 @@ CI runs the same checks. The v1 tests (`tests/test_*.py`) download large files a
 | `src/herbie/v2/_listing.py` | `ListedModel`, for file names that cannot be predicted |
 | `src/herbie/v2/_inventory.py`, `_headers.py` | Reading indexes, and files without one |
 | `src/herbie/v2/_http.py`, `_download.py` | All network access |
-| `src/herbie/v2/_search_map.py`, `_variables.tsv` | Search translation; names of variables |
+| `src/herbie/v2/_search_map.py` | Search translation |
+| `src/herbie/v2/_variables.py`, `_variables.tsv` | Names of variables |
 | `src/herbie/v2/cli.py`, `src/_herbie_cli/` | The `herbie` command, and what starts it |
 | `tests/v2/conftest.py` | A small web server with fake files for the tests |
 | `scripts/scan_model.py` | Shows which files a server has |

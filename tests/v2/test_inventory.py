@@ -3,9 +3,8 @@
 from __future__ import annotations
 
 import json
+import re
 from datetime import datetime
-from io import StringIO
-from pathlib import Path
 
 import polars as pl
 import pytest
@@ -13,9 +12,12 @@ import pytest
 from herbie.v2._inventory import (
     count_extra_fields,
     create_download_groups,
+    filter_inventory,
+    parse_index,
     read_index,
     search_key,
 )
+from herbie.v2._search_help import print_search_help
 from herbie.v2.models.ecmwf import IFS
 from herbie.v2.models.hrrr import HRRR
 from tests.v2.conftest import FIXTURES
@@ -23,10 +25,7 @@ from tests.v2.conftest import FIXTURES
 
 def load(name: str) -> pl.DataFrame:
     """Read a saved index."""
-    style = "eccodes" if name.endswith(".index") else "wgrib2"
-    return read_index(
-        StringIO((FIXTURES / name).read_text()), style, source_url="file.grib2"
-    )
+    return read_index(FIXTURES / name, "file.grib2")
 
 
 def model_with_index(cls, name: str, **kwargs):
@@ -90,7 +89,7 @@ def test_parameters_given_by_number_are_named():
         f"2:100:d=2026122300:{own}:surface:6 hour fcst:\n"
         "3:200:d=2026122300:var discipline=0 master_table=2 parmcat=7 parm=206:sfc:6\n"
     )
-    names = read_index(StringIO(raw), source_url="x")["variable"].to_list()
+    names = parse_index(raw, "x")["variable"].to_list()
     assert names == ["TMP", own, raw.splitlines()[2].split(":")[3]]
 
 
@@ -234,10 +233,9 @@ def test_an_index_that_does_not_fit_its_file(fake, server, ecmwf_file, monkeypat
 
     # Once the whole file is here, an index made from it is used instead.
     def make(path, _method):
-        index = path + ".index"
-        with open(index, "wb") as file:
-            file.write(good)
-        return Path(index)
+        index = path.with_name(path.name + ".index")
+        index.write_bytes(good)
+        return index
 
     monkeypatch.setattr("herbie.v2._base.generate_local_index", make)
     model.download()
@@ -245,3 +243,35 @@ def test_an_index_that_does_not_fit_its_file(fake, server, ecmwf_file, monkeypat
     assert again["start_byte"].to_list() == [records[1]["_offset"] + 50]
     assert model.idx_source == "generated"
     assert model.download(":t:").read_bytes()[-4:] == b"7777"
+
+
+@pytest.mark.parametrize(
+    ("model", "tip"),
+    [("ncep", "TMP:2 m above ground"), ("ecmwf", ":10[uv]:")],
+)
+def test_a_search_without_result_gives_tips(
+    fake, ncep_file, ecmwf_file, capsys, model, tip
+):
+    """They are for the kind of names that the file has, and can be turned off."""
+    H = getattr(fake, model)(verbose=True)
+    assert H.inventory(r"\d{40}").is_empty()
+    assert tip in capsys.readouterr().out
+    H.verbose = False
+    H.inventory(r"\d{40}")
+    assert not capsys.readouterr().out
+
+
+def test_tips_for_folders_use_names_that_exist(capsys):
+    """Canada has its own names for variables, and not the same in every model."""
+    print_search_help("directory")
+    tips = re.findall(r'"([^"]+)" +→', capsys.readouterr().out)
+    df = pl.DataFrame(
+        {
+            "variable": ["AirTemp", "TMP", "WindSpeed"],
+            "level": ["AGL-2m", "AGL-2m", "IsbL-0500"],
+            "filename": ["a", "b", "c"],
+        }
+    )
+    assert len(tips) == 4
+    for tip in tips:
+        assert filter_inventory(df, tip)[0].height, tip

@@ -7,15 +7,14 @@ it only needs the small index file, not the data.
 
 from __future__ import annotations
 
-import functools
 import re
 from collections.abc import Sequence
-from importlib.resources import files
 from typing import TYPE_CHECKING
 
 import polars as pl
 
 from herbie.v2._inventory import style_of
+from herbie.v2._variables import name_of
 
 if TYPE_CHECKING:
     from rich.table import Table
@@ -42,51 +41,6 @@ def plural(number: int, word: str) -> str:
 # ---------------------------------------------------------------------------
 # Names
 # ---------------------------------------------------------------------------
-
-
-@functools.cache
-def _names() -> dict[tuple[str, str], tuple[str, str]]:
-    """Return ``{(centre, variable): (name, units)}``."""
-    text = files("herbie.v2").joinpath("_variables.tsv").read_text(encoding="utf-8")
-    rows = (line.split("\t") for line in text.splitlines()[1:])
-    return {(centre, variable): (name, units) for centre, variable, name, units in rows}
-
-
-_BY_NUMBER = re.compile(r"var discipline=(\d+) .*parmcat=(\d+) parm=(\d+)")
-_PERIODS = (
-    (re.compile(r"Accum(\d+)h"), r"over \1 h"),
-    (re.compile(r"Trend(\d+)h"), r"trend over \1 h"),
-    (re.compile(r"Accum"), "accumulated"),
-    (re.compile(r"Max"), "maximum"),
-    (re.compile(r"Min"), "minimum"),
-)
-
-
-def name_of(variable: str, centres: Sequence[str]) -> tuple[str, str]:
-    """Return the readable name and the units, or two empty texts."""
-    if number := _BY_NUMBER.match(variable):
-        # wgrib2 has no abbreviation for it, but NCEP's table may have a name.
-        variable = "-".join(number.groups())
-
-    def find(key: str) -> tuple[str, str] | None:
-        found = (_names().get((centre, key)) for centre in centres)
-        return next((item for item in found if item), None)
-
-    if found := find(variable) or find(variable.partition("_")[0]):
-        return found
-    if "msc" in centres:
-        # Canada adds the period to the name of the variable: Precip-Accum6h.
-        first, _, rest = variable.partition("-")
-        # Names such as SnowDepth can be read even if they are new.
-        words = re.sub(r"(?<=[a-z])(?=[A-Z])", " ", first)
-        known = find(first)
-        if known or words != first:
-            name, units = known or (words.capitalize(), "")
-            for pattern, text in _PERIODS:
-                if pattern.fullmatch(rest):
-                    return f"{name}, {pattern.sub(text, rest)}", units
-            return name, units
-    return "", ""
 
 
 ALL_CENTRES = ["ecmwf", "ncep", "wgrib2", "ndfd", "mrms"]

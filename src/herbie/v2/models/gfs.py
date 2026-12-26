@@ -305,8 +305,6 @@ class GFS(HerbieModel):
                 "1-hr steps | 0.25 deg global | dims: time x latitude x longitude | "
                 "21 surface variables | CC BY 4.0"
             ),
-            time_dim="time",
-            lead_time_dim=None,
             open_kwargs={"chunks": "auto"},
         ),
         # ── dynamical.org forecast ─────────────────────────────────────────
@@ -329,8 +327,6 @@ class GFS(HerbieModel):
                 "dims: init_time x lead_time x latitude x longitude | "
                 "21 surface variables | CC BY 4.0"
             ),
-            time_dim="init_time",
-            lead_time_dim="lead_time",
             open_kwargs={"chunks": "auto"},
         ),
     }

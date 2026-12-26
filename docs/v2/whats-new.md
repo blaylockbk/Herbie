@@ -314,6 +314,8 @@ H.resolve('google')
 H.resolve('all')
 ```
 
+With several dates or lead times, `H.resolve()` checks all files at the same time. `H.status()` then shows which of them exist.
+
 ## Many Files at Once (Major New Feature)
 
 `FastHerbie` is gone. Give the model class several dates, lead times, members or other options instead, and use the result like any other Herbie object.

@@ -23,6 +23,7 @@ from rich.console import Console
 from rich.table import Table
 
 from herbie.v2._collection import HerbieCollection
+from herbie.v2._config import plain
 from herbie.v2._console import console
 from herbie.v2._errors import HerbieError
 from herbie.v2._inventory import Search
@@ -191,14 +192,9 @@ def _parser() -> argparse.ArgumentParser:
 
 def _find_model(name: str) -> tuple[type[HerbieModel], dict[str, str]]:
     """Return the model class for a name, and options that the name implies."""
-    plain = name.lower().replace("_", "").replace("-", "")
-    options: dict[str, str] = {}
-    if plain in OLD_NAMES:
-        plain, options = OLD_NAMES[plain]
-    for known in Herbie.available_models():
-        if known.lower().replace("_", "") == plain.lower():
-            return Herbie[known], dict(options)
-    raise KeyError(name)
+    key = plain(name).replace("-", "")
+    key, options = OLD_NAMES.get(key, (key, {}))
+    return Herbie[key], dict(options)
 
 
 def _model_options(model: type[HerbieModel], extra: Sequence[str]) -> dict[str, Any]:

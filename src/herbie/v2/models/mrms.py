@@ -7,11 +7,11 @@ from collections.abc import Mapping, Sequence
 from datetime import datetime, timedelta
 from typing import Literal, Unpack, get_args
 
-from herbie.v2._contents import name_of
 from herbie.v2._hosts import aws, mirrors
 from herbie.v2._listing import ListedModel, Listing, list_bucket, list_page
 from herbie.v2._sources import Source
 from herbie.v2._typing import Common, DateLike, StepLike
+from herbie.v2._variables import name_of
 
 BUCKET = aws("noaa-mrms-pds")
 SERVER = "https://mrms.ncep.noaa.gov/data"

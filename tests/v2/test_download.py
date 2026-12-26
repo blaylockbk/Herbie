@@ -2,13 +2,17 @@
 
 from __future__ import annotations
 
-from io import BytesIO
+import sys
+from io import BytesIO, TextIOWrapper
 
+import polars as pl
 import pytest
 import requests
 
 from herbie.v2 import DataNotFoundError, HerbieModel, _http
-from herbie.v2._errors import SourceUnavailableError
+from herbie.v2._download import download_groups
+from herbie.v2._errors import DownloadError, SourceUnavailableError
+from herbie.v2._headers import message_length
 from herbie.v2._sources import DirectorySource
 from tests.v2.conftest import fake_message
 
@@ -254,3 +258,99 @@ def test_nomads_says_why_it_refuses(monkeypatch, page, state):
     error = DataNotFoundError if state == "missing" else SourceUnavailableError
     with pytest.raises(error):
         _http.get_text(url)
+
+
+def test_no_pause_after_the_last_try(server, monkeypatch):
+    """Giving up must not take half a minute longer than needed."""
+    pauses = []
+    monkeypatch.setattr(_http, "pause", lambda attempt, *_: pauses.append(attempt))
+    monkeypatch.setattr(_http, "ATTEMPTS", 3)
+    server.files["/x"] = bytes(1000)
+    server.faults["/x"] = ["drop"] * 3
+    with pytest.raises(SourceUnavailableError, match="Connection lost"):
+        _http.get_bytes(server.url + "/x")
+    assert pauses == [0, 1]
+
+
+@pytest.mark.parametrize(
+    ("head", "length"),
+    [
+        (b"GRIB\0\0\0\x02" + (300).to_bytes(8, "big"), 300),
+        (b"GRIB\0\x01\0\x01" + bytes(8), 256),
+        # A length above 8 MB is written in another way, which ecCodes knows.
+        (b"GRIB\x80\x01\0\x01" + bytes(8), None),
+        (b"GRIB\0\0\0\x02", None),
+        (b"BUFR\0\0\0\x02" + bytes(8), None),
+    ],
+)
+def test_the_length_of_a_message(head, length):
+    """GRIB1 and GRIB2 write it in different places."""
+    assert message_length(head) == length
+
+
+def test_source_is_one_of_the_names(fake, ncep_file, tmp_path):
+    """And it cannot be combined with joining files."""
+    with pytest.raises(ValueError, match="Available"):
+        fake.ncep().download(source="mian")
+    for call in (fake.ncep().download, fake.ncep().xarray):
+        with pytest.raises(ValueError, match="priority="):
+            call("TMP", source="main", write_to=tmp_path / "x.grib2")
+
+
+def grib(length: int, *, says: int | None = None, end: bytes = b"7777") -> bytes:
+    """Return a message, which may lie about its length."""
+    head = b"GRIB\0\0\0\x02" + (says or length).to_bytes(8, "big")
+    return head + bytes(length - 20) + end
+
+
+@pytest.mark.parametrize(
+    ("data", "problem"),
+    [
+        (b"<html>" + bytes(100), "no GRIB marker"),
+        (grib(100, says=5000), "cut off"),
+        (grib(100, says=3), "cut off"),
+        (grib(100) + b"GRIB\0\0\0", "cut off"),
+        (grib(100, end=b"????"), "no end marker"),
+        (grib(100) + bytes(30), None),
+        (b"GRIB\x80\0\x01\x01" + bytes(100), None),
+    ],
+)
+def test_what_an_index_points_to_is_checked(tmp_path, data, problem):
+    """An index of another version of the file must not give a damaged subset."""
+    source = tmp_path / "source.grib2"
+    source.write_bytes(data)
+    groups = pl.DataFrame(
+        {"source": [str(source)], "start_byte": [0], "end_byte": [len(data) - 1]}
+    )
+    dest = tmp_path / "out.grib2"
+    if problem is None:
+        assert download_groups(groups, dest, verbose=False).read_bytes() == data
+        return
+    with pytest.raises(DownloadError, match=problem):
+        download_groups(groups, dest, verbose=False)
+    assert [path.name for path in tmp_path.iterdir()] == ["source.grib2"]
+
+
+@pytest.mark.parametrize("last", [500, None])
+def test_an_index_that_is_too_long_for_a_local_file(tmp_path, last):
+    """The end of the file comes before the range does."""
+    source = tmp_path / "source.grib2"
+    source.write_bytes(grib(100))
+    groups = pl.DataFrame(
+        {"source": [str(source)], "start_byte": [200 if last is None else 0]}
+    ).with_columns(pl.lit(last, pl.Int64).alias("end_byte"))
+    with pytest.raises(DownloadError, match="index"):
+        download_groups(groups, tmp_path / "out.grib2", verbose=False)
+
+
+def test_messages_never_stop_a_download(fake, ncep_file, monkeypatch):
+    """Windows writes to a file or pipe without the characters for → and ✓."""
+    output = BytesIO()
+    monkeypatch.setattr("sys.stdout", TextIOWrapper(output, "cp1252"))
+    model = fake.ncep(verbose=True)
+    assert model.download("TMP").is_file()
+    model.inventory("nothing")
+    sys.stdout.flush()
+    text = output.getvalue().decode("cp1252")
+    assert "? Done" in text
+    assert "No fields matched" in text

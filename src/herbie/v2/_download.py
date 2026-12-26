@@ -32,6 +32,7 @@ from rich.progress import (
 from herbie.v2 import _http
 from herbie.v2._console import console
 from herbie.v2._errors import DownloadError, SourceUnavailableError
+from herbie.v2._headers import message_length
 
 CHUNK = 256 * 1024
 """Bytes read at a time."""
@@ -190,7 +191,7 @@ def _stream(url: str, dest: Path, *, verbose: bool) -> Path:
     part = _part_path(dest)
     problem = ""
     try:
-        for attempt in range(_http.ATTEMPTS):
+        for _ in _http.tries():
             with (
                 _http.open_url(url) as response,
                 part.open("wb") as file,
@@ -216,7 +217,6 @@ def _stream(url: str, dest: Path, *, verbose: bool) -> Path:
                         break
                     size = "all" if expected is None else f"{expected:,}"
                     problem = f"got {received:,} of {size} bytes"
-            _http.pause(attempt)
         else:
             raise SourceUnavailableError(
                 f"Connection lost ({problem}) while reading {url}"
@@ -295,7 +295,7 @@ def _fetch(
             return
 
         done, problem = 0, ""
-        for attempt in range(_http.ATTEMPTS):
+        for _ in _http.tries():
             if stop.is_set():
                 return
             wanted = (item.start + done, item.end)
@@ -322,7 +322,6 @@ def _fetch(
                     problem = f"got {done:,} of {item.length:,} bytes"
             if done == item.length:
                 return
-            _http.pause(attempt)
     raise SourceUnavailableError(
         f"Connection lost ({problem}) while reading {item.source}"
     )
@@ -348,12 +347,11 @@ def _check_messages(part: Path, offset: int, item: ByteRange) -> None:
                 if position == offset:
                     raise problem("no GRIB marker at the start")
                 return  # padding or a bulletin header between messages
-            if header[7] == 2:
-                length = int.from_bytes(header[8:16], "big")
-            else:
-                length = int.from_bytes(header[4:7], "big")
-                if length & 0x800000:
-                    return  # a very large GRIB1 message; its length is encoded
+            if len(header) < 16:
+                raise problem("cut off")
+            length = message_length(header)
+            if length is None:
+                return  # a very large GRIB1 message
             if length < 16 or position + length > end:
                 raise problem("cut off")
             file.seek(position + length - 4)

@@ -188,3 +188,43 @@ def test_periods_that_began_before_the_run(first, length, text):
     """The first day of an air quality forecast starts at -1 h, not in 1958."""
     values = {"forecastTime": first, "lengthOfTimeRange": length}
     assert _step_text((values | {"stepRange": "from ecCodes"}).get) == text
+
+
+@pytest.mark.parametrize(
+    ("suffixes", "advice"),
+    [([], "Download the whole file"), ([".idx"], "The file exists without an index")],
+)
+def test_why_the_fields_cannot_be_listed(fake, server, monkeypatch, suffixes, advice):
+    """The file is there, so the message says how to use it all the same."""
+    monkeypatch.setattr(_headers, "MAX_REQUESTS", 5)
+    monkeypatch.setattr(_headers, "_LARGE", 5000)
+    server.files[PATH] = message() * 20
+    model = fake.ncep(priority="main")
+    model.SOURCES["main"] = GribSource(server.url + PATH, index_suffixes=suffixes)
+    with pytest.raises(DataNotFoundError) as caught:
+        model.inventory()
+    text = " ".join([str(caught.value), *getattr(caught.value, "__notes__", [])])
+    assert advice in text
+    assert "about 20 large messages" in text
+    assert model.download().read_bytes() == server.files[PATH]
+    assert model.inventory().height == 20
+
+
+def test_no_file_at_a_source_without_an_index(fake, server):
+    """The address of the file is what is missing, not that of an index."""
+    model = fake.ncep()
+    for name in model.SOURCES:
+        model.SOURCES[name] = GribSource(f"{server.url}/{name}", index_suffixes=[])
+    with pytest.raises(DataNotFoundError, match="No GRIB file found"):
+        model.inventory()
+
+
+def test_reading_headers_shows_progress(fake, server, monkeypatch):
+    """It can take a while, so it says how far it is."""
+    said = []
+    monkeypatch.setattr("rich.status.Status.update", lambda _, text: said.append(text))
+    server.files[PATH] = message() * 3
+    model = fake.ncep(verbose=True)
+    model.SOURCES["main"] = GribSource(server.url + PATH, index_suffixes=[])
+    assert model.inventory().height == 3
+    assert "3 messages, 100%" in said[-1]

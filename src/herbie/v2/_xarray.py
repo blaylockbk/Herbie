@@ -1,15 +1,8 @@
 """
-xarray loading for Herbie v2.
+Opening GRIB files, and the Zarr stores of ``from_zarr()``, with xarray.
 
-Dispatches on source type:
-  GribSource / EccodesGribSource  →  cfgrib
-  ZarrSource                      →  xarray.open_zarr
-  DirectorySource                 →  cfgrib (after downloading matching files)
-
-Public API
-----------
-load_xarray(local_file, *, engine, backend_kwargs) → xr.Dataset | xr.DataTree
-open_zarr(source) → xr.Dataset
+Everything slow to import is only needed here, so the other modules import this
+one when somebody calls ``xarray()``.
 """
 
 from __future__ import annotations
@@ -27,11 +20,11 @@ from zlib import crc32
 import numpy as np
 import xarray as xr
 
-from herbie.v2._contents import name_of
-from herbie.v2._inventory import abbreviation, threshold
+from herbie.v2._inventory import threshold
+from herbie.v2._variables import abbreviation, name_of
 
 if TYPE_CHECKING:
-    from herbie.v2._sources import ZarrCatalogEntry, ZarrSource
+    from herbie.v2._sources import ZarrCatalogEntry
 
 
 _CFGRIB_READ_KEYS = [
@@ -196,6 +189,20 @@ def _same_shape(datasets: list[xr.Dataset]) -> bool:
     )
 
 
+def check_engine(engine: str) -> None:
+    """Raise an error if an engine cannot be used, before anything is downloaded."""
+    if engine not in ("cfgrib", "gribberish"):
+        raise ValueError(
+            f"Unknown xarray engine {engine!r}. Choose 'cfgrib' or 'gribberish'."
+        )
+    if find_spec(engine) is None:
+        needs = " (requires Python 3.12+)" if engine == "gribberish" else ""
+        raise ImportError(
+            f"The {engine} engine is optional. Install it with "
+            f"`pip install 'herbie-data[{engine}]'`{needs}."
+        )
+
+
 def load_xarray(
     local_file: Path,
     *,
@@ -211,21 +218,12 @@ def load_xarray(
     ``backend_kwargs`` are passed to ``cfgrib.open_datasets`` for the
     cfgrib engine and to ``xarray.open_datatree`` for gribberish.
     """
+    check_engine(engine)
     if engine == "gribberish":
-        if find_spec("gribberish") is None:
-            raise ImportError(
-                "The gribberish engine is optional. Install it with "
-                "`pip install 'herbie-data[gribberish]'` (requires Python 3.12+)."
-            )
         return xr.open_datatree(
             local_file,
             engine="gribberish",
             **(backend_kwargs or {}),
-        )
-
-    if engine != "cfgrib":
-        raise ValueError(
-            f"Unknown xarray engine {engine!r}. Choose 'cfgrib' or 'gribberish'."
         )
 
     import cfgrib
@@ -630,45 +628,23 @@ def _earth(attrs: Mapping[Any, Any]) -> dict[str, float]:
     return {"semi_major_axis": float(sizes[0]), "semi_minor_axis": float(sizes[1])}
 
 
-def open_zarr(source: ZarrSource) -> xr.Dataset:
-    """Open a ZarrSource as an xarray Dataset."""
-    return xr.open_zarr(
-        source.url,
-        consolidated=source.consolidated,
-        storage_options=source.storage_options or None,
-        **source.open_kwargs,
-    )
-
-
-def open_zarr_catalog(
-    entry: ZarrCatalogEntry,
-    **extra_kwargs,
-) -> xr.Dataset:
+def open_zarr_catalog(entry: ZarrCatalogEntry, **kwargs: Any) -> xr.Dataset:
     """
-    Open a ``ZarrCatalogEntry`` as an ``xr.Dataset``.
+    Open a store of a model's Zarr catalog.
 
-    If the entry has a ``store_factory``, it is called with ``extra_kwargs``
-    (e.g. ``date=``, ``variable=``, ``level=``).  If the factory returns an
-    ``xr.Dataset`` it is handed back directly; otherwise its return value is
-    treated as a zarr store and passed to ``xr.open_zarr``.
-
-    Any remaining ``extra_kwargs`` that are not consumed by the factory are
-    merged into the entry's ``open_kwargs`` and forwarded to ``xr.open_zarr``.
+    The keyword arguments go to the entry's ``store_factory`` if it has one, and
+    otherwise to ``xr.open_zarr``, where they win over those of the entry.
     """
     if entry.store_factory is not None:
-        result = entry.store_factory(**extra_kwargs)
-        if isinstance(result, xr.Dataset):
-            return result
-    else:
-        result = entry.url
+        return entry.store_factory(**kwargs)
 
     with warnings.catch_warnings():
-        if "chunks" not in extra_kwargs:
+        if "chunks" not in kwargs:
             # About the choice of xarray, so there is nothing the user can do.
             warnings.filterwarnings("ignore", "The specified chunks separate")
         return xr.open_zarr(
-            result,
+            entry.url,
             consolidated=entry.consolidated,
             storage_options=entry.storage_options or None,
-            **{**entry.open_kwargs, **extra_kwargs},
+            **{**entry.open_kwargs, **kwargs},
         )

@@ -31,15 +31,12 @@ directory (one file per field)
 
 from __future__ import annotations
 
-import functools
 import hashlib
 import json
 import logging
 import re
 import subprocess
 from collections.abc import Callable, Mapping, Sequence
-from importlib.resources import files
-from io import StringIO
 from pathlib import Path
 from shutil import which
 from threading import Lock
@@ -48,8 +45,9 @@ from typing import Any, Literal
 import polars as pl
 
 from herbie.v2 import _http, _search_map
-from herbie.v2._headers import read_headers
-from herbie.v2._sources import IndexStyle
+from herbie.v2._headers import message_length, read_headers
+from herbie.v2._sources import DirectorySource
+from herbie.v2._variables import abbreviation
 
 log = logging.getLogger(__name__)
 
@@ -83,14 +81,6 @@ _ECCODES_TEXT = [
 # ---------------------------------------------------------------------------
 # Reading an index
 # ---------------------------------------------------------------------------
-
-
-def _fetch_raw(source: str | Path | StringIO) -> str:
-    if isinstance(source, StringIO):
-        return source.getvalue()
-    if _http.is_remote(str(source)):
-        return _http.get_text(str(source))
-    return Path(source).read_text(encoding="utf-8")
 
 
 def _tidy(df: pl.DataFrame) -> pl.DataFrame:
@@ -218,23 +208,19 @@ def has_wrong_ranges(df: pl.DataFrame) -> bool:
     return bool(overlap.any())
 
 
-def _read_directory(
-    url: str,
-    pattern: str,
-    parse_metadata: Callable[[str], dict] | None,
-) -> pl.DataFrame:
+def read_directory(folder: DirectorySource) -> pl.DataFrame:
     """Turn a web page listing one-field files into an inventory."""
     rows: dict[str, dict] = {}
-    for match in re.finditer(pattern, _http.get_text(url)):
+    for match in re.finditer(folder.file_pattern, _http.get_text(folder.url)):
         meta = match.groupdict()
         name = meta.pop("filename", None) or match.group(0)
-        if parse_metadata:
-            meta.update(parse_metadata(name))
+        if folder.parse_metadata:
+            meta.update(folder.parse_metadata(name))
         # A listing normally names each file twice: in the link and as text.
         rows[name] = {
             "start_byte": 0,
             "end_byte": None,
-            "source": url.rstrip("/") + "/" + name,
+            "source": folder.url.rstrip("/") + "/" + name,
             **meta,
             "filename": name,
         }
@@ -248,43 +234,22 @@ def _read_directory(
     return _tidy(df.with_columns(pl.lit(1, pl.Int64).alias("grib_message")))
 
 
-def read_index(
-    source: str | Path | StringIO,
-    style: IndexStyle | Literal["directory", "auto"] = "auto",
-    *,
-    source_url: str = "",
-    directory_pattern: str = "",
-    parse_metadata: Callable[[str], dict] | None = None,
-) -> pl.DataFrame:
+def parse_index(text: str, source_url: str) -> pl.DataFrame:
     """
-    Read an index and return a tidy Polars DataFrame.
+    Turn the text of an index, from wgrib2 or ECMWF, into an inventory.
 
-    Parameters
-    ----------
-    source
-        URL, local path, StringIO, or directory URL.
-    style
-        ``'wgrib2'``, ``'eccodes'``, ``'directory'``, or ``'auto'`` to tell
-        the first two apart by their content.
-    source_url
-        URL or path of the GRIB file (stored in the ``source`` column).
-    directory_pattern
-        Regular expression for file names (``style='directory'`` only).
-    parse_metadata
-        Optional ``(filename) → dict`` callable (``style='directory'`` only).
+    ``source_url`` is the URL or path of the GRIB file that it describes.
     """
-    if style == "directory":
-        return _read_directory(str(source), directory_pattern, parse_metadata)
-    raw = _fetch_raw(source)
-    if style == "auto":
-        style = "eccodes" if raw.lstrip().startswith("{") else "wgrib2"
-    if style == "wgrib2":
-        return _read_wgrib2(raw, source_url or str(source))
-    if style == "eccodes":
-        return _read_eccodes(raw, source_url or str(source))
-    raise ValueError(
-        f"Unknown style {style!r}. Use 'wgrib2', 'eccodes', 'directory' or 'auto'."
-    )
+    if text.lstrip().startswith("{"):
+        return _read_eccodes(text, source_url)
+    return _read_wgrib2(text, source_url)
+
+
+def read_index(index: str | Path, source_url: str) -> pl.DataFrame:
+    """Read an index file, given by its URL or path; see :func:`parse_index`."""
+    if _http.is_remote(str(index)):
+        return parse_index(_http.get_text(str(index)), source_url)
+    return parse_index(Path(index).read_text(encoding="utf-8"), source_url)
 
 
 # ---------------------------------------------------------------------------
@@ -485,15 +450,6 @@ def _wgrib2_index(grib_path: Path) -> str:
     return result.stdout
 
 
-def _message_length(file, offset: int) -> int:
-    """Read the length of the GRIB message that starts at *offset*."""
-    file.seek(offset)
-    header = file.read(16)
-    if header[7] == 2:
-        return int.from_bytes(header[8:16], "big")
-    return int.from_bytes(header[4:7], "big")
-
-
 def _import_eccodes() -> Any:
     try:
         import eccodes
@@ -503,41 +459,6 @@ def _import_eccodes() -> Any:
             "Install it with: pip install 'herbie-data[cfgrib]'"
         ) from None
     return eccodes
-
-
-_OWN_NUMBERS = {"cwao", "ecmf", "edzw", "egrr", "fnmo", "lfpw", "rjtd"}
-"""Weather services whose numbers from 192 on are not those of NCEP."""
-
-
-@functools.cache
-def _abbreviations(table: str) -> dict[str, str]:
-    """Return ``{"discipline-category-number": abbreviation}``."""
-    text = files("herbie.v2").joinpath("_variables.tsv").read_text(encoding="utf-8")
-    rows = (line.split("\t") for line in text.splitlines())
-    return {row[1]: row[2] for row in rows if row[0] == table}
-
-
-def abbreviation(number: str, centre: str | None = None) -> str | None:
-    """
-    Return the short name of a variable from its GRIB2 numbers.
-
-    Parameters
-    ----------
-    number
-        Discipline, category and number, such as ``"0-16-196"``.
-    centre
-        Who made the file, as ecCodes says it. Each may give its own meaning to
-        the numbers from 192 on. The offices of the National Weather Service (8)
-        do so for their forecasts.
-    """
-    if number.startswith("209-"):  # The radar products of MRMS.
-        return _abbreviations("number-mrms").get(number)
-    local = any(part.isdigit() and int(part) >= 192 for part in number.split("-"))
-    if local and centre == "8":
-        return _abbreviations("number-ndfd").get(number)
-    if local and centre in _OWN_NUMBERS:
-        return None
-    return _abbreviations("number").get(number)
 
 
 def _describe(eccodes: Any, handle: int) -> dict[str, str]:
@@ -673,7 +594,13 @@ def _eccodes_index(grib_path: Path) -> str:
             while (handle := eccodes.codes_grib_new_from_file(file)) is not None:
                 try:
                     offset = int(eccodes.codes_get(handle, "offset", int))
-                    span = {"_offset": offset, "_length": _message_length(raw, offset)}
+                    raw.seek(offset)
+                    # With several fields in a message, ecCodes only tells the
+                    # length of one. That of a very large GRIB1 file it does know.
+                    length = message_length(raw.read(16)) or int(
+                        eccodes.codes_get(handle, "totalLength", int)
+                    )
+                    span = {"_offset": offset, "_length": length}
                     lines.append(json.dumps(_describe(eccodes, handle) | span))
                 finally:
                     eccodes.codes_release(handle)

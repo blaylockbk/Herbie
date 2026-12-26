@@ -18,10 +18,6 @@ EccodesGribSource
     A GribSource preset for ECMWF IFS/AIFS, whose index uses JSON lines
     instead of the wgrib2 format and replaces the file extension.
 
-ZarrSource
-    A Zarr store accessible via a URL (``s3://``, ``gs://``, ``https://``).
-    No index file; the inventory is inferred from the Zarr metadata.
-
 DirectorySource
     A web directory where *each file* holds a single GRIB message.
     Inventory is built by scraping the directory listing and parsing
@@ -33,13 +29,14 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from typing import Literal
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    import xarray as xr
 
 # ---------------------------------------------------------------------------
 # GRIB2 sources
 # ---------------------------------------------------------------------------
-
-IndexStyle = Literal["wgrib2", "eccodes"]
 
 
 @dataclass
@@ -54,9 +51,6 @@ class GribSource:
     Endings of the index file name, tried in order. An empty list means that
     no index is published.
     """
-
-    index_style: IndexStyle = "wgrib2"
-    """Format of the index: ``wgrib2 -s`` output or ECMWF's JSON lines."""
 
     index_replaces_extension: bool = False
     """
@@ -81,7 +75,6 @@ class EccodesGribSource(GribSource):
     """A GRIB2 file published by ECMWF, with a JSON-lines ``.index``."""
 
     index_suffixes: list[str] = field(default_factory=lambda: [".index"])
-    index_style: IndexStyle = "eccodes"
     index_replaces_extension: bool = True
 
 
@@ -95,9 +88,8 @@ class ZarrCatalogEntry:
     """
     Descriptor for a cloud Zarr dataset accessible via ``from_zarr()``.
 
-    Unlike ``ZarrSource`` (which plugs into the GRIB source-priority chain),
-    this is for multi-date or variable-specific Zarr stores where the
-    normal ``date`` / ``step`` constructor arguments do not apply.
+    It is for stores with many dates, or with one variable, where the usual
+    arguments ``date`` and ``step`` do not apply.
 
     Parameters
     ----------
@@ -106,12 +98,6 @@ class ZarrCatalogEntry:
         For ``store_factory``-backed stores this is display-only.
     description
         One-line human description including time range and dimensions.
-    time_dim
-        Name of the initialisation-time dimension (``'time'`` for analysis
-        stores, ``'init_time'`` for forecast stores).
-    lead_time_dim
-        Name of the lead-time / forecast-step dimension, or ``None`` for
-        analysis stores with no lead-time.
     consolidated
         Whether the store has a consolidated ``.zmetadata`` file.
     open_kwargs
@@ -119,47 +105,17 @@ class ZarrCatalogEntry:
     storage_options
         ``fsspec`` storage options (e.g. ``{"anon": True}`` for public S3).
     store_factory
-        Optional ``(**kwargs) -> store | xr.Dataset`` callable.  When set,
-        it is called with any extra keyword arguments passed to
-        ``from_zarr()`` (e.g. ``date=``, ``variable=``, ``level=``).
-
-        * If it returns an ``xr.Dataset``, that dataset is returned
-          directly (useful for complex multi-group stores like Utah
-          hrrrzarr that require ``open_mfdataset``).
-        * If it returns anything else it is treated as a zarr store and
-          passed to ``xr.open_zarr``.
+        Function that opens the store, if ``xr.open_zarr(url)`` is not enough.
+        It gets the extra keyword arguments of ``from_zarr()``, such as
+        ``date=``, ``variable=`` and ``level=``, and returns a Dataset.
     """
 
     url: str
     description: str
-    time_dim: str = "time"
-    lead_time_dim: str | None = None
     consolidated: bool = True
     open_kwargs: dict = field(default_factory=dict)
     storage_options: dict = field(default_factory=dict)
-    store_factory: Callable | None = None
-
-
-# ---------------------------------------------------------------------------
-# Zarr source
-# ---------------------------------------------------------------------------
-
-
-@dataclass
-class ZarrSource:
-    """A cloud-native Zarr store."""
-
-    url: str
-    """Store URL, e.g. ``s3://noaa-hrrr-bdp-pds/hrrr.zarr`` or a GCS path."""
-
-    consolidated: bool = True
-    """Whether the Zarr store has a consolidated ``.zmetadata`` file."""
-
-    open_kwargs: dict = field(default_factory=dict)
-    """Extra keyword arguments forwarded to ``xarray.open_zarr``."""
-
-    storage_options: dict = field(default_factory=dict)
-    """``fsspec`` storage options (credentials, endpoint URL, etc.)."""
+    store_factory: Callable[..., xr.Dataset] | None = None
 
 
 # ---------------------------------------------------------------------------
@@ -201,12 +157,9 @@ class DirectorySource:
     used.
     """
 
-    index_style: Literal["directory"] = "directory"
-
 
 # ---------------------------------------------------------------------------
 # Type alias
 # ---------------------------------------------------------------------------
 
-Source = GribSource | ZarrSource | DirectorySource
-ZarrCatalog = dict[tuple[str, str], ZarrCatalogEntry]
+Source = GribSource | DirectorySource

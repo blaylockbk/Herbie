@@ -5,7 +5,6 @@ from __future__ import annotations
 import re
 import warnings
 from html.parser import HTMLParser
-from io import StringIO
 
 import polars as pl
 import pytest
@@ -14,7 +13,6 @@ from herbie.v2 import AIFS, GFS, HRRR, IFS, models
 from herbie.v2._contents import (
     Contents,
     _level,
-    _names,
     example_search,
     name_of,
     shorten_levels,
@@ -23,6 +21,7 @@ from herbie.v2._display import file_state, view
 from herbie.v2._errors import DataNotFoundError
 from herbie.v2._inventory import filter_inventory, read_index
 from herbie.v2._typing import Common
+from herbie.v2._variables import _table
 from tests.v2.conftest import FIXTURES, STORM
 
 INDEXES = sorted(path.name for path in FIXTURES.glob("*.id*x")) + sorted(
@@ -82,8 +81,7 @@ def check_page(html: str) -> Page:
 
 def inventory(name: str) -> pl.DataFrame:
     """Read one of the saved index files."""
-    text = (FIXTURES / name).read_text(encoding="utf-8")
-    return read_index(StringIO(text), source_url="file.grib2")
+    return read_index(FIXTURES / name, "file.grib2")
 
 
 # ── Contents ───────────────────────────────────────────────────────────────
@@ -111,7 +109,7 @@ def test_a_notebook_shows_the_contents_once(monkeypatch):
     """Rich shows things directly in a notebook, also when only text is wanted."""
     monkeypatch.setattr("rich.console._is_jupyter", lambda: True)
     monkeypatch.setattr("rich.jupyter.display", lambda *_: pytest.fail("shown twice"))
-    assert "Variable" in repr(Contents(read_index(FIXTURES / INDEXES[0]), "HRRR"))
+    assert "Variable" in repr(Contents(inventory(INDEXES[0]), "HRRR"))
 
 
 @pytest.mark.parametrize("name", INDEXES)
@@ -162,7 +160,7 @@ def test_the_table_of_names_is_sound():
     path = FIXTURES.parents[2] / "src/herbie/v2/_variables.tsv"
     lines = path.read_text(encoding="utf-8").splitlines()[1:]
     assert all(line.count("\t") == 3 for line in lines)
-    assert len(_names()) == len(lines) > 1500
+    assert len(_table()) == len(lines) > 1500
     assert name_of("TMP_ISBL", ["msc", "ncep"]) == ("Temperature", "K")
     assert name_of("NOPE", ["ncep"]) == ("", "")
 

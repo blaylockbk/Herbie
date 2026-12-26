@@ -11,7 +11,7 @@ import logging
 import random
 import time
 import zlib
-from collections.abc import Generator
+from collections.abc import Generator, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
 from threading import BoundedSemaphore, Lock
@@ -133,6 +133,14 @@ def is_remote(source: str) -> bool:
 def is_packed(source: str) -> bool:
     """Return True for a file that is compressed with gzip."""
     return is_remote(source) and source.endswith(".gz")
+
+
+def tries() -> Iterator[int]:
+    """Count the tries of a download, with a longer pause before each new one."""
+    for attempt in range(ATTEMPTS):
+        if attempt:
+            pause(attempt - 1)
+        yield attempt
 
 
 def pause(attempt: int, response: requests.Response | None = None) -> None:
@@ -294,14 +302,13 @@ def raise_for_status(response: requests.Response, url: str) -> None:
 def get_bytes(url: str) -> bytes:
     """Download a small file into memory."""
     problem = ""
-    for attempt in range(ATTEMPTS):
+    for _ in tries():
         with open_url(url) as response:
             raise_for_status(response, url)
             try:
                 return response.content
             except RETRY_ERRORS as error:
                 problem = type(error).__name__
-        pause(attempt)
     raise SourceUnavailableError(f"Connection lost ({problem}) while reading {url}")
 
 

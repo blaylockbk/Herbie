@@ -1,5 +1,6 @@
 """Tests for optional xarray GRIB engines in the v2 API."""
 
+import sys
 from unittest.mock import Mock, patch
 
 import numpy as np
@@ -7,7 +8,7 @@ import pytest
 import xarray as xr
 
 from herbie.v2._xarray import _get_cf_crs, load_xarray
-from herbie.v2.models.hrrr import HRRR
+from herbie.v2.models import GFS, HRRR, RAP
 
 
 def test_gribberish_opens_local_file_as_datatree(tmp_path, monkeypatch):
@@ -32,16 +33,18 @@ def test_gribberish_opens_local_file_as_datatree(tmp_path, monkeypatch):
     )
 
 
-def test_gribberish_engine_explains_optional_install(tmp_path, monkeypatch):
-    """Give a helpful install command when the optional backend is absent."""
+@pytest.mark.parametrize("engine", ["cfgrib", "gribberish"])
+def test_a_missing_engine_says_how_to_install_it(tmp_path, monkeypatch, engine):
+    """Give a helpful install command when an optional backend is absent."""
     monkeypatch.setattr("herbie.v2._xarray.find_spec", lambda _: None)
 
-    with pytest.raises(ImportError, match=r"herbie-data\[gribberish\]"):
-        load_xarray(tmp_path / "subset.grib2", engine="gribberish")
+    with pytest.raises(ImportError, match=rf"herbie-data\[{engine}\]"):
+        load_xarray(tmp_path / "subset.grib2", engine=engine)
 
 
-def test_herbie_xarray_forwards_engine_to_loader(tmp_path):
+def test_herbie_xarray_forwards_engine_to_loader(tmp_path, monkeypatch):
     """Expose the engine option on the model-level xarray method."""
+    monkeypatch.setattr("herbie.v2._xarray.find_spec", lambda _: object())
     model = HRRR("2025-01-01", save_dir=tmp_path, verbose=False)
     local_file = model._subset_path(None)
     local_file.parent.mkdir(parents=True, exist_ok=True)
@@ -181,3 +184,67 @@ def test_a_file_cfgrib_cannot_read_has_a_hint(tmp_path):
     ):
         load_xarray(path)
     assert "gribberish" in caught.value.__notes__[0]
+
+
+def test_xarray_follows_the_overwrite_setting(fake, server, ncep_file):
+    """``overwrite=True`` for the object counts here as it does for download()."""
+    model = fake.ncep()
+    model.download("TMP:2 m")
+    server.requests.clear()
+    with patch("herbie.v2._xarray.load_xarray"):
+        model.xarray("TMP:2 m")
+        assert not server.requests
+        fake.ncep(overwrite=True).xarray("TMP:2 m")
+        assert server.count("GET")
+        server.requests.clear()
+        fake.ncep(overwrite=True).xarray("TMP:2 m", overwrite=False)
+        assert not server.requests
+
+
+# ── Zarr ───────────────────────────────────────────────────────────────────
+
+
+@pytest.mark.parametrize("model", [HRRR, GFS])
+@pytest.mark.parametrize("product", ["analysis", "forecast"])
+def test_a_zarr_store_is_opened(model, product, monkeypatch, capsys):
+    """The address is the one of the catalog, and options are passed on."""
+    opened = Mock()
+    monkeypatch.setattr("herbie.v2._xarray.xr.open_zarr", opened)
+    ds = model.from_zarr("dynamical", product, decode_times=False)
+    assert ds is opened.return_value
+    (url,), options = opened.call_args
+    assert url == model.ZARR_SOURCES["dynamical", product].url
+    assert options["decode_times"] is False
+    assert options["chunks"] == "auto"
+    assert "Opening zarr" in "".join(capsys.readouterr())
+
+
+def test_the_zarr_stores_of_a_model_are_listed(capsys):
+    """Everything that from_zarr() takes is in the table."""
+    HRRR.list_zarr_sources()
+    text = "".join(capsys.readouterr())
+    for source, product in HRRR.ZARR_SOURCES:
+        assert source in text
+        assert product in text
+    RAP.list_zarr_sources()
+    assert "no Zarr sources" in "".join(capsys.readouterr())
+    with pytest.raises(ValueError, match="dynamical"):
+        HRRR.from_zarr("dynamicall")
+
+
+def test_the_utah_archive_has_a_store_for_each_variable(monkeypatch):
+    """Two groups of the store make one dataset."""
+    s3fs = Mock()
+    s3fs.S3Map = lambda path, s3: path
+    monkeypatch.setitem(sys.modules, "s3fs", s3fs)
+    opened = Mock()
+    monkeypatch.setattr("herbie.v2._xarray.xr.open_mfdataset", opened)
+    HRRR.from_zarr(
+        "mesowest", "forecast", date="2021-01-01 06:00", variable="UGRD", level="10m"
+    )
+    folder = "hrrrzarr/sfc/20210101/20210101_06z_fcst.zarr/10m/UGRD"
+    assert opened.call_args.args[0] == [folder, f"{folder}/10m"]
+    with pytest.raises(ValueError, match="needs date="):
+        HRRR.from_zarr("mesowest", "analysis")
+    with pytest.raises(TypeError, match="varible"):
+        HRRR.from_zarr("mesowest", "analysis", date="2021-01-01", varible="TMP")
