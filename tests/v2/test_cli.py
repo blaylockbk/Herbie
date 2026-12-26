@@ -10,7 +10,7 @@ import sys
 
 import pytest
 
-import _herbie_cli
+from herbie import cli as starter
 from herbie.v2 import Herbie, cli
 from herbie.v2._console import console
 
@@ -169,7 +169,7 @@ def test_sources_is_json(command):
 def test_output_that_nobody_reads(args):
     """``herbie list | head`` ends quietly when ``head`` has seen enough."""
     process = subprocess.Popen(
-        [sys.executable, "-m", "_herbie_cli", *args],
+        [sys.executable, "-m", "herbie.cli", *args],
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
         text=True,
@@ -187,9 +187,9 @@ def test_other_errors_are_not_hidden(monkeypatch):
     def fail():
         raise OSError(errno.EINVAL, "Invalid argument", "bad?.grib2")
 
-    monkeypatch.setattr(_herbie_cli, "_run", fail)
+    monkeypatch.setattr(starter, "_run", fail)
     with pytest.raises(OSError, match="bad"):
-        _herbie_cli.main()
+        starter.main()
 
 
 def test_status_and_list(command, ncep_file):
@@ -215,25 +215,21 @@ def test_model_options_and_old_names():
     assert cli._find_model("gfs_wave")[0] is Herbie["GFSWave"]
 
 
-def test_models_that_only_v1_has(monkeypatch, capsys):
-    """The command is passed on, in a form that v1 understands."""
-    seen = []
-    monkeypatch.setattr("herbie.cli.main", lambda: seen.append(sys.argv[1:]))
-    line = ["data", "-m", "geps", "-d", "2019122200", "--step", "6"]
-    monkeypatch.setattr(sys, "argv", ["herbie", *line])
-    assert cli.main() == 0
-    assert seen == [["data", "-m", "geps", "-d", "2019-12-22T00:00", "--fxx", "6"]]
-    assert "only in Herbie v1" in capsys.readouterr().err
+@pytest.mark.parametrize("name", ["geps", "REPS"])
+def test_models_that_only_v1_has(command, name):
+    """The message shows how to get them in Python."""
+    code, out, err = command("data", "-m", name, "-d", "2026122200")
+    assert (code, out) == (2, "")
+    assert f"model='{name.lower()}'" in err
 
 
 def test_entry_point_without_the_extra(monkeypatch, capsys):
-    """Without polars and rich the v1 tool runs, with a hint."""
-    ran = []
-    monkeypatch.setattr(_herbie_cli, "find_spec", lambda name: None)
-    monkeypatch.setattr("herbie.cli.main", lambda: ran.append(True))
-    _herbie_cli.main()
-    assert ran == [True]
-    assert "herbie-data[v2]" in capsys.readouterr().err
+    """Without polars and rich, the command says what to install."""
+    monkeypatch.setattr(sys, "argv", ["herbie", "data", "-d", "2026122200"])
+    monkeypatch.setattr(starter, "find_spec", lambda name: None)
+    with pytest.raises(SystemExit, match=r"herbie-data\[v2\]"):
+        starter.main()
+    assert capsys.readouterr().out == ""
 
 
 @pytest.mark.parametrize(
@@ -246,17 +242,17 @@ def test_show_versions(monkeypatch, capsys, spelling, v2):
     if v2:
         assert cli.main() == 0
     else:
-        monkeypatch.setattr(_herbie_cli, "find_spec", lambda name: None)
-        _herbie_cli.main()
+        monkeypatch.setattr(starter, "find_spec", lambda name: None)
+        starter.main()
     assert "---- OPTIONAL [v2]" in capsys.readouterr().out
 
 
 @pytest.mark.parametrize("model", ["hrrr", "nonsense"])
 def test_notices_from_the_package_stay_out_of_the_output(tmp_path, model):
-    """The boxes that v1 prints do not break a pipe, and v2 does not print them."""
+    """The boxes that v1 prints about its settings are not shown."""
     command = ["sources", "-d", "2026-12-22", "-m", model]
     result = subprocess.run(
-        [sys.executable, "-m", "_herbie_cli", *command],
+        [sys.executable, "-m", "herbie.cli", *command],
         capture_output=True,
         encoding="utf-8",
         env=os.environ
@@ -270,6 +266,6 @@ def test_notices_from_the_package_stay_out_of_the_output(tmp_path, model):
     if model == "hrrr":
         assert "aws" in json.loads(result.stdout)
         assert result.stderr == ""
-    else:  # It looks if v1 has this model.
-        assert result.stdout == ""
-        assert "HERBIE_SAVE_DIR" in result.stderr
+    else:
+        assert (result.returncode, result.stdout) == (2, "")
+        assert result.stderr.startswith("herbie: no model is named")

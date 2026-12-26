@@ -12,7 +12,6 @@ for name in ("polars", "rich"):
     if importlib.util.find_spec(name):
         sys.exit(f"{name} is installed; run this in a plain environment")
 
-import herbie.cli
 from herbie import FastHerbie, Herbie, HerbieLatest, HerbieWait  # noqa: F401
 
 try:
@@ -24,18 +23,18 @@ else:
     sys.exit("herbie.v2 imported without polars and rich")
 
 command = subprocess.run(
-    [sys.executable, "-m", "_herbie_cli", "data", "--help"],
+    [sys.executable, "-m", "herbie.cli", "data", "--help"],
     capture_output=True,
     text=True,
     check=False,
 )
-if command.returncode or "--fxx" not in command.stdout:
-    sys.exit(f"The v1 command line tool does not start: {command.stderr}")
+if command.returncode != 1 or command.stdout or "Traceback" in command.stderr:
+    sys.exit(f"The command does not stop as it should: {command.stderr}")
 if "herbie-data[v2]" not in command.stderr:
-    sys.exit("The command line tool does not mention the [v2] extra")
+    sys.exit("The command does not mention the [v2] extra")
 
 versions = subprocess.run(
-    [sys.executable, "-m", "_herbie_cli", "show-versions"],
+    [sys.executable, "-m", "herbie.cli", "show-versions"],
     capture_output=True,
     text=True,
     check=False,

@@ -8,7 +8,6 @@ and errors go to stderr. The exit code is 0 only if everything succeeded.
 from __future__ import annotations
 
 import argparse
-import contextlib
 import io
 import json
 import sys
@@ -28,7 +27,6 @@ from herbie.v2._console import console
 from herbie.v2._errors import HerbieError
 from herbie.v2._inventory import Search
 from herbie.v2._namespace import Herbie
-from herbie.v2._times import parse_date
 
 if TYPE_CHECKING:
     from herbie.v2._base import HerbieModel
@@ -68,6 +66,8 @@ OLD_NAMES: dict[str, tuple[str, dict[str, str]]] = {
     "urmahi": ("URMA", {"domain": "hawaii"}),
     "urmapr": ("URMA", {"domain": "puertorico"}),
 }
+
+ONLY_V1 = ("geps", "reps")
 
 
 class _UsageError(Exception):
@@ -421,34 +421,12 @@ def _complain(message: object) -> None:
 
 
 def _unknown_model(name: str) -> str:
+    if plain(name) in ONLY_V1:
+        return (
+            f"{name} is only in the Python API of Herbie v1: "
+            f"from herbie import Herbie; Herbie(date, model={name.lower()!r})"
+        )
     return f"no model is named {name!r}. Models: {', '.join(Herbie.available_models())}"
-
-
-def _use_v1(name: str) -> bool:
-    """Return True if only Herbie v1 has this model."""
-    # It may print a notice about its settings, which is not a result.
-    with contextlib.redirect_stdout(sys.stderr):
-        import herbie.models
-
-    return name.isidentifier() and hasattr(herbie.models, name.lower())
-
-
-def _run_v1(args: argparse.Namespace) -> int:
-    """Run the same command with the v1 tool."""
-    from herbie.cli import main as run
-
-    if args.latest:
-        raise _UsageError(f"--latest is not possible for {args.model}")
-    # It does not know --step, and cannot read dates such as 2026122312.
-    renamed = {day: f"{parse_date(day):%Y-%m-%dT%H:%M}" for day in args.date}
-    renamed["--step"] = "--fxx"
-    before = sys.argv
-    sys.argv = [renamed.get(item, item) for item in before]
-    try:
-        run()
-    finally:
-        sys.argv = before
-    return 0
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -477,9 +455,6 @@ def main(argv: Sequence[str] | None = None) -> int:
             try:
                 args.cls, implied = _find_model(args.model)
             except KeyError:
-                if argv is None and _use_v1(args.model):
-                    _complain(f"{args.model} is only in Herbie v1; using that.")
-                    return _run_v1(args)
                 raise _UsageError(_unknown_model(args.model)) from None
             args.options = implied | _model_options(args.cls, extra)
         elif extra:

@@ -111,6 +111,8 @@ temperature = H.xarray("TMP:2 m")
 
 ### Command Line Interface
 
+This needs the `v2` extra: `pip install 'herbie-data[v2]'`.
+
 ```bash
 # Download HRRR surface forecast
 herbie download -m hrrr --product sfc -d "2023-03-15 12:00" -f 0
@@ -224,7 +226,7 @@ ds = H.xarray(":500 mb")  # All 500 mb level data
 
 ### Command Line Interface
 
-Herbie also has a command line interface (CLI) so you can use Herbie right in your terminal. The current command needs the `v2` extra (`pip install 'herbie-data[v2]'`); without it, an older version of the command starts.
+Herbie also has a command line interface (CLI) so you can use Herbie right in your terminal. It needs the `v2` extra: `pip install 'herbie-data[v2]'`.
 
 ```bash
 # Get the URL for a HRRR surface file from today at 12Z

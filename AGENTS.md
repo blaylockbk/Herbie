@@ -4,7 +4,7 @@ For people and coding agents who change this repository. Herbie finds, downloads
 
 ## Rules
 
-- **There are two APIs.** v1 is `src/herbie/*.py` and `src/herbie/models/`. v2 is `src/herbie/v2/`. New work goes into v2. Do not change how v1 behaves, or its dependencies (`[project] dependencies` in `pyproject.toml`), unless that is the task.
+- **There are two APIs.** v1 is `src/herbie/*.py`, except `cli.py`, and `src/herbie/models/`. v2 is `src/herbie/v2/`. New work goes into v2. Do not change how v1 behaves, or its dependencies (`[project] dependencies` in `pyproject.toml`), unless that is the task.
 - **v2 uses Polars.** Never import pandas in v2; a test checks this. Import slow or optional packages (xarray, cfgrib, gribberish, zarr) inside the function that needs them.
 - **Never guess an address.** Look at the real server first, and check the finished template against it. A template that only looks right is worse than none.
 - **Be gentle with NOMADS.** It blocks clients that send more than 120 requests a minute. Herbie keeps to this within one process, so never run two processes against NOMADS at once, and use a cloud bucket for trying things out if there is one.
@@ -16,9 +16,9 @@ For people and coding agents who change this repository. Herbie finds, downloads
 uv sync --extra extras --extra v2 --extra gribberish
 
 uv run pytest tests/v2 --no-cov          # offline, about a minute
-uv run ruff format src/herbie/v2 src/_herbie_cli tests/v2
-uv run ruff check src/herbie/v2 src/_herbie_cli tests/v2
-uv run ty check src/herbie/v2 src/_herbie_cli
+uv run ruff format src/herbie/v2 src/herbie/cli.py tests/v2
+uv run ruff check src/herbie/v2 src/herbie/cli.py tests/v2
+uv run ty check src/herbie/v2 src/herbie/cli.py
 ```
 
 CI runs the same checks. The v1 tests (`tests/test_*.py`) download large files and take long; run them if you changed v1.
@@ -36,7 +36,7 @@ CI runs the same checks. The v1 tests (`tests/test_*.py`) download large files a
 | `src/herbie/v2/_http.py`, `_download.py` | All network access |
 | `src/herbie/v2/_search_map.py` | Search translation |
 | `src/herbie/v2/_variables.py`, `_variables.tsv` | Names of variables |
-| `src/herbie/v2/cli.py`, `src/_herbie_cli/` | The `herbie` command, and what starts it |
+| `src/herbie/v2/cli.py`, `src/herbie/cli.py` | The `herbie` command, and what starts it |
 | `tests/v2/conftest.py` | A small web server with fake files for the tests |
 | `scripts/scan_model.py` | Shows which files a server has |
 
@@ -206,7 +206,7 @@ A test that is *skipped* has checked nothing; read why. If the model has ended, 
 
 ## Work on the command line
 
-`src/_herbie_cli` starts the command. It uses v2 if Polars and Rich are installed, and otherwise the v1 tool in `src/herbie/cli.py`. The v2 command is `src/herbie/v2/cli.py`. Try a change with `uv run herbie ...`.
+The command is `src/herbie/v2/cli.py`, and needs the `[v2]` extra. `src/herbie/cli.py` starts it, or says what to install. There is no v1 command. Try a change with `uv run herbie ...`.
 
 - **Results go to stdout, everything else to stderr**, so that output can be piped. Use `print()` for results and `_complain()` for errors.
 - **Exit codes:** 0 if everything worked, 1 if a file was missing or failed, 2 if the command was written wrongly.
