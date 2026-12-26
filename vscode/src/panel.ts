@@ -54,6 +54,19 @@ const own = (id: AppId) => `app.${id}`;
 export class Panel {
   private static readonly open = new Map<AppId, Panel>();
   private static shared?: Shared;
+  private static readonly changed = new vscode.EventEmitter<void>();
+  /** An application was opened, closed, or brought to the front. */
+  static readonly onDidChangeOpen = Panel.changed.event;
+
+  /** The applications with a tab, and the one in front, if the user is not in another tab. */
+  static get tabs(): { open: AppId[]; active?: AppId } {
+    const panels = [...Panel.open.values()];
+    return {
+      open: panels.map((panel) => panel.app.id),
+      active: panels.find((panel) => panel.panel.active)?.app.id,
+    };
+  }
+
   private readonly disposables: vscode.Disposable[] = [];
   private loads = 0;
   /** What the page begins with; it goes there with the first list of models. */
@@ -68,6 +81,7 @@ export class Panel {
     if (!panel) {
       const shared = { ...Panel.shared, ...start?.shared };
       Panel.open.set(app.id, new Panel(context, herbie, pins, fieldPins, places, app, { ...start, shared }));
+      Panel.changed.fire();
       return;
     }
     panel.panel.reveal();
@@ -106,7 +120,7 @@ export class Panel {
     this.panel.iconPath = vscode.Uri.joinPath(media, "icon.png");
     this.panel.webview.html = page(this.panel.webview, media, {
       style: "style.css",
-      scripts: ["el.js", "calendar.js", "picklist.js", "models.js", "variables.js", "cities.js", "map.js", "preview.js", "panels.js", "compare.js", "ensemble.js", "points.js", "section.js", "bulk.js", "storms.js", "main.js"],
+      scripts: ["el.js", "calendar.js", "picklist.js", "table.js", "models.js", "variables.js", "cities.js", "map.js", "preview.js", "panels.js", "compare.js", "ensemble.js", "points.js", "section.js", "bulk.js", "storms.js", "main.js"],
       body: (uri) => `<header>
   <img class="logo on-dark" src="${uri("logo", "herbie-dark-mode.svg")}" alt="Herbie">
   <img class="logo on-light" src="${uri("logo", "herbie-light-mode.svg")}" alt="Herbie">
@@ -124,6 +138,7 @@ export class Panel {
         if (this.panel.active) {
           this.share(this.mine); // The next application begins with what the user looks at now.
         }
+        Panel.changed.fire();
       }),
       herbie.onDidChange(() => this.load()),
       herbie.onProgress((text) => this.post({ type: "starting", text })),
@@ -143,6 +158,7 @@ export class Panel {
   private dispose() {
     this.disposed = true;
     Panel.open.delete(this.app.id);
+    Panel.changed.fire();
     for (const item of this.disposables) {
       item.dispose();
     }
@@ -163,7 +179,7 @@ export class Panel {
     const { points } = Panel.shared;
     if (points && JSON.stringify(points) !== old) {
       for (const panel of Panel.open.values()) {
-        // Active Fires has its own points, the fires.
+        // Wildfires has its own points, the fires.
         if (panel === this || panel.app.id === "fires") {
           continue;
         }

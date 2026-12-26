@@ -46,6 +46,116 @@
         }
       ]
     },
+    "walkthroughs": [
+      {
+        "id": "start",
+        "title": "Get Started with Herbie",
+        "description": "See weather model data on maps, at your places, and in your own files.",
+        "steps": [
+          {
+            "id": "uv",
+            "title": "Install uv",
+            "description": "Herbie runs with uv, a small program that gets Python and Herbie for you. The first start downloads them, which can take a few minutes.\n[Install uv](command:herbie.installUv)\nDo you have it already? Then start Herbie.\n[Start Herbie](command:herbie.models.focus)",
+            "media": {
+              "markdown": "media/walkthrough/uv.md"
+            },
+            "completionEvents": [
+              "onContext:herbie.isReady"
+            ]
+          },
+          {
+            "id": "apps",
+            "title": "Find the apps",
+            "description": "The Herbie icon in the activity bar opens the list of apps. Each app has its own tab. The one you are in is highlighted, and the others that are open have a dot.\n[Show the Apps](command:herbie.models.focus)",
+            "media": {
+              "image": "media/walkthrough/apps.webp",
+              "altText": "The list of apps, with Explore & Map highlighted"
+            },
+            "completionEvents": [
+              "onView:herbie.models"
+            ]
+          },
+          {
+            "id": "files",
+            "title": "Choose a model and a file",
+            "description": "Choose a model next to the Herbie logo. In the grid, each row is a run and each column is a lead time. Click a blue box to use that file.\n[Open Explore & Map](command:herbie.open)",
+            "media": {
+              "image": "media/walkthrough/files.webp",
+              "altText": "The menu of models and the grid of runs and lead times"
+            },
+            "completionEvents": [
+              "onCommand:herbie.open"
+            ]
+          },
+          {
+            "id": "map",
+            "title": "Look at the map",
+            "description": "Scroll to zoom and drag to move. **Layers** adds wind barbs, city names, pressure and more. Click the same box in the grid again to play the whole run. **Figure** makes a picture for a paper or a talk.\n[Open Explore & Map](command:herbie.open)",
+            "media": {
+              "image": "media/walkthrough/map.webp",
+              "altText": "A map of the wind with the Layers menu"
+            },
+            "completionEvents": [
+              "onCommand:herbie.open"
+            ]
+          },
+          {
+            "id": "compare",
+            "title": "Compare forecasts",
+            "description": "See up to six models side by side, or all members of an ensemble.\n[Compare Models](command:herbie.openCompare)\n[Ensemble Maps](command:herbie.openEnsemble)",
+            "media": {
+              "image": "media/walkthrough/compare.webp",
+              "altText": "The same forecast from several models side by side"
+            },
+            "completionEvents": [
+              "onCommand:herbie.openCompare",
+              "onCommand:herbie.openEnsemble"
+            ]
+          },
+          {
+            "id": "points",
+            "title": "Look at one place",
+            "description": "Search for a city, and plot the forecasts there over time or as a sounding. Or look at the air between two places.\n[Time Series](command:herbie.openSeries)\n[Skew-T](command:herbie.openSounding)\n[Cross-Section](command:herbie.openSection)",
+            "media": {
+              "image": "media/walkthrough/points.webp",
+              "altText": "All members of an ensemble at one place"
+            },
+            "completionEvents": [
+              "onCommand:herbie.openSeries",
+              "onCommand:herbie.openSounding",
+              "onCommand:herbie.openSection",
+              "onCommand:herbie.openPlume"
+            ]
+          },
+          {
+            "id": "events",
+            "title": "Follow fires and hurricanes",
+            "description": "Choose a wildfire or a storm of now or of a past year, and see what the models said about it.\n[Wildfires](command:herbie.openFires)\n[Hurricanes & Typhoons](command:herbie.openStorms)",
+            "media": {
+              "image": "media/walkthrough/events.webp",
+              "altText": "A wildfire on the map, with its outline"
+            },
+            "completionEvents": [
+              "onCommand:herbie.openFires",
+              "onCommand:herbie.openStorms"
+            ]
+          },
+          {
+            "id": "downloads",
+            "title": "Download data",
+            "description": "Download a file or only one variable from the map, or many dates at once. You also get the command and the Python code for it.\n[Bulk Download](command:herbie.openBulk)\n[Choose Download Folder](command:herbie.chooseSaveDirectory)",
+            "media": {
+              "image": "media/walkthrough/bulk.webp",
+              "altText": "Bulk Download with a range of dates and variables"
+            },
+            "completionEvents": [
+              "onCommand:herbie.openBulk",
+              "onCommand:herbie.chooseSaveDirectory"
+            ]
+          }
+        ]
+      }
+    ],
     "commands": [
       { "command": "herbie.open", "title": "Open Explore & Map", "category": "Herbie" },
       { "command": "herbie.openCompare", "title": "Open Compare Models", "category": "Herbie" },
@@ -54,7 +164,7 @@
       { "command": "herbie.openSeries", "title": "Open Time Series", "category": "Herbie" },
       { "command": "herbie.openSounding", "title": "Open Skew-T", "category": "Herbie" },
       { "command": "herbie.openSection", "title": "Open Cross-Section", "category": "Herbie" },
-      { "command": "herbie.openFires", "title": "Open Active Fires", "category": "Herbie" },
+      { "command": "herbie.openFires", "title": "Open Wildfires", "category": "Herbie" },
       { "command": "herbie.openStorms", "title": "Open Hurricanes & Typhoons", "category": "Herbie" },
       { "command": "herbie.openBulk", "title": "Open Bulk Download", "category": "Herbie" },
       { "command": "herbie.chooseSaveDirectory", "title": "Choose Download Folder…", "category": "Herbie", "icon": "$(folder)" },
@@ -62,6 +172,7 @@
       { "command": "herbie.useReleased", "title": "Use the Released Version of Herbie", "category": "Herbie" },
       { "command": "herbie.restart", "title": "Restart", "category": "Herbie", "icon": "$(refresh)" },
       { "command": "herbie.showLog", "title": "Show Log", "category": "Herbie" },
+      { "command": "herbie.walkthrough", "title": "Get Started", "category": "Herbie" },
       { "command": "herbie.openGitHub", "title": "Herbie on GitHub", "category": "Herbie" },
       { "command": "herbie.acknowledgments", "title": "Acknowledgments", "category": "Herbie" }
     ],
@@ -72,8 +183,9 @@
         { "command": "herbie.choosePath", "when": "view == herbie.models" },
         { "command": "herbie.useReleased", "when": "view == herbie.models && config.herbie.path" },
         { "command": "herbie.showLog", "when": "view == herbie.models" },
-        { "command": "herbie.openGitHub", "when": "view == herbie.models", "group": "z_about@1" },
-        { "command": "herbie.acknowledgments", "when": "view == herbie.models", "group": "z_about@2" }
+        { "command": "herbie.walkthrough", "when": "view == herbie.models", "group": "z_about@1" },
+        { "command": "herbie.openGitHub", "when": "view == herbie.models", "group": "z_about@2" },
+        { "command": "herbie.acknowledgments", "when": "view == herbie.models", "group": "z_about@3" }
       ]
     },
     "configuration": {

@@ -2,6 +2,7 @@ import * as vscode from "vscode";
 import { APPS, appOf } from "./apps";
 import type { Herbie } from "./herbie";
 import { page } from "./page";
+import { Panel } from "./panel";
 import type { Pins } from "./pins";
 import { StartError } from "./server";
 
@@ -12,6 +13,9 @@ type Message =
   | { type: "command"; name: string };
 
 const COMMANDS = new Set(["installUv", "restart", "showLog", "choosePath", "useReleased"]);
+
+/** Key that says that the user has been here before. */
+const VISITED = "visited";
 
 /**
  * The list of applications in the side bar.
@@ -26,11 +30,13 @@ export class Sidebar implements vscode.WebviewViewProvider {
     private readonly media: vscode.Uri,
     private readonly herbie: Herbie,
     private readonly appPins: Pins,
+    private readonly memory: vscode.Memento,
   ) {
     herbie.onDidChange(() => this.load());
     herbie.onDidStart(() => this.showVersion());
     herbie.onProgress((text) => this.post({ type: "starting", text }));
     appPins.onDidChange(() => this.showApps());
+    Panel.onDidChangeOpen(() => this.showTabs());
   }
 
   resolveWebviewView(view: vscode.WebviewView) {
@@ -61,6 +67,22 @@ export class Sidebar implements vscode.WebviewViewProvider {
     this.post({ type: "apps", apps: APPS, pinned: this.appPins.names });
   }
 
+  /** Mark the applications that have a tab. */
+  private showTabs() {
+    this.post({ type: "tabs", ...Panel.tabs });
+  }
+
+  /** The first time that somebody opens Herbie, show a map and not only the list. */
+  private async welcome() {
+    if (this.memory.get(VISITED)) {
+      return;
+    }
+    await this.memory.update(VISITED, true);
+    if (!Panel.tabs.open.length) {
+      await vscode.commands.executeCommand(`herbie.${APPS[0].command}`);
+    }
+  }
+
   private post(message: object) {
     void this.view?.webview.postMessage(message);
   }
@@ -88,6 +110,8 @@ export class Sidebar implements vscode.WebviewViewProvider {
     switch (message.type) {
       case "ready":
         this.showApps(); // Before Herbie has started, which can take a while.
+        this.showTabs();
+        void this.welcome();
         return this.load();
       case "openApp": {
         const app = appOf(message.app);

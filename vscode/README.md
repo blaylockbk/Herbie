@@ -24,7 +24,8 @@ put any variable on a map, and download what you need.
   pointer, and skew-T diagrams. Search for a city, and save the places that you look at often.
 - **Cut through the air.** Cross-sections between two cities, with a map that shows the line.
 - **Look at ensembles.** See the mean, the spread and each member on maps, or all members as lines at your points.
-- **Watch wildfires.** Choose from the active fires in the United States, and compare the
+- **Watch wildfires.** Choose from the active fires in the United States or those of past years, see their
+  outlines on the maps, and compare the
   forecasts of humidity, wind and more.
 - **Look back at hurricanes and typhoons.** Choose a storm since 2014, see the forecasts from
   that time, and compare them with the best track on the map.
@@ -37,7 +38,7 @@ put any variable on a map, and download what you need.
   download them all, or copy the Python code or the command that does it.
 - **Learn more.** Look up what a model is, what its variables mean, and where its files are.
 
-![Wind of the HRRR on the interactive map, with city names, sea level pressure, the Layers menu and a box for each lead time](https://raw.githubusercontent.com/blaylockbk/Herbie/main/vscode/images/interactive-map.jpg)
+![Wind of the HRRR on the interactive map, with city names, the Layers menu and a box for each lead time](https://raw.githubusercontent.com/blaylockbk/Herbie/main/vscode/images/interactive-map.jpg)
 
 ![A figure of the temperature at 2 m with contours of sea level pressure](https://raw.githubusercontent.com/blaylockbk/Herbie/main/vscode/images/figure.jpg)
 
@@ -56,12 +57,15 @@ Code, or set the path of `uvx` in the setting `herbie.uvxPath`.
 
 ## Getting started
 
-1. Click the Herbie icon in the activity bar.
-2. Click **Explore & Map**, and choose a model next to the Herbie logo.
+1. Click the Herbie icon in the activity bar. The first time, **Explore & Map** opens with it.
+2. Choose a model next to the Herbie logo.
 3. Click a blue box in the grid. The map shows the temperature, or what you looked at last.
 4. Click another pinned variable, such as **Wind**, or choose one from the list and click
    **Show on Map**. After that, each box you click shows the same variable.
-5. Click the same box again, and press **▶** to play the whole run.
+5. Click the same box again, and press **▶** to play the whole run. The line above the grid says what
+   the next click does.
+
+**Herbie: Get Started**, also in the **…** menu of the side bar, opens a walkthrough of the extension.
 
 ### The apps
 
@@ -76,7 +80,7 @@ The side bar has ten apps:
 | Time Series           | Plot forecasts at your points, from one or more runs          |
 | Skew-T                | Draw a sounding at a point                                    |
 | Cross-Section         | See the air between two places, from the ground up            |
-| Active Fires          | Choose wildfires, and plot the forecasts for them             |
+| Wildfires             | Choose fires of now or of past years, and plot the forecasts  |
 | Hurricanes & Typhoons | Map the forecasts for a storm, with its best track            |
 | Bulk Download         | Download a range of dates, lead times and variables           |
 
@@ -84,7 +88,8 @@ Each app opens in its own tab, so you can put a map and a skew-T side by side. A
 begins with the model, the date and the points that you used last. **Open In** at the top of
 each app goes on in another one, with the run and lead time you are looking at.
 
-Point at an app and click the pin to keep it at the top of the list.
+The app you are in is highlighted in the side bar, and the others that are open have a dot. Point at
+an app and click the pin to keep it at the top of the list.
 
 ### The model
 
@@ -119,14 +124,15 @@ next to it always says which files the app uses, and in the grid they are orange
   see below.
 - **Skew-T** and **Cross-Section** use one file. Click another box to use that one.
 - **Ensemble Time Series** uses one run with its lead times.
-- **Time Series** and **Active Fires** use many: one run with its lead times, several runs, or
+- **Time Series** and **Wildfires** use many: one run with its lead times, several runs, or
   every run with a forecast for the same time. Click a box to begin with its run.
 - **Bulk Download** shows what it will download.
 
 Orange stripes mean that a file is needed but not available. For more than seven days of runs,
 the grid shows the last seven.
 
-In **Explore & Map**, **Compare Models**, **Ensemble Maps** and **Hurricanes & Typhoons**, clicks on the same box go through four choices:
+In **Explore & Map**, **Compare Models**, **Ensemble Maps** and **Hurricanes & Typhoons**, clicks on the same box go
+through four choices. The line above the grid says which one it is now, and what the next click does:
 
 1. That one file.
 2. All lead times of its run.
@@ -351,6 +357,9 @@ such as the NBM and the RRFS, do not have it in their files.
 are shown, and smaller ones appear as you zoom in, down to about 500 people. *Density* and *Opacity*
 change how many there are and how strong they look. They are downloaded once, about 14 MB.
 
+**Wildfire outlines** show fires in the United States at the time of the map; see
+[Wildfires](#wildfires).
+
 **US county lines** help when you zoom in on a small area. They are downloaded once, about 5 MB.
 The coast and the borders of the United States then come from the same data, so that all lines fit.
 
@@ -368,8 +377,8 @@ cannot be compared, so choose the total of the last hours for that.
 
 In **Time Series** and **Skew-T**, search for a city, such as `salt lake` or `portland me`, or type a
 latitude and longitude, such as `40.76, -111.89`. Enter takes the first one. You can also press
-**Pick a Point** on a map of **Explore & Map**. Both apps have the same points. In **Active
-Fires**, choose fires in the table instead. The value is that of the nearest grid point.
+**Pick a Point** on a map of **Explore & Map**. Both apps have the same points. In
+**Wildfires**, choose fires in the table instead. The value is that of the nearest grid point.
 
 Click the star of a point, or of a city in the search, to save it, such as your home or a ski resort. **Saved
 places** then has it in both apps, also after a restart: click a place to use it, and its star
@@ -416,11 +425,31 @@ A cross-section needs every variable at many levels. For the HRRR, that is about
 every 50 hPa up to 200 hPa; **All levels** is about twice as much. Fewer levels, such as only up to 500
 hPa, make it faster. What was read stays, so changes of the colors need no new download.
 
-### Active fires
+### Wildfires
 
-The wildfires come from the
-[National Interagency Fire Center](https://data-nifc.opendata.arcgis.com/) (WFIGS). Do not use
-this extension for decisions about safety.
+![The fires of 2024 in a table, and the humidity at the Park Fire with a map of its outline](https://raw.githubusercontent.com/blaylockbk/Herbie/main/vscode/images/wildfires.jpg)
+
+The table has the fires that burn now, or those of at least 100 acres that began in a year since
+2014. Type to search it, and click the head of a column to sort by it. If you choose a fire of the
+past, the runs are those of the day when it was discovered. Choose a model with an archive for
+that time, such as the HRRR.
+
+**Wildfire outlines** in the **Layers** of a map shows where the fires were at the valid time of the
+map. It is on in this application, and you can turn it on in all others. Each outline is the last
+one that was mapped before that time. It is dashed if only a later or the final one is known. The
+text below the map says when it was mapped. Maps of large areas only show fires of more than
+1,000 or 5,000 acres.
+
+| Years         | Outlines                                                                |
+| ------------- | ----------------------------------------------------------------------- |
+| 2000 to 2019  | Many for each large fire (GeoMAC)                                       |
+| 2020 to 2022  | Mostly only the final one                                               |
+| Since 2023    | Often one for each day (WFIGS), but fewer for some fires                |
+
+All of this comes from the
+[National Interagency Fire Center](https://data-nifc.opendata.arcgis.com/) and is only for the
+United States. An outline can be hours or days old, so do not use this extension for decisions
+about safety.
 
 ### Hurricanes and typhoons
 

@@ -18,6 +18,7 @@ export function activate(context: vscode.ExtensionContext) {
   const fieldPins = new Pins(context.globalState, Pins.fields);
   const places = new Places(context.globalState);
   context.globalState.setKeysForSync([Pins.models, Pins.apps, Pins.fields, Places.key, UNITS]);
+  const isReady = (is: boolean) => vscode.commands.executeCommand("setContext", "herbie.isReady", is);
   const settings = () => vscode.workspace.getConfiguration("herbie");
 
   const chooseFolder = async (title: string, start?: string) => {
@@ -63,6 +64,12 @@ export function activate(context: vscode.ExtensionContext) {
     restart: () => herbie.restart(),
     showLog: () => log.show(),
     openGitHub: () => vscode.env.openExternal(vscode.Uri.parse("https://github.com/blaylockbk/Herbie")),
+    walkthrough: async () => {
+      // VS Code only ticks a step if its condition becomes true while it knows the walkthrough.
+      await isReady(false);
+      await vscode.commands.executeCommand("workbench.action.openWalkthrough", `${context.extension.id}#start`, false);
+      await isReady(Boolean(herbie.version));
+    },
     acknowledgments: () =>
       vscode.commands.executeCommand(
         "markdown.showPreview",
@@ -71,7 +78,9 @@ export function activate(context: vscode.ExtensionContext) {
   };
 
   const media = vscode.Uri.joinPath(context.extensionUri, "media");
-  const sidebar = new Sidebar(media, herbie, appPins);
+  const sidebar = new Sidebar(media, herbie, appPins, context.globalState);
+  // The first step of the walkthrough is done when Herbie runs.
+  herbie.onDidStart(() => void isReady(true));
   context.subscriptions.push(
     log,
     herbie,
@@ -85,5 +94,5 @@ export function activate(context: vscode.ExtensionContext) {
       vscode.commands.registerCommand(`herbie.${name}`, run),
     ),
   );
-  return { herbie, pins, fieldPins, places }; // For the test.
+  return { herbie, pins, fieldPins, places, tabs: () => Panel.tabs }; // For the test.
 }

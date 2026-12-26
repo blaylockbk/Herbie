@@ -19,8 +19,10 @@ The rules for building, testing, versions and the README are in [AGENTS.md](AGEN
 | `media/compare.js` | Compare Models: the other models, which follow the first one             |
 | `media/ensemble.js` | The ensemble apps: which members are shown, and their lines and range    |
 | `media/map.js`     | The interactive map                                                      |
+| `media/table.js`   | A table to search and sort, for fires and storms                         |
 | `media/storms.js`  | The storms, their days and their tracks                                  |
 | `python/server.py` | Answers questions about Herbie; started once with `uvx` and kept running |
+| `python/wildfires.py` | Wildfires of each year, and their outlines at a time                  |
 | `python/storms.py` | Best tracks of hurricanes; downloads one year of a large CSV file        |
 | `python/cities.py` | Names of cities from GeoNames, for the search box and the maps           |
 | `python/maps.py`   | Projections, wind, colors, contours and figures                          |

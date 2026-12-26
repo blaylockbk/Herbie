@@ -2,6 +2,7 @@
 /* global HerbieMap, bytes, ask, el, group, labeled, select, vscode, state, look, pad, model, options, remember, today */
 /* global fieldItems, fieldMenu, sectionView */
 /* global useRuns, useOne, useFiles, pointView */
+/* global dataTable, link */
 /* global isPlume, allMembers, memberLines, memberLegend, memberView, togetherText */
 /* global zoomButtons, OVERLAYS, LAYERS, COLORS, layerMenu, colorMenu, numberOf, placeSearch */
 /* global openApp, isFires, datePicker, firstDay, lastDay, setDate, validTime, utc, fromNow, period, inUnits, paintMap, scaleParts, pretty, short, colorMaps */
@@ -197,89 +198,117 @@ function pointList(changed) {
 
 /** The table stays while the user chooses another run or model. */
 const fireTable = el("div", { className: "fires" });
+const fireWarning = el("p", { className: "error", role: "status" });
 
 /** The fires to choose from, and those that are chosen. */
 function firePicker(changed) {
   const list = chipList("Choose one or more fires in the table.", () => {
-    fireTable.dispatchEvent(new Event("chosen"));
+    /** @type {any} */ (fireTable).onchosen?.();
     changed();
   });
   if (!fireTable.childElementCount) fireList(fireTable);
-  return el("section", {}, el("h3", {}, "Fires"), fireTable, list);
+  return el("section", {}, el("h3", {}, "Fires"), fireTable, list, fireWarning);
 }
 
-/** List the wildfires in the United States, to choose some as points. */
-async function fireList(place) {
-  place.replaceChildren(el("p", { className: "status busy" }, "Getting the list of fires…"));
-  let fires;
+/** What the user has typed and sorted by in the table of fires. */
+/** @type {any} */ const fireChoice = {};
+
+/** List the wildfires of now or of a year, to choose some as points. */
+async function fireList(/** @type {any} */ place) {
+  const year = state.fireYear;
+  const list = el("div", {}, el("p", { className: "status busy" }, "Getting the list of fires…"));
+  // The years are known before the first answer, so that the menu does not jump.
+  const now = new Date().getUTCFullYear();
+  const years = Array.from({ length: now - FIRST_FIRES + 1 }, (_, i) => now - i);
+  const picker = select([["Active now", 0], ...years.map((item) => [`Began in ${item}`, item])], year, (i) => {
+    state.fireYear = i ? years[i - 1] : 0;
+    remember();
+    fireList(place).then(() => /** @type {any} */ (place.querySelector("select"))?.focus());
+  });
+  place.replaceChildren(el("div", { className: "controls" }, labeled("Show wildfires", picker)), list);
+  let answer;
   try {
-    ({ fires } = await ask("fires", {}));
+    answer = await ask("fires", { year: year || null });
   } catch (error) {
-    const again = el("button", { className: "link", onclick: () => fireList(place) }, "Try again");
-    place.replaceChildren(el("p", { className: "error" }, `${error.message} `, again));
+    if (year !== state.fireYear) return;
+    list.replaceChildren(el("p", { className: "error" }, `${error.message} `, link("Try again", () => fireList(place))));
     return;
   }
-  const filter = el("input", {
-    type: "search",
-    placeholder: `Filter ${fires.length.toLocaleString()} fires by name or state`,
-    oninput: () => fill(),
-  });
-  const body = el("tbody");
+  if (year !== state.fireYear) return;
   /** @type {Map<HTMLInputElement, any>} */ const boxes = new Map();
   const chosen = (fire) => state.points.find((point) => point.lat === fire.lat && point.lon === fire.lon);
-  function fill() {
-    const words = filter.value.toLowerCase().split(/\s+/).filter(Boolean);
-    const found = fires.filter((fire) => {
-      const text = `${fire.name} ${fire.state}`.toLowerCase();
-      return words.every((word) => text.includes(word));
-    });
-    boxes.clear();
-    body.replaceChildren(
-      ...found.slice(0, 200).map((fire) => {
-        const box = el("input", {
-          type: "checkbox",
-          checked: Boolean(chosen(fire)),
-          onchange: () => {
-            const point = chosen(fire);
-            if (point) state.points.splice(state.points.indexOf(point), 1);
-            else addPoint({ name: `${fire.name} Fire`, lat: fire.lat, lon: fire.lon });
-            remember();
-            pointsChanged();
-          },
-        });
-        box.setAttribute("aria-label", `${fire.name} Fire`);
-        boxes.set(box, fire);
-        const cells = [
-          fire.name,
-          fire.state,
-          fire.acres === null ? "" : Math.round(fire.acres).toLocaleString(),
-          fire.contained === null ? "" : `${fire.contained} %`,
-          fire.began,
-        ];
-        return el("tr", {}, el("td", {}, box), ...cells.map((text) => el("td", {}, text)));
-      }),
-    );
-  }
-  fill();
+  const lead = (fire) => {
+    const box = el("input", { type: "checkbox", checked: Boolean(chosen(fire)), onchange: () => chooseFire(fire, chosen(fire)) });
+    box.setAttribute("aria-label", `${fire.name} Fire`);
+    boxes.set(box, fire);
+    return box;
+  };
+  const number = (value, unit = "") => (value === null ? "" : `${Math.round(value).toLocaleString()}${unit}`);
+  const text = (head, name) => ({ head, cell: (fire) => fire[name], value: (fire) => fire[name] });
+  const contained = year
+    ? { ...text("Contained", "ended"), down: true }
+    : { head: "Contained", cell: (fire) => number(fire.contained, " %"), value: (fire) => fire.contained, down: true };
+  const columns = [
+    text("Fire", "name"),
+    text("State", "state"),
+    { head: "Acres", cell: (fire) => number(fire.acres), value: (fire) => fire.acres, down: true },
+    { ...text("Discovered", "began"), down: true },
+    contained,
+  ];
   // The rows stay, so that the keyboard does not lose its place.
-  place.addEventListener("chosen", () => {
+  place.onchosen = () => {
     for (const [box, fire] of boxes) box.checked = Boolean(chosen(fire));
-  });
-  const heads = ["", "Fire", "State", "Acres", "Contained", "Discovered"];
-  place.replaceChildren(
-    filter,
-    el(
-      "div",
-      { className: "fire-table" },
-      el("table", {}, el("thead", {}, el("tr", {}, ...heads.map((text) => el("th", {}, text)))), body),
-    ),
+  };
+  list.replaceChildren(
+    dataTable({
+      ...{ items: answer.fires, columns, what: "fires", by: "name, state or date", choice: fireChoice, lead },
+      words: (fire) => `${fire.name} ${fire.state} ${fire.began}`,
+    }),
     el(
       "p",
       { className: "dim" },
-      "Wildfires that are not reported as out, from the National Interagency Fire Center (WFIGS). " +
-        "The place is where the fire began. Do not use this for decisions about safety.",
+      `${year ? `Wildfires of at least ${answer.least} acres` : "Wildfires that are not reported as out"}, ` +
+        "from the National Interagency Fire Center (WFIGS). " +
+        `The place is where the fire began. ${year ? "Choosing one goes to the day when it was discovered. " : ""}` +
+        "Do not use this for decisions about safety.",
     ),
   );
+}
+
+/** The first year with a complete list of fires, as in python/wildfires.py. */
+const FIRST_FIRES = 2014;
+
+/** Add a fire to the points or remove it, and go to a day when it burned. */
+function chooseFire(fire, point) {
+  fireWarning.textContent = "";
+  if (point) {
+    state.points.splice(state.points.indexOf(point), 1);
+    remember();
+    pointsChanged();
+    return;
+  }
+  const { name, lat, lon, began, ended } = fire;
+  const last = ended || (state.fireYear ? `${state.fireYear}-12-31` : "9999");
+  const day = (series.run || state.date).slice(0, 10);
+  const burns = day >= began && day <= last;
+  if (!burns) {
+    // Forecasts for this day say nothing about fires of another time.
+    state.points = state.points.filter((other) => other.began && other.began <= began && other.last >= began);
+  }
+  state.points.push({ name: `${name} Fire`, lat, lon, ...{ began, last } });
+  if (burns) {
+    remember();
+    pointsChanged();
+    return;
+  }
+  setDate(state.fireYear ? began : "");
+  remember();
+  series.wanted = "";
+  if (series.start) series.start.key = "";
+  if (state.fireYear && !state.picked) {
+    fireWarning.textContent = `${state.model} has no files for ${began}, when this fire began, so this is the newest run. Choose another model, such as the HRRR.`;
+  }
+  showPoints(pointView);
 }
 
 // --- Run ---------------------------------------------------------------------
@@ -1527,6 +1556,7 @@ function momentMap(place, request, player, unitsNew, section) {
       try {
         const data = await get(at, method, { ...file, ...more });
         put(data);
+        if (data.note) notes.push(data.note);
         if (name === "counties" && !data.counties.length) notes.push("There are no US counties on this map.");
       } catch (error) {
         notes.push(error.message);

@@ -9,6 +9,7 @@ with an ``event`` reports progress. Everything else is printed to stderr.
 
 from __future__ import annotations
 
+import contextlib
 import functools
 import html
 import importlib
@@ -30,7 +31,7 @@ from itertools import chain, islice
 from pathlib import Path
 from time import monotonic
 from typing import Any
-from urllib.parse import quote, unquote, urlencode, urlsplit
+from urllib.parse import quote, unquote, urlsplit
 
 PROTOCOL = 1
 
@@ -1151,6 +1152,7 @@ def figure(p: dict) -> dict:
     overlays = {
         kind: _layers.get(*find_overlay(p, kind, p["field"]))
         for kind in p.get("overlays", [])
+        if kind != "fires"
     }
     wind = None
     if chosen := p.get("barbs"):
@@ -1163,6 +1165,11 @@ def figure(p: dict) -> dict:
 
         found = cities.on_map(one.crs, one.box)
         names = maps.Cities(found, chosen["density"], chosen["opacity"])
+    burnt = None
+    if "fires" in p.get("overlays", []):
+        # Without the archive, there is still the figure.
+        with contextlib.suppress(Exception):
+            burnt, _ = fire_outlines(p, one.crs, one.box)
     area = p.get("area")
     box = area["box"] if area and area["key"] == one.key else None
     with _drawing:
@@ -1177,6 +1184,7 @@ def figure(p: dict) -> dict:
             wind=wind,
             track=track_of(p),
             counties=p.get("counties", False),
+            fires=burnt,
             cities=names,
             like=p.get("like"),
             cmap=p.get("cmap"),
@@ -1305,10 +1313,13 @@ def land(p: dict) -> dict:
 
 
 def contours(p: dict) -> dict:
-    """Return contour lines, or highs and lows, for the interactive map."""
+    """Return contour lines, highs and lows, or outlines for the interactive map."""
     import maps
 
     one, _, _ = map_of(p)
+    if p["kind"] == "fires":
+        found, note = fire_outlines(p, one.crs, one.box)
+        return maps.outline_lines(found, one.crs) | {"note": note}
     source = _layers.get(*find_overlay(p, p["kind"], p["field"]))
     if p["kind"] == "centers":
         return {
@@ -2517,55 +2528,90 @@ def series_figure(p: dict) -> dict:
         return points.series_figure(p)
 
 
-FIRES = (
-    "https://services3.arcgis.com/T4QMspbfLg3qTGWY/arcgis/rest/services/"
-    "WFIGS_Incident_Locations_Current/FeatureServer/0/query"
-)
+def fires(p: dict) -> dict:
+    """List the wildfires that are not out, or those of a year, the largest first."""
+    import wildfires
 
-
-def fire_name(text: str) -> str:
-    """Write "GRASS CREEK" as "Grass Creek", but keep names such as "MP18"."""
-    return " ".join(
-        word if re.search(r"\d", word) else word.capitalize() for word in text.split()
-    )
-
-
-def fires(_: dict) -> dict:
-    """List the wildfires in the United States that are not out, the largest first."""
     from herbie.v2 import _http
 
-    names = "IncidentName,IncidentSize,PercentContained,POOState,FireDiscoveryDateTime"
-    query = {
-        "where": "IncidentTypeCategory='WF' AND FireOutDateTime IS NULL",
-        "outFields": names,
-        "orderByFields": "IncidentSize DESC",
-        "outSR": "4326",
-        "resultRecordCount": "2000",
-        "f": "json",
+    year = p.get("year")
+    now = wildfires.today()
+    # Those of past years do not change while the extension runs.
+    name = f"{year} {now:%Y-%m-%d %H}" if not year or year == now.year else str(year)
+    return {
+        "fires": _fires.get(name, lambda: wildfires.fires(_http.get_text, year)),
+        "years": list(range(now.year, wildfires.FIRST - 1, -1)),
+        "least": wildfires.LEAST,
     }
-    answer = json.loads(_http.get_text(f"{FIRES}?{urlencode(query)}"))
-    if "features" not in answer:
-        raise ValueError("The list of fires could not be read. Try again later.")
-    found = []
-    for item in answer["features"]:
-        about, place = item["attributes"], item.get("geometry") or {}
-        if not isinstance(place.get("x"), (int, float)):
+
+
+_fires = Kept(8)
+_outlines = Kept(40)
+_lines: dict[tuple[str, int, float], list] = {}
+
+
+def fire_outlines(p: dict, crs: Any, box: Any) -> tuple[list[dict], str]:
+    """
+    Return the outlines of wildfires at the valid time of a file, and what to say.
+
+    Each has a name, its lines on the map, and whether it is from after that time.
+    """
+    import maps
+    import wildfires
+
+    from herbie.v2 import _http
+
+    valid = datetime.strptime(p["run"], "%Y-%m-%d %H:%M") + timedelta(hours=p["step"])
+    region = maps.region(crs, box, wildfires.STATES)
+    if region is None:
+        return [], "This map does not show the United States."
+    now = wildfires.today()
+    every = []
+    # The fires of the last weeks of a year burn on in the next one.
+    for year in sorted({valid.year, (valid - timedelta(days=60)).year}):
+        if not 2000 <= year <= now.year:
             continue
-        began = about["FireDiscoveryDateTime"]
-        found.append(
-            {
-                "name": fire_name(about["IncidentName"] or "Unnamed"),
-                "state": (about["POOState"] or "").removeprefix("US-"),
-                "acres": about["IncidentSize"],
-                "contained": about["PercentContained"],
-                "began": f"{datetime.fromtimestamp(began / 1000, UTC):%Y-%m-%d}"
-                if began
-                else "",
-                "lat": round(place["y"], 4),
-                "lon": round(place["x"], 4),
-            }
+        # New outlines come all day long.
+        fresh = f"{now:%d %H}{now.minute // 20}" if year == now.year else ""
+        every += _outlines.get(
+            f"{year} {region} {fresh}",
+            lambda year=year: wildfires.known(_http.get_text, year, region),
         )
-    return {"fires": found}
+    chosen = wildfires.at_time(every, valid)
+    off = wildfires.precision(region)
+    if len(_lines) > 5000:
+        _lines.clear()
+    # Another request may empty it at any time.
+    known = {(one.layer, one.number): None for one, _ in chosen}
+    missing = defaultdict(list)
+    for one, _ in chosen:
+        known[one.layer, one.number] = _lines.get((one.layer, one.number, off))
+        if known[one.layer, one.number] is None:
+            missing[one.layer].append(one.number)
+    parts = [
+        (layer, numbers[i : i + 40])
+        for layer, numbers in missing.items()
+        for i in range(0, len(numbers), 40)
+    ]
+    with ThreadPoolExecutor(4) as pool:
+        got = pool.map(lambda x: wildfires.lines(_http.get_text, *x, off), parts)
+        for (layer, numbers), rings in zip(parts, got, strict=True):
+            for number in numbers:
+                known[layer, number] = rings.get(number, [])
+                _lines[layer, number, off] = known[layer, number]
+    found = [
+        {
+            "name": one.name,
+            "later": later,
+            "lines": maps.lines_on(crs, box, known[one.layer, one.number]),
+        }
+        for one, later in chosen
+    ]
+    near = None
+    if (at := p.get("around")) and found:
+        groups = [fire["lines"] for fire in found]
+        near = maps.line_around(crs, box, groups, at["lat"], at["lon"])
+    return found, wildfires.describe(chosen, near)
 
 
 # ---------------------------------------------------------------------------

@@ -29,6 +29,7 @@ from matplotlib.backends.backend_agg import FigureCanvasAgg
 from matplotlib.colors import BoundaryNorm, LinearSegmentedColormap, Normalize
 from matplotlib.figure import Figure
 from matplotlib.patches import Patch
+from matplotlib.path import Path as MplPath
 from matplotlib.patheffects import withStroke
 from matplotlib.ticker import MaxNLocator
 from matplotlib.transforms import Bbox
@@ -1877,6 +1878,108 @@ def track_on(crs: Any, box: Box, lon: Any, lat: Any) -> tuple[np.ndarray, np.nda
     return np.where(lost, np.nan, x), np.where(lost, np.nan, y)
 
 
+def region(
+    crs: Any, box: Box, limits: tuple[float, float, float, float]
+) -> tuple[float, float, float, float] | None:
+    """Return west, south, east and north of a map within limits, or None."""
+    x, y = np.meshgrid(np.linspace(*box[:2], 41), np.linspace(*box[2:], 41))
+    place = PLATE.transform_points(crs, x, y)
+    lon, lat = place[..., 0].ravel(), place[..., 1].ravel()
+    good = np.isfinite(lon) & np.isfinite(lat)
+    if not good.any():
+        return None
+    lon, lat = (lon[good] + 180) % 360 - 180, lat[good]
+    west, south, east, north = limits
+    # A map with the date line has both ends of the longitudes.
+    edges = (lon.min(), lat.min(), lon.max(), lat.max())
+    if edges[0] >= east or edges[2] <= west or edges[1] >= north or edges[3] <= south:
+        return None
+    return (
+        round(float(max(edges[0], west)), 2),
+        round(float(max(edges[1], south)), 2),
+        round(float(min(edges[2], east)), 2),
+        round(float(min(edges[3], north)), 2),
+    )
+
+
+def lines_on(crs: Any, box: Box, rings: list[np.ndarray]) -> list[np.ndarray]:
+    """Return lines in degrees on a map, without those outside of it."""
+    found = []
+    for ring in rings:
+        x, y = track_on(crs, box, ring[:, 0], ring[:, 1])
+        if not (np.isfinite(x).all() and np.isfinite(y).all()):
+            continue
+        if x.max() < box[0] or x.min() > box[1] or y.max() < box[2] or y.min() > box[3]:
+            continue
+        if np.ptp(x) > (box[1] - box[0]) / 2 and _degrees(crs):
+            continue  # Over the edge of a map of the world.
+        found.append(np.column_stack([x, y]))
+    return found
+
+
+def line_around(
+    crs: Any, box: Box, groups: list[list[np.ndarray]], lat: float, lon: float
+) -> int | None:
+    """Return the first group with a line around a place or within 10 km of it."""
+    x, y = (float(part[0]) for part in track_on(crs, box, [lon], [lat]))
+    reach = 10 / kilometers(crs)
+    for i, group in enumerate(groups):
+        for line in group:
+            inside = MplPath(line).contains_point((x, y)) if len(line) > 2 else False
+            if inside or np.hypot(*(line - (x, y)).T).min() < reach:
+                return i
+    return None
+
+
+FIRE_COLOR = "#b00000"
+
+
+def outline_lines(found: list[dict], crs: Any) -> dict[str, Any]:
+    """Return the outlines of wildfires for the interactive map, like contours."""
+    digits = 4 if _degrees(crs) else -1
+    return {
+        "label": "Wildfire outlines",
+        "color": FIRE_COLOR,
+        "dashed": False,
+        "halo": True,
+        "width": 1.8,
+        "lines": [
+            {
+                "level": fire["name"],
+                "dashed": fire["later"],
+                "points": np.round(line, digits).ravel().tolist(),
+            }
+            for fire in found
+            for line in fire["lines"]
+        ],
+    }
+
+
+def _draw_fires(ax: Any, found: list[dict], box: Box) -> str:
+    """Draw the outlines of wildfires, and return what they are for the notes."""
+    seen = set()
+    for fire in found:
+        for line in fire["lines"]:
+            x, y = line.T
+            if x.max() < box[0] or x.min() > box[1]:
+                continue
+            if y.max() < box[2] or y.min() > box[3]:
+                continue
+            seen.add(fire["later"])
+            ax.plot(
+                *(x, y),
+                color=FIRE_COLOR,
+                linewidth=1,
+                linestyle=(0, (4, 2)) if fire["later"] else "-",
+                path_effects=[withStroke(linewidth=2.2, foreground="white")],
+                zorder=6,
+            )
+    if not seen:
+        return ""
+    late = "; dashed: from a later time" if True in seen else ""
+    return f"Wildfire outlines: NIFC{late}"
+
+
 def _draw_track(ax: Any, track: Track, one: Layer, box: Box) -> bool:
     """Draw a best track, and tell whether it crosses the map."""
     lon, lat, colors = zip(*track.points, strict=True)
@@ -2162,6 +2265,7 @@ def figure(
     wind: Barbs | None = None,
     track: Track | None = None,
     counties: bool = False,
+    fires: list[dict] | None = None,
     cities: Cities | None = None,
     like: dict[str, Any] | None = None,
     cmap: str | None = None,
@@ -2296,6 +2400,8 @@ def figure(
         notes.append(f"Wind barbs: {wind.level}, full barb 10 kt")
     if cities and _draw_cities(ax, cities, one, box, width):
         notes.append("City names: GeoNames (CC BY 4.0)")
+    if fires and (note := _draw_fires(ax, fires, box)):
+        notes.append(note)
     if track and _draw_track(ax, track, one, box):
         where = "; the circle is its place at the valid time" if track.now else ""
         notes.append(f"Best track: IBTrACS{where}")

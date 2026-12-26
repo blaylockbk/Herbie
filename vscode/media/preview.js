@@ -11,6 +11,14 @@ const OVERLAYS = {
   z500: "500 mb height",
   centers: "Highs and lows",
   terrain: "Terrain height",
+  fires: "Wildfire outlines",
+};
+
+/** What to know about a layer before it is turned on. */
+const LAYER_HINTS = {
+  fires:
+    "In the United States, the last ones that were mapped before the time of the map. " +
+    "Maps of large areas only show fires of more than 1,000 or 5,000 acres",
 };
 
 /** How much memory the maps of a movie may take in all panels: about 100 of the HRRR, or 190 of the GFS. */
@@ -197,7 +205,7 @@ function layerMenu(choice, { changed, styled, released }, track = false) {
     cityStyle,
     toggle("counties", "US county lines", "Downloaded once, about 5 MB"),
     ...Object.entries(OVERLAYS).map(([kind, text]) =>
-      check(text, "", choice.overlays.has(kind), (on) => (on ? choice.overlays.add(kind) : choice.overlays.delete(kind)), kind),
+      check(text, LAYER_HINTS[kind] ?? "", choice.overlays.has(kind), (on) => (on ? choice.overlays.add(kind) : choice.overlays.delete(kind)), kind),
     ),
     barbs,
     // The last, so that the others are at the same place in every app.
@@ -825,7 +833,7 @@ async function showPreview(panel, file, field, winds, guide, current) {
       map.element.append(buttons, compass());
       fitShape();
       caption.textContent = data.title;
-      mapView = el("div", {}, caption, map.element, storms, parts.scale, parts.legend);
+      mapView = el("div", {}, caption, map.element, storms, fireNote, parts.scale, parts.legend);
       stage.replaceChildren(mapView);
       arrange(); // This puts the movie below the map, or below all of them.
       if (look.area?.key === data.key) map.show(look.area.box);
@@ -883,6 +891,8 @@ async function showPreview(panel, file, field, winds, guide, current) {
   /** Whether the map began with the view of another panel. */
   let joined = false;
   const storms = trackLegend();
+  /** From when the outlines of wildfires are. */
+  const fireNote = el("p", { className: "dim" });
   /** The places of the best track, for the map with this key. */
   let placed = { key: "", points: /** @type {any[]} */ ([]) };
 
@@ -1324,6 +1334,7 @@ async function showPreview(panel, file, field, winds, guide, current) {
   let loaded = new Map();
   /** Show or hide contours; they are only made when somebody asks for them. */
   async function overlay(kind) {
+    if (kind === "fires") fireNote.textContent = "";
     if (!look.overlays.has(kind)) {
       map.setContours(kind, null);
       return;
@@ -1334,7 +1345,10 @@ async function showPreview(panel, file, field, winds, guide, current) {
     try {
       const contours = await mine.get(kind);
       if (mine !== loaded) return;
-      if (look.overlays.has(kind)) map.setContours(kind, contours);
+      if (look.overlays.has(kind)) {
+        map.setContours(kind, contours);
+        if (kind === "fires") fireNote.textContent = contours.note;
+      }
     } catch (error) {
       mine.delete(kind);
       if (mine !== loaded) return;

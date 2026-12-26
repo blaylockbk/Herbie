@@ -10,6 +10,9 @@ const app = /** @type {HTMLElement} */ (document.getElementById("app"));
 let apps = [];
 /** @type {string[]} */
 let pinned = [];
+/** Which applications have a tab, and which one is in front. */
+/** @type {{ open: string[], active?: string }} */
+let tabs = { open: [] };
 let isReady = false;
 
 const list = el("ul", { className: "apps", onkeydown: move });
@@ -71,7 +74,7 @@ function card(item, isPinned) {
     el(
       "button",
       {
-        ...{ className: "app", title: `Open ${item.title}: ${item.about}` },
+        className: "app",
         onclick: () => vscode.postMessage({ type: "openApp", app: item.id }),
       },
       icon(PICTURES[item.id]),
@@ -84,7 +87,20 @@ function card(item, isPinned) {
     ),
   );
   row.dataset.app = item.id;
+  mark(row, item);
   return row;
+}
+
+/** Show whether an application has a tab, and whether it is the one in front. */
+function mark(row, item) {
+  const isOpen = tabs.open.includes(item.id);
+  const isActive = tabs.active === item.id;
+  row.classList.toggle("open", isOpen);
+  row.classList.toggle("active", isActive);
+  const button = row.querySelector(".app");
+  if (isActive) button.setAttribute("aria-current", "page");
+  else button.removeAttribute("aria-current");
+  button.title = `${isOpen ? "Go to" : "Open"} ${item.title}${isOpen ? ", which is open" : ""}: ${item.about}`;
 }
 
 function tell(text) {
@@ -97,6 +113,13 @@ window.addEventListener("message", ({ data }) => {
     case "apps":
       ({ apps, pinned } = data);
       show();
+      break;
+    case "tabs":
+      tabs = { open: data.open, active: data.active };
+      for (const item of apps) {
+        const row = list.querySelector(`li[data-app="${item.id}"]`);
+        if (row) mark(row, item);
+      }
       break;
     case "starting":
       if (!isReady) tell(data.text || "Starting Herbie…");

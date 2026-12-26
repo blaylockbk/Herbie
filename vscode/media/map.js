@@ -315,9 +315,8 @@ class HerbieMap {
   /** Show contours, or remove them if there are none. */
   setContours(kind, contours) {
     if (contours) {
-      const lines = contours.lines.map(({ level, points }) => ({
-        level,
-        points,
+      const lines = contours.lines.map(({ level, points, dashed }) => ({
+        ...{ level, points, dashed },
         path: HerbieMap.path(points),
       }));
       this.contours.set(kind, { ...contours, lines });
@@ -520,11 +519,21 @@ class HerbieMap {
       context.lineWidth = line / zoom;
       this.paintTiles(context, tiles);
     }
-    for (const { lines, color, dashed, width: line } of this.blank ? [] : this.contours.values()) {
+    for (const { lines, color, dashed, width: line, halo } of this.blank ? [] : this.contours.values()) {
+      const dash = [5 / zoom, 3 / zoom];
+      if (halo) {
+        // On dark colors, the line alone would not be seen.
+        context.setLineDash([]);
+        context.strokeStyle = "#ffffffd0";
+        context.lineWidth = (line + 2) / zoom;
+        for (const { path } of lines) context.stroke(path);
+      }
       context.strokeStyle = color;
       context.lineWidth = line / zoom;
-      context.setLineDash(dashed ? [5 / zoom, 3 / zoom] : []);
-      for (const { path } of lines) context.stroke(path);
+      for (const { path, dashed: mine } of lines) {
+        context.setLineDash(dashed || mine ? dash : []);
+        context.stroke(path);
+      }
     }
     context.restore();
     if (!this.blank) {

@@ -126,7 +126,9 @@ belong in `DEVELOPING.md`.
   line there and in the table in `main()` of `python/server.py`.
 - All apps use the same page. `src/panel.ts` puts the name of the app in `data-app`, and
   `state.view` has it in the scripts. A new app needs a line in `src/apps.ts`, its command in
-  `package.json`, a picture in `media/sidebar.js`, and its part in `media/main.js`.
+  `package.json`, a picture in `media/sidebar.js`, and its part in `media/main.js`. Name it in the walkthrough too.
+- The walkthrough is in `package.json`. Its pictures in `media/walkthrough` are in the VSIX, so keep
+  them small (WebP, at most 1200 pixels wide).
 - An app must not stop the work of another one, or change its choices. They only share the
   model, the date and the points.
 - The banner of every app has the model, its options and the files that are used. An app that

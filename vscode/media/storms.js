@@ -1,5 +1,5 @@
 // @ts-check
-/* global el, ask, state, link, labeled, select, refresh, remember, setDate, buildForm, utc, panels, model */
+/* global dataTable, el, ask, state, link, labeled, select, refresh, remember, setDate, buildForm, utc, panels, model */
 // Hurricanes and typhoons: choose a storm, and show its best track on the maps.
 "use strict";
 
@@ -113,46 +113,32 @@ async function showStorms() {
   }
 }
 
+/** What the user has typed and sorted by in the table of storms. */
+/** @type {any} */ const stormChoice = {};
+
 function stormTable(place, storms) {
-  const filter = el("input", {
-    type: "search",
-    placeholder: `Filter ${storms.length} storms by name, basin or strength`,
-    ariaLabel: "Filter the storms",
-    value: state.stormFilter,
-    oninput: () => ((state.stormFilter = filter.value), fill()),
-  });
-  const body = el("tbody");
-  const fill = () => {
-    const words = filter.value.toLowerCase().split(/\s+/).filter(Boolean);
-    const found = storms.filter((storm) => {
-      const text = `${storm.name} ${storm.basin} ${storm.strength} ${storm.atcf ?? ""}`.toLowerCase();
-      return words.every((word) => text.includes(word));
-    });
-    body.replaceChildren(
-      ...found.map((storm) =>
-        el(
-          "tr",
-          {},
-          el("td", {}, link(storm.name, () => chooseStorm(storm), `Show the forecasts for ${storm.name}`)),
-          el("td", {}, storm.basin),
-          el("td", {}, swatch(storm.color), storm.strength),
-          el("td", {}, knots(storm.wind)),
-          el("td", {}, storm.pressure === null ? "" : `${Math.round(storm.pressure)} hPa`),
-          el("td", {}, `${storm.first} to ${storm.last}`),
-        ),
-      ),
-    );
-    if (!found.length) body.append(el("tr", {}, el("td", { colSpan: 6 }, "No storm fits.")));
-  };
-  fill();
-  const heads = ["Storm", "Basin", "Strongest", "Wind", "Lowest pressure", "Dates"];
+  const columns = [
+    {
+      head: "Storm",
+      cell: (storm) => link(storm.name, () => chooseStorm(storm), `Show the forecasts for ${storm.name}`),
+      value: (storm) => storm.name,
+    },
+    { head: "Basin", cell: (storm) => storm.basin, value: (storm) => storm.basin },
+    // The names of the categories have no useful order, but the wind has.
+    { head: "Strongest", cell: (storm) => [swatch(storm.color), storm.strength], value: (storm) => storm.wind, down: true },
+    { head: "Wind", cell: (storm) => knots(storm.wind), value: (storm) => storm.wind, down: true },
+    {
+      head: "Lowest pressure",
+      cell: (storm) => (storm.pressure === null ? "" : `${Math.round(storm.pressure)} hPa`),
+      value: (storm) => storm.pressure,
+    },
+    { head: "Dates", cell: (storm) => `${storm.first} to ${storm.last}`, value: (storm) => storm.first },
+  ];
   place.replaceChildren(
-    filter,
-    el(
-      "div",
-      { className: "fire-table" },
-      el("table", {}, el("thead", {}, el("tr", {}, ...heads.map((text) => el("th", {}, text)))), body),
-    ),
+    dataTable({
+      ...{ items: storms, columns, what: "storms", by: "name, basin or strength", choice: stormChoice },
+      words: (storm) => `${storm.name} ${storm.basin} ${storm.strength} ${storm.atcf ?? ""}`,
+    }),
     el("p", { className: "dim" }, "Best tracks from IBTrACS (NOAA). Those of recent storms are provisional. Do not use this for decisions about safety."),
   );
 }

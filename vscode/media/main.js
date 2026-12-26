@@ -42,7 +42,8 @@ const state = {
   /** The storm of Hurricanes & Typhoons. */
   /** @type {any} */ storm: null,
   stormYear: 0,
-  stormFilter: "",
+  /** For Wildfires, the year in which the fires of its list began, or 0 for those that burn now. */
+  fireYear: 0,
   /** Whether the user has agreed to download best tracks. */
   stormsOk: false,
   /** Whether the storm was chosen just now. */
@@ -76,7 +77,7 @@ const state = {
   special: "",
   /** @type {Record<string, any>} */ limits: {},
   filter: "",
-  /** For Active Fires, these are its fires; the other applications share theirs. */
+  /** For Wildfires, these are its fires; the other applications share theirs. */
   /** @type {{ name: string, lat: number, lon: number }[]} */ points: [],
   series: { mode: "run", runs: 1, every: 1, steps: "", start: "", end: "", reach: 200, lineBarbs: true,
     speed: 1, loop: true, layers: LAYERS },
@@ -106,6 +107,7 @@ if (isStorms) {
   Object.assign(state, { model: "GFS", days: 3, provider: "any" });
 }
 
+if (isFires) state.series.layers = { ...LAYERS, overlays: ["fires"] };
 if (isEnsemble) state.model = "GEFS";
 // All lead times of all members would be thousands of files.
 if (isPlume) state.series.steps = "0-120/6";
@@ -129,7 +131,7 @@ const remember = () =>
       ...{ days: state.days, gridOpen: state.gridOpen, field: state.field, special: state.special, limits: state.limits, layers: state.layers },
       // The valid times are for today, so they start anew.
       series: { ...state.series, start: "", end: "" },
-      ...(isFires ? { points: state.points } : {}),
+      ...(isFires ? { points: state.points, fireYear: state.fireYear } : {}),
       ...(state.view === "section" ? { section: state.section } : {}),
       ...(hasRivals ? { compare: state.compare } : {}),
       ...(isEnsemble ? { model: state.model } : {}),
@@ -285,7 +287,7 @@ function build() {
   tools.replaceChildren(openMenu(), infoButton());
   // It explains why these take a while.
   const slow = ["series", "plume", "sounding", "section", "fires"].includes(state.view);
-  files.replaceChildren(gridControls, status, legend(), scroller, clickHint);
+  files.replaceChildren(gridControls, status, legend(), clickHint, scroller);
   app.replaceChildren(
     ...[about, files],
     ...(isStorms ? [stormPlace] : isCompare ? [compareBar] : isStamps ? [memberBar] : []),
@@ -381,6 +383,7 @@ const shownNow = () => state.chosen?.at ?? state.chosen?.file;
 
 /** The same for the files that were clicked in the grid. */
 function tellUsed() {
+  tellClicks();
   const file = shownNow();
   const list = framesOf();
   if (!file || state.stage === "one" || !list.length) {
@@ -437,11 +440,46 @@ function markUsed() {
   fillLegend();
 }
 
-const clickHint = el(
-  "p",
-  { className: "dim hint", hidden: true },
-  "Click the same box again for its whole run, then for every run with the same valid time, and then for every run with the same lead time.",
-);
+/** Says above the grid what the next click does, so that nobody has to know it. */
+const clickHint = el("p", { className: "hint", role: "status" });
+
+/** What a box that is clicked again and again chooses, in this order. */
+const STAGES = /** @type {const} */ ({
+  one: "only this file",
+  run: "the whole run",
+  valid: "every run with the same valid time",
+  lead: "every run with the same lead time",
+});
+
+/** What the next click on the same box chooses, without what has no other files. */
+function nextStage() {
+  const stages = /** @type {(keyof typeof STAGES)[]} */ (Object.keys(STAGES));
+  let next = stages.indexOf(state.stage);
+  do next = (next + 1) % stages.length;
+  while (next && framesOf(stages[next]).length < 2);
+  return stages[next];
+}
+
+function tellClicks() {
+  if (!hasGrid) {
+    const one = ["sounding", "section"].includes(state.view);
+    clickHint.textContent = state.view === "bulk" ? "" : `Click a blue box to use ${one ? "that file" : "its run"}.`;
+    return;
+  }
+  if (!state.anchor || !state.chosen) {
+    clickHint.textContent = "Click a blue box to use that file. Click it again for more files.";
+    return;
+  }
+  const next = nextStage();
+  if (next === state.stage) {
+    clickHint.textContent = "Now: only this file. Click another box to use that one.";
+    return;
+  }
+  const files = (stage) => count(framesOf(stage).length, "file");
+  const now = state.stage === "one" ? STAGES.one : `${STAGES[state.stage]} (${files(state.stage)})`;
+  const then = next === "one" ? STAGES.one : `${STAGES[next]} (${files(next)})`;
+  clickHint.replaceChildren(`Now: ${now}. Click the same box again for `, el("strong", {}, then), ".");
+}
 
 /** Background for those who want it; it is closed at first, and stays as the user leaves it. */
 const notes = el(
@@ -541,6 +579,7 @@ function openMenu() {
 
 /** Show only what the grid has in its legend. */
 function fillLegend() {
+  tellClicks();
   for (const name of ["unknown", "chosen", "now", "same-time"]) {
     key.querySelector(`.${name}`).parentElement.hidden = !scroller.querySelector(`td.${name}`);
   }
@@ -767,7 +806,6 @@ async function loadGrid() {
     Object.assign(state, { chosen: null, anchor: null, stage: "one" });
     guide.movie = null;
     detail.replaceChildren();
-    clickHint.hidden = true;
     tellUsed();
   }
   scroller.replaceChildren();
@@ -1064,11 +1102,7 @@ function pick(cell) {
   const isReady = guide.movie || detail.querySelector(".status.busy");
   if (state.anchor && sameFile(state.anchor, here) && state.chosen && isReady) {
     // One file, its run, its valid time, its lead time, and one file again; without those that have no others.
-    const stages = /** @type {const} */ (["one", "run", "valid", "lead"]);
-    let next = stages.indexOf(state.stage);
-    do next = (next + 1) % stages.length;
-    while (next && framesOf(stages[next]).length < 2);
-    state.stage = stages[next];
+    state.stage = nextStage();
     const now = state.rows.get(shownNow().run)?.elements.get(shownNow().step);
     mark(now ?? cell);
     tellUsed();
@@ -1076,7 +1110,6 @@ function pick(cell) {
     return;
   }
   Object.assign(state, { anchor: here, stage: "one" });
-  clickHint.hidden = false;
   mark(cell);
   showDetail(fileOf(here.run, here.step), cell);
 }
@@ -1725,6 +1758,9 @@ window.addEventListener("message", ({ data }) => {
         Object.assign(state.series, plan);
         if (state.layers) Object.assign(look, state.layers, { overlays: new Set(state.layers.overlays) });
         takeOver(data.start);
+        // A fire of the past needs the days when it burned.
+        const fire = isFires && !data.start.at && state.points.find(({ last }) => last && last < state.date);
+        if (fire) setDate(fire.began);
         remember();
       }
       state.pinned = data.pinned ?? [];

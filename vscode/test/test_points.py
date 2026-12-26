@@ -299,35 +299,6 @@ def test_same_field_in_another_file():
     assert server.same_field(files, field("RH")) is None
 
 
-def test_fires(monkeypatch):
-    """Fires without a place are left out, and names are easy to read."""
-    fire = {
-        "IncidentName": "GRASS CREEK ",
-        "IncidentSize": 12.5,
-        "POOState": "US-UT",
-        "PercentContained": None,
-        "FireDiscoveryDateTime": 1767225600000,
-    }
-    answer = (
-        '{"features": ['
-        + ",".join(
-            server.json.dumps({"attributes": fire, "geometry": place})
-            for place in ({"x": -111.5, "y": 40.5}, None, {"x": "NaN", "y": "NaN"})
-        )
-        + "]}"
-    )
-    from herbie.v2 import _http
-
-    monkeypatch.setattr(_http, "get_text", lambda url: answer)
-    (found,) = server.fires({})["fires"]
-    assert found["name"] == "Grass Creek"
-    assert (found["state"], found["lat"], found["lon"]) == ("UT", 40.5, -111.5)
-    assert found["began"] == "2026-01-01"
-    monkeypatch.setattr(_http, "get_text", lambda url: '{"error": {}}')
-    with pytest.raises(ValueError, match="could not be read"):
-        server.fires({})
-
-
 # --- Change since the run before ---------------------------------------------
 
 

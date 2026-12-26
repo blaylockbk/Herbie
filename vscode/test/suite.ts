@@ -13,19 +13,24 @@ import { commandLine, downloadArguments, findUvx, herbieSource } from "../src/uv
 export async function run() {
   const extension = vscode.extensions.getExtension("brian-blaylock.herbie-data");
   assert(extension);
-  const { herbie, pins, fieldPins, places } = (await extension.activate()) as Record<"pins" | "fieldPins", Pins> & { herbie: Herbie; places: Places };
+  const { herbie, pins, fieldPins, places, tabs: apps } = (await extension.activate()) as Record<"pins" | "fieldPins", Pins> & { herbie: Herbie; places: Places; tabs: () => { open: string[]; active?: string } };
   const commands = await vscode.commands.getCommands(true);
   for (const { command } of extension.packageJSON.contributes.commands) {
     assert(commands.includes(command), command);
   }
 
+  const tabs = () => vscode.window.tabGroups.all.flatMap((group) => group.tabs.map((tab) => tab.label));
+  const asked: { method: string; model?: string; page?: string }[] = [];
+  const until = async (what: string, isTrue: () => boolean) => {
+    for (let i = 0; i < 400 && !isTrue(); i++) {
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+    assert(isTrue(), `${what}; asked: ${JSON.stringify(asked)}; tabs: ${tabs().join(", ")}`);
+  };
+
   await vscode.commands.executeCommand("herbie.acknowledgments");
   // The tab may come a moment after the command.
-  const tabs = () => vscode.window.tabGroups.all.flatMap((group) => group.tabs.map((tab) => tab.label));
-  for (let i = 0; i < 100 && !tabs().some((label) => label.includes("ACKNOWLEDGMENTS")); i++) {
-    await new Promise((resolve) => setTimeout(resolve, 100));
-  }
-  assert(tabs().some((label) => /Preview.*ACKNOWLEDGMENTS/.test(label)), `open tabs: ${tabs().join(", ")}`);
+  await until("acknowledgments", () => tabs().some((label) => /Preview.*ACKNOWLEDGMENTS/.test(label)));
 
   assert(findUvx(""));
   assert.equal(findUvx("uvx"), undefined, "a relative path is not used");
@@ -83,6 +88,21 @@ export async function run() {
     void vscode.commands.executeCommand("herbie.models.focus");
   });
   herbie.models = getModels;
+  // The first time, Explore & Map opens with it.
+  await until("the first app", () => apps().open.length > 0);
+  assert.deepEqual(apps().open, ["explore"]);
+  await vscode.commands.executeCommand("herbie.walkthrough");
+  await until("the walkthrough", () => tabs().some((label) => /^(Welcome|Walkthrough|Get Started)/.test(label)));
+  for (const { steps } of extension.packageJSON.contributes.walkthroughs) {
+    for (const { media, description } of steps) {
+      assert(existsSync(join(extension.extensionPath, media.image ?? media.markdown)), JSON.stringify(media));
+      for (const [, command] of description.matchAll(/\(command:([\w.]+)\)/g)) {
+        assert((await vscode.commands.getCommands(true)).includes(command), command);
+      }
+    }
+  }
+  await vscode.commands.executeCommand("workbench.action.closeAllEditors");
+  await until("no app is open", () => !apps().open.length);
   await pins.set("GFS", true);
   assert.deepEqual(pins.names, ["GFS"]);
   await pins.set("GFS", false);
@@ -202,13 +222,6 @@ export async function run() {
     openStorms: "stormYears",
     openBulk: "bulkFields",
   };
-  const asked: { method: string; model?: string; page?: string }[] = [];
-  const until = async (what: string, isTrue: () => boolean) => {
-    for (let i = 0; i < 400 && !isTrue(); i++) {
-      await new Promise((resolve) => setTimeout(resolve, 100));
-    }
-    assert(isTrue(), `${what}; asked: ${JSON.stringify(asked)}; tabs: ${tabs().join(", ")}`);
-  };
   herbie.ask = async function <T>(method: string, params: object = {}, onEvent?: (event: unknown) => void) {
     const result = await ask.call(herbie, method, params, onEvent);
     asked.push({ method, ...params });
@@ -226,10 +239,12 @@ export async function run() {
       const model = ["openEnsemble", "openPlume"].includes(command) ? "GEFS" : "GFS";
       assert(["fires", "stormYears"].includes(method) || question?.model === model, `${command} has the model ${question?.model}`);
     }
-    const titles = ["Explore & Map", "Compare Models", "Ensemble Maps", "Ensemble Time Series", "Time Series", "Skew-T", "Cross-Section", "Active Fires", "Hurricanes & Typhoons", "Bulk Download"];
+    const titles = ["Explore & Map", "Compare Models", "Ensemble Maps", "Ensemble Time Series", "Time Series", "Skew-T", "Cross-Section", "Wildfires", "Hurricanes & Typhoons", "Bulk Download"];
     assert.deepEqual(tabs(), titles);
     await vscode.commands.executeCommand("herbie.open");
     assert.deepEqual(tabs(), titles, "an open application is shown again");
+    await until("the side bar knows the app in front", () => apps().active === "explore");
+    assert.equal(apps().open.length, titles.length);
   } finally {
     herbie.ask = ask;
     await vscode.commands.executeCommand("workbench.action.closeAllEditors");

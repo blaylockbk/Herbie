@@ -5,7 +5,7 @@
 First version.
 
 - Ten apps in the side bar, each in its own tab: Explore & Map, Compare Models, Ensemble Maps,
-  Ensemble Time Series, Time Series, Skew-T, Cross-Section, Active Fires, Hurricanes & Typhoons and Bulk Download. They share the model, the date and the points.
+  Ensemble Time Series, Time Series, Skew-T, Cross-Section, Wildfires, Hurricanes & Typhoons and Bulk Download. They share the model, the date and the points.
 - Grid of the available runs and lead times for each model and provider
 - Calendar to go to any date of the archive
 - The files that are used in orange, and an outline around those with the same valid time
@@ -27,7 +27,9 @@ First version.
 - Skew-T diagrams with a hodograph and indices
 - Cross-sections between two places, with a choice of colors, lines and levels, and a map of any
   variable that shows the line
-- Forecasts at the active wildfires in the United States
+- Forecasts at wildfires in the United States, those of now and of each year since 2014
+- Outlines of wildfires at the time of a map, in the layers of all maps
+- Tables of fires and storms to search and sort
 - Forecasts for hurricanes and typhoons since 2014, with their best tracks from IBTrACS
 - "Made by Herbie" on all figures
 - Up to four maps or figures side by side, each with its own variable, layers and colors. They show
@@ -59,7 +61,10 @@ First version.
 - Button on maps to bring the first view back
 - Panel with a description of the model, links, and the addresses of a file
 - Links to Herbie on GitHub, at the top of each app and in the menu of the side bar
-- Side bar with the apps, which can be pinned
+- Side bar with the apps, which can be pinned. The one you are in is highlighted, and those that are
+  open have a dot
+- Walkthrough for new users, and **Explore & Map** opens the first time
+- A line above the grid that says what the next click on the same box does
 - Banner at the top of every app with the model and its options. The menu of models has a search
   box and pins
 - **Files** in the banner says which files an app uses, and unfolds the grid with them in orange

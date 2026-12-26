@@ -22,6 +22,12 @@ li:hover .pin, .pin:focus-visible, .pin[aria-pressed="true"] { opacity: 1; }
 
 .apps { padding: 6px 0; }
 .apps li { border-radius: 4px; margin: 0 6px; padding-right: 2px; }
+/* A bar for the app in front, and a dot for the others that are open. */
+.apps li { position: relative; }
+.apps li.active { color: var(--vscode-list-inactiveSelectionForeground, inherit); background: var(--vscode-list-inactiveSelectionBackground); }
+.apps li.active::before { content: ""; position: absolute; left: 0; top: 5px; bottom: 5px; width: 3px; border-radius: 2px; background: var(--vscode-focusBorder); }
+.apps li.active .name { font-weight: 600; }
+.apps li.open:not(.active)::before { content: ""; position: absolute; left: 0; top: calc(50% - 2.5px); width: 5px; height: 5px; border-radius: 50%; background: var(--vscode-focusBorder); }
 .app { flex: 1; display: flex; align-items: center; gap: 9px; min-width: 0; padding: 4px 6px; text-align: left; }
 .app > svg { flex: none; width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.2; stroke-linejoin: round; stroke-linecap: round; }
 .app > span { min-width: 0; }

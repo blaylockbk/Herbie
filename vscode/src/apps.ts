@@ -45,8 +45,8 @@ export const APPS = [
   {
     id: "fires",
     command: "openFires",
-    title: "Active Fires",
-    about: "Forecasts at wildfires in the United States",
+    title: "Wildfires",
+    about: "Forecasts at fires of now or of past years",
   },
   {
     id: "storms",
