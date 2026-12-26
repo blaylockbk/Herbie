@@ -27,11 +27,14 @@ class _WhenXarrayIsImported:
     that they found register the accessor when it has been loaded.
     """
 
+    # Not isinstance(): a reloaded Herbie has another class with this name.
+    notices_xarray = True
+
     def find_spec(self, name, path=None, target=None):
         if name != "xarray":
             return None
         for finder in sys.meta_path:
-            if finder is self or not hasattr(finder, "find_spec"):
+            if _is_hook(finder) or not hasattr(finder, "find_spec"):
                 continue
             spec = finder.find_spec(name, path, target)
             if spec is not None:
@@ -45,8 +48,7 @@ class _WhenXarrayIsImported:
 
         def exec_module(module):
             load(module)
-            with contextlib.suppress(ValueError):
-                sys.meta_path.remove(self)
+            _remove()
             _register()
 
         # Not removed before this point: find_spec() is also used by code that
@@ -56,8 +58,17 @@ class _WhenXarrayIsImported:
         return spec
 
 
+def _is_hook(finder) -> bool:
+    return getattr(finder, "notices_xarray", False)
+
+
+def _remove() -> None:
+    sys.meta_path[:] = [finder for finder in sys.meta_path if not _is_hook(finder)]
+
+
 def install() -> None:
     """Register the accessor now if xarray is loaded, or else when it is."""
+    _remove()  # If Herbie is loaded again, two of them would ask each other forever.
     if "xarray" in sys.modules:
         _register()
     else:
