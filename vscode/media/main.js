@@ -1,5 +1,6 @@
 // @ts-check
 /* global LAYERS, look, datePicker, moveDay, showBulk, bulk, bulkProgress, fieldName, usual, COMMON, pointsChanged, samePlace, usePlaces */
+/* global panels, active:writable, chooser:writable, openPanels, panelTabs, startPanel, continuePanel, fieldIn, loseFields */
 /* global showStorms, stormPlace, fillStrip, whyNoFiles, stormOption, stormAt, describeStorm */
 // The page of one application, whose name is in the element #app. It asks extension.ts, which asks python/server.py.
 "use strict";
@@ -64,8 +65,6 @@ const state = {
   token: 0,
   /** @type {Map<string, any>} */ rows: new Map(),
   /** @type {any} */ chosen: null,
-  /** What the map shows, to show the same of the next file. */
-  /** @type {any} */ mapped: null,
   /** The field last chosen, to choose the same one in the next file. */
   /** @type {any} */ field: null,
   /** The specialized plot last chosen, and the thresholds that the user has changed. */
@@ -117,10 +116,10 @@ const remember = () =>
     },
   });
 
-/** Keep the layers of the maps for the next time. */
-function keepLayers() {
+/** Keep the layers of a map for the next time. */
+function keepLayers(from) {
   const names = [...Object.keys(LAYERS), "track"];
-  state.layers = { ...Object.fromEntries(names.map((name) => [name, look[name]])), overlays: [...look.overlays] };
+  state.layers = { ...Object.fromEntries(names.map((name) => [name, from[name]])), overlays: [...from.overlays] };
   remember();
 }
 
@@ -131,7 +130,10 @@ function takeOver({ shared: given, at, point }) {
     given = { ...given, day: undefined, model: at && given.model };
   }
   if (given.model && state.models.some((item) => item.name === given.model)) {
-    if (given.model !== state.model) Object.assign(state, { provider: isStorms ? "any" : "", providers: [], steps: "", mapped: null });
+    if (given.model !== state.model) {
+      Object.assign(state, { provider: isStorms ? "any" : "", providers: [], steps: "" });
+      loseFields();
+    }
     state.model = given.model;
   }
   Object.assign(state.options, given.options);
@@ -654,7 +656,7 @@ function fillProviders(names) {
 
 function choose(name) {
   state.model = name;
-  state.mapped = null;
+  loseFields();
   state.provider = isStorms ? "any" : "";
   state.providers = [];
   state.steps = "";
@@ -1054,7 +1056,7 @@ async function showDetail(file, cell, ready = null) {
   } else detail.replaceChildren(heading, fields, map);
   if (drawer.isConnected && !drawer.hidden) fillDrawer();
   if (ready) {
-    showFields(fields, map, ready, chosen, current, ready.field);
+    showFields(fields, map, ready, chosen, current, fieldIn(active, ready), false);
     return;
   }
   if (!available) {
@@ -1222,8 +1224,8 @@ function sourceItem(source, file, current) {
   );
 }
 
-/** The preview that each place shows now. */
-const previews = new WeakMap();
+/** The lists of variables that were read last, because each panel needs them. */
+/** @type {Map<string, Promise<any>>} */ const inventories = new Map();
 
 /** What the buttons on the map need to go to another file of the grid. */
 const guide = {
@@ -1245,14 +1247,23 @@ const guide = {
   sameField,
   async load({ run, step }) {
     const file = fileOf(run, step);
-    const { fields, winds, specials } = await ask("inventory", file);
+    const key = JSON.stringify(file);
+    let answer = inventories.get(key);
+    if (!answer) {
+      answer = ask("inventory", file);
+      inventories.set(key, answer);
+      answer.catch(() => inventories.delete(key));
+      if (inventories.size > 40) inventories.delete([...inventories.keys()][0]);
+    }
+    const { fields, winds, specials } = await answer;
     return { file, list: fields, winds, specials };
   },
   /**
-   * Show the new file around the map, which stays where it is on the screen. A movie is
+   * Show the new file around the maps, which stay where they are on the screen. A movie is
    * quick: it leaves the list of variables as it is.
    */
-  show(next, map, quick = false) {
+  show(next, quick = false) {
+    const map = detail.children[2];
     const cell = state.rows.get(next.file.run)?.elements.get(next.file.step);
     if (!cell || !state.chosen) return;
     const here = { run: next.file.run, step: next.file.step };
@@ -1373,7 +1384,18 @@ function search(fields, text, textOf) {
   return [...found.filter(exact), ...found.filter((field) => !exact(field))];
 }
 
-function showFields(place, map, { list, specials }, chosenFile, current, ready = null) {
+/**
+ * Show the lists of variables for the panel whose tab is open.
+ * @param {HTMLElement} place
+ * @param {HTMLElement} map the place of the panels
+ * @param {any} lists
+ * @param {any} chosenFile
+ * @param {() => boolean} current
+ * @param {any} ready the field that the panel shows already
+ * @param {boolean} first whether the panels have to be made
+ */
+function showFields(place, map, { list, specials }, chosenFile, current, ready = null, first = true) {
+  ready ??= fieldIn(active, { list, specials });
   /** The same field in the file that is on the map now, which a movie may have changed. */
   const now = (field) => {
     const other = field.special ? chosenFile.specials : chosenFile.list;
@@ -1442,15 +1464,10 @@ function showFields(place, map, { list, specials }, chosenFile, current, ready =
       if (cell) mark(cell);
       tellUsed();
     }
-    state.mapped = field;
-    const mine = {};
-    previews.set(map, mine);
-    // It may move to another file, so only the grid and its own place can end it.
-    const open = () => map.isConnected && previews.get(map) === mine;
-    const shown = showPreview(map, chosenFile.file, field, chosenFile.winds, guide, open);
+    const shown = startPanel(active, chosenFile, field);
+    tabs.replaceChildren(panelTabs());
     if (scroll) map.scrollIntoView({ block: "nearest" });
-    await shown;
-    if (scroll && open()) map.scrollIntoView({ block: "nearest" });
+    if ((await shown) && scroll) map.scrollIntoView({ block: "nearest" });
   }
 
   const send = (type, field) => vscode.postMessage({ type, file: chosenFile.file, field: now(field) ?? field });
@@ -1478,7 +1495,9 @@ function showFields(place, map, { list, specials }, chosenFile, current, ready =
   };
   const quick = ([text, field]) =>
     el("button", { onclick: () => showCommon(field), title: `Show on the map: ${fieldName(field)}` }, text);
+  const tabs = el("div", { className: "panels-of" });
   place.replaceChildren(
+    tabs,
     ...(common.length ? [el("div", { className: "buttons common" }, ...common.map(quick))] : []),
     el(
       "section",
@@ -1490,19 +1509,35 @@ function showFields(place, map, { list, specials }, chosenFile, current, ready =
     ),
     ...chooseSpecial(specials, ready?.special ? ready : null, show, send),
   );
+  /** A common variable that no other panel shows. */
+  const unused = () => common.find(([text]) => !panels.some((panel) => panel !== active && panel.name === text)) ?? common[0];
+  /** Make this again, for the panel whose tab is open now. */
+  const again = () => {
+    state.filter = "";
+    const lists = { list: chosenFile.list, specials: chosenFile.specials };
+    showFields(place, map, lists, chosenFile, current, fieldIn(active, lists), false);
+  };
+  chooser = {
+    again,
+    add() {
+      showCommon(unused()?.[1] ?? list[0], false);
+    },
+  };
   fill();
+  if (first) openPanels(map);
   // Another box of the grid shows the same as before, without more clicks.
-  if (!ready && state.mapped) {
-    const same = sameField(state.mapped.special ? specials : list, state.mapped);
-    if (same) show(state.mapped.special ? { ...same, limits: state.mapped.limits } : same, false);
-  } else if (!ready) {
+  if (first) for (const panel of panels) if (panel !== active) continuePanel(panel, chosenFile);
+  if (first && (active.field || fieldIn(active, { list, specials }))) {
+    continuePanel(active, chosenFile);
+  } else if (first) {
     // The first box shows the variable of the last time at once, or a common one.
     const last = list.find((field) => field.variable === state.field?.variable && field.level === state.field.level);
     // For a storm, the wind tells more than the temperature.
     const windy = state.view === "storms" && common.find(([text]) => text === "Wind");
-    const first = last ?? (windy || common[0])?.[1];
-    if (first) showCommon(first, false);
+    const start = last ?? (windy || unused())?.[1];
+    if (start) showCommon(start, false);
   }
+  tabs.replaceChildren(panelTabs());
 }
 
 // --- Messages from the extension -------------------------------------------

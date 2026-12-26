@@ -25,7 +25,10 @@ First version.
 - Forecasts at the active wildfires in the United States
 - Forecasts for hurricanes and typhoons since 2014, with their best tracks from IBTrACS
 - "Made by Herbie" on all figures
+- Up to four maps or figures side by side, each with its own variable, layers and colors. They show
+  the same time, also in a movie, and move and zoom together unless you turn off **Sync**
 - Contours of sea level pressure and 500 mb height
+- Contours of the terrain of the model
 - Labels of highs and lows
 - Gray land below precipitation, reflectivity and other fields with empty areas
 - A map right after the first click in the grid, and buttons for common variables

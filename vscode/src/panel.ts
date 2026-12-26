@@ -104,7 +104,7 @@ export class Panel {
     this.panel.iconPath = vscode.Uri.joinPath(media, "icon.png");
     this.panel.webview.html = page(this.panel.webview, media, {
       style: "style.css",
-      scripts: ["el.js", "calendar.js", "models.js", "cities.js", "map.js", "preview.js", "points.js", "bulk.js", "storms.js", "main.js"],
+      scripts: ["el.js", "calendar.js", "models.js", "cities.js", "map.js", "preview.js", "panels.js", "points.js", "bulk.js", "storms.js", "main.js"],
       body: (uri) => `<header>
   <img class="logo on-dark" src="${uri("logo", "herbie-dark-mode.svg")}" alt="Herbie">
   <img class="logo on-light" src="${uri("logo", "herbie-light-mode.svg")}" alt="Herbie">

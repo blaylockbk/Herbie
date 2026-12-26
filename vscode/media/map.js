@@ -66,6 +66,7 @@ class HerbieMap {
     /** @type {string[] | null} */ this.names = null; // Of categories.
     /** @type {number[] | null} */ this.marker = null; // A place to mark.
     /** @type {null | ((lat: number, lon: number) => void)} */ this.onPoint = null;
+    /** @type {null | (() => void)} */ this.onMove = null; // The user has moved or zoomed the map.
 
     this.element = document.createElement("div");
     this.element.className = "canvas";
@@ -349,6 +350,9 @@ class HerbieMap {
     const ratio = window.devicePixelRatio || 1;
     this.canvas.width = Math.round(width * ratio);
     this.canvas.height = Math.round(height * ratio);
+    // The view stays the same when the map gets another size.
+    if (this.zoom !== undefined && this.width) this.zoom *= width / this.width;
+    this.width = width;
     if (this.zoom === undefined) this.show(this.first ?? this.data.box);
     else this.draw();
   }
@@ -365,12 +369,28 @@ class HerbieMap {
   /** Go back to the view that the map had at first. */
   home() {
     this.show(this.first ?? this.data.box);
+    this.onMove?.();
   }
 
-  /** Start with a part of the map, also if the map does not have its size yet. */
-  startAt(box) {
+  /**
+   * Start with a part of the map, also if the map does not have its size yet. With `stay`,
+   * it is only the view to go back to.
+   */
+  startAt(box, stay = false) {
     this.first = box;
-    if (this.zoom !== undefined) this.show(box);
+    if (this.zoom !== undefined && !stay) this.show(box);
+  }
+
+  /** The middle of the view and its width, which another map of the same area can take. */
+  getView() {
+    // The page may have given it another size just now, for which the zoom does not count yet.
+    return [this.x, this.y, (this.width || this.canvas.clientWidth) / this.zoom];
+  }
+
+  setView([x, y, across]) {
+    if (!this.canvas.clientWidth) return;
+    Object.assign(this, { x, y, zoom: this.canvas.clientWidth / across, width: this.canvas.clientWidth });
+    this.draw();
   }
 
   /** Move the map so that a box fills it. */
@@ -398,6 +418,7 @@ class HerbieMap {
   }
 
   zoomAt(factor, px = this.canvas.clientWidth / 2, py = this.canvas.clientHeight / 2) {
+    if (this.zoom === undefined) return; // It has no size yet.
     const [x, y] = this.place(px, py);
     const cell = (this.data.box[1] - this.data.box[0]) / this.data.columns;
     const zoom = Math.min(60 / cell, Math.max(this.smallestZoom * 0.8, this.zoom * factor));
@@ -405,13 +426,16 @@ class HerbieMap {
     this.y = y - ((y - this.y) * this.zoom) / zoom;
     this.zoom = zoom;
     this.draw();
+    this.onMove?.();
   }
 
   move(dx, dy) {
+    if (this.zoom === undefined) return;
     const [x0, x1, y0, y1] = this.data.box;
     this.x = Math.min(x1, Math.max(x0, this.x - dx / this.zoom));
     this.y = Math.min(y1, Math.max(y0, this.y + dy / this.zoom));
     this.draw();
+    this.onMove?.();
   }
 
   // --- Drawing --------------------------------------------------------------
@@ -483,9 +507,9 @@ class HerbieMap {
       context.lineWidth = line / zoom;
       this.paintTiles(context, tiles);
     }
-    for (const { lines, color, dashed } of this.blank ? [] : this.contours.values()) {
+    for (const { lines, color, dashed, width: line } of this.blank ? [] : this.contours.values()) {
       context.strokeStyle = color;
-      context.lineWidth = 1.2 / zoom;
+      context.lineWidth = line / zoom;
       context.setLineDash(dashed ? [5 / zoom, 3 / zoom] : []);
       for (const { path } of lines) context.stroke(path);
     }
@@ -922,7 +946,10 @@ class HerbieMap {
         "+": () => this.zoomAt(1.4),
         "=": () => this.zoomAt(1.4),
         "-": () => this.zoomAt(1 / 1.4),
-        0: () => this.reset(),
+        0: () => {
+          this.reset();
+          this.onMove?.();
+        },
       };
       const act = keys[event.key];
       if (!act || event.ctrlKey || event.metaKey) return;

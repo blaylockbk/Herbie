@@ -25,6 +25,7 @@ from collections import Counter, OrderedDict, defaultdict
 from collections.abc import Callable, Iterable, Iterator
 from concurrent.futures import Future, ThreadPoolExecutor, as_completed
 from datetime import UTC, datetime, timedelta
+from itertools import chain, islice
 from pathlib import Path
 from typing import Any
 from urllib.parse import quote, unquote, urlencode, urlsplit
@@ -711,6 +712,10 @@ _picker = Picker()
 def is_overlay(kind: str, field: dict) -> bool:
     """Return True if a field can be drawn as these contours."""
     name = field["name"].lower()
+    if kind == "terrain":
+        # The height of the ground in the model; ECMWF multiplies it by gravity.
+        heights = ("geopotential height", "geopotential")
+        return name in heights and field["level"] == "surface"
     if kind == "z500":
         return name == "geopotential height" and field["level"] in ("500 mb", "500 hPa")
     return field["variable"] in ("PRMSL", "MSLET", "MSLMA", "msl") or (
@@ -744,7 +749,12 @@ def inventories(p: dict) -> Iterator[tuple[dict, list[dict]]]:
 
 def find_overlay(p: dict, kind: str, near: dict) -> tuple[dict, dict]:
     """Return the file and the field for contours."""
-    for choice, fields in inventories(p):
+    known = inventories(p)
+    if kind == "terrain":
+        # It never changes, so one file is enough for a whole movie. Many models also
+        # have it in the first file only.
+        known = chain(islice(inventories(p | {"step": 0}), 1), known)
+    for choice, fields in known:
         found = [field for field in fields if is_overlay(kind, field)]
         # In a file with many members, take the one that is shown.
         found.sort(
@@ -752,7 +762,9 @@ def find_overlay(p: dict, kind: str, near: dict) -> tuple[dict, dict]:
         )
         if found:
             return choice, found[0]
-    label = "500 mb height" if kind == "z500" else "sea level pressure"
+    label = {"terrain": "terrain height", "z500": "500 mb height"}.get(
+        kind, "sea level pressure"
+    )
     raise ValueError(f"{p['model']} has no {label} for this run and lead time.")
 
 
@@ -872,13 +884,8 @@ def wind_of(p: dict) -> tuple[Any, Any]:
     return u, v
 
 
-class Figures:
-    """Counts figures for the page, so that old ones need not be drawn."""
-
-    newest = 0
-
-
-_figures = Figures()
+_figures: dict[str, int] = {}
+"""How many figures each panel of a page has asked for, so that old ones are not drawn."""
 
 
 def figure(p: dict) -> dict:
@@ -903,7 +910,7 @@ def figure(p: dict) -> dict:
         names = maps.Cities(found, chosen["density"], chosen["opacity"])
     area = p.get("area")
     with _drawing:
-        if p.get("token", _figures.newest) != _figures.newest:
+        if "token" in p and p["token"] != _figures[p.get("panel", "")]:
             raise ValueError("A newer figure was asked for.")
         return maps.figure(
             one,
@@ -1900,8 +1907,9 @@ def main() -> None:
             p = request["params"]
             p["token"] = jobs.of(request["method"], p).begin()
         elif request["method"] == "figure" and "format" not in request["params"]:
-            _figures.newest += 1
-            request["params"]["token"] = _figures.newest
+            p = request["params"]
+            panel = p.get("panel", "")
+            p["token"] = _figures[panel] = _figures.get(panel, 0) + 1
         pool.submit(answer, request)
         if request["method"] == "inventory" and not warm:
             # A map may come next; loading what it needs takes some seconds.

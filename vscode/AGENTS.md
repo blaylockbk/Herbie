@@ -134,6 +134,9 @@ belong in `DEVELOPING.md`.
 - Every map has the same controls in the same order: a `toolbar` that begins with `layerMenu` and
   `colorMenu` of `media/preview.js`, the title, the map, the movie, and the colors. Put something
   new for maps into these, not into one app. What only one app has goes last in its menu.
+- Each panel is one call of `showPreview` with its own `look`. Only the first panel has the movie and
+  the arrows and tells the page about its file (`leads`); the others follow it. Use `panel.look`
+  in a preview, not the global `look`, which has the units and the open tab for all of them.
 - A new script needs its place in the `scripts` list in `src/panel.ts`. They are loaded in
   order and share their names.
 - Settings that choose what is run (`herbie.path`, `herbie.uvxPath`) keep the scope

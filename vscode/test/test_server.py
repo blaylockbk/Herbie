@@ -200,3 +200,23 @@ def test_view_follows_the_place_and_the_distance(monkeypatch):
 
     assert key() == key(step=2)
     assert len({key(), key(lat=41), key(reach=800)}) == 3
+
+
+def test_terrain_is_that_of_the_first_file(monkeypatch):
+    """It does not change, and many models only have it there."""
+    ground = {"name": "Geopotential", "variable": "z", "level": "surface"}
+    ground |= {"extra": "", "time": "anl"}
+    air = ground | {"level": "500 hPa"}
+    near = {"extra": "", "time": "6 hour fcst"}
+    p = {"model": "IFS", "options": {}, "run": "2026-01-01 00:00", "step": 6}
+
+    def inventory(asked):
+        return {"fields": [air, ground] if asked["step"] == 0 else [air]}
+
+    monkeypatch.setattr(server, "inventory", inventory)
+    choice, field = server.find_overlay(p, "terrain", near)
+    assert (choice["step"], field) == (0, ground)
+
+    monkeypatch.setattr(server, "inventory", lambda _: {"fields": [air]})
+    with pytest.raises(ValueError, match="IFS has no terrain height"):
+        server.find_overlay(p, "terrain", near)

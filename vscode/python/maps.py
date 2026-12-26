@@ -1323,20 +1323,24 @@ class Contour:
     every: float
     color: str
     dashed: bool = False
+    fine: bool = False
+    """Whether to keep the details and to draw thinner lines, from zero upwards."""
 
 
 CONTOURS = {
     "mslp": Contour("Sea level pressure", "hPa", 4, "#000000"),
     "z500": Contour("500 mb height", "dam", 6, "#7a0c3e", dashed=True),
+    "terrain": Contour("Terrain height", "m", 500, "#5f3d12", fine=True),
 }
 
 
 def contour_grid(
-    kind: str, source: Layer, crs: Any, box: Box, size: int = 600
+    kind: str, source: Layer, crs: Any, box: Box
 ) -> tuple[np.ndarray, np.ndarray, np.ma.MaskedArray, np.ndarray]:
     """Return x, y, smoothed values and levels for contours on another map."""
+    look = CONTOURS[kind]
     width, height = box[1] - box[0], box[3] - box[2]
-    cell = max(width, height) / size
+    cell = max(width, height) / (1000 if look.fine else 600)
     x = centers(box[0], box[1], max(2, round(width / cell)))
     y = centers(box[2], box[3], max(2, round(height / cell)))
     values = source.sample(*np.meshgrid(x, y), crs)
@@ -1344,22 +1348,32 @@ def contour_grid(
     if source.units in ("m2 s-2", "m2 s-2"):
         scale = 0.1 / 9.80665
     if scale is None:
-        raise ValueError(f"{CONTOURS[kind].label} has unknown units {source.units!r}.")
+        raise ValueError(f"{look.label} has unknown units {source.units!r}.")
+    if look.units == "m":
+        scale *= 10
     # Fine models show every mountain and storm in the pressure, which makes the
     # lines unreadable, so details smaller than about 50 km are smoothed.
     grid = source.cell * kilometers(source.crs)
     # On a map of the world, more detail than that cannot be seen either.
     wide = width * kilometers(crs)
     sigma = max(20 if grid < 13 else 0, 0.6 * grid, wide / 400)
+    if look.fine:
+        sigma = max(0.6 * grid, wide / 900)
     sigma /= cell * kilometers(crs)
     values = np.ma.masked_invalid(smooth(values * scale, sigma))
     if values.count() == 0:
-        raise ValueError(f"{CONTOURS[kind].label} does not cover this area.")
-    every = CONTOURS[kind].every * (2 if wide > 15_000 else 1)
+        raise ValueError(f"{look.label} does not cover this area.")
+    every = look.every * (2 if wide > 15_000 else 1)
     spread = float(values.max() - values.min())
-    while spread < 3 * every and every > 1:
+    if look.fine:
+        # Round numbers, down to hills on a map of a small area.
+        steps = [step for step in (500, 200, 100, 50, 20) if step <= every]
+        every = next((step for step in [every, *steps] if spread >= 3 * step), 20)
+    while not look.fine and spread < 3 * every and every > 1:
         every /= 2
     first = np.ceil(float(values.min()) / every) * every
+    if look.fine:
+        first = max(first, every)  # At zero, it would be the coast once more.
     return x, y, values, np.arange(first, float(values.max()) + every / 100, every)
 
 
@@ -1393,10 +1407,13 @@ def contour_lines(kind: str, source: Layer, crs: Any, box: Box) -> dict[str, Any
         "label": look.label,
         "color": look.color,
         "dashed": look.dashed,
+        "width": 0.8 if look.fine else 1.2,
         "lines": [
             {"level": float(level), "points": np.round(line, digits).ravel().tolist()}
             for level in levels
             for line in maker.lines(float(level))
+            # Rings around single hills would only be dots.
+            if not look.fine or np.ptp(line, axis=0).max() > 4 * (x[1] - x[0])
         ],
     }
 
@@ -1972,8 +1989,9 @@ def figure(
         if not len(levels):
             continue
         dash = "--" if kind_of.dashed else "-"
+        thin = 0.4 if kind_of.fine else 0.8
         lines = ax.contour(
-            *(x, y, z), levels, colors=kind_of.color, linewidths=0.8, linestyles=dash
+            *(x, y, z), levels, colors=kind_of.color, linewidths=thin, linestyles=dash
         )
         labels = ax.clabel(lines, fmt="%g", fontsize=7, inline_spacing=3)
         for label in labels:

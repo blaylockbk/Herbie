@@ -709,3 +709,25 @@ def test_figure_with_cities():
     assert [text.get_text() for text in ax.texts] == ["Chicago", "Denver"]
     close = (-112.0, -111.0, 40.2, 41.0)
     assert maps._draw_cities(ax, names, layer, close, 9) == 1
+
+
+@pytest.mark.parametrize(("units", "scale"), [("gpm", 1), ("m2 s-2", 9.80665)])
+def test_contours_of_the_terrain(units, scale):
+    """They are in meters, begin above the sea, and leave tiny hills out."""
+    box = (-110, -100, 35, 45)
+    x, y = np.meshgrid(maps.centers(-110, -100, 400), maps.centers(35, 45, 400))
+    height = 3200 * np.exp(-((x + 105) ** 2 + (y - 40) ** 2) / 4) - 5
+    one = maps.Layer(np.ma.array(height * scale), box, maps.PLATE, units)
+    found = maps.contour_lines("terrain", one, one.crs, box)
+    assert [line["level"] for line in found["lines"]] == [500 * i for i in range(1, 7)]
+    assert (
+        found["width"]
+        < maps.contour_lines("mslp", pressure([], box), one.crs, box)["width"]
+    )
+
+    flat = maps.Layer(one.values / 10, box, maps.PLATE, units)
+    levels = [
+        line["level"]
+        for line in maps.contour_lines("terrain", flat, one.crs, box)["lines"]
+    ]
+    assert levels == [100, 200, 300]

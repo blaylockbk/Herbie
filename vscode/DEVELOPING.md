@@ -12,6 +12,7 @@ The rules for building, testing, versions and the README are in [AGENTS.md](AGEN
 | `media/models.js`  | The menu of models in the banner, with its search box and pins           |
 | `media/cities.js`  | The search box for places                                                |
 | `media/preview.js` | The preview of a variable: controls, figure, contours                    |
+| `media/panels.js`  | Up to four previews side by side: tabs, views that move together, time   |
 | `media/map.js`     | The interactive map                                                      |
 | `media/storms.js`  | The storms, their days and their tracks                                  |
 | `python/server.py` | Answers questions about Herbie; started once with `uvx` and kept running |

@@ -1,5 +1,5 @@
 // @ts-check
-/* global el, ask, state, link, labeled, select, refresh, remember, setDate, buildForm, utc, look, model */
+/* global el, ask, state, link, labeled, select, refresh, remember, setDate, buildForm, utc, panels, model */
 // Hurricanes and typhoons: choose a storm, and show its best track on the maps.
 "use strict";
 
@@ -160,7 +160,7 @@ function stormTable(place, storms) {
 async function chooseStorm(storm) {
   state.storm = { ...storm, year: state.stormYear };
   track = [];
-  look.area = null; // The map goes to the new storm.
+  for (const panel of panels) panel.look.area = null; // The maps go to the new storm.
   state.newStorm = true;
   await showStorm();
 }

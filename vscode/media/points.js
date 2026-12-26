@@ -1092,6 +1092,8 @@ const SPEEDS = [0.5, 1, 2, 4];
 
 /** Steps the movie that is on the page, for the arrow keys. */
 /** @type {null | ((by: number) => boolean)} */ let stepMovie = null;
+/** Let the arrow keys go through this movie. */
+const useMovieKeys = (step) => (stepMovie = step);
 
 document.addEventListener("keydown", (event) => {
   // Only if no other part of the page has the keyboard.
@@ -1192,7 +1194,6 @@ function moviePlayer({ frames, now, load, show, isMissing, byRun = () => false, 
     choose((place(list) + by + list.length) % list.length);
     return true;
   }
-  stepMovie = step;
 
   /** All about one file, for the line above the boxes and for the boxes themselves. */
   function about(frame) {

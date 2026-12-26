@@ -121,6 +121,13 @@ takes longer, because each file is downloaded; the movie of a long run can be mo
 If a file is not available, or does not have the variable, the map is empty for that time and says
 **No data**, so the movie leaves nothing out.
 
+**+ Add Panel** shows another variable beside the first one, up to four in all. Each panel has a
+tab with its own variable, layers and colors; click a tab or its map to change them, and **×** to
+remove the panel. All panels show the same run and lead time, and the arrows and the movie change
+all of them. The maps also move and zoom together. Click **Sync** on a map to move that one alone,
+and click it again to bring it back to the others. **Save Figure…** saves the panel whose tab is
+open.
+
 Click the date to open a calendar, where you can jump to any month and year. Many providers
 only keep the last days; if nothing is found, click **Look at every provider**.
 
@@ -228,6 +235,10 @@ every side by at least 1.5 hPa, or 2 hPa on a map of the world. Over high mounta
 sheets, sea level pressure is only an estimate, so centers there mean little. Centers
 at the edge of a regional model can be missing.
 
+**Terrain height** draws contours of the ground as the model sees it, in meters, every 500 m or
+less on flat maps. Mountains in a model are smoother and lower than the real ones. A few models,
+such as the NBM and the RRFS, do not have it in their files.
+
 **City names** come from [GeoNames](https://www.geonames.org/). From far away, only large cities
 are shown, and smaller ones appear as you zoom in, down to about 500 people. *Density* and *Opacity*
 change how many there are and how strong they look. They are downloaded once, about 14 MB.
@@ -236,7 +247,7 @@ change how many there are and how strong they look. They are downloaded once, ab
 The coast and the borders of the United States then come from the same data, so that all lines fit.
 
 The contours, highs and lows are downloaded only when you turn them on, from another file
-of the same run if the chosen one does not have them. The contours are smoothed, by about 20 km for fine models,
+of the same run if the chosen one does not have them. The contours of pressure and height are smoothed, by about 20 km for fine models,
 so that mountains and storms do not make them unreadable. A few models, such as the NBM,
 have no such fields.
 

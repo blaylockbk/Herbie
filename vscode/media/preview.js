@@ -1,6 +1,7 @@
 // @ts-check
 /* global HerbieMap, WIDE, bytes, ask, el, labeled, vscode, keepLayers, moviePlayer, utc, state, pad, addPoint, openApp */
 /* global isStorms, trackLegend, placeTrack, trackBox, stormAt, describeStorm, validTime */
+/* global panels, leads, follow, prepareFollowers, arrange, moveOthers, joinOthers, syncButton, setArea, changeUnitsOfOthers */
 // The preview of one field: a finished figure, or an interactive map.
 "use strict";
 
@@ -8,9 +9,10 @@ const OVERLAYS = {
   mslp: "Sea level pressure",
   z500: "500 mb height",
   centers: "Highs and lows",
+  terrain: "Terrain height",
 };
 
-/** How much memory the maps of a movie may take: about 100 of the HRRR, or 190 of the GFS. */
+/** How much memory the maps of a movie may take in all panels: about 100 of the HRRR, or 190 of the GFS. */
 const MOST_BYTES = 400e6;
 
 /** What the layers of a map are at first. */
@@ -230,7 +232,7 @@ const COLORS = { cmap: "", reverse: false, vmin: "", vmax: "" };
 /**
  * The menu with the units, the color map and its range, which is the same in all apps.
  * @param {any} choice as COLORS; the units are the same for all maps and plots
- * @param {{ restyled: () => void, unitChanged: () => void }} on
+ * @param {{ restyled: () => void, unitChanged: (kind: string, unit: string) => void }} on
  */
 function colorMenu(choice, { restyled, unitChanged }) {
   /** @type {any} */ let shown = null;
@@ -275,16 +277,22 @@ function colorMenu(choice, { restyled, unitChanged }) {
 
   /** Show the field in another unit, and all fields of the same kind from now on. */
   function changeUnits(unit) {
-    const { kind, choices } = shown;
+    const { kind } = shown;
+    convertLimits(unit);
+    look.units[kind] = unit;
+    vscode.postMessage({ type: "units", units: look.units });
+    unitChanged(kind, unit);
+  }
+
+  /** Write the limits of the colors in another unit. */
+  function convertLimits(unit) {
+    const { choices } = shown;
     const [from, to] = [choices[shown.units], choices[unit]];
     for (const [name, input] of Object.entries(limits)) {
       const value = numberOf(choice[name]);
       if (value === null) continue;
       choice[name] = input.value = short(((value - from[1]) / from[0]) * to[0] + to[1]);
     }
-    look.units[kind] = unit;
-    vscode.postMessage({ type: "units", units: look.units });
-    unitChanged();
   }
 
   /** Offer the color maps that suit the data. */
@@ -313,7 +321,7 @@ function colorMenu(choice, { restyled, unitChanged }) {
     colors.value = "";
     for (const input of Object.values(limits)) input.value = "";
   }
-  return { element: menu.element, fillUnits, fillColors, reset };
+  return { element: menu.element, fillUnits, fillColors, reset, convertLimits };
 }
 
 /** The color bar and the legend below a map. */
@@ -386,15 +394,17 @@ function paintMap(map, { kinds, paints }, style, { strip, ticks, unitText, scale
 }
 
 /**
- * Show a field in `place`. Returns when the first picture is there.
- * @param {HTMLElement} place
+ * Show a field in a panel. Returns when the first picture is there. What the other panels need
+ * is in `panel.view` at once.
+ * @param {any} panel see media/panels.js
  * @param {any} file
  * @param {any} field
  * @param {{ level: string, u: any, v: any }[]} winds where the file has wind
  * @param {any} guide finds and loads the files for other times
  * @param {() => boolean} current false once the user has chosen something else
  */
-async function showPreview(place, file, field, winds, guide, current) {
+async function showPreview(panel, file, field, winds, guide, current) {
+  const { look } = panel;
   const variable = `${field.variable} ${field.units}`;
   if (look.variable !== variable) {
     Object.assign(look, { variable, change: false, ...COLORS });
@@ -413,6 +423,7 @@ async function showPreview(place, file, field, winds, guide, current) {
   };
   const chosen = () => ({
     ...request,
+    panel: panel.id,
     change: look.change,
     overlays: [...look.overlays],
     counties: look.counties,
@@ -432,12 +443,6 @@ async function showPreview(place, file, field, winds, guide, current) {
 
   // --- Controls ---
 
-  const tabs = el("div", { className: "tabs", role: "tablist" });
-  for (const [name, text] of [["map", "Interactive Map"], ["figure", "Figure"]]) {
-    const tab = el("button", { role: "tab", onclick: () => go(name) }, text);
-    tab.dataset.tab = name;
-    tabs.append(tab);
-  }
   const contents = [["Forecast", false], ["Change since the run before", true]];
   const content = el("select", {
     title: "The change since the newest older run that has a forecast for the same time",
@@ -456,19 +461,23 @@ async function showPreview(place, file, field, winds, guide, current) {
   content.selectedIndex = look.change ? 1 : 0;
   const palette = colorMenu(look, {
     restyled: () => restyle(),
-    unitChanged: () => {
-      if (look.tab === "map") {
-        showUnits();
-        shown = map.data;
-        palette.fillUnits(shown);
-      }
-      restyle();
+    unitChanged: (kind, unit) => {
+      showNewUnits();
+      changeUnitsOfOthers(panel, kind, unit);
     },
   });
+  const showNewUnits = () => {
+    if (look.tab === "map") {
+      showUnits();
+      shown = map.data;
+      palette.fillUnits(shown);
+    }
+    restyle();
+  };
   const figured = () => look.tab === "figure";
   const layers = layerMenu(look, {
     changed: (kind) => {
-      keepLayers();
+      keepLayers(look);
       if (figured()) draw();
       else if (kind === "counties") showCounties();
       else if (kind === "cities") showCities();
@@ -479,7 +488,7 @@ async function showPreview(place, file, field, winds, guide, current) {
     // The interactive map follows at once; a figure takes too long for that.
     styled: () => figured() || styleLayers(),
     released: () => {
-      keepLayers();
+      keepLayers(look);
       if (figured()) draw();
     },
   }, isStorms);
@@ -531,12 +540,7 @@ async function showPreview(place, file, field, winds, guide, current) {
     );
   }
   const useView = el("button", { onclick: () => useArea(map.view()) }, "Figure of This View");
-  const whole = el("button", {
-    onclick: () => {
-      look.area = null;
-      draw();
-    },
-  }, "Whole Map");
+  const whole = el("button", { onclick: () => setArea(panel, null) }, "Whole Map");
   const save = el(
     "button",
     {
@@ -551,11 +555,8 @@ async function showPreview(place, file, field, winds, guide, current) {
   );
   content.ariaLabel = "What to show of the variable";
   content.hidden = Boolean(field.categories);
-  place.replaceChildren(
-    tabs,
-    el("div", { className: "toolbar" }, layers.element, palette.element, content, point, useView, select, whole, save, pointed),
-    ...[status, problem, stage],
-  );
+  panel.toolbar.replaceChildren(layers.element, palette.element, content, point, useView, select, whole, save, pointed);
+  panel.cell.replaceChildren(status, problem, stage);
 
   /** Give the interactive map its values in the chosen unit. */
   function showUnits() {
@@ -585,11 +586,9 @@ async function showPreview(place, file, field, winds, guide, current) {
     if (wanted()) busy("");
   }
 
-  function go(tab) {
-    look.tab = tab;
-    for (const button of tabs.children) {
-      button.setAttribute("aria-selected", String(button.dataset.tab === tab));
-    }
+  /** Show the map or the figure, whichever tab is open. */
+  function go() {
+    const { tab } = look;
     select.hidden = point.hidden = pointed.hidden = useView.hidden = tab !== "map";
     save.hidden = tab !== "figure";
     whole.hidden = tab === "map" || !look.area;
@@ -603,8 +602,7 @@ async function showPreview(place, file, field, winds, guide, current) {
   }
 
   function useArea(box) {
-    look.area = { key: map ? map.data.key : shown.key, box };
-    go("figure");
+    setArea(panel, { key: map.data.key, box });
   }
 
   function draw() {
@@ -676,11 +674,10 @@ async function showPreview(place, file, field, winds, guide, current) {
       const [y0, y1] = [Math.min(a[1], b[1]), Math.max(a[1], b[1])];
       if (x1 - x0 < 0.015 || y1 - y0 < 0.015) return;
       const [width, height] = [box[1] - box[0], box[3] - box[2]];
-      look.area = {
+      setArea(panel, {
         key: shown.key,
         box: [box[0] + x0 * width, box[0] + x1 * width, box[3] - y1 * height, box[3] - y0 * height],
-      };
-      draw();
+      });
     });
     area.addEventListener("pointercancel", () => {
       start = null;
@@ -715,12 +712,17 @@ async function showPreview(place, file, field, winds, guide, current) {
       shown = map.data;
       palette.fillColors(kinds, data.cmap, shown.suggested);
       palette.fillUnits(shown);
-      map.element.append(zoomButtons(map), compass());
+      map.onMove = () => moveOthers(panel);
+      const buttons = zoomButtons(map);
+      buttons.append(syncButton(panel));
+      map.element.append(buttons, compass());
       fitShape();
       caption.textContent = data.title;
-      mapView = el("div", {}, caption, map.element, player.element, storms, parts.scale, parts.legend);
+      mapView = el("div", {}, caption, map.element, storms, parts.scale, parts.legend);
       stage.replaceChildren(mapView);
+      arrange(); // This puts the movie below the map, or below all of them.
       if (look.area?.key === data.key) map.show(look.area.box);
+      joined = joinOthers(panel);
       await paint();
       showLines();
       for (const kind of Object.keys(OVERLAYS)) overlay(kind);
@@ -762,6 +764,8 @@ async function showPreview(place, file, field, winds, guide, current) {
     showTrack();
   }
 
+  /** Whether the map began with the view of another panel. */
+  let joined = false;
   const storms = trackLegend();
   /** The places of the best track, for the map with this key. */
   let placed = { key: "", points: /** @type {any[]} */ ([]) };
@@ -786,7 +790,10 @@ async function showPreview(place, file, field, winds, guide, current) {
         storms.hidden = !box;
         if (!box) status.textContent = `${state.storm.name} did not cross this map.`;
         // The first map of a storm shows its surroundings.
-        else if (!look.area) map.startAt(box);
+        else if (!look.area) {
+          map.startAt(box, joined);
+          if (!joined) moveOthers(panel);
+        }
       }
       if (!look.track) return;
       const now = placeNow();
@@ -851,6 +858,7 @@ async function showPreview(place, file, field, winds, guide, current) {
   /** @type {Map<string, { answer: Promise<any>, size: number }>} */ const frames = new Map();
   const now = el("span", { className: "now" });
   /** @type {{ button: any, right: number, down: number, words: string }[]} */ let arrows = [];
+  /** @type {any} */ let arrowPad = null;
 
   /** Buttons to go to other lead times and runs, in the directions of the grid. */
   function compass() {
@@ -859,7 +867,7 @@ async function showPreview(place, file, field, winds, guide, current) {
       arrows.push({ button, right, down, words });
       return button;
     };
-    const box = el(
+    const box = (arrowPad = el(
       "div",
       {
         className: "pad",
@@ -880,7 +888,8 @@ async function showPreview(place, file, field, winds, guide, current) {
       arrow("right", "▶", 1, 0, "Later"),
       arrow("down", "▼", 0, 1, "Older run"),
       arrow("older", "↘", 1, 1, "Same valid time, older run"),
-    );
+    ));
+    box.hidden = !leads(panel); // The others follow the first one.
     box.setAttribute("role", "group");
     box.setAttribute("aria-label", "Lead time and run");
     showGoal();
@@ -955,7 +964,7 @@ async function showPreview(place, file, field, winds, guide, current) {
   function forgetOld() {
     let total = [...frames.values()].reduce((sum, { size }) => sum + size, 0);
     for (const [key, { size }] of frames) {
-      if (total <= MOST_BYTES || frames.size < 3) return;
+      if (total <= MOST_BYTES / panels.length || frames.size < 3) return;
       frames.delete(key);
       total -= size;
     }
@@ -988,9 +997,12 @@ async function showPreview(place, file, field, winds, guide, current) {
       if (!wanted()) return;
       if (!found) throw new Error(`${field.variable} ${field.level} is not in the next files.`);
       goal = next;
+      await prepareFollowers(next);
+      if (!wanted()) return;
       arrive(found);
+      follow(next);
       const after = guide.neighbor(goal, right, down);
-      if (after) frame(after).catch(() => undefined); // The next click is then faster.
+      if (after) prepare(after); // The next click is then faster.
     } catch (error) {
       if (!wanted()) return;
       goal = start;
@@ -1016,19 +1028,22 @@ async function showPreview(place, file, field, winds, guide, current) {
   /** Load a map for the movie. What goes wrong is told when its turn comes. */
   async function prepare(next) {
     if (guide.isMissing(next)) return;
+    const others = leads(panel) ? prepareFollowers(next) : null;
     try {
       await frame(next);
     } catch (error) {
       failed.set(fileKey(next), error.message);
     }
+    await others;
   }
 
   /** Go to a file of the movie. Without data, the map says so, and nothing is left out. */
   async function visit(next) {
     if (!next) return;
+    goal = next;
+    if (!map) return; // It goes there once it is made.
     const mine = ++travels;
     const wanted = () => mine === travels && current();
-    goal = next;
     showGoal();
     now.classList.add("busy");
     problem.textContent = "";
@@ -1045,9 +1060,11 @@ async function showPreview(place, file, field, winds, guide, current) {
         reason = error.message;
       }
     }
+    if (wanted() && leads(panel)) await prepareFollowers(next);
     if (!wanted()) return;
     if (found) arrive(found, true);
     else showBlank(next, reason);
+    if (leads(panel)) follow(next);
     now.classList.remove("busy");
     showGoal();
   }
@@ -1058,7 +1075,7 @@ async function showPreview(place, file, field, winds, guide, current) {
     map.setBlank(reason);
     const valid = utc(validTime(next.run, next.step));
     caption.textContent = `${caption.textContent?.split("\n")[0]}\nRun ${next.run} UTC   F${pad(next.step)}   Valid ${valid} UTC   No data`;
-    guide.showBlank(blank);
+    if (leads(panel)) guide.showBlank(blank);
     player.update();
   }
 
@@ -1066,16 +1083,16 @@ async function showPreview(place, file, field, winds, guide, current) {
   function settle() {
     clearTimeout(settling);
     settling = setTimeout(() => {
-      if (!unsettled || blank || !current() || player.playing()) return;
+      if (!unsettled || blank || !current() || !leads(panel) || player.playing()) return;
       const next = unsettled;
       unsettled = null;
-      guide.show({ ...next, field: next.found }, place);
+      guide.show({ ...next, field: next.found });
     }, 400);
   }
 
   const player = moviePlayer({
     // The files that are chosen in the grid.
-    frames: () => (map && look.tab === "map" ? guide.frames() : []),
+    frames: () => (map && look.tab === "map" && leads(panel) ? guide.frames() : []),
     now: () => blank ?? { run: file.run, step: file.step },
     load: prepare,
     show: visit,
@@ -1086,7 +1103,7 @@ async function showPreview(place, file, field, winds, guide, current) {
   });
 
   /** The user has chosen other files in the grid. */
-  guide.movie = {
+  const movie = {
     choose(anchor) {
       player.pause();
       failed.clear();
@@ -1094,6 +1111,26 @@ async function showPreview(place, file, field, winds, guide, current) {
       player.update();
     },
     update: () => player.update(),
+  };
+  let loading = true;
+  panel.view = {
+    ...{ go, visit, prepare, player, movie },
+    map: () => map,
+    goal: () => goal,
+    /** Whether it can go to another file, now or once its first map is there. */
+    isReady: () => Boolean(map) || loading,
+    /** Have the arrows and the movie, or leave them to another panel. */
+    lead: (on) => {
+      if (arrowPad) arrowPad.hidden = !on;
+      if (!on) player.update();
+      else if (arrowPad) showGoal();
+    },
+    /** Another panel has changed the unit of its quantity. */
+    useUnit: (kind, unit) => {
+      if (shown?.kind !== kind) return;
+      palette.convertLimits(unit);
+      showNewUnits();
+    },
   };
 
   /**
@@ -1113,7 +1150,7 @@ async function showPreview(place, file, field, winds, guide, current) {
     const data = { ...next.data, cmap, vmin, vmax, hideBelow, suggested };
     map.original = data;
     const moved = map.setData(data);
-    guide.show({ ...next, field: next.found }, place, quick);
+    if (leads(panel)) guide.show({ ...next, field: next.found }, quick);
     unsettled = quick ? next : null;
     if (quick) settle();
     player.update();
@@ -1205,7 +1242,10 @@ async function showPreview(place, file, field, winds, guide, current) {
     if (!current()) return;
     fillBarbs();
   }
-  await go(look.tab);
+  await go();
+  loading = false;
+  // The first panel may have gone on in the meantime.
+  if (current() && !leads(panel) && (goal.run !== file.run || goal.step !== file.step)) visit(goal);
 }
 
 /** Buttons in the corner of a map. */
