@@ -193,6 +193,8 @@ export async function run() {
   // Each application has its own tab, and begins with the model of the one before it.
   const first: Record<string, string> = {
     openCompare: "grid",
+    openEnsemble: "grid",
+    openPlume: "begin",
     openSeries: "begin",
     openSounding: "begin",
     openSection: "begin",
@@ -220,9 +222,11 @@ export async function run() {
       await vscode.commands.executeCommand(`herbie.${command}`);
       await until(command, () => asked.some((item) => item.method === method));
       const question = asked.find((item) => item.method === method);
-      assert(["fires", "stormYears"].includes(method) || question?.model === "GFS", `${command} has the model ${question?.model}`);
+      // The GFS has no members, so the ensemble apps begin with the GEFS.
+      const model = ["openEnsemble", "openPlume"].includes(command) ? "GEFS" : "GFS";
+      assert(["fires", "stormYears"].includes(method) || question?.model === model, `${command} has the model ${question?.model}`);
     }
-    const titles = ["Explore & Map", "Compare Models", "Time Series", "Skew-T", "Cross-Section", "Active Fires", "Hurricanes & Typhoons", "Bulk Download"];
+    const titles = ["Explore & Map", "Compare Models", "Ensemble Maps", "Ensemble Time Series", "Time Series", "Skew-T", "Cross-Section", "Active Fires", "Hurricanes & Typhoons", "Bulk Download"];
     assert.deepEqual(tabs(), titles);
     await vscode.commands.executeCommand("herbie.open");
     assert.deepEqual(tabs(), titles, "an open application is shown again");

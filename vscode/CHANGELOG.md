@@ -4,8 +4,8 @@
 
 First version.
 
-- Eight apps in the side bar, each in its own tab: Explore & Map, Compare Models, Time Series, Skew-T,
-  Cross-Section, Active Fires, Hurricanes & Typhoons and Bulk Download. They share the model, the date and the points.
+- Ten apps in the side bar, each in its own tab: Explore & Map, Compare Models, Ensemble Maps,
+  Ensemble Time Series, Time Series, Skew-T, Cross-Section, Active Fires, Hurricanes & Typhoons and Bulk Download. They share the model, the date and the points.
 - Grid of the available runs and lead times for each model and provider
 - Calendar to go to any date of the archive
 - The files that are used in orange, and an outline around those with the same valid time
@@ -35,6 +35,9 @@ First version.
   point at one map, the others show a crosshair and their value at the same place
 - Up to six models side by side, for the same variable and valid time, with the same colors, layers and
   area, on the map projection of the first one, or as differences from it. The run and lead time of each model are found for you
+- Maps of the mean, the spread and the members of ensembles, such as the GEFS, IFS, AIFS and CMCE, also
+  as the difference of each member from the mean
+- Time series of all members of an ensemble, with their mean and range, and a map of the mean
 - Contours of sea level pressure and 500 mb height
 - Contours of the terrain of the model
 - Labels of highs and lows

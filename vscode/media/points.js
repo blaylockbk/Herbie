@@ -2,6 +2,7 @@
 /* global HerbieMap, bytes, ask, el, group, labeled, select, vscode, state, look, pad, model, options, remember, today */
 /* global fieldItems, fieldMenu, sectionView */
 /* global useRuns, useOne, useFiles, pointView */
+/* global isPlume, allMembers, memberLines, memberLegend, memberView, togetherText */
 /* global zoomButtons, OVERLAYS, LAYERS, COLORS, layerMenu, colorMenu, numberOf, placeSearch */
 /* global openApp, isFires, datePicker, firstDay, lastDay, setDate, validTime, utc, fromNow, period, inUnits, paintMap, scaleParts, pretty, short, colorMaps */
 // Time series and soundings at points.
@@ -283,10 +284,13 @@ async function fireList(place) {
 
 // --- Run ---------------------------------------------------------------------
 
+/** In Ensemble Time Series, the map and the list of variables are those of the mean. */
+const ofMean = () => (isPlume ? { member: "mean" } : {});
+
 /** Ask for a run, or the newest one, with its lead times and variables. */
 async function loadStart(run = "") {
   const mine = ++series.token;
-  const file = { model: state.model, options: options(), provider: state.provider, run };
+  const file = { model: state.model, options: options(), provider: state.provider, run, ...ofMean() };
   // Without a run, it is the newest one, or that of the day which the user chose.
   if (!run && state.picked) Object.assign(file, { day: state.date });
   const start = await ask("begin", file);
@@ -399,6 +403,7 @@ function seriesView(place, begin) {
     series.fields.push(...first.map((item) => usual(item, every)).filter(Boolean));
   }
   const plan = state.series;
+  if (isPlume) Object.assign(plan, { mode: "run", runs: 1 }); // One run has enough lines.
   const again = () => (remember(), tellPlan());
 
   // --- Times ---
@@ -432,6 +437,11 @@ function seriesView(place, begin) {
       plan.end = new Date(now + 24 * 36e5).toISOString().slice(0, 16);
     }
     const number = { type: "number", min: "1" };
+    const leads = group("Lead times", input("steps", "Hours", "For example 0-48/3; empty for all", { placeholder: "all", size: 10 }));
+    if (isPlume) {
+      times.replaceChildren(runPicker(begin), leads);
+      return;
+    }
     times.replaceChildren(
       group("Show", mode),
       plan.mode === "run"
@@ -449,7 +459,7 @@ function seriesView(place, begin) {
           ? [input("every", "Hours between runs", "For example 6, to leave out the runs in between", number)]
           : []),
       ),
-      group("Lead times", input("steps", "Hours", "For example 0-48/3; empty for all", { placeholder: "all", size: 10 })),
+      leads,
     );
   }
   fillTimes();
@@ -491,14 +501,16 @@ function seriesView(place, begin) {
     tellPlan();
   }
   // --- Start and stop ---
+  const job = isPlume ? "members" : "series";
   const planned = el("span", { className: "dim" });
   const status = el("p", { className: "status", role: "status" });
   const draw = el("button", { className: "primary", onclick: () => load() }, "Draw Time Series");
-  const stop = el("button", { hidden: true, onclick: () => ask("stop", { what: "series" }) }, "Stop");
+  const stop = el("button", { hidden: true, onclick: () => ask("stop", { what: job }) }, "Stop");
   const output = el("div", { className: "series" });
   const params = () => ({
     ...{ model: state.model, options: options(), provider: state.provider },
-    ...{ ...plan, run },
+    ...{ ...plan, run, ...ofMean() },
+    ...(isPlume ? { members: [...allMembers()] } : {}),
     points: [...state.points],
     fields: [...series.fields],
   });
@@ -511,8 +523,10 @@ function seriesView(place, begin) {
         planned.textContent = isFires ? "Choose a fire first." : "Add a point first.";
         return;
       }
-      planned.textContent =
-        `${files.toLocaleString()} files of ${runs.length} run${runs.length === 1 ? "" : "s"}` + sizeOf(files);
+      const members = isPlume ? allMembers().length : 1;
+      planned.textContent = isPlume
+        ? `${files.toLocaleString()} lead times of ${members} members` + sizeOf(files * members)
+        : `${files.toLocaleString()} files of ${runs.length} run${runs.length === 1 ? "" : "s"}` + sizeOf(files);
     } catch (error) {
       if (!place.contains(planned)) return;
       planned.textContent = error.message;
@@ -551,7 +565,7 @@ function seriesView(place, begin) {
     status.className = "status busy";
     status.textContent = "Getting the files…";
     try {
-      const { stopped } = await ask("series", request, (event) => {
+      const { stopped } = await ask(job, request, (event) => {
         if (!wanted()) return;
         if (event.files !== undefined) {
           total = event.files;
@@ -561,7 +575,7 @@ function seriesView(place, begin) {
           results.set(`${event.run}|${event.step}`, event);
           later();
         }
-        status.textContent = `Reading files… ${results.size} of ${total}`;
+        status.textContent = `Reading ${isPlume ? "the members for each lead time" : "files"}… ${results.size} of ${total}`;
       });
       if (!wanted()) return;
       status.className = "status";
@@ -606,8 +620,10 @@ function summary(results, total, stopped) {
   const all = [...results.values()];
   const missing = all.filter((item) => item.missing === "file").length;
   const wrong = all.filter((item) => item.error);
+  const failed = all.reduce((sum, item) => sum + (item.failed ?? 0), 0);
   return [
-    `${(all.length - missing - wrong.length).toLocaleString()} of ${total.toLocaleString()} files read.`,
+    `${(all.length - missing - wrong.length).toLocaleString()} of ${total.toLocaleString()} ${isPlume ? "lead times" : "files"} read.`,
+    failed && `${failed.toLocaleString()} forecasts of members were left out, because they are missing or damaged.`,
     missing && `${missing.toLocaleString()} are not available${missing > total / 2 ? "" : " (yet)"}.`,
     wrong.length && `${wrong.length.toLocaleString()} could not be read: ${wrong[0].error}`,
     stopped && "Stopped.",
@@ -641,7 +657,7 @@ function seriesPlots(output, request, results) {
   const follow = momentMap(side, request, player.element, () => unitsNew());
   const save = () => {
     const what = request.fields.map((field) => field.variable.replace(/\W+/g, "-")).join("_").slice(0, 60);
-    return `${request.model}_series_${what}`;
+    return `${request.model}_${isPlume ? "ensemble" : "series"}_${what}`;
   };
   const buttons = el(
     "div",
@@ -650,7 +666,7 @@ function seriesPlots(output, request, results) {
       onclick: () =>
         vscode.postMessage({
           ...{ type: "saveFigure", method: "seriesFigure", name: save() },
-          params: { title: `${request.model} forecasts`, plots: plots() },
+          params: { title: `${request.model} ${isPlume ? `ensemble, run ${request.run} UTC` : "forecasts"}`, plots: plots() },
         }),
     }, "Save Figure…"),
     el("button", {
@@ -688,6 +704,7 @@ function seriesPlots(output, request, results) {
     /** @type {HTMLElement} */ (tabs.children[shown]).focus();
   });
   showTab();
+  if (isPlume) buttons.prepend(memberView(() => draw()));
   output.replaceChildren(el("div", {}, tabs, charts, buttons), side);
   /** @type {null | { run: string, step: number, point: number, field: number }} */ let active = null;
   let held = false;
@@ -695,6 +712,7 @@ function seriesPlots(output, request, results) {
 
   /** The lines of one plot, the oldest run first, in the units that the user has chosen. */
   function linesOf(field, point) {
+    if (isPlume) return memberLines(results, request, field, point, isDirection(request.fields[field]));
     const runs = new Map();
     let about = null;
     for (const item of results.values()) {
@@ -714,7 +732,8 @@ function seriesPlots(output, request, results) {
       for (const item of line) if (item.value !== null) item.value = item.value * factor + offset;
     }
     const units = factor === 1 && offset === 0 ? (about?.units ?? "") : unit;
-    return { lines: lines.map(([run, items]) => ({ run, items })), units, about };
+    /** @type {any[]} */ const all = lines.map(([run, items]) => ({ run, items }));
+    return { lines: all, bands: [], members: all, units, about };
   }
 
   const isDirection = (field) => /direction/i.test(`${field.variable} ${field.name}`);
@@ -724,7 +743,7 @@ function seriesPlots(output, request, results) {
     return [shown].flatMap((i) =>
       request.fields.map((field, k) => {
         const point = request.points[i];
-        const { lines, units } = linesOf(k, i);
+        const { lines, bands, units } = linesOf(k, i);
         const wind = state.series.lineBarbs === false ? [] : windOf(lines);
         return {
           barbs: wind.map((item) => ({ time: utc(new Date(item.time)), wind: item.wind })),
@@ -732,8 +751,12 @@ function seriesPlots(output, request, results) {
           name: `${spot(point)}  ${fieldName(field)}`,
           units,
           dots: isDirection(field),
-          lines: lines.map(({ run, items }) => ({
-            run,
+          bands: bands.map((items) => ({
+            times: items.map((item) => utc(new Date(item.time))),
+            ...{ low: items.map((item) => item.low), high: items.map((item) => item.high) },
+          })),
+          lines: lines.map(({ run, items, member }) => ({
+            ...{ run, member },
             times: items.map((item) => utc(new Date(item.time))),
             values: items.map((item) => item.value),
           })),
@@ -747,16 +770,16 @@ function seriesPlots(output, request, results) {
 
   function table() {
     const quote = (text) => `"${String(text).replaceAll('"', '""')}"`;
-    const rows = ["point,latitude,longitude,variable,units,run_utc,lead_time_h,valid_time_utc,value"];
+    const rows = [`point,latitude,longitude,variable,units,run_utc,lead_time_h,valid_time_utc,${isPlume ? "member," : ""}value`];
     request.points.forEach((point, i) => {
       request.fields.forEach((field, k) => {
-        const { lines, units } = linesOf(k, i);
-        for (const { run, items } of lines) {
+        const { members, units } = linesOf(k, i);
+        for (const { run, items, member } of members) {
           for (const item of items) {
             if (item.value === null) continue;
             rows.push([
               ...[quote(point.name), point.lat, point.lon, quote(fieldName(field)), quote(units), run, item.step],
-              ...[utc(new Date(item.time)), Number(item.value.toPrecision(6))],
+              ...[utc(new Date(item.time)), ...(isPlume ? [member] : []), Number(item.value.toPrecision(6))],
             ].join(","));
           }
         }
@@ -791,7 +814,7 @@ function seriesPlots(output, request, results) {
         el("h3", {}, spot(request.points[i])),
         ...request.fields.map((field, k) => {
           const point = request.points[i];
-          const { lines, units, about } = linesOf(k, i);
+          const { lines, bands, units, about } = linesOf(k, i);
           if (!lines.some(({ items }) => items.some((item) => item.value !== null))) {
             const outside = lines.length && lines.every(({ items }) => items.every((item) => item.value === null));
             const text = outside ? "no values here. The point may be outside of the model's area." : "no values yet.";
@@ -801,7 +824,7 @@ function seriesPlots(output, request, results) {
           const chart = lineChart({
             wind: state.series.lineBarbs === false ? [] : wind,
             south: point.lat < 0,
-            ...{ lines, width, range, dots: isDirection(field) },
+            ...{ lines, bands, width, range, dots: isDirection(field) },
             label: `${fieldName(field)} at ${spot(point)}`,
             units,
             onPick: (item) => !held && !player.playing() && activate({ ...item, point: i, field: k }),
@@ -820,7 +843,7 @@ function seriesPlots(output, request, results) {
           );
         }),
       ]),
-      seriesLegend(results),
+      isPlume ? memberLegend(request, request.run) : seriesLegend(results),
     );
     for (const mark of marks) mark();
     player.update();
@@ -829,7 +852,7 @@ function seriesPlots(output, request, results) {
       const last = [...results.values()]
         .filter((item) => item.fields)
         .sort((a, b) => (a.run === b.run ? a.step - b.step : a.run < b.run ? 1 : -1))[0];
-      if (last) activate({ run: last.run, step: last.step, point: shown, field: 0 });
+      if (last) activate({ run: last.run, step: last.step, point: shown, field: 0, ...ofMean() });
     }
   }
   /** The plots and the map have the same units. */
@@ -911,9 +934,9 @@ function niceStep(range, count) {
  * Draw lines over time.
  * @param {any} about
  */
-function lineChart({ lines, width, range, units, dots, label, wind, south, onPick, onHold }) {
+function lineChart({ lines, bands, width, range, units, dots, label, wind, south, onPick, onHold }) {
   const band = wind.length ? 38 : 0; // Space for wind barbs above the lines.
-  const height = 190 + band;
+  const height = (isPlume ? 260 : 190) + band; // Many lines need more room.
   const edge = { left: 46, right: 10, top: 8 + band, bottom: 34 };
   const svg = (tag, attributes = {}, ...children) => {
     const node = document.createElementNS("http://www.w3.org/2000/svg", tag);
@@ -921,7 +944,10 @@ function lineChart({ lines, width, range, units, dots, label, wind, south, onPic
     node.append(...children);
     return node;
   };
-  const values = lines.flatMap(({ items }) => items.map((item) => item.value)).filter((value) => value !== null);
+  const values = [
+    ...lines.flatMap(({ items }) => items.map((item) => item.value)).filter((value) => value !== null),
+    ...bands.flatMap((items) => items.flatMap((item) => [item.low, item.high])),
+  ];
   let low = values.reduce((a, b) => Math.min(a, b), Infinity);
   let high = values.reduce((a, b) => Math.max(a, b), -Infinity);
   if (high - low < 1e-6) [low, high] = [low - 1, high + 1];
@@ -958,8 +984,14 @@ function lineChart({ lines, width, range, units, dots, label, wind, south, onPic
       svg("text", { x: x(now), y: height - 4, "text-anchor": "middle" }, "now"),
     );
   }
-  lines.forEach(({ items }, i) => {
-    const color = runColor(i, lines.length);
+  for (const items of bands) {
+    const edgeOf = (list, key) => list.map((item) => `${x(item.time).toFixed(1)} ${y(item[key]).toFixed(1)}`).join("L");
+    root.append(svg("path", { d: `M${edgeOf(items, "high")}L${edgeOf([...items].reverse(), "low")}Z`, class: "band" }));
+  }
+  const colorOf = (i) => lines[i].color ?? runColor(i, lines.length);
+  /** @type {Map<number, SVGElement>} */ const paths = new Map();
+  lines.forEach(({ items, width: thick, faint }, i) => {
+    const color = colorOf(i);
     let path = "";
     let pen = false;
     for (const item of items) {
@@ -972,11 +1004,13 @@ function lineChart({ lines, width, range, units, dots, label, wind, south, onPic
     }
     if (!dots && items.length > 1) {
       const last = i === lines.length - 1;
-      root.append(svg("path", { d: path, fill: "none", stroke: color, "stroke-width": last ? 2.4 : 1.5, "stroke-linejoin": "round" }));
+      const drawn = svg("path", { d: path, fill: "none", stroke: color, "stroke-width": thick ?? (last ? 2.4 : 1.5), "stroke-linejoin": "round", class: faint ? "faint" : "" });
+      paths.set(i, drawn);
+      root.append(drawn);
     }
     if (dots || items.length === 1) {
       for (const item of items) {
-        if (item.value !== null) root.append(svg("circle", { cx: x(item.time), cy: y(item.value), r: 2.4, fill: color }));
+        if (item.value !== null) root.append(svg("circle", { cx: x(item.time), cy: y(item.value), r: faint ? 1.6 : 2.4, fill: color, class: faint ? "faint" : "" }));
       }
     }
   });
@@ -1003,7 +1037,7 @@ function lineChart({ lines, width, range, units, dots, label, wind, south, onPic
   const choose = (one, act) => {
     if (!one) return;
     current = one;
-    act({ run: one.item.run, step: one.item.step });
+    act({ run: one.item.run, step: one.item.step, member: one.item.member });
   };
   root.addEventListener("pointermove", (event) => choose(nearest(event), onPick));
   root.addEventListener("click", (event) => choose(nearest(event), onHold));
@@ -1025,21 +1059,23 @@ function lineChart({ lines, width, range, units, dots, label, wind, south, onPic
 
   /** Mark a time, and the value of its run. */
   function mark(active, mine) {
-    const line = active ? lines.findIndex(({ run }) => run === active.run) : -1;
+    const line = active ? lines.findIndex(({ run, member }) => run === active.run && member === active.member) : -1;
     const item = lines[line]?.items.find((one) => one.step === active.step);
     const hidden = !item || item.value === null;
     for (const node of [cross, dot]) node.setAttribute("visibility", hidden ? "hidden" : "visible");
     tip.hidden = hidden || !mine;
+    for (const [i, path] of paths) path.classList.toggle("near", !hidden && mine && i === line);
     if (hidden) return;
     const [px, py] = [x(item.time), y(item.value)];
     cross.setAttribute("x1", String(px));
     cross.setAttribute("x2", String(px));
     dot.setAttribute("cx", String(px));
     dot.setAttribute("cy", String(py));
-    dot.setAttribute("fill", runColor(line, lines.length));
+    dot.setAttribute("fill", colorOf(line));
     if (!mine) return;
     tip.replaceChildren(
-      el("strong", {}, `${Number(item.value.toPrecision(4)).toLocaleString()} ${pretty(units)}`),
+      el("strong", {}, `${lines[line].name ? `${lines[line].name}: ` : ""}${Number(item.value.toPrecision(4)).toLocaleString()} ${pretty(units)}`),
+      ...togetherText(item.all, units, item.member === "mean").map((text) => el("div", {}, text)),
       el("div", {}, `Valid ${utc(new Date(item.time))} UTC (${fromNow(new Date(item.time))})`),
       el("div", {}, `Run ${item.run} UTC, F${pad(item.step)}`),
     );
@@ -1366,7 +1402,7 @@ function momentMap(place, request, player, unitsNew, section) {
     },
   }, "Skew-T for This Time");
   place.replaceChildren(
-    el("div", { className: "toolbar" }, menu.element, palette.element, picker.element, ...(section ? [] : [reach, sounding])),
+    el("div", { className: "toolbar" }, menu.element, palette.element, picker.element, ...(section ? [] : isPlume ? [reach] : [reach, sounding])),
     caption,
     stage,
     player,
@@ -1383,7 +1419,7 @@ function momentMap(place, request, player, unitsNew, section) {
     const around = section?.around ?? { lat, lon, reach: state.series.reach };
     return {
       ...{ model: request.model, options: request.options, provider: request.provider },
-      ...{ run: item.run, step: item.step, field, around },
+      ...{ run: item.run, step: item.step, field, around, ...ofMean() },
       ...(section ? { line: section.line } : {}),
     };
   };

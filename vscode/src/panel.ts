@@ -36,7 +36,7 @@ const METHODS = new Set([
   ...["grid", "describe", "check", "inventory"],
   ...["figure", "values", "base", "counties", "cities", "land", "contours", "barbs", "windLevel", "colorMaps", "match"],
   ...["bulkPlan", "bulkFields"],
-  ...["begin", "plan", "series", "moment", "sounding", "sectionPlan", "section", "fires", "stop", "findPlaces"],
+  ...["begin", "plan", "series", "members", "moment", "sounding", "sectionPlan", "section", "fires", "stop", "findPlaces"],
   ...["stormYears", "storms", "storm", "track"],
 ]);
 /** What draws a figure that can be saved. */
@@ -106,7 +106,7 @@ export class Panel {
     this.panel.iconPath = vscode.Uri.joinPath(media, "icon.png");
     this.panel.webview.html = page(this.panel.webview, media, {
       style: "style.css",
-      scripts: ["el.js", "calendar.js", "picklist.js", "models.js", "variables.js", "cities.js", "map.js", "preview.js", "panels.js", "compare.js", "points.js", "section.js", "bulk.js", "storms.js", "main.js"],
+      scripts: ["el.js", "calendar.js", "picklist.js", "models.js", "variables.js", "cities.js", "map.js", "preview.js", "panels.js", "compare.js", "ensemble.js", "points.js", "section.js", "bulk.js", "storms.js", "main.js"],
       body: (uri) => `<header>
   <img class="logo on-dark" src="${uri("logo", "herbie-dark-mode.svg")}" alt="Herbie">
   <img class="logo on-light" src="${uri("logo", "herbie-light-mode.svg")}" alt="Herbie">

@@ -13,6 +13,18 @@ export const APPS = [
     about: "The same forecast from up to 6 models",
   },
   {
+    id: "ensemble",
+    command: "openEnsemble",
+    title: "Ensemble Maps",
+    about: "The mean, the spread and the members",
+  },
+  {
+    id: "plume",
+    command: "openPlume",
+    title: "Ensemble Time Series",
+    about: "All members at your points, and their mean",
+  },
+  {
     id: "series",
     command: "openSeries",
     title: "Time Series",
@@ -65,6 +77,8 @@ export interface Point {
 export interface Shared {
   model?: string;
   options?: Record<string, unknown>;
+  /** The options of ensembles, which can have other products with members. */
+  ensembleOptions?: Record<string, unknown>;
   /** Empty for the newest day of the model. */
   day?: string;
   points?: Point[];

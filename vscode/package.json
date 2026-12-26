@@ -1,7 +1,7 @@
 {
   "name": "herbie-data",
   "displayName": "Herbie Data",
-  "description": "Explore weather model data with Herbie: interactive maps, time series, skew-T diagrams, cross-sections and downloads for more than 60 models, such as HRRR, GFS and IFS.",
+  "description": "Explore weather model data with Herbie: interactive maps, ensembles, time series, skew-T diagrams, cross-sections and downloads for more than 60 models, such as HRRR, GFS and IFS.",
   "version": "0.1.0",
   "publisher": "brian-blaylock",
   "license": "MIT",
@@ -16,7 +16,7 @@
   "homepage": "https://herbie.readthedocs.io/",
   "bugs": { "url": "https://github.com/blaylockbk/Herbie/issues" },
   "categories": ["Data Science", "Visualization", "Other"],
-  "keywords": ["weather", "meteorology", "forecast", "NWP", "GRIB2", "HRRR", "GFS", "ECMWF", "skew-T", "cross-section", "wildfire"],
+  "keywords": ["weather", "meteorology", "forecast", "NWP", "GRIB2", "HRRR", "GFS", "ECMWF", "skew-T", "ensemble", "cross-section", "wildfire"],
   "engines": { "vscode": "^1.90.0" },
   "main": "./dist/extension.js",
   "extensionKind": ["workspace"],
@@ -49,6 +49,8 @@
     "commands": [
       { "command": "herbie.open", "title": "Open Explore & Map", "category": "Herbie" },
       { "command": "herbie.openCompare", "title": "Open Compare Models", "category": "Herbie" },
+      { "command": "herbie.openEnsemble", "title": "Open Ensemble Maps", "category": "Herbie" },
+      { "command": "herbie.openPlume", "title": "Open Ensemble Time Series", "category": "Herbie" },
       { "command": "herbie.openSeries", "title": "Open Time Series", "category": "Herbie" },
       { "command": "herbie.openSounding", "title": "Open Skew-T", "category": "Herbie" },
       { "command": "herbie.openSection", "title": "Open Cross-Section", "category": "Herbie" },

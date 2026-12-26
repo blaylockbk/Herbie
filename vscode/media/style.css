@@ -400,3 +400,22 @@ details.group[open] { flex-basis: 100%; width: fit-content; padding-bottom: 10px
 .panels.models .title::before { content: none; }
 .remark { margin: 6px 0 0; padding-left: 8px; border-left: 3px solid var(--orange, #f58b00); font-size: 0.92em; }
 .remark:empty { display: none; }
+
+/* Ensembles: the mean is large, and the members are small maps around it. */
+.members .group { flex: 1; }
+.numbers { gap: 3px; flex-basis: 100%; }
+.numbers button { min-width: 30px; padding: 2px 6px; font-variant-numeric: tabular-nums; }
+.numbers button[aria-pressed="true"] { outline: none; color: #fff; background: var(--blue); }
+.panels.many { grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 6px 8px; }
+.panels.many .panel:first-child { grid-column: span 2; grid-row: span 2; }
+.panels.many .panel:not(:first-child) { padding: 0 5px 4px; font-size: 0.85em; }
+.panels.many .panel:not(:first-child) .zoom { display: none; }
+.panels.many .panel:not(:first-child) .scale { margin: 4px 6px; }
+.panels.many .panel:not(:first-child) .scale canvas { height: 7px; }
+.legend.lines i.wide { height: 10px; }
+.plot .band { fill: #6aaeff; opacity: 0.2; }
+:is(.vscode-light, .vscode-high-contrast-light) .plot .band { fill: #1d6acb; opacity: 0.16; }
+.plot .faint { opacity: 0.6; }
+.plot .faint.near { stroke: var(--vscode-foreground); stroke-width: 2.2; opacity: 1; }
+.panels.many .panel:not(:first-child) .title { white-space: pre; overflow: hidden; height: 1.4em; text-overflow: ellipsis; }
+.buttons > label { display: flex; align-items: center; gap: 6px; }

@@ -1,7 +1,7 @@
 // @ts-check
 /* global HerbieMap, WIDE, bytes, ask, el, labeled, vscode, keepLayers, moviePlayer, utc, state, pad, addPoint, openApp */
 /* global isStorms, trackLegend, placeTrack, trackBox, stormAt, describeStorm, validTime */
-/* global rivals, alsoRivals, sameScale, leader, ontoFirst, sharedLimits, differenceButton */
+/* global hasRivals, isStamps, rivals, alsoRivals, sameScale, leader, ontoFirst, sharedLimits, differenceButton */
 /* global panels, leads, follow, prepareFollowers, arrange, moveOthers, pointOthers, joinOthers, syncButton, setArea, changeUnitsOfOthers */
 // The preview of one field: a finished figure, or an interactive map.
 "use strict";
@@ -422,16 +422,18 @@ async function showPreview(panel, file, field, winds, guide, current) {
     status.className = text ? "status busy" : "status";
     status.textContent = text;
   };
-  /** What is shown of the variable: the forecast, its change, or the difference from the first model. */
-  const mode = () => (panel.rival && state.compare.difference && !field.categories ? "minus" : look.change ? "change" : "");
+  /** What is shown of the variable: the forecast, the spread of an ensemble, its change, or the difference from the first model. */
+  const mode = () => (panel.member === "spread" ? "spread" : panel.rival && state.compare.difference && !field.categories ? "minus" : look.change ? "change" : "");
   /** The time of the first model for which `request` is. */
   let asked = panel.rival ? panel.at : { run: file.run, step: file.step };
   /** What to ask for besides the file and the field, for a time of the first model. */
   async function content(time) {
+    if (mode() === "spread") return {};
     return mode() === "minus" ? { minus: await leader().view.source(time) } : { change: look.change };
   }
   // The user chooses the colors of the first model, which mean nothing for a difference.
-  const colorsOf = () => (mode() === "minus" ? { ...look, cmap: "", reverse: false, vmin: "", vmax: "" } : look);
+  const isApart = () => ["minus", "spread"].includes(mode());
+  const colorsOf = () => (isApart() ? { ...look, cmap: "", reverse: false, vmin: "", vmax: "" } : look);
   const chosen = () => ({
     ...request,
     panel: panel.id,
@@ -491,7 +493,7 @@ async function showPreview(panel, file, field, winds, guide, current) {
     player.pause();
     alsoRivals(panel, (view) => view.restart());
   }
-  const difference = isCompare && !panel.rival ? differenceButton(differ) : null;
+  const difference = hasRivals && !panel.rival ? differenceButton(differ) : null;
   const showContents = () => {
     contentMenu.hidden = Boolean(field.categories) || Boolean(difference && state.compare.difference);
     if (difference) difference.hidden = Boolean(field.categories);
@@ -586,9 +588,9 @@ async function showPreview(panel, file, field, winds, guide, current) {
     const at = { run: goal.run, step: goal.step };
     pointed.replaceChildren(
       `Added ${lat.toFixed(2)}, ${lon.toFixed(2)}. `,
-      el("button", { onclick: () => openApp("series", { at }) }, "Time Series"),
+      el("button", { onclick: () => openApp(isStamps ? "plume" : "series", { at }) }, "Time Series"),
       " ",
-      el("button", { onclick: () => openApp("sounding", { at, point: place }) }, "Skew-T"),
+      isStamps ? "" : el("button", { onclick: () => openApp("sounding", { at, point: place }) }, "Skew-T"),
     );
   }
   const useView = el("button", { onclick: () => useArea(map.view()) }, "Figure of This View");
@@ -599,7 +601,7 @@ async function showPreview(panel, file, field, winds, guide, current) {
       onclick: () => {
         const time = file.run.replace(/\D/g, "").slice(0, 10);
         const what = field.variable.replace(/\W+/g, "-");
-        const name = `${file.model}_${time}_F${pad(file.step)}_${what}`;
+        const name = `${file.model}${file.member === undefined ? "" : `_${file.member}`}_${time}_F${pad(file.step)}_${what}`;
         vscode.postMessage({ type: "saveFigure", params: { ...chosen(), ...extra }, name });
       },
     },
@@ -682,11 +684,11 @@ async function showPreview(panel, file, field, winds, guide, current) {
     if (!panel.rival) return content(asked);
     const first = await leader().view?.drawn();
     const area = first && { key: first.key, box: first.box };
-    let like = first;
+    let like = mode() === "spread" ? null : first;
     if (mode() === "minus") {
       // All differences have the colors of the first one of them.
       await Promise.all(rivals().map((other) => other.begun));
-      const lead = rivals().find(({ view }) => view)?.view;
+      const lead = rivals().find(({ view, member }) => view && member !== "spread")?.view;
       like = lead && lead !== panel.view ? await lead.drawn() : null;
     }
     const colors = like && { like: { units: like.units, cmap: like.cmap, limits: like.limits } };
@@ -811,6 +813,7 @@ async function showPreview(panel, file, field, winds, guide, current) {
       map = new HerbieMap(data, useArea);
       map.original = data;
       map.change = mode();
+      if (panel.member !== null) map.readout.textContent = ""; // The mean has the same hint.
       showUnits();
       shown = map.data;
       palette.fillColors(kinds, data.cmap, shown.suggested);
@@ -840,7 +843,7 @@ async function showPreview(panel, file, field, winds, guide, current) {
   /** Show the change instead of the forecast on the same map, or the other way round. */
   function drawOther() {
     const change = mode();
-    const text = { minus: `Comparing with ${state.model}…`, change: "Comparing with the run before…", "": "Getting the values…" }[change];
+    const text = { minus: `Comparing with ${isStamps ? "the mean" : state.model}…`, spread: "Getting the values…", change: "Comparing with the run before…", "": "Getting the values…" }[change];
     return work(text, async (wanted) => {
       const [colorMaps, data] = await Promise.all([colorMapsOf(), ask("values", { ...request, ...(await content(asked)) })]);
       if (!wanted()) return;
@@ -870,7 +873,7 @@ async function showPreview(panel, file, field, winds, guide, current) {
   function showLines() {
     const { key, showsLand } = map.data;
     const wrong = (error) => (problem.textContent = error.message);
-    ask("base", request).then((lines) => key === map.data.key && map.setLines(lines), wrong);
+    linesOnce(key, request).then((lines) => key === map.data.key && map.setLines(lines), wrong);
     if (showsLand) ask("land", request).then((land) => key === map.data.key && map.setLand(land), wrong);
     showCounties();
     showCities();
@@ -1375,6 +1378,19 @@ async function showPreview(panel, file, field, winds, guide, current) {
   loading = false;
   // The first panel may have gone on in the meantime.
   if (current() && !leads(panel) && (goal.run !== begun.run || goal.step !== begun.step)) visit(goal);
+}
+
+/** The coasts and borders of the last maps, because many panels need the same. */
+/** @type {Map<string, Promise<any>>} */ const knownLines = new Map();
+function linesOnce(key, request) {
+  let answer = knownLines.get(key);
+  if (!answer) {
+    answer = ask("base", request);
+    knownLines.set(key, answer);
+    answer.catch(() => knownLines.delete(key));
+    if (knownLines.size > 6) knownLines.delete([...knownLines.keys()][0]);
+  }
+  return answer;
 }
 
 /** Buttons in the corner of a map. */

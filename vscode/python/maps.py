@@ -1049,6 +1049,35 @@ def prepare(
     return in_chosen_units(one, look, kind, units)
 
 
+def spread(
+    one: Layer, about: dict[str, str], units: dict[str, str] | None = None
+) -> tuple[Layer, Style]:
+    """Return how far the members of an ensemble are apart, and its style."""
+    name = about.get("name") or about["variable"]
+    if "special" in about:
+        kind = SPECIALS[about["special"]].kind
+    elif one.units == "K":
+        # It is not a temperature: 1 K is 1 °C.
+        one, kind = replace(one, units="°C"), "temperature"
+    else:
+        one, kind = measure(one, name.lower(), about.get("units", ""))
+    wanted = (units or {}).get(kind)
+    if wanted in UNITS.get(kind, {}):
+        factor = UNITS[kind][wanted][0]  # Without the offset.
+        one = replace(one, values=one.values * factor, units=wanted)
+    # A few extreme places must not make all else pale.
+    some = one.values[::4, ::4].compressed()
+    most = float(np.percentile(some, 99.5)) if some.size else 0
+    look = Style(
+        "lapaz_r",
+        limits=(0, most or float(one.values.max()) or 1),
+        others=("devon_r", "cmo.amp", "viridis"),
+        kind=kind,
+        difference=True,
+    )
+    return replace(one, values=one.values.astype("float32")), look
+
+
 def choices(look: Style) -> dict[str, tuple[float, float]]:
     """Return the units to choose from, as factor and offset from the first one."""
     found = UNITS.get(look.kind, {})

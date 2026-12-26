@@ -21,6 +21,8 @@ app.append(list, note, help);
 const PICTURES = {
   explore: "M1.5 3.5l4-1.5 5 2 4-1.5v10l-4 1.5-5-2-4 1.5zM5.5 2v10M10.5 4v10",
   compare: "M1.5 2.5h5.5v11H1.5zM9 2.5h5.5v11H9zM1.5 9.5l2-2.5 1.5 1.5 2-2M9 7l2 2 1.5-1 2 2.5",
+  ensemble: "M1.5 1.5h7v7h-7zM11 1.5h3.5V5H11zM11 7.5h3.5V11H11zM1.5 11H5v3.5H1.5zM7.5 11H11v3.5H7.5z",
+  plume: "M2 2v12h12M4 9c3 0 5-1 10-5.5M4 9c3 0 5 0 10-2M4 9c3 0 5 .5 10 1.5",
   series: "M2 2v12h12M4.5 10.5l2.5-4 3 2.5L14 4",
   sounding: "M2 14h12M4 14l8-12M9 14c1-3-3-4-2-7s2-2 1-5",
   section: "M2 2v12h12M2 14l3-3.5 2.5 2 3-4.5 3.5 6M4.5 6c2-2 4 1 6-.5s2-1 3-1",

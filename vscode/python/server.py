@@ -71,6 +71,8 @@ def summary(model: type) -> list[str]:
 
 def list_models(_: dict) -> dict:
     """Describe every model and its options."""
+    import ensemble
+
     import herbie
     from herbie.v2 import Herbie
     from herbie.v2._config import CONFIG
@@ -102,6 +104,13 @@ def list_models(_: dict) -> dict:
                 "lastRun": f"{model.LAST_RUN:%Y-%m-%d}" if model.LAST_RUN else None,
                 "firstRun": f"{model.FIRST_RUN:%Y-%m-%d}" if model.FIRST_RUN else None,
                 "replacedBy": model.REPLACED_BY,
+                "ensemble": (one := ensemble.layout(name, model.PARAMS))
+                and {
+                    "members": one.members,
+                    "options": one.options,
+                    "products": one.products,
+                    "together": one.together,
+                },
             }
         )
     return {
@@ -117,6 +126,8 @@ def make(p: dict, run: datetime | str, step: int | None, **more: Any) -> Any:
 
     if p.get("saveDir"):
         more.setdefault("save_dir", p["saveDir"])
+    if p.get("member") is not None:
+        p, _ = member_file(p)
     return Herbie[p["model"]](
         run, step, verbose=False, **(p.get("options") or {}), **more
     )
@@ -574,16 +585,191 @@ def wind_level(p: dict) -> dict:
 
 def inventory(p: dict) -> dict:
     """List the fields of a file, and those that can be derived from them."""
-    import special
-
+    if p.get("member") is not None:
+        return member_inventory(p)
     model = one_file(p)
     fields = list(field_rows(model.inventory()))
     _keep_scan(p, model)
+    return with_derived(fields)
+
+
+def with_derived(fields: list[dict]) -> dict:
+    """Add what can be derived from the fields of a file."""
+    import special
+
     return {
         "fields": with_wind(fields),
         "winds": wind_levels(fields),
         "specials": list(special.available(fields)),
     }
+
+
+# ---------------------------------------------------------------------------
+# Members of an ensemble
+# ---------------------------------------------------------------------------
+
+
+class Kept:
+    """Keeps the answers that were used last. Whoever asks for the same one waits."""
+
+    def __init__(self, limit: int) -> None:
+        """Keep at most *limit* answers."""
+        self._limit = limit
+        self._answers: OrderedDict[str, Future] = OrderedDict()
+        self._lock = threading.Lock()
+
+    def get(self, name: str, make: Callable[[], Any]) -> Any:
+        """Return an answer, and make it if it is not there."""
+        with self._lock:
+            future = self._answers.get(name)
+            mine = future is None
+            if future is None:
+                future = self._answers[name] = Future()
+            self._answers.move_to_end(name)
+            while len(self._answers) > self._limit:
+                self._answers.popitem(last=False)
+        if mine:
+            try:
+                future.set_result(make())
+            # Every request that waits for the same one gets the problem.
+            except Exception as error:  # noqa: BLE001
+                with self._lock:
+                    self._answers.pop(name, None)  # It may work the next time.
+                future.set_exception(error)
+        return future.result()
+
+
+_tables = Kept(4)  # All members of the IFS have more than 10,000 fields.
+_members = Kept(160)
+_statistics = Kept(8)
+
+
+def ensemble_of(p: dict) -> Any:
+    """Return how the model of a request has its members."""
+    import ensemble
+
+    from herbie.v2 import Herbie
+
+    one = ensemble.layout(p["model"], Herbie[p["model"]].PARAMS)
+    if one is None:
+        raise ValueError(f"{p['model']} has no members.")
+    return one
+
+
+def member_file(p: dict, member: int | None = None) -> tuple[dict, int]:
+    """
+    Return the request for the file of a member, and the number of the member.
+
+    The mean and the spread have the fields of the first member.
+    """
+    import ensemble
+
+    one = ensemble_of(p)
+    if member is None:
+        asked = p["member"]
+        member = one.members[0] if asked in ensemble.STATISTICS else asked
+    options = ensemble.options_of(one, p.get("options") or {}, member)
+    file = {key: value for key, value in p.items() if key != "member"}
+    return file | {"options": options}, member
+
+
+def member_inventory(p: dict) -> dict:
+    """List the fields of one member, by names that are the same for all members."""
+    import ensemble
+    import polars as pl
+
+    file, member = member_file(p)
+    together = ensemble_of(p).together
+
+    def table() -> Any:
+        model = one_file(file)
+        rows = model.inventory()
+        _keep_scan(file, model)
+        return rows
+
+    def make() -> dict:
+        rows = _tables.get(_file_key(file), table) if together else table()
+        if together and member:
+            rows = rows.filter(pl.col("number").cast(pl.String) == str(member))
+            if rows.is_empty():
+                raise ValueError(f"The file has no member {member}.")
+        return with_derived(ensemble.without_member(field_rows(rows)))
+
+    # The page and the other answers must not change it.
+    return dict(_members.get(f"{_file_key(file)} {member}", make))
+
+
+def member_field(p: dict, field: dict) -> tuple[dict, dict]:
+    """Return the file of a member, and the field there."""
+    known = member_inventory(p)
+    found = same_field(known["specials" if "special" in field else "fields"], field)
+    if found is None:
+        raise ValueError(f"{field['variable']} is not in the file of this member.")
+    return member_file(p)[0], found
+
+
+def read_field(p: dict, field: dict) -> Any:
+    """Return a field that is not kept, also one that is derived from others."""
+    if "derived" not in field:
+        return read_layer(p, field)
+    return derive(field, [read_layer(p, part) for part in field["parts"]])
+
+
+def statistic(p: dict, field: dict) -> Any:
+    """Return the mean or the spread of an ensemble."""
+    import ensemble
+    import maps
+
+    from herbie.v2._errors import HerbieError
+
+    which = p["member"]
+    if field.get("categories"):
+        raise ValueError(
+            f"These are categories, so there is no {which}. Look at the members."
+        )
+    if field.get("derived") == "direction":
+        if which == ensemble.SPREAD:
+            raise ValueError("The direction of the wind has no spread on a map.")
+        # From 350° and 10°, the mean is 0° and not 180°.
+        return maps.wind_direction(*(statistic(p, part) for part in field["parts"]))
+    if field["variable"] in DIRECTIONS:
+        raise ValueError(f"The {which} of a direction is not shown. Look at the wind.")
+    one = ensemble_of(p)
+    if (name := one.official.get(which)) and "derived" not in field:
+        # It is one small file instead of one for each member.
+        file = member_file(p)[0]
+        file["options"] = file["options"] | {"member": name}
+        try:
+            fields = ensemble.without_member(field_rows(one_file(file).inventory()))
+            if found := same_field(fields, field):
+                return read_layer(file, found)
+        except (HerbieError, ValueError):
+            pass  # This product or run does not have it.
+
+    def add_up() -> dict:
+        sums = ensemble.Sums()
+        problems = []
+
+        def read(member: int) -> Any:
+            return read_field(*member_field(p | {"member": member}, field))
+
+        with ThreadPoolExecutor(10) as pool:
+            jobs = [pool.submit(read, member) for member in one.members]
+            while jobs:
+                try:
+                    sums.add(jobs.pop(0).result())
+                except (HerbieError, ValueError) as error:
+                    problems.append(error)
+        if not sums.members:
+            raise problems[0]
+        found = sums.result()
+        about = {"members": sums.members, "of": len(one.members)}
+        return {
+            key: maps.replace(layer, attrs=layer.attrs | about)
+            for key, layer in found.items()
+        }
+
+    return _statistics.get(_layer_key(p | {"member": ""}, field), add_up)[which]
 
 
 # ---------------------------------------------------------------------------
@@ -615,6 +801,23 @@ def for_reading(p: dict) -> Any:
     return one_file(p | {"saveDir": _previews.name})
 
 
+_downloads = tuple(threading.Lock() for _ in range(64))
+
+
+def download_field(model: Any, p: dict, field: dict) -> Path:
+    """
+    Download one field of a file, unless it is there.
+
+    The mean of an ensemble and the map of a member need the same field at the same
+    time, and Windows does not let one replace a file that the other one reads.
+    """
+    import polars as pl
+
+    name = f"{_file_key(p)} {field['column']} {field['value']}"
+    with _downloads[hash(name) % len(_downloads)]:
+        return model.download(pl.col(field["column"]) == field["value"])
+
+
 def read_layer(p: dict, field: dict) -> Any:
     """Get one field of a file, as a layer on a map."""
     import maps
@@ -624,7 +827,7 @@ def read_layer(p: dict, field: dict) -> Any:
 
     model = for_reading(p)
     search = pl.col(field["column"]) == field["value"]
-    model.download(search)
+    download_field(model, p, field)
     keys = [*_CFGRIB_READ_KEYS, *maps.READ_KEYS]
     with _drawing:
         data = model.xarray(
@@ -641,52 +844,51 @@ def read_layer(p: dict, field: dict) -> Any:
         return maps.layer(da)
 
 
+def derive(field: dict, parts: list) -> Any:
+    """Make a field from others."""
+    import maps
+
+    if field["derived"] == "special":
+        return maps.special_layer(field, parts)
+    make = {"speed": maps.wind_speed, "direction": maps.wind_direction}
+    return make[field["derived"]](*parts)
+
+
+def _layer_key(p: dict, field: dict) -> str:
+    """Return a text that is the same for the same field of the same file."""
+    names = ("model", "options", "provider", "run", "step", "member")
+    wanted = [
+        field.get(k)
+        for k in ("column", "value", "sub", "variable", "limits", "special")
+    ]
+    return json.dumps([{k: p.get(k) for k in names}, wanted], sort_keys=True)
+
+
 class Layers:
     """Keeps the fields that were used last, so that only the first look is slow."""
 
     LIMIT = 24  # The wind of six models has three for each.
 
     def __init__(self) -> None:
-        self._layers: OrderedDict[str, Future] = OrderedDict()
-        self._lock = threading.Lock()
+        self._kept = Kept(self.LIMIT)
 
     def get(self, p: dict, field: dict) -> Any:
         """Return a field, also one that is derived from others."""
-        choice = {k: p.get(k) for k in ("model", "options", "provider", "run", "step")}
-        wanted = [
-            field.get(k) for k in ("column", "value", "sub", "variable", "limits")
-        ]
-        name = json.dumps([choice, wanted], sort_keys=True)
-        with self._lock:
-            future = self._layers.get(name)
-            mine = future is None
-            if future is None:
-                future = self._layers[name] = Future()
-            self._layers.move_to_end(name)
-            while len(self._layers) > self.LIMIT:
-                self._layers.popitem(last=False)
-        if mine:
-            try:
-                future.set_result(self._make(p, field))
-            # Every request that waits for the same field gets the problem.
-            except Exception as error:  # noqa: BLE001
-                with self._lock:
-                    self._layers.pop(name, None)  # It may work the next time.
-                future.set_exception(error)
-        return future.result()
+        import ensemble
+
+        member = p.get("member")
+        if member in ensemble.STATISTICS:
+            return self._kept.get(_layer_key(p, field), lambda: statistic(p, field))
+        if member is not None:
+            p, field = member_field(p, field)
+        return self._kept.get(_layer_key(p, field), lambda: self._make(p, field))
 
     def _make(self, p: dict, field: dict) -> Any:
-        import maps
-
         if "derived" not in field:
             return read_layer(p, field)
         with ThreadPoolExecutor(4) as pool:
             parts = list(pool.map(lambda part: self.get(p, part), field["parts"]))
-        if field["derived"] == "special":
-            return maps.special_layer(field, parts)
-        u, v = parts
-        derive = {"speed": maps.wind_speed, "direction": maps.wind_direction}
-        return derive[field["derived"]](u, v)
+        return derive(field, parts)
 
 
 _layers = Layers()
@@ -880,6 +1082,14 @@ _projections: dict[str, Any] = {}
 """Those that were shown, by their key. Other models can be drawn on them."""
 
 
+def name_of(p: dict) -> str:
+    """Return the model of a request for a title, and the member if there is one."""
+    import ensemble
+
+    member = p.get("member")
+    return p["model"] if member is None else f"{p['model']} {ensemble.label(member)}"
+
+
 def map_of(p: dict) -> tuple[Any, Any, str]:
     """Return the layer, the style and the title for the field in a request."""
     import maps
@@ -887,14 +1097,18 @@ def map_of(p: dict) -> tuple[Any, Any, str]:
 
     field = p["field"]
     since = ""
-    model = p["model"]
+    model = name_of(p)
     if p.get("minus"):
         one, look = minus(p)
-        model = f"{model} minus {p['minus']['model']}"
+        model = f"{model} minus {name_of(p['minus'])}"
     elif p.get("change"):
         one, look, since = changed(p)
     else:
-        one, look = maps.prepare(_layers.get(p, field), field, p.get("units"))
+        whole = _layers.get(p, field)
+        style = maps.spread if p.get("member") == "spread" else maps.prepare
+        one, look = style(whole, field, p.get("units"))
+        if whole.attrs.get("members", 0) < whole.attrs.get("of", 0):
+            model += " of {members} of {of} members".format(**whole.attrs)
     if (first := p.get("onto")) and first["key"] in _projections:
         one = one.onto(_projections[first["key"]], tuple(first["box"]))
     _projections[one.key] = one.crs
@@ -1305,7 +1519,6 @@ def at_points(p: dict, field: dict) -> dict:
     import maps
     import numpy as np
     import points
-    import polars as pl
     import special
 
     if field.get("spatial"):
@@ -1313,7 +1526,7 @@ def at_points(p: dict, field: dict) -> dict:
     model = for_reading(p)
     read = []
     for part in field.get("parts", [field]):
-        path = model.download(pl.col(part["column"]) == part["value"])
+        path = download_field(model, p, part)
         messages = _picker(path, [(at["lat"], at["lon"]) for at in p["points"]])
         read.append(messages[min(part.get("sub", 1), len(messages)) - 1])
     units = read[0].units
@@ -1487,7 +1700,7 @@ def plan(p: dict) -> dict:
 # Bulk download
 # ---------------------------------------------------------------------------
 
-MOST_FILES = 50_000
+MOST_IN_BULK = 50_000
 
 
 def bulk_files(p: dict) -> dict:
@@ -1513,7 +1726,7 @@ def bulk_files(p: dict) -> dict:
     known: set[int] = set()
     files: list[tuple[datetime, int]] = []
     days = (last - first).days + 1
-    if days * len(times) > MOST_FILES:
+    if days * len(times) > MOST_IN_BULK:
         raise ValueError("Those are too many runs. Choose fewer dates or times.")
     for back in range(days):
         for hour, minute in times:
@@ -1529,9 +1742,9 @@ def bulk_files(p: dict) -> dict:
             else:
                 # Some runs of a day end earlier than others.
                 files += [(run, s) for s in chosen or steps[:1] if s in steps]
-            if len(files) > MOST_FILES:
+            if len(files) > MOST_IN_BULK:
                 raise ValueError(
-                    f"Those are more than {MOST_FILES:,} files. Choose fewer."
+                    f"Those are more than {MOST_IN_BULK:,} files. Choose fewer."
                 )
     return {
         "first": first,
@@ -1705,6 +1918,7 @@ class Jobs:
         self._kinds: dict[str, Callable[[], Any]] = {
             "grid": Grid,
             "series": lambda: Job(series),
+            "members": lambda: Job(members),
             "sounding": lambda: Job(sounding),
             "bulk": lambda: Job(bulk),
             "section": lambda: Job(cross_section),
@@ -1767,6 +1981,96 @@ def series(p: dict, tell: Callable[[dict], None], wanted: Callable[[], bool]) ->
             if (result := job.result()) is not None and wanted():
                 tell(result)
     return {"stopped": not wanted()}
+
+
+def members(p: dict, tell: Callable[[dict], None], wanted: Callable[[], bool]) -> dict:
+    """
+    Get fields at some points for all members of an ensemble.
+
+    Each lead time is told once all its members are there, with a value or None for
+    each point and member.
+    """
+    from herbie.v2._errors import DataNotFoundError
+
+    every = ensemble_of(p).members
+    files = [(run, step) for run, steps in series_files(p) for step in steps]
+    if len(files) * len(every) > MOST_OF_MEMBERS:
+        raise ValueError(
+            f"That would need {len(files) * len(every):,} forecasts, and "
+            f"{MOST_OF_MEMBERS:,} are the most. Choose fewer lead times, such as "
+            "0-120/6."
+        )
+    if not files:
+        raise ValueError("No run has forecasts for these times.")
+    times = [
+        datetime.strptime(run, "%Y-%m-%d %H:%M") + timedelta(hours=step)
+        for run, step in files
+    ]
+    ends = [f"{time:%Y-%m-%d %H:%M}" for time in (min(times), max(times))]
+    tell({"files": len(files), "range": ends, "members": every})
+
+    def one(run: str, step: int, member: int) -> list | Exception | None:
+        if not wanted():
+            return None
+        choice = {**p, "run": run, "step": step, "member": member}
+        try:
+            known = member_inventory(choice)
+            found = [
+                same_field(known["fields"] + known["specials"], field)
+                for field in p["fields"]
+            ]
+            file = member_file(choice)[0]
+            return [field and at_points(file, field) for field in found]
+        # One member that is missing or damaged must not end all.
+        except Exception as error:  # noqa: BLE001
+            return error
+
+    def together(answers: list) -> dict:
+        """Put the members of one lead time together."""
+        read = [item for item in answers if isinstance(item, list)]
+        problems = [item for item in answers if isinstance(item, Exception)]
+        if not read:
+            if all(isinstance(item, DataNotFoundError) for item in problems):
+                return {"missing": "file"}
+            return {"error": str(problems[0]) or type(problems[0]).__name__}
+        fields = []
+        for i in range(len(p["fields"])):
+            about = next(
+                (item[i] for item in read if item[i] and "units" in item[i]), {}
+            )
+            values = [
+                [
+                    item[i]["values"][point]
+                    if isinstance(item, list) and item[i]
+                    else None
+                    for item in answers
+                ]
+                for point in range(len(p["points"]))
+            ]
+            has = any(item[i] for item in read)
+            fields.append(has and about | {"values": values, "wind": None} or None)
+        return {"fields": fields, "failed": len(problems)}
+
+    with ThreadPoolExecutor(12) as pool:
+        jobs = {
+            pool.submit(one, *file, member): (file, i)
+            for file in files
+            for i, member in enumerate(every)
+        }
+        waiting = {file: [None] * len(every) for file in files}
+        left = dict.fromkeys(files, len(every))
+        for job in as_completed(jobs):
+            if not wanted():
+                continue
+            file, i = jobs[job]
+            waiting[file][i] = job.result()
+            left[file] -= 1
+            if not left[file]:
+                tell({"run": file[0], "step": file[1], **together(waiting.pop(file))})
+    return {"stopped": not wanted()}
+
+
+MOST_OF_MEMBERS = 6000
 
 
 def moment(p: dict) -> dict:

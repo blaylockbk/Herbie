@@ -23,6 +23,7 @@ import numpy as np
 from matplotlib.backends.backend_agg import FigureCanvasAgg
 from matplotlib.dates import AutoDateLocator, ConciseDateFormatter
 from matplotlib.figure import Figure
+from matplotlib.patches import Patch
 
 EARTH = 6371.0
 KNOTS = 3.6 / 1.852
@@ -267,6 +268,21 @@ def run_color(place: int, count: int) -> str:
     return "#" + "".join(f"{value:02x}" for value in mixed)
 
 
+CONTROL = "#1d6acb"
+MEMBERS = {
+    "mean": {"color": NEWEST, "linewidth": 2.4},
+    0: {"color": CONTROL, "linewidth": 1.2},
+    "other": {"color": "#8a9bb0", "linewidth": 0.6, "alpha": 0.7},
+}
+RANGES = ("Middle half of the members", "10 to 90 %")
+LEGEND = ("Mean", "Control run", "Members", *RANGES)
+
+
+def _group(member: int | str) -> str:
+    """Return what a line of an ensemble is called in the legend."""
+    return {"mean": "Mean", 0: "Control run"}.get(member, "Members")
+
+
 HEADER = 13
 """Points from the top of a figure to the bottom of the sign of Herbie."""
 
@@ -313,6 +329,7 @@ def series_figure(p: dict) -> dict:
     axes = fig.subplots(len(plots), 1, sharex=True, squeeze=False)[:, 0]
     fig.suptitle(p["title"], x=0.01, ha="left", fontsize=11)
     badge.add(fig, (0.995, 1), "figure fraction", -HEADER)
+    legend: dict[str, Any] = {}  # Of an ensemble, which is the same for all plots.
     for ax, plot in zip(axes, plots, strict=True):
         ax.set_title(plot["name"], loc="left", fontsize=9)
         ax.set_ylabel(maps.pretty(plot["units"]), fontsize=9)
@@ -320,21 +337,38 @@ def series_figure(p: dict) -> dict:
         ax.spines[["top", "right"]].set_visible(False)
         ax.tick_params(labelsize=8)
         lines = plot["lines"]
+        for band in plot.get("bands", ()):
+            times = [datetime.strptime(t, "%Y-%m-%d %H:%M") for t in band["times"]]
+            edges = (np.array(band[key], dtype=float) for key in ("low", "high"))
+            ax.fill_between(times, *edges, color=CONTROL, alpha=0.16, linewidth=0)
+        members = [line.get("member") for line in lines]
         for i, line in enumerate(lines):
             times = [datetime.strptime(t, "%Y-%m-%d %H:%M") for t in line["times"]]
             values = [np.nan if v is None else v for v in line["values"]]
             last = i == len(lines) - 1
+            member = members[i]
+            style = {
+                "color": run_color(i, len(lines)),
+                "linewidth": 1.8 if last else 1.1,
+            }
+            if member is not None:
+                style = MEMBERS.get(member, MEMBERS["other"])
             ax.plot(
                 *(times, values, "." if plot.get("dots") else "-"),
-                color=run_color(i, len(lines)),
-                linewidth=1.8 if last else 1.1,
+                **style,
                 markersize=4,
                 marker="." if plot.get("dots") or len(times) < 2 else None,
-                label=f"{line['run']} UTC",
+                label=f"{line['run']} UTC" if member is None else _group(member),
             )
         if plot.get("barbs"):
             _barb_row(ax, plot["barbs"], plot.get("south", False))
-        if len(lines) > 1:
+        if any(member is not None for member in members):
+            handles, labels = ax.get_legend_handles_labels()
+            legend |= dict(zip(labels, handles, strict=True))
+            if plot.get("bands"):
+                shades = [Patch(color=CONTROL, alpha=alpha) for alpha in (0.3, 0.16)]
+                legend |= zip(RANGES, shades, strict=True)
+        elif len(lines) > 1:
             handles, labels = ax.get_legend_handles_labels()
             ends = dict.fromkeys([len(lines) - 1, 0])
             names = {len(lines) - 1: "Newest run: ", 0: "Oldest run: "}
@@ -352,6 +386,16 @@ def series_figure(p: dict) -> dict:
         ax.xaxis.set_major_locator(locator)
         ax.xaxis.set_major_formatter(ConciseDateFormatter(locator))
     axes[-1].set_xlabel("Valid time (UTC)", fontsize=9)
+    if legend:
+        names = [name for name in LEGEND if name in legend]
+        fig.legend(
+            [legend[name] for name in names],
+            names,
+            fontsize=8,
+            frameon=False,
+            ncols=len(names),
+            loc="outside lower center",
+        )
     return {"image": image_of(fig, p)}
 
 

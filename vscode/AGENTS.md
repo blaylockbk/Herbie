@@ -143,6 +143,11 @@ belong in `DEVELOPING.md`.
   changes for the first one must also reach them, with `alsoRivals`.
 - For a difference between models, a request has the file of the first one in `minus`. `maps.difference` reads
   the other one at the cells of the first one, so do not subtract what `onto` returns.
+- In the ensemble apps, a request has `member`: a number, `mean` or `spread`. Only `member_file` and
+  `member_inventory` in `python/server.py` know which file and field that is, and names of fields have no member
+  (`without_member`). The panels of the members also use `panel.rival`; `hasRivals` is true for both apps.
+- A new ensemble needs nothing if Herbie has its option `member` with numbers. Else add it to
+  `python/ensemble.py`. A spread has no offset, and there is no mean of categories.
 - A variable that models name differently needs a line in `SAME` or `ONLY` in `python/compare.py`. Say in
   the note when two forecasts are not for the same hours.
 - Lists of variables use `fieldMenu` or `pickList` with `fieldItems`, so that the pins of the user are at

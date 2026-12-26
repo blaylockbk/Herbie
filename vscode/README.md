@@ -23,6 +23,7 @@ put any variable on a map, and download what you need.
 - **Follow a point.** Time series of one run or of many runs, with a map that follows the
   pointer, and skew-T diagrams. Search for a city, and save the places that you look at often.
 - **Cut through the air.** Cross-sections between two cities, with a map that shows the line.
+- **Look at ensembles.** See the mean, the spread and each member on maps, or all members as lines at your points.
 - **Watch wildfires.** Choose from the active fires in the United States, and compare the
   forecasts of humidity, wind and more.
 - **Look back at hurricanes and typhoons.** Choose a storm since 2014, see the forecasts from
@@ -64,12 +65,14 @@ Code, or set the path of `uvx` in the setting `herbie.uvxPath`.
 
 ### The apps
 
-The side bar has eight apps:
+The side bar has ten apps:
 
 | App                   | What it is for                                                |
 | --------------------- | ------------------------------------------------------------- |
 | Explore & Map         | See which files are available, and put variables on a map      |
 | Compare Models        | See the same forecast from up to six models side by side      |
+| Ensemble Maps         | See the mean, the spread and the members of an ensemble        |
+| Ensemble Time Series  | Plot all members of an ensemble at your points                |
 | Time Series           | Plot forecasts at your points, from one or more runs          |
 | Skew-T                | Draw a sounding at a point                                    |
 | Cross-Section         | See the air between two places, from the ground up            |
@@ -112,9 +115,10 @@ The box you click turns orange, and boxes with the same valid time get an orange
 The grid is the same in every app, and **Files** in the banner folds and unfolds it. The line
 next to it always says which files the app uses, and in the grid they are orange:
 
-- **Explore & Map**, **Compare Models** and **Hurricanes & Typhoons** use one file, or many for a movie;
+- **Explore & Map**, **Compare Models**, **Ensemble Maps** and **Hurricanes & Typhoons** use one file, or many for a movie;
   see below.
 - **Skew-T** and **Cross-Section** use one file. Click another box to use that one.
+- **Ensemble Time Series** uses one run with its lead times.
 - **Time Series** and **Active Fires** use many: one run with its lead times, several runs, or
   every run with a forecast for the same time. Click a box to begin with its run.
 - **Bulk Download** shows what it will download.
@@ -122,7 +126,7 @@ next to it always says which files the app uses, and in the grid they are orange
 Orange stripes mean that a file is needed but not available. For more than seven days of runs,
 the grid shows the last seven.
 
-In **Explore & Map**, **Compare Models** and **Hurricanes & Typhoons**, clicks on the same box go through four choices:
+In **Explore & Map**, **Compare Models**, **Ensemble Maps** and **Hurricanes & Typhoons**, clicks on the same box go through four choices:
 
 1. That one file.
 2. All lead times of its run.
@@ -193,6 +197,42 @@ which stays as it is:
 
 Variables are matched by their meaning, because models name them in different ways. If a model has the
 variable in another product, that one is used. A few variables only exist in one model.
+
+### Ensembles
+
+An ensemble is one model that runs many times from slightly different beginnings. Where its members
+agree, the forecast is more certain. Both ensemble apps only list models that have members, such as
+the GEFS, AIGEFS, IFS, AIFS, CMCE and RRFS, and keep their own model.
+
+#### Ensemble maps
+
+![Mean, spread and members of the GEFS side by side](https://raw.githubusercontent.com/blaylockbk/Herbie/main/vscode/images/ensemble-maps.jpg)
+
+1. Open **Ensemble Maps**, and click a box and a variable as in **Explore & Map**.
+2. The first map shows the mean of all members, and the next one the spread, which is their standard
+   deviation. The others show members; **Control** is the run without changes to its beginning.
+3. Click numbers to add or remove members, or **All** for a small map of each one.
+
+**Difference from Mean** shows how much each member differs from the mean. The layers, the colors, the movie
+and the figures work as in **Compare Models**. The spread has its own colors.
+
+If a model has files with the mean and the spread, they are used. Otherwise they are worked out from
+all members, which takes up to half a minute for the first map of the IFS or AIFS. If members are missing, the
+title says how many were used. There is no mean for categories, such as the type of precipitation.
+A movie with all members downloads a file of each member for each time, so choose few members for long runs.
+
+#### Ensemble time series
+
+![Temperature of all GEFS members at a point, with the mean as a thick line, and a map of the mean](https://raw.githubusercontent.com/blaylockbk/Herbie/main/vscode/images/ensemble-series.jpg)
+
+1. Open **Ensemble Time Series**, add points and choose variables.
+2. Choose the lead times. `0-120/6` means every six hours for five days. The page says how large the
+   downloads are, because every member has its own.
+3. Click **Draw Time Series**. Thin lines are the members, and the thick red line is their mean. The dark
+   band has the middle half of the members, and the light one those from 10 to 90 %.
+
+Point at a line to see which member it is, the mean and the spread. The map shows the mean for that time.
+**Members** shows only the lines or only the range. **Save Values…** saves the values of every member.
 
 ### Bulk download
 

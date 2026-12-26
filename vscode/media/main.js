@@ -3,6 +3,7 @@
 /* global panels, active:writable, chooser:writable, openPanels, panelTabs, startPanel, continuePanel, fieldIn, loseFields */
 /* global modelMenu, pickList, PIN_LIST, fieldItems, fieldGroups, pinnedOf, onPins, usePins */
 /* global useModels, fillCompareBar, compareBar, rivalMenus, startRivals */
+/* global ensemblesOf, useMembers, fillMemberBar, memberBar */
 /* global showStorms, stormPlace, fillStrip, whyNoFiles, stormOption, stormAt, describeStorm */
 // The page of one application, whose name is in the element #app. It asks extension.ts, which asks python/server.py.
 "use strict";
@@ -29,7 +30,7 @@ function ask(method, params, onEvent) {
 // --- State -----------------------------------------------------------------
 
 const state = {
-  /** @type {"explore" | "compare" | "series" | "sounding" | "section" | "fires" | "storms" | "bulk"} */
+  /** @type {"explore" | "compare" | "ensemble" | "plume" | "series" | "sounding" | "section" | "fires" | "storms" | "bulk"} */
   view: /** @type {any} */ (app.dataset.app),
   /** @type {{ id: string, title: string }[]} */ apps: [],
   /** @type {any[]} */ models: [],
@@ -80,8 +81,9 @@ const state = {
   series: { mode: "run", runs: 1, every: 1, steps: "", start: "", end: "", reach: 200, lineBarbs: true,
     speed: 1, loop: true, layers: LAYERS },
   /** The other models of Compare Models, which of their runs to use, and whether another time will do. */
-  /** @type {{ models: null | string[], runs: string, closest: boolean, difference: boolean }} */
-  compare: { models: null, runs: "same", closest: true, difference: false },
+  /** For Ensemble Maps, it has the members, and whether to show the spread. */
+  /** @type {{ models: null | string[], runs: string, closest: boolean, difference: boolean, members: null | number[], spread: boolean }} */
+  compare: { models: null, runs: "same", closest: true, difference: false, members: null, spread: true },
   sounding: { point: 0, every: 50, now: false },
   /** @type {any} */ section: { from: null, to: null, shade: "speed", lines: "theta", barbs: true, freezing: true, top: 200, every: 50 },
 };
@@ -90,7 +92,13 @@ const isFires = state.view === "fires";
 const isStorms = state.view === "storms";
 const isCompare = state.view === "compare";
 /** Whether the application shows the grid of runs, and maps below it. */
-const hasGrid = ["explore", "compare"].includes(state.view) || isStorms;
+/** Ensemble Maps, and Ensemble Time Series. */
+const isStamps = state.view === "ensemble";
+const isPlume = state.view === "plume";
+const isEnsemble = isStamps || isPlume;
+/** Whether the other panels show the variable of the first one, of another model or member. */
+const hasRivals = isCompare || isStamps;
+const hasGrid = ["explore", "compare", "ensemble"].includes(state.view) || isStorms;
 /** The others only show there what they use, so it is folded at first. */
 state.gridOpen = hasGrid;
 if (isStorms) {
@@ -98,10 +106,15 @@ if (isStorms) {
   Object.assign(state, { model: "GFS", days: 3, provider: "any" });
 }
 
+if (isEnsemble) state.model = "GEFS";
+// All lead times of all members would be thousands of files.
+if (isPlume) state.series.steps = "0-120/6";
+
 /** What the applications have in common. */
 const shared = () => ({
   model: state.model,
-  options: state.options,
+  // The products with members mean nothing for the other applications.
+  ...(isEnsemble ? { ensembleOptions: state.options } : { options: state.options }),
   day: state.picked || (isStorms && state.storm) ? state.date : "",
   ...(isFires ? {} : { points: state.points }),
 });
@@ -110,14 +123,16 @@ const shared = () => ({
 const remember = () =>
   vscode.postMessage({
     type: "remember",
-    shared: shared(),
+    // Most other models have no members, so the next application keeps its own.
+    shared: isEnsemble ? { ...shared(), model: undefined } : shared(),
     own: {
       ...{ days: state.days, gridOpen: state.gridOpen, field: state.field, special: state.special, limits: state.limits, layers: state.layers },
       // The valid times are for today, so they start anew.
       series: { ...state.series, start: "", end: "" },
       ...(isFires ? { points: state.points } : {}),
       ...(state.view === "section" ? { section: state.section } : {}),
-      ...(state.view === "compare" ? { compare: state.compare } : {}),
+      ...(hasRivals ? { compare: state.compare } : {}),
+      ...(isEnsemble ? { model: state.model } : {}),
       ...(isStorms
         ? {
             ...{ model: state.model, storm: state.storm, stormYear: state.stormYear, stormsOk: state.stormsOk },
@@ -140,6 +155,7 @@ function takeOver({ shared: given, at, point }) {
     // It keeps its own date, and its own model unless the user comes from a file.
     given = { ...given, day: undefined, model: at && given.model };
   }
+  if (isEnsemble) given = { ...given, model: at && given.model };
   if (given.model && state.models.some((item) => item.name === given.model)) {
     if (given.model !== state.model) {
       Object.assign(state, { provider: isStorms ? "any" : "", providers: [], steps: "" });
@@ -147,7 +163,7 @@ function takeOver({ shared: given, at, point }) {
     }
     state.model = given.model;
   }
-  Object.assign(state.options, given.options);
+  Object.assign(state.options, isEnsemble ? given.ensembleOptions : given.options);
   if (given.day !== undefined) setDate(given.day);
   if (!isFires) {
     for (const item of [...(given.points ?? []), ...(point ? [point] : [])]) {
@@ -181,7 +197,8 @@ function setDate(day = "") {
 const pad = (number) => String(number).padStart(3, "0");
 
 function optionsOf(name) {
-  const chosen = state.options[name] ?? {};
+  const usual = isEnsemble ? state.models.find((item) => item.name === name)?.ensemble.options : {};
+  const chosen = { ...usual, ...state.options[name] };
   return Object.fromEntries(
     Object.entries(chosen).filter(([, value]) => value !== "" && value !== null),
   );
@@ -198,6 +215,7 @@ function fileOf(run, step) {
     provider: found ?? state.provider,
     run,
     step,
+    ...(isStamps ? { member: "mean" } : {}),
   };
 }
 
@@ -266,11 +284,11 @@ function build() {
   heading.textContent = state.apps.find((item) => item.id === state.view)?.title ?? "";
   tools.replaceChildren(openMenu(), infoButton());
   // It explains why these take a while.
-  const slow = ["series", "sounding", "section", "fires"].includes(state.view);
+  const slow = ["series", "plume", "sounding", "section", "fires"].includes(state.view);
   files.replaceChildren(gridControls, status, legend(), scroller, clickHint);
   app.replaceChildren(
     ...[about, files],
-    ...(isStorms ? [stormPlace] : isCompare ? [compareBar] : []),
+    ...(isStorms ? [stormPlace] : isCompare ? [compareBar] : isStamps ? [memberBar] : []),
     ...[hasGrid ? detail : pointView, ...(slow ? [notes] : []), drawer],
   );
   buildForm();
@@ -619,6 +637,10 @@ function buildForm() {
   if (isCompare) {
     useModels();
     fillCompareBar();
+  }
+  if (isStamps) {
+    useMembers();
+    fillMemberBar();
   }
   const chosen = (state.options[state.model] ??= {});
   if (isStorms) {
@@ -1095,7 +1117,7 @@ async function showDetail(file, cell, ready = null) {
     "div",
     { className: "heading" },
     title,
-    el("button", { disabled: !available, onclick: download }, "Download Whole File"),
+    isStamps ? "" : el("button", { disabled: !available, onclick: download }, "Download Whole File"),
   );
   if (ready && map.parentElement === detail) {
     // The map stays on the page, so that its buttons keep the keyboard and the pointer.
@@ -1421,7 +1443,7 @@ function chooseSpecial(items, ready, draw, post) {
       "div",
       { className: "buttons" },
       el("button", { className: "primary", onclick: act(draw) }, "Show on Map"),
-      el("button", { onclick: act((item) => post("download", item)), title: "Download the variables that this plot is made of" }, "Download Variables"),
+      el("button", { hidden: isStamps, onclick: act((item) => post("download", item)), title: "Download the variables that this plot is made of" }, "Download Variables"),
     ),
   );
   return {
@@ -1523,6 +1545,8 @@ function showFields(place, map, { list, specials }, chosenFile, current, ready =
   const download = el("button", { onclick: () => post("download") }, "Download Variable");
   const copy = el("button", { onclick: () => post("copyCommand") }, "Copy Command");
   for (const button of [preview, download, copy]) button.disabled = !picked;
+  // These are for one file, and an ensemble has many.
+  download.hidden = copy.hidden = isStamps;
   const common = COMMON.map((item) => [item.text, usual(item, list)]).filter(([, field]) => field);
   const showCommon = (field, scroll = true) => {
     // Also in the list, so that the buttons below it are for the same one.
@@ -1553,8 +1577,8 @@ function showFields(place, map, { list, specials }, chosenFile, current, ready =
     fillQuick();
     picker.fill();
   });
-  const tabs = el("div", { className: "panels-of", hidden: isCompare });
-  const fillTabs = () => isCompare || tabs.replaceChildren(panelTabs());
+  const tabs = el("div", { className: "panels-of", hidden: hasRivals });
+  const fillTabs = () => hasRivals || tabs.replaceChildren(panelTabs());
   place.replaceChildren(
     tabs,
     quick,
@@ -1587,8 +1611,8 @@ function showFields(place, map, { list, specials }, chosenFile, current, ready =
   };
   if (first) openPanels(map);
   // Another box of the grid shows the same as before, without more clicks.
-  // The other models follow the first one by themselves.
-  if (first && !isCompare) for (const panel of panels) if (panel !== active) continuePanel(panel, chosenFile);
+  // The other models and members follow the first one by themselves.
+  if (first && !hasRivals) for (const panel of panels) if (panel !== active) continuePanel(panel, chosenFile);
   if (first && (active.field || fieldIn(active, { list, specials }))) {
     continuePanel(active, chosenFile);
   } else if (first) {
@@ -1687,16 +1711,16 @@ window.addEventListener("message", ({ data }) => {
       showFailed(data);
       break;
     case "models":
-      state.models = data.models;
+      state.models = isEnsemble ? ensemblesOf(data.models) : data.models;
       state.apps = data.apps;
-      if (!model()) state.model = state.models[0].name;
+      if (!model()) state.model = isEnsemble ? "GEFS" : state.models[0].name;
       state.provider = isStorms ? "any" : "";
       setDate(state.picked || isStorms ? state.date : "");
       if (data.start) {
         // Only the first time; after a restart of Herbie, the page goes on as it was.
         const { series: plan, stormDay, ...own } = data.own;
         Object.assign(state, own);
-        if (!model()) state.model = state.models[0].name;
+        if (!model()) state.model = isEnsemble ? "GEFS" : state.models[0].name;
         if (stormDay) setDate(stormDay);
         Object.assign(state.series, plan);
         if (state.layers) Object.assign(look, state.layers, { overlays: new Set(state.layers.overlays) });

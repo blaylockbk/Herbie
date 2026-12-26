@@ -1,5 +1,6 @@
 // @ts-check
 /* global state, isCompare, el, ask, panels, board, leader, newPanel, putOnPage, arrange, look, showPreview, guide, modelMenu, remember, vscode */
+/* global isStamps, memberGuide */
 /* global optionControls, optionsOf, labeled, group, PIN_LIST */
 // Compare Models: the first panel has the model of the banner, and each other one shows the same variable of
 // another model at the same valid time. The layers, the colors and the area are the same for all of them.
@@ -170,7 +171,7 @@ async function startRival(panel, time) {
   /** @type {(value?: any) => void} */ let begin = () => {};
   panel.begun = new Promise((resolve) => (begin = resolve));
   const lead = leader();
-  Object.assign(panel, { view: null, at: time, note: "", guide: rivalGuide(panel) });
+  Object.assign(panel, { view: null, at: time, note: "", guide: isStamps ? memberGuide(panel) : rivalGuide(panel) });
   const open = () => panel.mine === mine && panel.cell.isConnected;
   const tell = (className, text) => {
     panel.cell.replaceChildren(el("p", { className: "title" }, panel.rival), el("p", { className }, text));
@@ -221,15 +222,16 @@ function sameScale(panel, data) {
 
 /** The button that shows the other models as differences from the first one. */
 function differenceButton(changed) {
+  const [others, first] = isStamps ? ["members", "the mean"] : ["other models", state.model];
   const button = el("button", {
-    title: `Show how much the other models differ from ${state.model}, which stays as it is`,
+    title: `Show how much the ${others} differ from ${first}, which stays as it is`,
     onclick: () => {
       state.compare.difference = !state.compare.difference;
       button.setAttribute("aria-pressed", String(state.compare.difference));
       remember();
       changed();
     },
-  }, `Difference from ${state.model}`);
+  }, `Difference from ${isStamps ? "Mean" : state.model}`);
   button.setAttribute("aria-pressed", String(Boolean(state.compare.difference)));
   return button;
 }
@@ -249,7 +251,7 @@ function sharedLimits(data) {
  * place is at the same spot on all of them.
  */
 async function ontoFirst(panel) {
-  if (!panel.rival) return {};
+  if (!panel.rival || isStamps) return {}; // The members have the same grid.
   const { view } = leader();
   await view?.mapped();
   const data = view?.map()?.data;

@@ -1,6 +1,6 @@
 // @ts-check
 /* global LAYERS, COLORS, look, showPreview, el, state, guide, sameField, usual, COMMON, fieldName, useMovieKeys */
-/* global isCompare, rivals, startRival, clearRivals */
+/* global hasRivals, rivals, startRival, clearRivals */
 // The panels below the list of variables: up to four maps or figures of the same file, side by side.
 // Each has its own variable, layers and colors. The first one leads: it has the movie and the arrows,
 // and the others follow its time.
@@ -21,20 +21,21 @@ const MOST_PANELS = 4;
  *   view: any,
  *   mine: any,
  *   rival: string,
+ *   member: null | number | "spread",
  *   at: any,
  *   guide: any,
  *   note: string,
  *   begun: any,
  * }} Panel lost is the field from before the model was changed, and view what showPreview gives. In
  *   Compare Models, rival is another model, at the time of the first one that is shown, guide finds
- *   its files, note says what differs, and begun is done once it has a view or a problem; see media/compare.js.
+ *   its files; in Ensemble Maps, it is the name of a member. The note says what differs, and begun is done once it has a view or a problem; see media/compare.js.
  */
 
 /** @returns {Panel} */
 const newPanel = (choice) => ({
   id: crypto.randomUUID(), // A new figure takes the place of an older one with the same.
   ...{ look: choice, field: null, lost: null, name: "", synced: true, view: null, mine: null },
-  ...{ rival: "", at: null, guide: null, note: "", begun: null },
+  ...{ rival: "", member: null, at: null, guide: null, note: "", begun: null },
   ...{ cell: el("div", { className: "panel" }), toolbar: el("div") },
 });
 
@@ -63,7 +64,7 @@ function lookLike(other) {
 }
 
 // Without the first model, there is nothing to compare the others with.
-const leader = () => (isCompare ? panels[0] : (panels.find((panel) => panel.view) ?? panels[0]));
+const leader = () => (hasRivals ? panels[0] : (panels.find((panel) => panel.view) ?? panels[0]));
 const leads = (panel) => panel === leader();
 const followers = () => panels.filter((panel) => !leads(panel));
 
@@ -114,7 +115,7 @@ function putOnPage(panel) {
 function arrange() {
   const first = leader();
   const many = panels.length > 1;
-  board.grid.className = `panels of-${panels.length}${isCompare ? " models" : ""}`;
+  board.grid.className = `panels of-${panels.length}${hasRivals ? " models" : ""}${panels.length > 6 ? " many" : ""}`;
   board.tabs.hidden = !first.view;
   for (const tab of /** @type {any} */ (board.tabs.children)) {
     tab.setAttribute("aria-selected", String(tab.dataset.tab === look.tab));
@@ -206,7 +207,7 @@ function holdStill(change) {
 
 /** Open the tab of a panel. */
 function activate(panel) {
-  if (isCompare || panel === active || !panels.includes(panel)) return; // The settings are for all models.
+  if (hasRivals || panel === active || !panels.includes(panel)) return; // The settings are for all models.
   active = panel;
   holdStill(() => {
     chooser?.again();
@@ -258,7 +259,7 @@ async function startPanel(panel, { file, winds, list }, field) {
   const open = () => panel.mine === mine && panel.cell.isConnected;
   const shown = showPreview(panel, file, field, winds, guide, open);
   arrange();
-  if (isCompare) {
+  if (hasRivals) {
     for (const other of rivals()) startRival(other, time);
     await shown;
     return open();
@@ -281,7 +282,7 @@ function continuePanel(panel, chosen) {
   panel.toolbar.replaceChildren();
   const text = `${panel.name || "This variable"} is not in this file. Choose another variable for this panel.`;
   panel.cell.replaceChildren(el("p", {}, text));
-  if (isCompare) clearRivals();
+  if (hasRivals) clearRivals();
   arrange();
   return Promise.resolve(true);
 }
