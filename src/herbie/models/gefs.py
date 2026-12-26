@@ -329,3 +329,73 @@ class hgefs:
 
         self.IDX_SUFFIX = [".grib2.idx"]
         self.LOCALFILE = f"{self.get_remoteFileName}"
+
+
+class eagle_ensemble:
+    """NOAA Project EAGLE global ensemble (EXPERIMENTAL).
+
+    A 31-member AI ensemble. Forecasts are every 6 hours out to 384 hours,
+    for the 00z, 06z, 12z, and 18z cycles.
+
+    The EAGLE_ensemble directory on AWS has two sets of forecasts
+
+    - ``product="pres"`` and ``product="sfc"``: development version of the
+      AIGEFS. Archive begins 2025-06-01 and is still updated, one to two
+      days behind real time.
+    - ``product="pgrb2.0p25"``: EAGLE ensemble version 1.0, based on
+      GraphCast and the predecessor of the operational AIGEFS. Archive is
+      2025-04-29 to 2025-12-18.
+
+    The deterministic forecast, EAGLE Solo, is ``model="graphcast"``.
+
+    Provide arguments for
+
+    - member {0-30} (0 is the control member; "control" also works)
+    """
+
+    def template(self):
+        self.DESCRIPTION = "NOAA Project EAGLE Global Ensemble (EXPERIMENTAL)"
+        self.DETAILS = {
+            "aws document": "https://registry.opendata.aws/noaa-nws-graphcastgfs-pds/",
+            "Project EAGLE": "https://www.epic.noaa.gov/ai/eagle-overview/",
+        }
+
+        self.PRODUCTS = {
+            "pres": "AIGEFS development version; pressure fields, 0.25 degree resolution",
+            "sfc": "AIGEFS development version; surface fields, 0.25 degree resolution",
+            "pgrb2.0p25": "EAGLE ensemble v1.0; surface and pressure fields, 0.25 degree resolution",
+        }
+
+        if self.product is None:
+            # Just select the first PRODUCT as default
+            self.product = list(self.PRODUCTS)[0]
+
+        member = getattr(self, "member", None)
+        if member == "control":
+            member = 0
+        if member not in range(31):
+            raise ValueError(
+                "For the EAGLE ensemble, member must be 'control' or an integer from 0 to 30."
+            )
+
+        filedir = f"{self.date:%Y%m%d/%H}"
+        if self.product == "pgrb2.0p25":
+            # Member 0 is initialized with the GEFS control member (c00) and
+            # members 1-30 with the GEFS perturbation members (p01-p30).
+            ic = "c00" if member == 0 else f"p{member:02d}"
+            filename = f"pmlgefs{ic}.t{self.date:%H}z.pgrb2.0p25.f{self.fxx:03d}"
+            filepath = (
+                f"pmlgefs.{filedir}/forecasts_13_levels_{ic}_model_{member}/{filename}"
+            )
+            self.LOCALFILE = filename
+            self.IDX_SUFFIX = [".idx"]
+        else:
+            filename = f"aigefs.t{self.date:%H}z.{self.product}.f{self.fxx:03d}.grib2"
+            filepath = f"aigefs.{filedir}/mem{member:03d}/model/atmos/grib2/{filename}"
+            # The remote file name is the same for every member.
+            self.LOCALFILE = f"mem{member:03d}.{filename}"
+            self.IDX_SUFFIX = [".grib2.idx"]
+
+        self.SOURCES = {
+            "aws": f"https://noaa-nws-graphcastgfs-pds.s3.amazonaws.com/EAGLE_ensemble/{filepath}",
+        }
