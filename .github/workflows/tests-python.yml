@@ -17,7 +17,7 @@ jobs:
   tests:
     runs-on: ${{ matrix.os }}
     strategy:
-      fail-fast: true
+      fail-fast: false # One run shows the failures of all versions.
       matrix:
         include:
           - os: ubuntu-latest
@@ -62,7 +62,15 @@ jobs:
         shell: bash -el {0}
         env:
           TMPDIR: ${{ runner.temp }}
-        run: uv run pytest
+        run: |
+          set -o pipefail
+          uv run pytest 2>&1 | tee pytest.log
+
+      - name: Name the failed tests
+        # Everyone can read these notes; the log is only for people who sign in.
+        if: failure()
+        shell: bash
+        run: grep -aE '^(FAILED|ERROR|Fatal|Current thread)' pytest.log | head -n 10 | sed 's/^/::error::/' || true
 
   v1-only:
     # The v1 API must keep working for a plain `pip install herbie-data`.

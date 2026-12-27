@@ -54,4 +54,12 @@ jobs:
         shell: bash -el {0}
         env:
           TMPDIR: ${{ runner.temp }}
-        run: pytest
+        run: |
+          set -o pipefail
+          pytest 2>&1 | tee pytest.log
+
+      - name: Name the failed tests
+        # Everyone can read these notes; the log is only for people who sign in.
+        if: failure()
+        shell: bash
+        run: grep -aE '^(FAILED|ERROR|Fatal|Current thread)' pytest.log | head -n 10 | sed 's/^/::error::/' || true
