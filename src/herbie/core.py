@@ -6,6 +6,7 @@ TODO: add `idx_to_df()` and `df_to_idx()` methods.
 TODO: There are probably use cases for the `Path().suffixes` method
 """
 
+import csv
 import functools
 import hashlib
 import itertools
@@ -843,7 +844,14 @@ class Herbie:
                     "??",
                     "???",
                 ],
+                # The descriptions in GRIB1 index files have an open quote.
+                quoting=csv.QUOTE_NONE,
             )
+
+            # GRIB1 index files (made by wgrib, not wgrib2) have the "kpds"
+            # values in front of the forecast time.
+            if df["forecast_time"].astype(str).str.startswith("kpds=").all():
+                df = df.rename(columns={"forecast_time": "?", "?": "forecast_time"})
 
             # Format the DataFrame
             df["reference_time"] = pd.to_datetime(
