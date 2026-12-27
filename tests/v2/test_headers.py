@@ -15,6 +15,8 @@ from herbie.v2._inventory import (
 )
 from herbie.v2._sources import GribSource
 
+from .conftest import fake_message
+
 eccodes = pytest.importorskip("eccodes")
 
 PATH = "/main/fake.2026122212.f06.grib2"
@@ -79,6 +81,17 @@ def test_the_same_as_an_index_of_the_whole_file(publish):
     assert found["variable"].to_list() == ["TMP", "TMP", "ETSRG"]
     levels = ["2 m above ground", "80 m above ground", "0 m above ground"]
     assert found["level"].to_list() == levels
+
+
+def test_a_damaged_file_does_not_spoil_the_next(tmp_path):
+    """Older versions of ecCodes then find nothing in good files."""
+    good, bad = tmp_path / "good.grib2", tmp_path / "bad.grib2"
+    good.write_bytes(message() + message(UGRD, 10))
+    bad.write_bytes(fake_message(1))
+    for _ in range(2):
+        with pytest.raises(RuntimeError, match="ecCodes"):
+            _eccodes_index(bad)
+        assert len(_eccodes_index(good).splitlines()) == 2
 
 
 def test_two_fields_in_one_message(publish):

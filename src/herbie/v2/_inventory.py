@@ -605,6 +605,8 @@ def _eccodes_index(grib_path: Path) -> str:
     # one thread may use it, and it is put back afterwards.
     with _multi_field_lock, grib_path.open("rb") as file, grib_path.open("rb") as raw:
         eccodes.codes_grib_multi_support_on()
+        # Before 2.51, a damaged file makes the files after it look empty.
+        eccodes.codes_grib_multi_support_reset_file(file)
         try:
             while (handle := eccodes.codes_grib_new_from_file(file)) is not None:
                 try:
@@ -623,6 +625,8 @@ def _eccodes_index(grib_path: Path) -> str:
             raise RuntimeError(f"ecCodes could not read {grib_path}: {error}") from None
         finally:
             eccodes.codes_grib_multi_support_off()
+    if not lines:
+        raise RuntimeError(f"ecCodes found no fields in {grib_path}.")
     return "\n".join(lines) + "\n"
 
 

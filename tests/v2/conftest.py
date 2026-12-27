@@ -38,8 +38,13 @@ STORM = {
 
 
 def fake_message(number: int, size: int = 200) -> bytes:
-    """Return bytes with a valid GRIB2 envelope (start, length and end marker)."""
-    body = bytes([number % 251]) * (size - 20)
+    """
+    Return bytes with a valid GRIB2 envelope (start, length and end marker).
+
+    It begins with an empty section, so that ecCodes stops there. Before 2.51 it
+    crashes on a wrong section, which a number from 3 to 7 would look like.
+    """
+    body = bytes(8) + bytes([number % 251]) * (size - 28)
     return b"GRIB\x00\x00\x00\x02" + size.to_bytes(8, "big") + body + b"7777"
 
 
