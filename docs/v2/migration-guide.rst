@@ -109,6 +109,9 @@ Most classes have the name of the v1 model in capitals, such as ``GEFS`` and
      - ``GraphCastGFS``
    * - ``model="navgem_nomads"``
      - ``NAVGEM``
+   * - ``model="navgem_godae"`` (removed from v1)
+     - ``NAVGEM_GODAE``, without ``product``, ``level`` and ``variable``: choose
+       the fields with a search, such as ``H.xarray(":TMP:500 mb:")``
    * - ``model="ecmwf"`` or ``"ifs"``
      - ``IFS``
    * - ``model="rap_ncei"`` or ``"rap_historical"``

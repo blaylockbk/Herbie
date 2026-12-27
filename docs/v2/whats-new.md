@@ -366,5 +366,6 @@ The `herbie` command now uses v2 and needs the `[v2]` extra: `pip install 'herbi
 - Dates as text start with the year, and times with a time zone are converted to UTC.
 - Without `step`, you get the first lead time of the product, which is not 0 for every model.
 - Files are saved in `~/herbie-data`, so v2 does not see files that v1 downloaded.
+- The NAVGEM archive on GODAE is only in v2, as `NAVGEM_GODAE`. The v1 template `navgem_godae` was removed because its files moved to another server and it no longer worked.
 
 The [migration guide](migration-guide.rst) has the details.
