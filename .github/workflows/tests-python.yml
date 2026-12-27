@@ -59,18 +59,24 @@ jobs:
         run: uv sync --extra extras --extra v2 --extra gribberish ${{ matrix.resolution && format('--resolution {0}', matrix.resolution) || '' }}
 
       - name: Run tests
+        timeout-minutes: 25 # They take about 5.
         shell: bash -el {0}
         env:
           TMPDIR: ${{ runner.temp }}
         run: |
           set -o pipefail
-          uv run pytest 2>&1 | tee pytest.log
+          uv run pytest -o faulthandler_timeout=300 2>&1 | tee pytest.log
 
       - name: Name the failed tests
         # Everyone can read these notes; the log is only for people who sign in.
         if: failure()
         shell: bash
-        run: grep -aE '^(FAILED|ERROR|Fatal|Current thread)' pytest.log | head -n 10 | sed 's/^/::error::/' || true
+        # If a test took over 5 minutes, they also say where it was waiting.
+        run: |
+          {
+            grep -aE '^(FAILED|ERROR|Fatal)' pytest.log | head -n 6 || true
+            grep -a -A 60 '^Timeout' pytest.log | grep -aE 'herbie|tests' | head -n 4 || true
+          } | sed 's/^/::error::/'
 
   v1-only:
     # The v1 API must keep working for a plain `pip install herbie-data`.
