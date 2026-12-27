@@ -408,6 +408,9 @@ def colors(name: str) -> tuple[list[str], str]:
             ],
             f'mpl.colormaps["cmc.{name}"]',
         )
+    if plain in maps.SATELLITE:
+        code = f'colortables.get_colortable("{name}")'
+        return ["from metpy.plots import colortables"], code
     package = (
         "import cmocean  # noqa: F401  The color maps of cmocean"
         if plain.startswith("cmo.")

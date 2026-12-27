@@ -341,7 +341,7 @@ function colorMenu(choice, { restyled, unitChanged }) {
 
   /** Offer the color maps that suit the data. */
   function fillColors({ kinds, paints }, automatic, suggestions) {
-    colors.replaceChildren(el("option", { value: "" }, automatic.startsWith("special.") ? "Automatic" : `Automatic (${automatic.replace("_r", "")})`));
+    colors.replaceChildren(el("option", { value: "" }, automatic.startsWith("special.") ? "Automatic" : `Automatic (${automatic.replace(/_r$/, "")})`));
     for (const [kind, names] of Object.entries(kinds)) {
       if (kind === "Specialized") continue; // These only suit their own plot.
       const group = el("optgroup", { label: kind });

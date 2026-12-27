@@ -59,6 +59,7 @@ First version.
 - Integrated vapor transport (IVT), which shows atmospheric rivers
 - More clicks on a box of the grid compare the runs in Time Series, for one valid time or one lead time
 - Movies of cross-sections: a whole run, one valid time or one lead time
+- Satellite colors of MetPy for simulated infrared and water vapor images
 - The Python code is formatted and checked with Ruff
 - A box for each file of a movie, to go through them with the pointer or the arrow keys. It is
   gray until its map is loaded

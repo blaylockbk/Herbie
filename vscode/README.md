@@ -345,6 +345,11 @@ change as evenly as the data, and for reflectivity from
 *HomeyerRainbow* are also made for people who are color-blind. You can also reverse a color map and set
 the range of the colors.
 
+Simulated satellite images (brightness temperature) have the colors of
+[MetPy](https://unidata.github.io/MetPy/) that forecasters know: *ir_rgbv* for infrared, with the coldest cloud
+tops in yellow and red, and *WVCIMSS* for water vapor, with dry air in orange and moist air in white
+and green. More are in the list. Unless you set a range, they go from −90 to 40 °C, and for water vapor from −78 to −8 °C.
+
 Where there is no rain, snow, smoke or reflectivity to show, land is light gray and water
 is white. Precipitation is shown from 0.25 mm (0.01 in), snow depth and snowfall from
 0.25 cm (0.1 in), and rates from 0.1 mm/h.

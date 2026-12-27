@@ -13,8 +13,11 @@ import functools
 import io
 import re
 import sys
+from ast import literal_eval
 from dataclasses import dataclass, field, replace
 from datetime import datetime
+from importlib.util import find_spec
+from pathlib import Path
 from typing import Any
 
 import badge
@@ -28,7 +31,12 @@ import sun
 from cmcrameri import cm
 from contourpy import contour_generator
 from matplotlib.backends.backend_agg import FigureCanvasAgg
-from matplotlib.colors import BoundaryNorm, LinearSegmentedColormap, Normalize
+from matplotlib.colors import (
+    BoundaryNorm,
+    LinearSegmentedColormap,
+    ListedColormap,
+    Normalize,
+)
 from matplotlib.figure import Figure
 from matplotlib.patches import Patch
 from matplotlib.path import Path as MplPath
@@ -824,6 +832,14 @@ PAINTS = _paints()
 
 # Made for reflectivity, and readable for people who are color-blind.
 RADAR = ("ChaseSpectral", "HomeyerRainbow")
+SATELLITE = ("ir_rgbv", "ir_drgb", "ir_tv1", "WVCIMSS", "wv_tpc")
+"""
+Color maps of MetPy for infrared and water vapor images, which begin with what is warm.
+
+Not `ir_bd` and `ir_tpc`: their steps belong to temperatures that MetPy does not tell.
+"""
+WATER_VAPOR = re.compile(r"SBT1[12]3|SBTA(GR|\d\d)0?(8|9|10)")
+"""The channels of GOES near 6 to 7 µm, which see the vapor and not the ground."""
 
 _TEMPERATURE = ("cmo.thermal", "roma_r", "batlow", "cividis")
 _PROBABILITY = ("cmo.amp", "davos_r", "viridis")
@@ -850,6 +866,8 @@ SUGGESTED = {
     "land.green": ("grayC_r", "bamako", "cmo.turbid"),
     "romaO": ("cmo.phase", "vikO"),
     "vik": ("cmo.balance", "cmo.curl", "roma_r", "broc"),
+    "ir_rgbv_r": ("ir_tv1_r", "ir_drgb_r", "WVCIMSS_r", "grayC", "roma_r"),
+    "WVCIMSS_r": ("wv_tpc_r", "grayC", "roma_r"),
     "imola_r": ("cmo.rain", "oslo_r", "davos_r"),
     "davos_r": ("cmo.dense", "oslo_r"),
 }
@@ -857,16 +875,29 @@ SUGGESTED = {
 
 
 def color_map(name: str) -> Any:
-    """Return a color map of Herbie Paint, Crameri, cmocean, cmweather or Matplotlib."""
+    """Return a color map of Herbie Paint, or of one of the packages in `color_maps`."""
     plain = name.removesuffix("_r")
     if plain.startswith("special."):
         palette = SPECIALS[plain.removeprefix("special.")].palette()
         found = LinearSegmentedColormap.from_list(plain, palette)
         return found if plain == name else found.reversed()
+    if plain in SATELLITE:
+        found = _satellite(plain)
+        return found if plain == name else found.reversed()
     if name not in cm.cmaps:
         found = mpl.colormaps[plain]
         return found if plain == name else found.reversed()
     return cm.cmaps[name]
+
+
+@functools.cache
+def _satellite(name: str) -> ListedColormap:
+    """Read a color map of MetPy from its file, as MetPy itself takes seconds to load."""
+    [folder] = find_spec("metpy").submodule_search_locations
+    file = Path(folder, "plots", "colortable_files", f"{name}.tbl")
+    lines = file.read_text("utf-8").splitlines()
+    colors = [literal_eval(line) for line in lines if line.startswith(("(", '"', "'"))]
+    return ListedColormap(colors, name)
 
 
 def color_maps() -> dict[str, Any]:
@@ -875,6 +906,7 @@ def color_maps() -> dict[str, Any]:
         "Herbie Paint": {n: "" for n in PAINTS if not n.startswith("special.")},
         "Specialized": {n: "" for n in PAINTS if n.startswith("special.")},
         "Radar (cmweather)": dict.fromkeys(RADAR, ""),
+        "Satellite (MetPy)": dict.fromkeys(SATELLITE, ""),
         "Sequential (Crameri)": {},
         "Diverging (Crameri)": {},
         "Cyclic (Crameri)": {},
@@ -968,6 +1000,11 @@ def style(variable: str, about: str, units: str, level: str, extra: str) -> Styl
             return Style("nws.wind_chill")
         if re.search("heat index|apparent|humidex", about):
             return Style("nws.heat_index")
+        if "brightness temperature" in about:
+            # Cold cloud tops stand out. The limits stay, so that all times look alike.
+            if WATER_VAPOR.fullmatch(variable):
+                return Style("WVCIMSS_r", limits=(-78, -8))
+            return Style("ir_rgbv_r", limits=(-90, 40))
         if re.search("potential|brightness", about):
             return Style("roma_r")
         return Style("nws.tmp")

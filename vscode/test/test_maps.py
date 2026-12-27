@@ -488,6 +488,24 @@ def test_legend_spans_the_map():
     assert bottom < 0.95
 
 
+def test_colors_of_satellites():
+    """Water vapor has its own, and they are those of MetPy with cold clouds at the left."""
+    from metpy.plots import colortables
+
+    for variable, cmap in (
+        *(("SBT123", "WVCIMSS_r"), ("SBTA168", "WVCIMSS_r"), ("SBTA1610", "WVCIMSS_r")),
+        *(("SBT124", "ir_rgbv_r"), ("SBTA1613", "ir_rgbv_r")),
+    ):
+        about = {"variable": variable, "name": "Simulated brightness temperature"}
+        one, look = maps.prepare(flat(np.full((9, 9), 250.0), "K"), about)
+        assert (look.cmap, one.units) == (cmap, "°C")
+        assert look.limits
+    for name in maps.SATELLITE:
+        at = np.linspace(0, 1, 50)
+        wanted = colortables.get_colortable(f"{name}_r")(at)
+        assert np.allclose(maps.color_map(f"{name}_r")(at), wanted)
+
+
 def test_suggested_colors():
     """All color maps that are suggested exist, and the page has their colors."""
     known = {n for names in maps.color_maps()["kinds"].values() for n in names}

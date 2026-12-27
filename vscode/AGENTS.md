@@ -37,7 +37,7 @@ uvx ruff check python test
 uvx ruff format --check python test
 uvx --with-editable "..[v2]" \
   --with pytest --with matplotlib --with cartopy --with cmcrameri --with cmocean \
-  --with cmweather --with metpy pytest -c test/pytest.ini test
+  --with cmweather --with metpy --with ruff pytest -c test/pytest.ini test
 npm run test:pages      # opens every app in Chrome or Edge, without the network
 npm test                # opens a separate VS Code window and uses real data
 ```
