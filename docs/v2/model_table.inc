@@ -46,13 +46,13 @@
 | `HRRR` | High-Resolution Rapid Refresh, CONUS | 4 products | AWS, Google, NOMADS, Azure, Utah | Since 2014-07 |
 | `HRRRAK` | High-Resolution Rapid Refresh, Alaska | 4 products | NOMADS, AWS, Google, Azure, Utah | Archive |
 | `RRFS` | Rapid Refresh Forecast System | 6 products, `domain`, `member` | AWS, NOMADS | Since 2026-08 |
-| `RRFSFireWx` | Rapid Refresh Forecast System, Fire Weather | 2 products | NOMADS, AWS, Google, Azure | Archive |
-| `REFS` | RRFS Ensemble Forecast System | 8 products, `domain` | NOMADS, AWS, Google, Azure | Since 2026-08 |
+| `RRFSFireWx` | Rapid Refresh Forecast System, Fire Weather | 2 products | AWS, NOMADS | Since 2026-08 |
+| `REFS` | RRFS Ensemble Forecast System | 8 products, `domain` | AWS, NOMADS | Since 2026-08 |
 | `RAP` | NOAA Rapid Refresh, CONUS | 12 products | AWS, NOMADS, Google, Azure | Since 2021-02 |
 | `RAPHistorical` | NOAA Rapid Refresh and RUC, NCEI archive | 2 products, `grid` | NCEI | Since 2002-05 |
 | `NAM` | NOAA North America Mesoscale Model | 23 products | AWS, NOMADS | 2021-09 to 2026-11 |
 | `HIRESW` | NOAA High-Resolution Window Forecast System | 4 products, `domain`, `member` | NOMADS | Last few days |
-| `HREF` | NOAA High-Resolution Ensemble Forecast | 7 products, `domain` | NOMADS | Ended, no files left |
+| `HREF` | NOAA High-Resolution Ensemble Forecast | 7 products, `domain` | NOMADS | Ended 2026-11, no files left |
 
 **Analyses, blends and guidance**
 

@@ -58,7 +58,7 @@ NO_FILES_LEFT = ("HREF",)
 def dates(model: type, sources: list[str]) -> str:
     """Say which runs can be downloaded."""
     if model.__name__ in NO_FILES_LEFT:
-        return "Ended, no files left"
+        return f"Ended {model.LAST_RUN:%Y-%m}, no files left"
     first = f"{model.FIRST_RUN:%Y-%m}" if model.FIRST_RUN else ""
     if model.LAST_RUN:
         return f"{first} to {model.LAST_RUN:%Y-%m}"

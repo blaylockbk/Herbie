@@ -2,7 +2,9 @@
 
 from datetime import datetime
 
-from herbie.v2.models.rrfs import RRFS
+import pytest
+
+from herbie.v2.models.rrfs import REFS, RRFS, RRFSFireWx
 
 
 def test_rrfs_deterministic_sources_use_operational_urls():
@@ -60,4 +62,22 @@ def test_rrfs_north_america_resolution():
 
     assert model.SOURCES["aws"].url.endswith(
         "rrfs.20260901/00/rrfs.t00z.prslev.13km.f000.na.grib2"
+    )
+
+
+@pytest.mark.parametrize("date", ["2026-08-20 12:00", "2026-12-20 12:00"])
+@pytest.mark.parametrize(
+    ("model", "path"),
+    [
+        (RRFS, "rrfs.{}/12/rrfs.t12z.prslev.3km.f006.conus.grib2"),
+        (RRFSFireWx, "firewx.{}/12/rrfs.t12z.2dfld.1p5km.f006.firewx_lcc.grib2"),
+        (REFS, "refs.{}/12/ensprod/refs.t12z.mean.f06.conus.grib2"),
+    ],
+)
+def test_all_runs_are_in_the_same_bucket(model, path, date):
+    """Also those from before the models became operational."""
+    H = model(date, step=6)
+    assert list(H.SOURCES) == ["aws", "nomads"]
+    assert H.SOURCES["aws"].url == (
+        "https://noaa-rrfs-ops-pds.s3.amazonaws.com/" + path.format(f"{H.date:%Y%m%d}")
     )

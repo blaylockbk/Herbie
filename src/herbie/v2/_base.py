@@ -342,13 +342,13 @@ class HerbieModel(ABC):
             )
         if self.FIRST_RUN and run < self.FIRST_RUN:
             reasons.append(f"The {name} archive starts on {self.FIRST_RUN:%Y-%m-%d}.")
-        if self.LAST_RUN and run > self.LAST_RUN:
+        hosts = {_http.host_of(source.url) for source in self.SOURCES.values()}
+        only_nomads = hosts == {"nomads.ncep.noaa.gov"}
+        # NOMADS has nothing left of a model that ended, not even its older runs.
+        if self.LAST_RUN and (run > self.LAST_RUN or only_nomads):
             instead = f" Use {self.REPLACED_BY} instead." if self.REPLACED_BY else ""
             reasons.append(f"{name} ended on {self.LAST_RUN:%Y-%m-%d}.{instead}")
-        elif self.REPLACED_BY and not self.LAST_RUN:
-            reasons.append(f"{name} has ended. Use {self.REPLACED_BY} instead.")
-        hosts = {_http.host_of(source.url) for source in self.SOURCES.values()}
-        if hosts == {"nomads.ncep.noaa.gov"} and now - run > timedelta(days=2):
+        if only_nomads and now - run > timedelta(days=2):
             reasons.append("NOMADS only keeps the last few days.")
         return reasons
 

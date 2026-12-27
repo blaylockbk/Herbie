@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
+from datetime import datetime
 from typing import Literal, Unpack
 
 from herbie.v2._base import HerbieModel
@@ -16,7 +17,7 @@ class HIRESW(HerbieModel):
     NOAA High-Resolution Window (HIRESW) Forecast System.
 
     ~2.5-km or 5-km domains using ARW or FV3 dynamic cores. Only Guam still
-    runs. RRFS replaced CONUS, Alaska, Hawaii and Puerto Rico on 2026-08-31.
+    runs. RRFS replaced CONUS, Alaska, Hawaii and Puerto Rico on 2026-11-03.
 
     Parameters
     ----------
@@ -73,10 +74,10 @@ class HIRESW(HerbieModel):
             },
             "descriptions": {
                 "guam": "Guam; the only one that still runs",
-                "conus": "Contiguous US; ended on 2026-08-31",
-                "ak": "Alaska; ended on 2026-08-31",
-                "hi": "Hawaii; ended on 2026-08-31",
-                "pr": "Puerto Rico; ended on 2026-08-31",
+                "conus": "Contiguous US; ended on 2026-11-03",
+                "ak": "Alaska; ended on 2026-11-03",
+                "hi": "Hawaii; ended on 2026-11-03",
+                "pr": "Puerto Rico; ended on 2026-11-03",
             },
         },
         "member": {
@@ -128,7 +129,9 @@ class HREF(HerbieModel):
     """
     NOAA High-Resolution Ensemble Forecast (HREF).
 
-    ~3-km ensemble blending HRRR, NAM, and HiResW members.
+    ~3-km ensemble blending HRRR, NAM, and HiResW members. It ended on 2026-11-03,
+    and no public archive is known, so its files cannot be downloaded any more.
+    REFS replaces it.
 
     Parameters
     ----------
@@ -158,12 +161,14 @@ class HREF(HerbieModel):
     MODEL_NAME = "HREF"
     MODEL_DESCRIPTION = "NOAA High-Resolution Ensemble Forecast"
     MODEL_WEBSITES = {
+        "End of HREF": "https://www.weather.gov/media/notification/pdf_2026/SCN26-47_Retirement_of_NAM_SREF_HREF_HiresW_NAM_MOS_aad.pdf",
         "Replaced by REFS": "https://www.weather.gov/media/notification/pdf_2026/scn26-48_RRFS_and_REFS_Implementation.pdf",
     }
 
     CYCLES = range(0, 24, 6)
     FIRST_STEP = 1
     STEPS = range(1, 49)
+    LAST_RUN = datetime(2026, 11, 3, 12)
     REPLACED_BY = "REFS"
 
     PARAMS = {
