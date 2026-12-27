@@ -12,7 +12,7 @@ import os
 import time
 import uuid
 import zlib
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
@@ -32,6 +32,7 @@ from rich.progress import (
 from herbie.v2 import _http
 from herbie.v2._console import console
 from herbie.v2._errors import DownloadError, SourceUnavailableError
+from herbie.v2._headers import message_length
 
 CHUNK = 256 * 1024
 """Bytes read at a time."""
@@ -190,7 +191,7 @@ def _stream(url: str, dest: Path, *, verbose: bool) -> Path:
     part = _part_path(dest)
     problem = ""
     try:
-        for attempt in range(_http.ATTEMPTS):
+        for _ in _http.tries():
             with (
                 _http.open_url(url) as response,
                 part.open("wb") as file,
@@ -216,7 +217,6 @@ def _stream(url: str, dest: Path, *, verbose: bool) -> Path:
                         break
                     size = "all" if expected is None else f"{expected:,}"
                     problem = f"got {received:,} of {size} bytes"
-            _http.pause(attempt)
         else:
             raise SourceUnavailableError(
                 f"Connection lost ({problem}) while reading {url}"
@@ -268,61 +268,63 @@ def _split(item: ByteRange, offset: int) -> list[tuple[ByteRange, int]]:
 def _fetch(
     item: ByteRange, part: Path, offset: int, progress: Progress, task, stop: Event
 ) -> None:
-    """Copy one range into *part* at *offset*, continuing after a lost connection."""
-    assert item.end is not None
+    """Copy one range into *part* at *offset*."""
+    if not _http.is_remote(item.source):
+        chunks = _read_local(item)
+    elif _http.is_packed(item.source):
+        # The range is that of the unpacked file, which must be read in full.
+        chunks = iter([_http.get_unpacked(item.source)[item.start :][: item.length]])
+    else:
+        chunks = _read_remote(item, stop)
+    done = 0
     with part.open("r+b") as out:
         out.seek(offset)
-
-        if not _http.is_remote(item.source):
-            with Path(item.source).open("rb") as src:
-                src.seek(item.start)
-                left = item.length
-                while left and (chunk := src.read(min(CHUNK, left))):
-                    out.write(chunk)
-                    progress.advance(task, len(chunk))
-                    left -= len(chunk)
-            if left:
-                raise DownloadError(f"{item.source} is shorter than its index says.")
-            return
-
-        if _http.is_packed(item.source):
-            # The range is that of the unpacked file, which must be read in full.
-            data = _http.get_unpacked(item.source)[item.start : item.end + 1]
-            if len(data) != item.length:
-                raise DownloadError(f"{item.source} is shorter than its index says.")
-            out.write(data)
-            progress.advance(task, len(data))
-            return
-
-        done, problem = 0, ""
-        for attempt in range(_http.ATTEMPTS):
+        for chunk in chunks:
             if stop.is_set():
                 return
-            wanted = (item.start + done, item.end)
-            with _http.open_url(item.source, byte_range=wanted) as response:
-                _http.raise_for_status(response, item.source)
-                if response.status_code != 206:
-                    raise DownloadError(
-                        f"Range request ignored: {_http.host_of(item.source)}, or a "
-                        "proxy in between, sent the whole file instead of the part "
-                        "that was asked for. Download the full file with "
-                        "H.download() and subset it locally."
-                    )
-                try:
-                    for chunk in response.iter_content(CHUNK):
-                        if stop.is_set():
-                            return
-                        chunk = chunk[: item.length - done]
-                        out.write(chunk)
-                        done += len(chunk)
-                        progress.advance(task, len(chunk))
-                except _http.RETRY_ERRORS as error:
-                    problem = type(error).__name__
-                else:
-                    problem = f"got {done:,} of {item.length:,} bytes"
-            if done == item.length:
-                return
-            _http.pause(attempt)
+            out.write(chunk)
+            done += len(chunk)
+            progress.advance(task, len(chunk))
+    if done != item.length and not stop.is_set():
+        raise DownloadError(f"{item.source} is shorter than its index says.")
+
+
+def _read_local(item: ByteRange) -> Iterator[bytes]:
+    with Path(item.source).open("rb") as file:
+        file.seek(item.start)
+        left = item.length
+        while left and (chunk := file.read(min(CHUNK, left))):
+            left -= len(chunk)
+            yield chunk
+
+
+def _read_remote(item: ByteRange, stop: Event) -> Iterator[bytes]:
+    """Read a range from a server, going on where a lost connection stopped."""
+    done, problem = 0, ""
+    for _ in _http.tries():
+        if stop.is_set():
+            return
+        wanted = (item.start + done, item.end)
+        with _http.open_url(item.source, byte_range=wanted) as response:
+            _http.raise_for_status(response, item.source)
+            if response.status_code != 206:
+                raise DownloadError(
+                    f"Range request ignored: {_http.host_of(item.source)}, or a "
+                    "proxy in between, sent the whole file instead of the part "
+                    "that was asked for. Download the full file with "
+                    "H.download() and subset it locally."
+                )
+            try:
+                for data in response.iter_content(CHUNK):
+                    chunk = data[: item.length - done]
+                    done += len(chunk)
+                    yield chunk
+            except _http.RETRY_ERRORS as error:
+                problem = type(error).__name__
+            else:
+                problem = f"got {done:,} of {item.length:,} bytes"
+        if done == item.length:
+            return
     raise SourceUnavailableError(
         f"Connection lost ({problem}) while reading {item.source}"
     )
@@ -348,12 +350,11 @@ def _check_messages(part: Path, offset: int, item: ByteRange) -> None:
                 if position == offset:
                     raise problem("no GRIB marker at the start")
                 return  # padding or a bulletin header between messages
-            if header[7] == 2:
-                length = int.from_bytes(header[8:16], "big")
-            else:
-                length = int.from_bytes(header[4:7], "big")
-                if length & 0x800000:
-                    return  # a very large GRIB1 message; its length is encoded
+            if len(header) < 16:
+                raise problem("cut off")
+            length = message_length(header)
+            if length is None:
+                return  # a very large GRIB1 message
             if length < 16 or position + length > end:
                 raise problem("cut off")
             file.seek(position + length - 4)

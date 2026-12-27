@@ -8,7 +8,8 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from herbie.v2._inventory import abbreviation, generate_local_index, read_index
+from herbie.v2._inventory import generate_local_index, read_index
+from herbie.v2._variables import abbreviation
 from herbie.v2._xarray import load_xarray
 
 eccodes = pytest.importorskip("eccodes")
@@ -136,7 +137,7 @@ def test_seconds_are_kept(tmp_path, capfd):
     )
     ds = load_xarray(path)
     assert str(ds["time"].values)[:19] == "2026-12-20T01:02:40"
-    index = read_index(generate_local_index(path, "eccodes"), source_url=str(path))
+    index = read_index(generate_local_index(path, "eccodes"), str(path))
     assert index["variable"].to_list() == ["MESH"]
     assert "ERROR" not in capfd.readouterr().err
 
@@ -216,3 +217,18 @@ def test_cfgrib_is_left_as_it_was(tmp_path):
 def test_numbers_mean_different_things(numbers, centre, name):
     """From 192 on each office has its own list."""
     assert abbreviation(numbers, centre) == name
+
+
+def test_fields_on_other_levels_become_branches(tmp_path):
+    """The names of the branches say which level they are for."""
+    path = write(
+        tmp_path / "x.grib2",
+        number(0, 0, 0) | AIR_2M,
+        number(0, 0, 0) | SURFACE,
+        number(0, 0, 0) | {"typeOfLevel": "isobaricInhPa", "level": 500},
+        number(0, 0, 0) | {"typeOfLevel": "isobaricInhPa", "level": 850},
+    )
+    tree = load_xarray(path)
+    assert set(tree.children) == {"heightAboveGround_2", "surface_0", "isobaricInhPa"}
+    assert tree["isobaricInhPa"].to_dataset().sizes["isobaricInhPa"] == 2
+    assert float(tree["surface_0/t"].mean()) == 1

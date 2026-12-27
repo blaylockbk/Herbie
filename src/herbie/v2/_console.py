@@ -1,40 +1,42 @@
 """The console that all of Herbie v2 prints to."""
 
-from typing import IO, Any
+from __future__ import annotations
+
+from typing import IO, Any, TextIO, cast
 
 from rich.console import Console
 
 
-class _Forgiving:
-    """
-    A stream that writes ``?`` for what its encoding does not have.
+class _AnyText:
+    """A file that writes ``?`` for characters it does not have, and never fails."""
 
-    On Windows, output that goes to a file or another program often cannot hold
-    a ``✓``. That must not stop a script whose files are already downloaded.
-    """
-
-    def __init__(self, stream: IO[str]) -> None:
-        self._stream = stream
-
-    def __getattr__(self, name: str) -> Any:
-        return getattr(self._stream, name)
+    def __init__(self, file: TextIO) -> None:
+        self._file = file
 
     def write(self, text: str) -> int:
-        try:
-            return self._stream.write(text)
-        except UnicodeEncodeError:
-            encoding = getattr(self._stream, "encoding", None) or "ascii"
-            known = text.encode(encoding, errors="replace").decode(encoding)
-            return self._stream.write(known)
+        encoding = self._file.encoding
+        return self._file.write(text.encode(encoding, "replace").decode(encoding))
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self._file, name)
 
 
 class _Console(Console):
-    """A console that can print to any stream."""
+    """
+    A console whose messages cannot stop a program.
+
+    On Windows, ``python script.py > log.txt`` writes with an old encoding that
+    has no ``→`` or ``✓``. Python then raises an error, in the middle of a download.
+    """
 
     @property
     def file(self) -> IO[str]:
-        """The stream; looked up each time, because it can be redirected."""
-        return _Forgiving(super().file)  # type: ignore[return-value]
+        """Where the text goes now, which is not always what it was at the start."""
+        file = super().file
+        encoding = getattr(file, "encoding", None) or "utf-8"
+        if encoding.lower().startswith("utf"):
+            return file
+        return cast("IO[str]", _AnyText(cast("TextIO", file)))
 
     @file.setter
     def file(self, new_file: IO[str]) -> None:

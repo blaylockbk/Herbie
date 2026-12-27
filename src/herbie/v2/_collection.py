@@ -30,12 +30,12 @@ import hashlib
 import itertools
 import re
 import warnings
-from collections.abc import Iterator, Mapping, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, BinaryIO, Literal
+from typing import TYPE_CHECKING, Any, Literal, TypeVar
 
 import polars as pl
 from rich.progress import track
@@ -45,6 +45,7 @@ from herbie.v2._base import HerbieModel
 from herbie.v2._console import console
 from herbie.v2._contents import Contents, example_search, format_size, plural
 from herbie.v2._errors import DataNotFoundError, HerbieError
+from herbie.v2._headers import message_length
 from herbie.v2._inventory import (
     Search,
     create_download_groups,
@@ -56,12 +57,15 @@ from herbie.v2._inventory import (
 from herbie.v2._times import is_several
 
 if TYPE_CHECKING:
+    from typing import Self
+
     import xarray as xr
     from rich.panel import Panel
 
 
 OnError = Literal["warn", "raise"]
 Engine = Literal["cfgrib", "gribberish"]
+T = TypeVar("T")
 
 
 @dataclass(frozen=True)
@@ -89,6 +93,8 @@ class HerbieCollection:
 
     def __init__(self, objects: Sequence[HerbieModel]) -> None:
         self.objects = list(objects)
+        if not self.objects:
+            raise ValueError("A HerbieCollection needs at least one file.")
         self.model_cls = type(self.objects[0])
         self.index_fallback_method = self.objects[0].index_fallback_method
         self._selection: _Selection | None = None
@@ -150,6 +156,68 @@ class HerbieCollection:
 
         return collection_html(self)
 
+    # ── Working on every file ──────────────────────────────────────────────
+
+    def _for_each(
+        self,
+        work: Callable[[HerbieModel], T],
+        what: str,
+        *,
+        max_workers: int,
+        verbose: bool,
+    ) -> list[T]:
+        """Do *work* for several files at a time; the results are in their order."""
+        with ThreadPoolExecutor(max_workers=max_workers) as pool:
+            return list(
+                track(
+                    pool.map(work, self.objects),
+                    description=f"[cyan]{self.model_cls.MODEL_NAME}: {what}",
+                    total=len(self),
+                    console=console,
+                    transient=True,
+                    disable=not verbose,
+                )
+            )
+
+    def _report(
+        self, failed: list[tuple[HerbieModel, HerbieError]], what: str, *, stop: bool
+    ) -> None:
+        """Warn about files that could not be had, or raise the first error."""
+        text = _summary(
+            f"{len(failed)} of {len(self)} files could not be {what}",
+            [f"{model!r}: {str(error).splitlines()[0]}" for model, error in failed],
+        )
+        if stop:
+            raise type(failed[0][1])(text) from failed[0][1]
+        warnings.warn(text, UserWarning, stacklevel=3)
+
+    def resolve(self, *sources: str, max_workers: int = 20) -> Self:
+        """
+        Check which files exist, many at the same time, and return this object.
+
+        Afterwards :meth:`status` and the notebook view show what was found.
+
+        Parameters
+        ----------
+        *sources
+            Same as for :meth:`HerbieModel.resolve`.
+        max_workers
+            Maximum files to check at the same time.
+
+        Examples
+        --------
+        >>> H = HRRR("2024-06-15", step=range(19)).resolve()
+        >>> H.status()
+        >>> missing = [one for one in H if not one]
+        """
+        self._for_each(
+            lambda model: model.resolve(*sources),
+            "Looking for files",
+            max_workers=max_workers,
+            verbose=self.objects[0].verbose,
+        )
+        return self
+
     # ── Inventory ──────────────────────────────────────────────────────────
 
     def inventory(
@@ -159,7 +227,7 @@ class HerbieCollection:
         errors: OnError = "warn",
         translate: bool = True,
         max_workers: int = 20,
-        verbose: bool = True,
+        verbose: bool | None = None,
     ) -> pl.DataFrame:
         """
         Read all index files in parallel and return them as one DataFrame.
@@ -182,8 +250,10 @@ class HerbieCollection:
         max_workers
             Maximum simultaneous requests.
         verbose
-            Show a progress bar.
+            Show a progress bar. Default: as for the model objects.
         """
+        if verbose is None:
+            verbose = self.objects[0].verbose
         notices: dict[str, None] = {}
         varying = self._varying()
         # A member can be a number in one file and "avg" in the next.
@@ -214,17 +284,9 @@ class HerbieCollection:
                 notices.update(dict.fromkeys(item.notes))
             return found
 
-        with ThreadPoolExecutor(max_workers=max_workers) as pool:
-            results = list(
-                track(
-                    pool.map(read, self.objects),
-                    description=f"[cyan]Reading {self.model_cls.MODEL_NAME} indexes",
-                    total=len(self),
-                    console=console,
-                    transient=True,
-                    disable=not verbose,
-                )
-            )
+        results = self._for_each(
+            read, "Reading indexes", max_workers=max_workers, verbose=verbose
+        )
 
         for note in notices:
             warnings.warn(
@@ -243,13 +305,7 @@ class HerbieCollection:
                 frames.append(result)
 
         if failed:
-            text = _summary(
-                f"{len(failed)} of {len(self)} files could not be read",
-                [f"{model!r}: {str(e).splitlines()[0]}" for model, e in failed],
-            )
-            if errors == "raise":
-                raise type(failed[0][1])(text) from failed[0][1]
-            warnings.warn(text, UserWarning, stacklevel=2)
+            self._report(failed, "read", stop=errors == "raise")
         # A search for some runs or steps leaves files out on purpose.
         if empty and frames and not _chooses_files(search, varying):
             warnings.warn(
@@ -289,7 +345,7 @@ class HerbieCollection:
         errors: OnError = "warn",
         translate: bool = True,
         max_workers: int = 20,
-        verbose: bool = True,
+        verbose: bool | None = None,
     ) -> Contents:
         """
         List the variables in all files together, with levels and sizes.
@@ -318,7 +374,7 @@ class HerbieCollection:
         translate: bool = True,
         max_workers: int = 10,
         overwrite: bool | None = None,
-        verbose: bool = True,
+        verbose: bool | None = None,
     ) -> Path | list[Path]:
         """
         Download every file, or the fields in them that match *search*.
@@ -347,13 +403,15 @@ class HerbieCollection:
         overwrite
             Download again what is already here.
         verbose
-            Show progress.
+            Show progress. Default: as for the model objects.
 
         Returns
         -------
         list[Path] or Path
             One path with only ``write_to``, otherwise a list.
         """
+        if verbose is None:
+            verbose = self.objects[0].verbose
         if write_to or partition_by is not None:
             if overwrite is None:
                 overwrite = self.objects[0].overwrite
@@ -383,17 +441,9 @@ class HerbieCollection:
             except HerbieError as error:
                 return error
 
-        with ThreadPoolExecutor(max_workers=max_workers) as pool:
-            results = list(
-                track(
-                    pool.map(get, self.objects),
-                    description=f"[cyan]Downloading {self.model_cls.MODEL_NAME} files",
-                    total=len(self),
-                    console=console,
-                    transient=True,
-                    disable=not verbose,
-                )
-            )
+        results = self._for_each(
+            get, "Downloading files", max_workers=max_workers, verbose=verbose
+        )
         paths = [r for r in results if isinstance(r, Path)]
         failed = [
             (m, r)
@@ -401,13 +451,7 @@ class HerbieCollection:
             if isinstance(r, HerbieError)
         ]
         if failed:
-            text = _summary(
-                f"{len(failed)} of {len(self)} files could not be downloaded",
-                [f"{m!r}: {str(e).splitlines()[0]}" for m, e in failed],
-            )
-            if errors == "raise" or not paths:
-                raise type(failed[0][1])(text) from failed[0][1]
-            warnings.warn(text, UserWarning, stacklevel=2)
+            self._report(failed, "downloaded", stop=errors == "raise" or not paths)
         if verbose:
             console.print(
                 f"[bold green]✓ Done[/bold green] {plural(len(paths), 'file')} "
@@ -568,8 +612,8 @@ class HerbieCollection:
         errors: OnError = "warn",
         translate: bool = True,
         max_workers: int = 10,
-        overwrite: bool = False,
-        verbose: bool = True,
+        overwrite: bool | None = None,
+        verbose: bool | None = None,
     ) -> xr.Dataset | xr.DataTree | list[xr.Dataset | xr.DataTree]:
         """
         Download matching fields from every file and open them as one.
@@ -595,6 +639,13 @@ class HerbieCollection:
             with that name, or branches of a DataTree if the grids or fields
             are not the same.
         """
+        from herbie.v2 import _xarray
+
+        _xarray.check_engine(engine)
+        if verbose is None:
+            verbose = self.objects[0].verbose
+        if overwrite is None:
+            overwrite = self.objects[0].overwrite
         target = self._target(write_to, partition_by, overwrite=overwrite)
         columns = [partition_by] if isinstance(partition_by, str) else partition_by
         if mixed := [n for n in self._colliding() if n not in (columns or [])]:
@@ -748,7 +799,8 @@ def _places_in_subset(
                 True if last is None else pl.col("start_byte") <= last,
             ).sort("start_byte")
             for _, start, end in inside.iter_rows():
-                length = _message_length(file, position)
+                file.seek(position)
+                length = message_length(file.read(16))
                 # An index does not tell where the last message of a file ends.
                 if length is None or (end is not None and length != end - start + 1):
                     return []
@@ -757,15 +809,6 @@ def _places_in_subset(
                 )
                 position += length
     return places if path.stat().st_size == position else []
-
-
-def _message_length(file: BinaryIO, position: int) -> int | None:
-    """Return the length that a GRIB message gives itself, or None if it is none."""
-    file.seek(position)
-    head = file.read(16)
-    if len(head) < 16 or head[:4] != b"GRIB":
-        return None
-    return int.from_bytes(head[8:16] if head[7] == 2 else head[4:7], "big")
 
 
 def _refuse_existing(paths: Sequence[Path]) -> None:

@@ -156,7 +156,7 @@ product = "pgrb2.0p50"
 step = 12
 ```
 
-Arguments given in code always win. See [Configuration](configuration.md).
+Arguments given in code always win. Herbie warns about settings that it does not know, and suggests the right name. See [Configuration](configuration.md) for all settings, and examples for each kind of model.
 
 ## Forecast Lead Time (`step`)
 
@@ -314,6 +314,8 @@ H.resolve('google')
 H.resolve('all')
 ```
 
+With several dates or lead times, `H.resolve()` checks all files at the same time. `H.status()` then shows which of them exist.
+
 ## Many Files at Once (Major New Feature)
 
 `FastHerbie` is gone. Give the model class several dates, lead times, members or other options instead, and use the result like any other Herbie object.
@@ -356,7 +358,7 @@ See [Zarr stores](example_zarr.ipynb).
 
 ## Command Line
 
-The `herbie` command uses v2 when the `[v2]` extra is installed. All v1 options still work. New are `herbie status`, `herbie list` and `herbie show-versions`, filters on columns, and joining many files into one. See [the page about the command](../user_guide/cli.md).
+The `herbie` command now uses v2 and needs the `[v2]` extra: `pip install 'herbie-data[v2]'`. It replaces the earlier command, which was a preview. The options have the same names, but files are saved in `~/herbie-data`, dates start with the year, the columns of the inventory are those of v2, and the exit code is 1 if a file is missing. GEPS and REPS are only in the v1 Python API. New are `herbie status`, `herbie list` and `herbie show-versions`, filters on columns, and joining many files into one. See [the page about the command](../user_guide/cli.md).
 
 ## Behavior That Changed
 

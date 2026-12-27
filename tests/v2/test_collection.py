@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import copy
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import ClassVar
 from unittest.mock import patch
@@ -12,7 +12,14 @@ import polars as pl
 import pytest
 import xarray as xr
 
-from herbie.v2 import GEFS, GFS, HRRR, HerbieCollection, HerbieModel
+from herbie.v2 import (
+    GEFS,
+    GFS,
+    HRRR,
+    DataNotFoundError,
+    HerbieCollection,
+    HerbieModel,
+)
 from herbie.v2._collection import _with_values
 from herbie.v2._display import plain_text
 from herbie.v2._sources import GribSource
@@ -394,8 +401,9 @@ def test_only_what_is_missing_is_downloaded(runs, server, tmp_path):
     assert one.read_bytes() == two.read_bytes() == expected
 
 
-def test_xarray_passes_the_engine_on(runs):
+def test_xarray_passes_the_engine_on(runs, monkeypatch):
     """``engine`` works for several files just as it does for one."""
+    monkeypatch.setattr("herbie.v2._xarray.find_spec", lambda _: object())
     with patch("herbie.v2._xarray.load_xarray") as load:
         runs.xarray("TMP", engine="gribberish", verbose=False)
     assert load.call_args.kwargs["engine"] == "gribberish"
@@ -470,3 +478,80 @@ def test_a_member_that_lacks_a_step_gets_nan():
     ds = join_options(["member"], {(0,): field(1), (1,): field(2, steps=(0,))})
     assert dict(ds.sizes) == {"member": 2, "step": 2, "x": 2}
     assert int(ds["t2m"].isnull().sum()) == 2
+
+
+def test_resolve_checks_every_file(runs, fake, server):
+    """Afterwards the view shows which files there are, without more requests."""
+    del server.files["/main/fake.2026122212.f06.grib2"]
+    runs = HerbieCollection(list(runs))
+    assert runs.resolve() is runs
+    found = [one.grib is not None for one in runs]
+    assert True in found
+    assert found.count(False) == 1
+    server.requests.clear()
+    assert "1 found, 1 not found" in plain_text(runs)
+    assert not server.requests
+
+
+def test_resolve_can_switch_to_another_source(runs):
+    """The names of sources are passed on, and mistakes in them explained."""
+    with pytest.raises(ValueError, match="Unknown source"):
+        runs.resolve("aws")
+    assert {one.grib_source for one in runs.resolve("main")} == {"main"}
+
+
+def test_a_collection_is_never_empty():
+    """It would not know which model it is for."""
+    with pytest.raises(ValueError, match="at least one file"):
+        HerbieCollection([])
+
+
+def test_xarray_follows_the_overwrite_setting(fake, ncep_file, server):
+    """As ``download()`` does; an old file must not be opened instead."""
+    H = HerbieCollection([fake.ncep(overwrite=True)])
+    with patch("herbie.v2._xarray.load_xarray"):
+        H.xarray("TMP", remove_grib=False)
+        server.requests.clear()
+        H.xarray("TMP", remove_grib=False)
+    assert server.count("GET")["/main/fake.2026122212.f06.grib2"]
+
+
+@pytest.mark.parametrize("engine", ["cfgrb", "gribberish"])
+def test_the_engine_is_checked_before_downloading(runs, server, engine, monkeypatch):
+    """A mistake must not cost a long download."""
+    monkeypatch.setattr("herbie.v2._xarray.find_spec", lambda _: None)
+    server.requests.clear()
+    with pytest.raises((ValueError, ImportError), match="engine"):
+        runs.xarray("TMP", engine=engine)
+    with pytest.raises((ValueError, ImportError), match="engine"):
+        runs[0].xarray("TMP", engine=engine)
+    assert not server.requests
+
+
+def test_partitions_need_a_column_and_a_plain_file_name(runs, tmp_path):
+    """Both mistakes are found before anything is downloaded."""
+    with pytest.raises(ValueError, match="Available"):
+        runs.download("TMP", partition_by="levle")
+    with pytest.raises(IsADirectoryError, match="is a folder"):
+        runs.download("TMP", write_to=tmp_path)
+
+
+def test_long_lists_of_problems_are_cut(fake):
+    """Fifty missing files give a short message, not fifty lines."""
+    H = fake.ncep_class()(
+        "2026-12-22", step=range(8), save_dir=fake.save_dir, verbose=False
+    )
+    with pytest.raises(DataNotFoundError) as caught:
+        H.download("TMP")
+    lines = str(caught.value).splitlines()
+    assert lines[0].startswith("8 of 8 files could not be downloaded")
+    assert lines[-1].strip() == "… and 3 more"
+    assert len(lines) == 7
+
+
+def test_values_in_file_names():
+    """Every column of an inventory can be used, also where it has no value."""
+    names = ["a", "b", "c"]
+    values = [None, timedelta(hours=6), "> 0.254 mm/h"]
+    path = _with_values(Path("x.grib2"), names, values)
+    assert path.name == "x__a-none__b-6h__c-gt_0.254_mm_h.grib2"

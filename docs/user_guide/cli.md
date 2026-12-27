@@ -15,7 +15,7 @@ uv tool install 'herbie-data[v2]'
 uvx --from 'herbie-data[v2]' herbie --help
 ```
 
-The command uses the Herbie v2 API. Without the `[v2]` extra, the older command line tool starts instead and prints a one-line hint.
+The command uses the Herbie v2 API. Without the `[v2]` extra, it only tells you what to install.
 
 ## Commands
 
@@ -73,7 +73,7 @@ herbie download -m gefs -d 2023-03-15 -f 12 --member 5 --subset ":TMP:2 m"
 herbie inventory -m rrfs --latest --product 2dfld --domain ak
 ```
 
-A few models are not in Herbie v2 yet. The command passes those on to the older tool and says so.
+GEPS and REPS of Canada are not in Herbie v2 yet, so the command does not have them. Use the v1 Python API for these.
 
 ### Ranges of lead times and dates
 
@@ -135,7 +135,7 @@ herbie inventory -m hrrr -d 2023-03-15 --where variable=TMP,RH level="2 m above 
 Files are saved in `~/herbie-data`, in the same folders that the Herbie v2 Python API uses. Choose another folder with `-o FOLDER` (or `--save_dir FOLDER`), or for good in `herbie.toml`. `--overwrite` downloads again what is already there.
 
 ```{note}
-The older command line tool saved files in `~/data`. Files that are already there stay there, but are not found by the new command.
+The command of Herbie 2026.11.0 and earlier was a preview, and this one replaces it. Files that it downloaded stay where they are, but are not found by the new command.
 ```
 
 Join several files into one GRIB file, or make one file for each value of a column:

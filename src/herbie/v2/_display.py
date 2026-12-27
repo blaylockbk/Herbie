@@ -305,7 +305,7 @@ def _known_inventory(model: HerbieModel) -> pl.DataFrame | None:
     if index is None:
         return None
     try:
-        return read_index(index, source_url=str(model.local_path))
+        return read_index(index, str(model.local_path))
     except (OSError, ValueError, pl.exceptions.PolarsError):
         return None
 

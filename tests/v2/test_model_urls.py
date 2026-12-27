@@ -51,6 +51,7 @@ from herbie.v2 import (
     URMA,
     UVI,
     CORe,
+    DataNotFoundError,
     Dust,
     FENSWave,
     FourCastNetGFS,
@@ -62,9 +63,12 @@ from herbie.v2 import (
     RAPHistorical,
     SeaIce,
     Smoke,
+    SourceUnavailableError,
     SPCPost,
     StageIV,
 )
+from herbie.v2._hosts import NOMADS
+from herbie.v2.models import hurricane
 
 RUN = "2026-12-22 12:00"
 
@@ -627,3 +631,46 @@ def test_offered_storms_are_those_with_files(monkeypatch):
         assert "/zita08p." in HWRF(RUN, storm=storm).SOURCES["nomads"].url
     with pytest.raises(ValueError, match="Available: zita08p"):
         _ = HWRF(RUN, storm="09p").SOURCES
+
+
+def test_names_of_active_hurricanes(monkeypatch):
+    """HAFS has files for each storm by number; NOMADS tells their names."""
+    pages = {
+        "/hafs/prod/inphfsa/": '<a href="message1">message1</a> message2',
+        "/hafs/prod/inphfsa/message1": "NHC 14E KENNETH 20261222 1200 170N 1180W",
+        "/hafs/prod/inphfsa/message2": "NHC",
+    }
+    monkeypatch.setattr(
+        hurricane._http, "get_text", lambda url: pages[url.removeprefix(NOMADS)]
+    )
+    monkeypatch.setattr(hurricane, "_STORMS", hurricane._StormLookup())
+    assert "/14e." in HAFSA(RUN, storm="Kenneth").SOURCES["aws"].url
+    with pytest.raises(ValueError, match="kenneth"):
+        HAFSA(RUN, storm="Zita")
+
+
+def test_storms_are_listed_from_the_first_server_that_has_the_run(monkeypatch):
+    """A server that is down is only a problem if no other one knows."""
+    asked = []
+
+    def answer(url):
+        asked.append(url)
+        if "amazonaws" in url:
+            raise SourceUnavailableError("down")
+        if "2026122212" in url.replace("/", ""):
+            return '<a href="14e.2026122212.hfsa.x">14e.2026122212.hfsa.x</a>'
+        raise DataNotFoundError("missing")
+
+    monkeypatch.setattr(hurricane._http, "get_text", answer)
+    assert HAFSA.storms(RUN) == ["14e"]
+    assert len(asked) == 2
+    with pytest.raises(SourceUnavailableError):
+        HAFSA.storms("2026-12-21")
+    assert HWRF.storms("2026-12-21") == []
+
+
+def test_storms_of_the_old_hurricane_model(monkeypatch):
+    """HWRF has the name in its files as well."""
+    page = '"zita08p.2026122212.hwrfprs.core.0p015.f000.grb2" "x.txt"'
+    monkeypatch.setattr(hurricane._http, "get_text", lambda url: page)
+    assert HWRF.storms(RUN) == ["zita08p"]

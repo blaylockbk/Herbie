@@ -223,7 +223,7 @@ The Python API provides full programmatic access to all features:
 Herbie Command Line Interface
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-Use Herbie directly from your terminal:
+Use Herbie directly from your terminal, after ``pip install 'herbie-data[v2]'``:
 
 
 .. code-block:: bash

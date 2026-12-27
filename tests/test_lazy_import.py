@@ -55,6 +55,34 @@ def test_the_accessor_is_there_in_any_order(code):
     )
 
 
+@pytest.mark.parametrize(
+    "again",
+    [
+        "importlib.reload(herbie)",
+        "importlib.reload(herbie._accessor_hook).install()",
+        "[sys.modules.pop(n) for n in [*sys.modules] if n.startswith('herbie')]\n"
+        "import herbie",
+    ],
+)
+def test_herbie_can_be_loaded_again(again):
+    """Autoreload and some test tools do so before xarray is imported."""
+    python(
+        f"import herbie, importlib, sys\n{again}\n"
+        "assert sum(hasattr(f, 'notices_xarray') for f in sys.meta_path) == 1\n"
+        "import xarray; assert xarray.Dataset().herbie\n"
+        "assert not any(hasattr(f, 'notices_xarray') for f in sys.meta_path)"
+    )
+
+
+def test_two_hooks_do_not_ask_each_other():
+    """An older hook that is still there must not make the import fail."""
+    python(
+        "import herbie, sys; from herbie._accessor_hook import _WhenXarrayIsImported\n"
+        "sys.meta_path.insert(0, _WhenXarrayIsImported())\n"
+        "import xarray; assert xarray.Dataset().herbie"
+    )
+
+
 def test_the_accessor_is_there_with_v2():
     """Datasets of v2 have it as well."""
     pytest.importorskip("polars", reason="herbie.v2 needs the [v2] extra")

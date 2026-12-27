@@ -28,7 +28,7 @@ class Common(TypedDict, total=False):
     """Where files are saved."""
     overwrite: bool | None
     """Download again even if the file is already here."""
-    verbose: bool
+    verbose: bool | None
     """Print progress and notices."""
 
 

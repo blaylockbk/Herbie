@@ -86,7 +86,7 @@ export function serverArguments(source: Source, server: string): string[] {
 
 /** Arguments of the same program that run the `herbie` command. */
 export function commandArguments(source: Source): string[] {
-  return "python" in source ? ["-m", "_herbie_cli"] : ["--from", source.spec, "herbie"];
+  return "python" in source ? ["-m", "herbie.cli"] : ["--from", source.spec, "herbie"];
 }
 
 /** Variables for the program. Conda on Windows needs the folders that activating would add. */

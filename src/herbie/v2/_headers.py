@@ -129,6 +129,21 @@ def _number(data: bytes) -> int:
     return int.from_bytes(data, "big")
 
 
+def message_length(head: bytes) -> int | None:
+    """
+    Return the length of a GRIB message from its first 16 bytes.
+
+    None means that it is not a GRIB message, or a GRIB1 message of more than
+    8 MB, which does not simply give its length.
+    """
+    if len(head) < 16 or head[:4] != b"GRIB":
+        return None
+    if head[7] == 2:
+        return _number(head[8:16])
+    length = _number(head[4:7])
+    return None if length & 0x800000 else length
+
+
 def _fields(
     file: _RemoteFile | _PackedFile, start: int, length: int
 ) -> Iterator[bytes]:

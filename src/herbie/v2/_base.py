@@ -23,7 +23,6 @@ anyone from trying, so an outdated value does no harm.
 
 from __future__ import annotations
 
-import difflib
 import functools
 import time
 import warnings
@@ -40,8 +39,7 @@ from rich import box
 from rich.markup import escape
 from rich.table import Table
 
-from herbie.v2 import _http
-from herbie.v2._config import settings_for
+from herbie.v2 import _config, _http
 from herbie.v2._console import console
 from herbie.v2._errors import DataNotFoundError, SourceUnavailableError
 from herbie.v2._inventory import (
@@ -51,6 +49,7 @@ from herbie.v2._inventory import (
     filter_inventory,
     generate_local_index,
     has_wrong_ranges,
+    read_directory,
     read_index,
     read_remote_headers,
     search_key,
@@ -63,7 +62,6 @@ from herbie.v2._sources import (
     GribSource,
     Source,
     ZarrCatalogEntry,
-    ZarrSource,
 )
 from herbie.v2._times import is_several, parse_date, parse_duration, parse_step
 from herbie.v2._typing import DateLike, Option, StepLike
@@ -140,7 +138,8 @@ class HerbieModel(ABC):
     overwrite
         Download again even if the file is already here.
     verbose
-        Print progress and notices.
+        Print progress and notices. Default: the setting in ``herbie.toml``,
+        otherwise True.
     **kwargs
         The model's own options, listed in ``PARAMS``.
     """
@@ -199,15 +198,18 @@ class HerbieModel(ABC):
         priority: str | Sequence[str] | None = None,
         save_dir: Path | str | None = None,
         overwrite: bool | None = None,
-        verbose: bool = True,
+        verbose: bool | None = None,
         **kwargs: Any,
     ) -> None:
         kwargs["product"] = product
         kwargs = {name: value for name, value in kwargs.items() if value is not None}
         self._reject_unknown(kwargs)
-        settings = self._settings(kwargs)
+        given = set(kwargs)
+        general, own = self._settings(kwargs)
+        settings = general | own
 
         self.date = parse_date(date)
+        general_step = step is None and "step" in general and "step" not in own
         if step is None:
             step = settings.get("step")
         self.step = self.FIRST_STEP if step is None else parse_step(step)
@@ -221,25 +223,34 @@ class HerbieModel(ABC):
             self.step = self.FIRST_STEP
         self.save_dir = Path(save_dir or settings["save_dir"]).expanduser()
         self.overwrite = bool(settings["overwrite"] if overwrite is None else overwrite)
-        self.verbose = verbose
+        self.verbose = bool(settings["verbose"] if verbose is None else verbose)
         self.index_fallback_method = settings["index_fallback_method"]
 
         self.params = self._resolve_params(kwargs)
         # Options that _build_sources() decides on, such as the resolution of IFS.
         self._automatic = self.PARAMS.keys() - self.params.keys()
-        self._validate_params()
+        try:
+            self._validate_params()
+        except ValueError as error:
+            for name in sorted(kwargs.keys() - given):
+                place = _config.place_of(name, type(self).__name__, self.MODEL_NAME)
+                error.add_note(f"{name}={kwargs[name]!r} is a setting: {place}.")
+            raise
         if step is None and self.steps:
             self.step = self.steps[0]
+        if general_step and self.steps == [0]:
+            self.step = 0  # The setting is meant for forecasts.
         if self.step and self.steps == [0]:
             raise ValueError(
                 f"{self.MODEL_NAME} is an analysis without lead times, so "
                 f"step={self.step} is not possible."
             )
 
-        self.priority: list[str] = []
-        self._set_sources()
-        self.priority = self._check_priority(priority, settings["priority"])
-        self._set_sources()
+        sources = self._build_sources()
+        self.priority = self._check_priority(
+            list(sources), priority, settings["priority"]
+        )
+        self._use_sources(sources)
 
         # What has been learned so far. Only files that were found are kept, so
         # asking again later can discover data that was published meanwhile.
@@ -250,8 +261,8 @@ class HerbieModel(ABC):
     file_time: datetime | None = None
     """The time in the file name, if it differs from ``date`` and is known."""
 
-    def _set_sources(self) -> None:
-        self._all_sources: dict[str, Source] = dict(self._build_sources())
+    def _use_sources(self, sources: Mapping[str, Source]) -> None:
+        self._all_sources: dict[str, Source] = dict(sources)
         self.SOURCES: dict[str, Source] = {
             name: self._all_sources[name] for name in self.priority
         }
@@ -457,32 +468,45 @@ class HerbieModel(ABC):
             return
         common = ["step", "priority", "save_dir", "overwrite", "verbose"]
         known = [*self.PARAMS, *common]
-        name = unknown[0]
-        close = {"fxx": ["step"]}.get(name) or difflib.get_close_matches(name, known, 1)
-        hint = f" Did you mean {close[0]!r}?" if close else ""
         raise TypeError(
-            f"{type(self).__name__} has no option {name!r}.{hint} "
+            f"{type(self).__name__} has no option {unknown[0]!r}."
+            f"{_config.did_you_mean(unknown[0], known)} "
             f"Options: {', '.join(known)}."
         )
 
-    def _settings(self, kwargs: dict[str, Any]) -> dict[str, Any]:
-        """Return the settings, and add those for the model's options to *kwargs*."""
-        general, own = settings_for(type(self).__name__, self.MODEL_NAME)
+    def _settings(self, kwargs: dict[str, Any]) -> tuple[dict, dict]:
+        """
+        Return the settings for all models and those for this one.
+
+        Settings for the model's options are added to *kwargs*.
+        """
+        _config.report_problems()
+        names = type(self).__name__, self.MODEL_NAME
+        general, own = _config.settings_for(*names)
         for name, value in (general | own).items():
-            cfg = self.PARAMS.get(name)
-            if cfg is None or name in kwargs:
+            if name in kwargs or name in _config.SETTINGS:
                 continue
-            valid = cfg.get("valid")
-            if valid is None or cfg.get("aliases", {}).get(value, value) in valid:
-                kwargs[name] = value
-            elif name in own:
+            option = self.PARAMS.get(name)
+            if option is None:
+                known = [*self.PARAMS, *_config.SETTINGS]
+                hint = _config.did_you_mean(name, known)
+                problem = f"{self.MODEL_NAME} has no such option.{hint}"
+            else:
+                valid = option.get("valid")
+                value = option.get("aliases", {}).get(value, value)
+                if valid is None or value in valid:
+                    kwargs[name] = value
+                    continue
+                problem = f"It must be one of {list(valid)}."
+            # What is written for all models is only used where it fits.
+            if name in own:
                 warnings.warn(
-                    f"Ignoring the setting {name}={value!r} for {self.MODEL_NAME} in "
-                    f"herbie.toml. Must be one of {list(valid)}.",
+                    f"Ignoring {name} = {own[name]!r} of "
+                    f"{_config.place_of(name, *names)}: {problem}",
                     UserWarning,
                     stacklevel=3,
                 )
-        return general | own
+        return general, own
 
     def _resolve_params(self, kwargs: dict[str, Any]) -> dict[str, Any]:
         """Fill in defaults, replace aliases and check every value."""
@@ -509,9 +533,12 @@ class HerbieModel(ABC):
         """Check combinations of options. Models override this."""
 
     def _check_priority(
-        self, priority: str | Sequence[str] | None, setting: str | Sequence[str] | None
+        self,
+        available: list[str],
+        priority: str | Sequence[str] | None,
+        setting: str | Sequence[str] | None,
     ) -> list[str]:
-        available = list(self._all_sources)
+        """Return the names of the sources to use, in order."""
         if priority is None:
             # The setting applies to every model, and not all of them are on
             # every server, so names that do not apply are skipped.
@@ -611,8 +638,7 @@ class HerbieModel(ABC):
         """
         Print a table of all available Zarr datasets for this model.
 
-        Shows the ``(source, product)`` key, URL, and dimension structure
-        for each entry in ``ZARR_SOURCES``.
+        The first two columns are the arguments for :meth:`from_zarr`.
         """
         catalog = cls.ZARR_SOURCES
         if not catalog:
@@ -791,7 +817,7 @@ class HerbieModel(ABC):
         """URL or local path of the index, or None."""
         return self._index[1] if self._index else None
 
-    def resolve(self, *sources: str) -> HerbieModel:
+    def resolve(self, *sources: str) -> Self:
         """
         Check which sources have the file, and return this object.
 
@@ -861,44 +887,55 @@ class HerbieModel(ABC):
 
         if local := self._local_index():
             self._index = ("local", str(local))
-            return read_index(local, source_url=str(self.local_path))
+            return read_index(local, str(self.local_path))
 
-        local_grib = str(self.local_path) if self._has_local_file() else None
-        tried: list[str] = []
-        for name, url, grib_url in self._index_candidates():
-            tried.append(url)
-            # Asking for the index itself saves two requests per file compared
-            # with first checking that the GRIB file and the index exist.
-            try:
-                df = read_index(url, source_url=local_grib or grib_url)
-            except DataNotFoundError as error:
-                self._checks[url] = _http.Check("missing", detail=str(error))
-            except SourceUnavailableError as error:
-                self._checks[url] = _http.Check("unknown", detail=str(error))
-            else:
-                self._checks[url] = _http.Check("found")
-                if has_wrong_ranges(df):
-                    if local_grib:
-                        break  # An index made from the file itself is better.
-                    warnings.warn(
-                        f"The index published for {self!r} does not fit its file, "
-                        "so single fields cannot be downloaded. Get the whole file "
-                        "with H.download(); a new index is then made from it.",
-                        UserWarning,
-                        stacklevel=4,
-                    )
-                self._index = (name, url)
-                return df
-
-        if local_grib:
-            made = generate_local_index(local_grib, self.index_fallback_method)
+        df = self._read_published_index()
+        if df is not None:
+            return df
+        if self._has_local_file():
+            made = generate_local_index(self.local_path, self.index_fallback_method)
             if self.verbose:
                 console.print(f"[dim]No usable index is published; made {made.name}")
             self._index = ("generated", str(made))
-            return read_index(made, source_url=local_grib)
+            return read_index(made, str(self.local_path))
+        return self._read_without_index()
 
-        # The index of a new file appears later than the file, and some files
-        # never have one. The fields can also be found in the file itself.
+    def _read_published_index(self) -> pl.DataFrame | None:
+        """Return the first index that a server has, or None."""
+        local_grib = str(self.local_path) if self._has_local_file() else None
+        for name, url, grib_url in self._index_candidates():
+            # Asking for the index itself saves two requests per file compared
+            # with first checking that the GRIB file and the index exist.
+            try:
+                df = read_index(url, local_grib or grib_url)
+            except DataNotFoundError as error:
+                self._checks[url] = _http.Check("missing", detail=str(error))
+                continue
+            except SourceUnavailableError as error:
+                self._checks[url] = _http.Check("unknown", detail=str(error))
+                continue
+            self._checks[url] = _http.Check("found")
+            if has_wrong_ranges(df):
+                if local_grib:
+                    return None  # An index made from the file itself is better.
+                warnings.warn(
+                    f"The index published for {self!r} does not fit its file, "
+                    "so single fields cannot be downloaded. Get the whole file "
+                    "with H.download(); a new index is then made from it.",
+                    UserWarning,
+                    stacklevel=5,
+                )
+            self._index = (name, url)
+            return df
+        return None
+
+    def _read_without_index(self) -> pl.DataFrame:
+        """
+        Find the fields in the remote file itself, or say why that is impossible.
+
+        The index of a new file appears later than the file, and some files never
+        have one.
+        """
         problem = ""
         if grib := self._find_grib():
             try:
@@ -919,7 +956,9 @@ class HerbieModel(ABC):
             )
         if not self._has_index:
             raise self._not_found("GRIB file", [s.url for s in self.SOURCES.values()])
-        error = self._not_found("index", tried)
+        error = self._not_found(
+            "index", [url for _, url, _ in self._index_candidates()]
+        )
         if grib:
             error.add_note(
                 f"The file exists without an index.{problem} Download it with "
@@ -950,12 +989,7 @@ class HerbieModel(ABC):
     def _read_folders(self, folders: list[DirectorySource]) -> pl.DataFrame:
         for folder in folders:
             try:
-                df = read_index(
-                    folder.url,
-                    "directory",
-                    directory_pattern=folder.file_pattern,
-                    parse_metadata=folder.parse_metadata,
-                )
+                df = read_directory(folder)
             except DataNotFoundError as error:
                 self._checks[folder.url] = _http.Check("missing", detail=str(error))
             except SourceUnavailableError as error:
@@ -1256,7 +1290,7 @@ class HerbieModel(ABC):
         engine: Literal["cfgrib", "gribberish"] = ...,
         backend_kwargs: dict[str, Any] | None = ...,
         remove_grib: bool = ...,
-        overwrite: bool = ...,
+        overwrite: bool | None = ...,
         translate: bool = ...,
         **download_kwargs: Any,
     ) -> xr.Dataset | xr.DataTree: ...
@@ -1270,7 +1304,7 @@ class HerbieModel(ABC):
         engine: Literal["cfgrib", "gribberish"] = ...,
         backend_kwargs: dict[str, Any] | None = ...,
         remove_grib: bool = ...,
-        overwrite: bool = ...,
+        overwrite: bool | None = ...,
         translate: bool = ...,
         **download_kwargs: Any,
     ) -> list[xr.Dataset | xr.DataTree]: ...
@@ -1283,7 +1317,7 @@ class HerbieModel(ABC):
         engine: Literal["cfgrib", "gribberish"] = "cfgrib",
         backend_kwargs: dict[str, Any] | None = None,
         remove_grib: bool = True,
-        overwrite: bool = False,
+        overwrite: bool | None = None,
         translate: bool = True,
         **download_kwargs: Any,
     ) -> xr.Dataset | xr.DataTree | list[xr.Dataset | xr.DataTree]:
@@ -1309,23 +1343,18 @@ class HerbieModel(ABC):
             Delete the subset file once it is in memory. Full files, and files
             that were already here, are always kept.
         overwrite
-            Download again even if the file is already here.
+            Download again even if the file is already here. Default: as for
+            this object.
         translate
             Same as for :meth:`inventory`.
         **download_kwargs
             Passed to :meth:`download`.
         """
-        if engine not in ("cfgrib", "gribberish"):
-            raise ValueError(
-                f"Unknown xarray engine {engine!r}. Choose 'cfgrib' or 'gribberish'."
-            )
-
         from herbie.v2 import _xarray
 
-        first = next(iter(self.SOURCES.values()))
-        if isinstance(first, ZarrSource):
-            return _xarray.open_zarr(first)
-
+        _xarray.check_engine(engine)
+        if overwrite is None:
+            overwrite = self.overwrite
         if write_to or partition_by is not None:
             from herbie.v2._collection import HerbieCollection
 

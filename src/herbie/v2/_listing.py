@@ -115,7 +115,7 @@ class ListedModel(HerbieModel):
         """Use this file from now on."""
         self.file_name = name
         self.file_time = self._times([name])[name]
-        self._set_sources()
+        self._use_sources(self._build_sources())
         if source is not None:
             self._checks[self.SOURCES[source].url] = _http.Check("found", size, True)
 

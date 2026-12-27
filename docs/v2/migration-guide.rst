@@ -274,12 +274,19 @@ Other Values Than in v1
 The Command Line
 ----------------
 
-The ``herbie`` command uses v2 as soon as the ``[v2]`` extra is installed. All
-options of v1 still work, ``--fxx`` too. It now saves in ``~/herbie-data`` instead
-of ``~/data``. See :doc:`the page about the command </user_guide/cli>`.
+The ``herbie`` command only uses v2 now, and needs the ``[v2]`` extra. It replaces
+the earlier command, which was a preview:
+
+- The options have the same names, ``--fxx`` too. The names of products and the
+  columns of the inventory are those of v2.
+- Files are saved in ``~/herbie-data``.
+- Dates must start with the year.
+- The exit code is 1 if a file is missing.
+
+See :doc:`the page about the command </user_guide/cli>`.
 
 Not in v2
 ---------
 
 These models are only in v1 for now: GEPS and REPS of Canada. The ``herbie``
-command passes them on to v1 by itself.
+command does not have them either.

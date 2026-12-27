@@ -16,7 +16,6 @@ from herbie.v2._sources import (
     GribSource,
     Source,
     ZarrCatalogEntry,
-    ZarrSource,
 )
 from herbie.v2._typing import Common, DateLike, Option, StepLike
 
@@ -33,7 +32,6 @@ __all__ = [
     "Source",
     "StepLike",
     "ZarrCatalogEntry",
-    "ZarrSource",
     "aws",
     "azure",
     "google",

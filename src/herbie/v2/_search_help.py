@@ -7,6 +7,12 @@ actionable guidance rather than a silent empty DataFrame.
 
 from __future__ import annotations
 
+from typing import Literal
+
+from rich.panel import Panel
+
+from herbie.v2._console import console
+
 _WGRIB2_HELP = """\
 [bold cyan]Search tips (wgrib2 index style)[/bold cyan]
 
@@ -38,9 +44,9 @@ The search string is a regular expression matched against
 
 [bold]Common patterns[/bold]
   ":2t:"                   → 2-m temperature
-  ":10[uv]:"               → 10-m wind
+  ":10\\[uv]:"               → 10-m wind
   ":t:500:pl"              → temperature at 500 hPa
-  ":[uv]:850:"             → wind at 850 hPa
+  ":\\[uv]:850:"             → wind at 850 hPa
   ":sfc:"                  → all surface fields
   ":tp:"                   → total precipitation
   "TMP:2 m above ground"   → NOAA names are translated
@@ -55,32 +61,28 @@ The search string is a regular expression matched against
 _DIRECTORY_HELP = """\
 [bold cyan]Search tips (directory listing style — Canadian MSC)[/bold cyan]
 
-Each row in the inventory represents a separate GRIB2 file
-containing one variable/level combination.  Filter by column:
+Each row in the inventory is a separate GRIB2 file with one field. The
+names of variables and levels are those in the file names.
 
-[bold]Polars expression examples[/bold]
+[bold]Common patterns[/bold]
+  "AirTemp:AGL-2m"         → 2-m temperature (GDPS and RDPS)
+  "TMP:AGL-2m"             → 2-m temperature (HRDPS)
+  "AGL-2m"                 → all fields at 2 m
+  "(?i)ISBL"               → all fields on pressure levels
+
+[bold]Polars expression alternative[/bold]
   import polars as pl
-  H.inventory(pl.col("variable") == "TMP")
   H.inventory(pl.col("level") == "AGL-2m")
-  H.inventory([pl.col("variable") == "UGRD",
-               pl.col("level").str.contains("ISBL")])
 """
 
 
-def search_help(style: str = "wgrib2") -> str:
-    """Return the search-help string for the given index style."""
-    mapping = {
-        "wgrib2": _WGRIB2_HELP,
-        "eccodes": _ECCODES_HELP,
-        "directory": _DIRECTORY_HELP,
-    }
-    return mapping.get(style, _WGRIB2_HELP)
+_HELP = {
+    "wgrib2": _WGRIB2_HELP,
+    "eccodes": _ECCODES_HELP,
+    "directory": _DIRECTORY_HELP,
+}
 
 
-def print_search_help(style: str = "wgrib2") -> None:
-    """Print search help using Rich markup."""
-    from rich.panel import Panel
-
-    from herbie.v2._console import console
-
-    console.print(Panel(search_help(style), border_style="dim cyan"))
+def print_search_help(style: Literal["wgrib2", "eccodes", "directory"]) -> None:
+    """Print how to search an inventory of this style."""
+    console.print(Panel(_HELP[style], border_style="dim cyan"))

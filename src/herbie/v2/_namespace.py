@@ -7,6 +7,7 @@ from importlib.metadata import entry_points
 
 from herbie.v2 import models
 from herbie.v2._base import HerbieModel
+from herbie.v2._config import plain
 
 
 class Herbie:
@@ -109,9 +110,8 @@ class Herbie:
 
     def __class_getitem__(cls, name: str) -> type[HerbieModel]:
         """Return a model by name, in any letter case and with or without ``_``."""
-        plain = name.lower().replace("_", "")
         for known in cls.available_models():
-            if known.lower().replace("_", "") == plain:
+            if plain(known) == plain(name):
                 return getattr(cls, known)
         raise KeyError(
             f"No model is named {name!r}. Available: {', '.join(cls.available_models())}"

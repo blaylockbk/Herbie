@@ -1,11 +1,10 @@
 """Offline tests for v2 model URL construction and parameter handling."""
 
 from datetime import datetime
-from io import StringIO
 
 import pytest
 
-from herbie.v2._inventory import create_download_groups, read_index
+from herbie.v2._inventory import create_download_groups, parse_index
 from herbie.v2.models.ecmwf import IFS
 from herbie.v2.models.gfs import GDAS, GFS
 from herbie.v2.models.hrrr import HRRR
@@ -100,10 +99,7 @@ def test_wgrib2_inventory_parsing_and_grouping():
         "1:0:d=2026090100:TMP:2 m above ground:anl:\n"
         "2:100:d=2026090100:UGRD:10 m above ground:anl:\n"
     )
-    inventory = read_index(
-        StringIO(index),
-        source_url="https://example.test/data.grib2",
-    )
+    inventory = parse_index(index, "https://example.test/data.grib2")
 
     assert inventory["variable"].to_list() == ["TMP", "UGRD"]
     assert inventory["end_byte"].to_list() == [99, None]
