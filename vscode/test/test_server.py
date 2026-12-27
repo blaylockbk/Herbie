@@ -1,7 +1,7 @@
 """Test python/server.py without the network."""
 
 import sys
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 
 import numpy as np
@@ -221,3 +221,45 @@ def test_terrain_is_that_of_the_first_file(monkeypatch):
     monkeypatch.setattr(server, "inventory", lambda _: {"fields": [air]})
     with pytest.raises(ValueError, match="IFS has no terrain height"):
         server.find_overlay(p, "terrain", near)
+
+
+def test_fields_of_a_file_with_all_lead_times():
+    """Each field says its hour, and keeps it in the file of another run."""
+    import polars as pl
+
+    one = {"variable": "MASSDEN", "level": "8 m above ground"}
+    hours = [timedelta(hours=hour) for hour in range(3)]
+    rows = [
+        one | {"grib_message": i, "forecast_time": time} for i, time in enumerate(hours)
+    ]
+    fields = list(server.field_rows(pl.DataFrame(rows)))
+    assert [field["time"] for field in fields] == [f"{i} hour fcst" for i in range(3)]
+    assert server.same_field(fields, fields[2])["value"] == 2
+    assert server.lead_of({"step": 0, "field": fields[2]}) == 2
+    # A file of one lead time stays as it was.
+    (alone,) = server.field_rows(pl.DataFrame(rows[1:2]))
+    assert alone["time"] == ""
+    assert "lead" not in alone
+    assert server.lead_of({"step": 6, "field": alone}) == 6
+
+
+def test_index_as_text(web, monkeypatch):
+    """The index of a server is not changed. Without one, there is a list of the fields."""
+    from types import SimpleNamespace
+
+    import polars as pl
+
+    row = {"grib_message": 1, "start_byte": 0, "variable": "TMP", "level": "surface"}
+    rows = pl.DataFrame([row | {"forecast_time": "6 hour fcst"}])
+    model = SimpleNamespace(inventory=lambda: rows, _index=("aws", f"{BUCKET}/a.idx"))
+    monkeypatch.setattr(server, "one_file", lambda _: model)
+    monkeypatch.setattr(server, "_keep_scan", lambda *_: None)
+    web[0][f"{BUCKET}/a.idx"] = "1:0:as it is\n"
+    p = {"model": "HRRR", "run": "2026-12-26 12:00", "step": 6}
+    assert server.index_text(p) == {"name": "a.idx", "text": "1:0:as it is\n"}
+    model._index = ("headers", f"{BUCKET}/a.grib2")
+    made = server.index_text(p)
+    assert made["name"] == "a.grib2.txt"
+    first, second = made["text"].splitlines()
+    assert first.startswith("# This file has no index.")
+    assert second == "1:0:d=2026122612:TMP:surface:6 hour fcst:"

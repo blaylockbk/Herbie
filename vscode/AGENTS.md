@@ -157,6 +157,8 @@ belong in `DEVELOPING.md`.
   the note when two forecasts are not for the same hours.
 - Lists of variables use `fieldMenu` or `pickList` with `fieldItems`, so that the pins of the user are at
   the top. The names of pins are saved, so do not change how `media/variables.js` makes them.
+  A pin is always a `pinButton`; stars are only for saved places.
+- A click in the grid never scrolls the page, as the next click may be on another box.
 - A recipe in `python/special.py` that compares neighbors needs `spatial=True`; it gets `a["grid"]` with
   the distances on the earth, and is only offered for maps. Never use the size of a cell in the
   projection as a distance.

@@ -65,7 +65,7 @@ Code, or set the path of `uvx` in the setting `herbie.uvxPath`.
 1. Click the Herbie icon in the activity bar. The first time, **Explore & Map** opens with it.
 2. Choose a model next to the Herbie logo.
 3. Click a blue box in the grid. The map shows the temperature, or what you looked at last.
-4. Click another pinned variable, such as **Wind**, or choose one from the list and click
+4. Double-click another variable in the list, such as **Wind**, or click it and then
    **Show on Map**. After that, each box you click shows the same variable.
 5. Click the same box again, and press **▶** to play the whole run. The line above the grid says what
    the next click does.
@@ -101,14 +101,13 @@ an app and click the pin to keep it at the top of the list.
 The banner at the top of every app shows the name of the app, the model, and options such as its
 product. Open a list to see what each choice means. Click the model to choose another one. Type its
 acronym or words of its name, such as `hrrr`, `hurricane` or `canadian ensemble`; Enter chooses the
-first one. Click the star of a model to pin it to the top of the menu. Another model in one app does
+first one. Click the pin of a model to keep it to the top of the menu. Another model in one app does
 not change the apps that are already open.
 
 ### Pinned variables
 
-Click the star of a variable or a specialized plot to pin it. The pinned ones are at the top of every
-list, and in **Explore & Map** each one also has a button that shows it at once. Temperature,
-humidity, wind and a few others are pinned from the beginning; click their star to remove them.
+Click the pin of a variable or a specialized plot to keep it at the top of every list. Temperature,
+humidity, wind and a few others are pinned from the beginning; click their pin to remove them.
 
 All apps have the same pins, also after a restart. With Settings Sync in VS Code, they are synced
 too. The variables that are pinned from the beginning work for every model. Others keep the name that
@@ -147,12 +146,19 @@ through four choices. The line above the grid says which one it is now, and what
    analyses of the days in the grid, and choose more days with **Days shown**.
 
 For the last three, **▶** below the map plays them as a movie. You can pause it, change the speed, and
-turn off **Loop**. Below it is a box for each file, with its lead time and hour. Move the pointer over
-the boxes or press the ← and → keys to go through them yourself. While the movie plays, click a box
+turn off **Loop**. Below it is a box for each file, with its lead time and hour. A gray box is
+not loaded yet, and turns blue when its map is ready. Move the pointer over the boxes or press the ← and → keys to go through them yourself. While the movie plays, click a box
 to stop there. The file on the map is red in the grid. The first time
 takes longer, because each file is downloaded; the movie of a long run can be more than 100 MB.
 If a file is not available, or does not have the variable, the map is empty for that time and says
 **No data**, so the movie leaves nothing out.
+
+**Right-click a blue box** to download the whole file, or to open its index file as text. The index is the
+list of what is in the file. If a server has none, Herbie shows a list that it reads from the file itself.
+**Open Index File** next to the name of the file does the same.
+
+Some models have all lead times in one file, such as Smoke, AQM, Dust and NDFD. The grid has one box for each run, and the
+list of variables has a line for each hour, such as **5 hour fcst**.
 
 **+ Add Panel** shows another variable beside the first one, up to four in all. Each panel has a
 tab with its own variable, layers and colors; click a tab or its map to change them, and **×** to
@@ -263,7 +269,8 @@ being downloaded.
 
 **Sources & Info** opens a panel on the right that says what the model is, links to its
 websites and to pages that explain the variables, and lists every address of the file you
-clicked, with its size. Escape closes it.
+clicked, with its size. Below each address is its index file, which **Open** shows in the editor. It is
+crossed out if that server has none. Escape closes the panel.
 
 ### Specialized plots
 
@@ -296,7 +303,7 @@ for a flight.
 
 ### Maps
 
-Click a pinned variable, or choose one from the list and click **Show on Map**. **Layers** has
+Double-click a variable in the list, or click it and then **Show on Map**. **Layers** has
 everything that can be on top of the map, and **Colors & Units** has the units, other color maps and
 the range of values. Every map of the extension has these two menus at the same place above it, and
 your layers are kept for the next time.

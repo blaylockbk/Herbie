@@ -206,6 +206,54 @@ test("a click in the grid draws a map", async () => {
   await page.close();
 });
 
+test("a click in the grid does not scroll the page", async () => {
+  const { page, problems } = await open(APPS.find(({ id }) => id === "explore"));
+  await page.setViewportSize({ width: 900, height: 420 });
+  const place = () => page.evaluate(() => window.scrollY);
+  const boxes = page.locator("td.available");
+  await boxes.first().click();
+  await page.locator("canvas[role=img]").waitFor();
+  assert.equal(await place(), 0);
+  await page.evaluate(() => window.scrollTo(0, 60));
+  assert.equal(await place(), 60);
+  // Another box, and the same one again for its whole run.
+  for (let i = 0; i < 2; i++) {
+    await boxes.nth(1).evaluate((box) => box.click());
+    await page.waitForTimeout(300);
+    assert.equal(await place(), 60);
+  }
+  assert.deepEqual(problems, []);
+  await page.close();
+});
+
+test("the menu of a box in the grid knows its file", async () => {
+  const { page, problems, post, sent } = await open(APPS.find(({ id }) => id === "explore"));
+  const box = page.locator("td.available").nth(1);
+  await box.hover();
+  const { webviewSection, canDownload, app, run, step } = JSON.parse((await box.getAttribute("data-vscode-context")) ?? "{}");
+  assert.deepEqual([webviewSection, canDownload, app, run, step], ["file", true, "explore", RUN, 6]);
+  await post({ type: "fileOf", run, step, then: "openIndex" }, { type: "fileOf", run, step, then: "download" });
+  await page.waitForTimeout(300);
+  const files = sent.filter(({ type }) => ["openIndex", "download"].includes(type));
+  assert.deepEqual(files.map(({ type, file }) => [type, file.model, file.run, file.step]), [["openIndex", "GFS", RUN, 6], ["download", "GFS", RUN, 6]]);
+  assert.deepEqual(problems, []);
+  await page.close();
+});
+
+test("the boxes of a movie are gray until their maps are loaded", async () => {
+  const { page, problems } = await open(APPS.find(({ id }) => id === "explore"));
+  const box = page.locator("td.available").first();
+  await box.click();
+  await page.locator("canvas[role=img]").waitFor();
+  await box.click(); // The whole run, of two files.
+  await page.locator(".frames button").nth(1).waitFor();
+  assert.equal(await page.locator(".frames .waiting").count(), 1);
+  await page.getByRole("button", { name: "Play" }).click();
+  await page.waitForFunction(() => !document.querySelector(".frames .waiting")).catch((error) => problems.push(error.message));
+  assert.deepEqual(problems, []);
+  await page.close();
+});
+
 test("a map has a menu for its Python code", async () => {
   const { page, problems, post, sent } = await open(APPS.find(({ id }) => id === "explore"));
   await page.locator("td.available").first().click();

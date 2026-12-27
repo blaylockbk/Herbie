@@ -1,5 +1,5 @@
 // @ts-check
-/* global state, vscode, pickMenu, COMMON, usual, fieldName, sameKey, search */
+/* global state, vscode, pickMenu, COMMON, usual, fieldName, sameKey, search, pad */
 // Variables and specialized plots that the user can pin. All applications share the pins.
 "use strict";
 
@@ -58,7 +58,7 @@ function fieldItems(fields, specials) {
     return {
       ...{ key, name: head, words: rest.join(", "), title: label, value: field },
       // Several levels of a variable can be pinned, so that the level is needed.
-      short: text ?? [field.derived || !field.name ? field.variable : field.name, field.level].filter(Boolean).join(", "),
+      short: text ?? [field.derived || !field.name ? field.variable : field.name, field.level, field.lead !== undefined && `F${pad(field.lead)}`].filter(Boolean).join(", "),
       ...{ group: "", find: `${label} ${field.name} ${field.time}` },
     };
   });

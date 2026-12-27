@@ -1,5 +1,5 @@
 // @ts-check
-/* global el */
+/* global el, icon, PIN */
 // A list to search, choose and pin: models in the banner, and variables in the applications.
 "use strict";
 
@@ -13,12 +13,20 @@ function markWords(text, wanted) {
   return parts.map((part, i) => (i % 2 ? el("mark", {}, part) : part));
 }
 
+/** A button that pins an item to the top of its list, or takes it away from there. */
+function pinButton(name, pinned, onclick) {
+  const title = `${pinned ? "Unpin" : "Pin"} ${name}`;
+  const button = el("button", { type: "button", className: "pin", title, ariaLabel: title, onclick }, icon(PIN));
+  button.setAttribute("aria-pressed", String(pinned));
+  return button;
+}
+
 /** So many rows are made at once. The others follow when the user scrolls to them. */
 const ROWS_AT_ONCE = 120;
 
 /**
  * @typedef {{ key: string, name: string, words: string, short?: string, title?: string, value: any }} PickItem
- *   name is bold and words follow it; short is what the star says, if it is not the name
+ *   name is bold and words follow it; short is what the pin says, if it is not the name
  */
 
 /**
@@ -57,9 +65,6 @@ function pickList({ label, placeholder, groups, isPinned, isCurrent, choose, pin
 
   function row(item) {
     const pinned = isPinned(item.key);
-    const title = `${pinned ? "Unpin" : "Pin"} ${item.short ?? item.name}`;
-    const star = el("button", { className: "pin", title, ariaLabel: title, onclick: () => pin(item.key, !pinned) }, pinned ? "★" : "☆");
-    star.setAttribute("aria-pressed", String(pinned));
     const main = el(
       "button",
       { className: "model", title: item.title ?? `${item.name} ${item.words}`.trim(), onclick: () => choose(item) },
@@ -75,8 +80,8 @@ function pickList({ label, placeholder, groups, isPinned, isCurrent, choose, pin
       });
     }
     if (isCurrent(item)) main.setAttribute("aria-current", "true");
-    // What is no variable, such as "none", has no key and no star.
-    const line = el("li", {}, ...(item.key ? [star] : []), main);
+    // What is no variable, such as "none", has no key and no pin.
+    const line = el("li", {}, ...(item.key ? [pinButton(item.short ?? item.name, pinned, () => pin(item.key, !pinned))] : []), main);
     line.dataset.key = item.key;
     return line;
   }

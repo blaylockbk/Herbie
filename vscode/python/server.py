@@ -423,13 +423,49 @@ def describe(p: dict) -> dict:
             {
                 "name": name,
                 "url": source.url,
-                "index": next(iter(getattr(source, "index_urls", [])), None),
+                # Where the index may be; many files have none.
+                "indexes": list(getattr(source, "index_urls", [])),
             }
             for name, source in model.SOURCES.items()
         ],
         "localPath": str(model.local_path),
         "isLocal": model.local_path.is_file(),
     }
+
+
+def index_text(p: dict) -> dict:
+    """Return the index of a file as it is, or a list of what is in a file without one."""
+    from herbie.v2 import _http
+
+    if p.get("member") is not None:
+        p, _ = member_file(p)
+    model = one_file(p)
+    rows = model.inventory()
+    _keep_scan(p, model)
+    source, place = model._index or ("", "")
+    name = re.split(r"[/\\]", place.rstrip("/\\"))[-1]
+    if source not in ("", "headers") and "filename" not in rows.columns:
+        if _http.is_remote(place):
+            return {"name": name, "text": _http.get_text(place)}
+        return {"name": name, "text": Path(place).read_text(encoding="utf-8")}
+    about = (
+        f"# This file has no index. Herbie read this list from {place or 'the server'}"
+    )
+    if "filename" in rows.columns:
+        lines = rows["filename"].to_list()
+    else:
+        starts = rows["start_byte"].to_list()
+        lines = [
+            f"{field['value']}:{start}:d={p['run'][:13].translate(str.maketrans('', '', '- '))}"
+            f":{field['variable']}:{field['level']}:{field['time']}:{field['extra']}"
+            for field, start in zip(field_rows(rows), starts, strict=True)
+        ]
+    return {"name": f"{name or p['model']}.txt", "text": "\n".join([about, *lines, ""])}
+
+
+def lead_of(p: dict) -> float:
+    """Return the lead time of a map. A file with all of them has it in the field."""
+    return (p.get("field") or {}).get("lead", p["step"])
 
 
 def check(p: dict) -> dict:
@@ -442,6 +478,8 @@ def check(p: dict) -> dict:
 
 def field_rows(df: Any) -> Iterator[dict]:
     """Yield the fields of an inventory, with readable names."""
+    import polars as pl
+
     from herbie.v2._contents import _centres, _level, name_of
 
     df = df.with_columns(_level(df).alias("_level_text"))
@@ -451,6 +489,11 @@ def field_rows(df: Any) -> Iterator[dict]:
     # Such as the threshold of a probability, a percentile or a member.
     details = [c for c in df.columns if re.fullmatch(r"field_\d+|threshold", c)]
     details += ["number", "member", "percentile", "probability", "type"]
+    # Some files have all lead times. Without them, their fields would look the same.
+    times = df["forecast_time"] if "forecast_time" in df.columns else None
+    has_leads = (
+        times is not None and times.dtype == pl.Duration and times.n_unique() > 1
+    )
     for row in df.iter_rows(named=True):
         variable = row.get("variable") or row.get("param") or row.get("filename") or "?"
         if variable not in names:
@@ -458,6 +501,11 @@ def field_rows(df: Any) -> Iterator[dict]:
         name, units = names[variable]
         time = row.get("forecast_time")
         extra = [row.get(c) for c in details]
+        lead = {}
+        if has_leads and time is not None:
+            hours = time.total_seconds() / 3600
+            lead = {"lead": int(hours) if hours.is_integer() else hours}
+            time = f"{hours:g} hour fcst"
         yield {
             "column": "filename" if by_file else "grib_message",
             "value": row["filename"] if by_file else row["grib_message"],
@@ -469,6 +517,7 @@ def field_rows(df: Any) -> Iterator[dict]:
             "name": name,
             "units": units,
             "size": size_of(row),
+            **lead,
         }
 
 
@@ -1142,10 +1191,10 @@ def map_of(p: dict) -> tuple[Any, Any, str]:
     if since:
         label = f"Change of {label}, since the run {since}"
     run = datetime.strptime(p["run"], "%Y-%m-%d %H:%M")
-    valid = run + timedelta(hours=p["step"])
+    valid = run + timedelta(hours=lead_of(p))
     title = (
         f"{model}  {label}\n"
-        f"Run {run:%Y-%m-%d %H:%M} UTC   F{p['step']:03d}   "
+        f"Run {run:%Y-%m-%d %H:%M} UTC   F{lead_of(p):03g}   "
         f"Valid {valid:%Y-%m-%d %H:%M} UTC"
     )
     return one, look, title
@@ -1191,7 +1240,7 @@ def figure(p: dict) -> dict:
     night = None
     if chosen := p.get("night"):
         run = datetime.strptime(p["run"], "%Y-%m-%d %H:%M")
-        night = maps.Night(run + timedelta(hours=p["step"]), chosen["opacity"])
+        night = maps.Night(run + timedelta(hours=lead_of(p)), chosen["opacity"])
     area = p.get("area")
     box = area["box"] if area and area["key"] == one.key else None
     with _drawing:
@@ -1236,6 +1285,10 @@ def searches_for(file: dict, field: dict) -> tuple[str | None, str | None]:
         own = own.filter(pl.col("submessage").fill_null(1) == field.get("sub", 1))
     if own.is_empty():
         raise ValueError(f"{field['variable']} was not found in the file.")
+    if "lead" in field:
+        raise ValueError(
+            "There is no Python code yet for files that have all lead times together."
+        )
     texts = rows.select(search_text(rows).alias("text"))["text"]
     text = own.select(search_text(own).alias("text"))["text"][0]
     # GFS has the rain of the first hours twice, under the same text.
@@ -1339,7 +1392,7 @@ def python(p: dict) -> dict:
     run = datetime.strptime(p["run"], "%Y-%m-%d %H:%M")
     picture = script.Picture(
         *(title, one, look, box, source_of(p, p["field"]), norm, cmap),
-        run + timedelta(hours=p["step"]),
+        run + timedelta(hours=lead_of(p)),
         other=other,
         combine=combine,
         counties=p.get("counties", False),
@@ -1716,6 +1769,8 @@ def same_field(fields: list[dict], field: dict) -> dict | None:
     wanted = period(field["time"])
 
     def distance(item: dict) -> float:
+        if item.get("lead") != field.get("lead"):
+            return 1e7 + abs(item.get("lead", 0) - field.get("lead", 0))
         found = period(item["time"])
         if wanted is None or found is None:
             return 0 if wanted is found else 1e6
@@ -3032,6 +3087,7 @@ def main() -> None:
         "describe": describe,
         "check": check,
         "inventory": inventory,
+        "indexText": index_text,
         "figure": figure,
         "python": python,
         "values": values,

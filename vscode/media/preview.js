@@ -2,7 +2,7 @@
 /* global HerbieMap, WIDE, bytes, ask, el, labeled, vscode, keepLayers, moviePlayer, utc, state, pad, addPoint, openApp */
 /* global isStorms, trackLegend, placeTrack, trackBox, stormAt, describeStorm, validTime */
 /* global hasRivals, isStamps, rivals, alsoRivals, sameScale, leader, ontoFirst, sharedLimits, differenceButton */
-/* global panels, leads, follow, prepareFollowers, arrange, moveOthers, pointOthers, joinOthers, syncButton, setArea, changeUnitsOfOthers */
+/* global panels, leads, follow, prepareFollowers, followersHave, arrange, moveOthers, pointOthers, joinOthers, syncButton, setArea, changeUnitsOfOthers */
 // The preview of one field: a finished figure, or an interactive map.
 "use strict";
 
@@ -519,6 +519,7 @@ async function showPreview(panel, file, field, winds, guide, current) {
   /** Show the forecast or its change, whichever is chosen now. */
   function restart() {
     frames.clear();
+    first = "";
     empty.clear();
     failed.clear();
     if (look.tab === "map") drawMap();
@@ -590,6 +591,7 @@ async function showPreview(panel, file, field, winds, guide, current) {
     else if (kind === "track") showTrack();
     else if (kind === "barbs") showBarbs();
     else overlay(kind);
+    tellPlayer(); // The other files of the movie need the new layer too.
   }
   const styleLayers = () => {
     map?.setBarbStyle(look.density, look.opacity / 100);
@@ -868,7 +870,7 @@ async function showPreview(panel, file, field, winds, guide, current) {
       if (!wanted()) return;
       map = new HerbieMap(data, useArea);
       map.original = data;
-      map.valid = validTime(file.run, file.step);
+      map.valid = validTime(file.run, field.lead ?? file.step);
       map.change = mode();
       if (panel.member !== null) map.readout.textContent = ""; // The mean has the same hint.
       showUnits();
@@ -1031,7 +1033,7 @@ async function showPreview(panel, file, field, winds, guide, current) {
   const begun = panel.rival ? panel.at : { run: file.run, step: file.step };
   let goal = begun;
   let travels = 0;
-  /** @type {Map<string, { answer: Promise<any>, size: number }>} */ const frames = new Map();
+  /** @type {Map<string, { answer: Promise<any>, size: number, done: boolean }>} */ const frames = new Map();
   const now = el("span", { className: "now" });
   /** @type {{ button: any, right: number, down: number, words: string }[]} */ let arrows = [];
   /** @type {any} */ let arrowPad = null;
@@ -1093,6 +1095,8 @@ async function showPreview(panel, file, field, winds, guide, current) {
 
   const frameKey = ({ run, step }) => JSON.stringify([run, step, mode(), look.barbs, [...look.overlays]]);
 
+  /** The layers with which the map before the movie was kept. */
+  let first = "";
   /** Load all that the map shows now for another file. */
   function frame({ run, step }) {
     const barbs = wind();
@@ -1120,13 +1124,21 @@ async function showPreview(panel, file, field, winds, guide, current) {
       const size = others.reduce((sum, { value }) => sum + 4 * (value?.u?.length ?? 0), data.values.byteLength);
       return { ...next, field: same, found, request, parts, level, data, size, asked: { run, step } };
     };
+    const kind = frameKey({ run: "", step: 0 });
+    if (first !== kind && map && !blank) {
+      // The map that is there already belongs to the movie as well. Its file has been read.
+      first = kind;
+      frame(asked).catch(() => undefined);
+    }
     let entry = frames.get(key);
     if (!entry) {
-      const made = (entry = { answer: load(), size: 0 });
+      const made = (entry = { answer: load(), size: 0, done: false });
       made.answer.then(
         (found) => {
-          made.size = found?.size ?? 0;
+          Object.assign(made, { size: found?.size ?? 0, done: true });
+          if (!found) empty.add(fileKey({ run, step }));
           forgetOld();
+          tellPlayer();
         },
         () => frames.delete(key),
       );
@@ -1136,6 +1148,14 @@ async function showPreview(panel, file, field, winds, guide, current) {
     frames.set(key, entry);
     return entry.answer;
   }
+
+  /** Whether the map of a file can be shown at once, or there is none. */
+  const has = (time) => {
+    const key = fileKey(time);
+    return guide.isMissing(time) || empty.has(key) || failed.has(key) || Boolean(frames.get(frameKey(time))?.done);
+  };
+  /** The boxes of the movie show what all panels have loaded. */
+  const tellPlayer = () => leader().view?.player.update();
 
   /** Keep as many maps as there is space for, to go back and forth and to repeat a movie. */
   function forgetOld() {
@@ -1210,6 +1230,7 @@ async function showPreview(panel, file, field, winds, guide, current) {
       await frame(next);
     } catch (error) {
       failed.set(fileKey(next), error.message);
+      tellPlayer();
     }
     await others;
   }
@@ -1276,7 +1297,8 @@ async function showPreview(panel, file, field, winds, guide, current) {
     now: () => blank ?? { run: file.run, step: file.step },
     load: prepare,
     show: visit,
-    isMissing: (item) => guide.isMissing(item) || empty.has(fileKey(item)),
+    isMissing: (item) => guide.isMissing(item) || empty.has(fileKey(item)) || failed.has(fileKey(item)),
+    isReady: (item) => has(item) && followersHave(item),
     // For one valid time or lead time, it is the run that changes.
     byRun: () => ["valid", "lead"].includes(guide.stage()),
     paused: settle,
@@ -1294,7 +1316,7 @@ async function showPreview(panel, file, field, winds, guide, current) {
   };
   let loading = true;
   panel.view = {
-    ...{ go, visit, prepare, player, movie, restart, restyle, relayer, styleLayers: () => styleLayers() },
+    ...{ go, visit, prepare, has, player, movie, restart, restyle, relayer, styleLayers: () => styleLayers() },
     drawn: () => drawn,
     mapped: () => mapping,
     map: () => map,
@@ -1339,7 +1361,7 @@ async function showPreview(panel, file, field, winds, guide, current) {
     // With the same colors, the maps can be compared.
     const data = { ...next.data, cmap, vmin, vmax, hideBelow, suggested };
     map.original = data;
-    map.valid = validTime(file.run, file.step);
+    map.valid = validTime(file.run, field.lead ?? file.step);
     const moved = map.setData(data);
     if (leads(panel)) guide.show({ ...next, field: next.found }, quick);
     unsettled = quick ? next : null;

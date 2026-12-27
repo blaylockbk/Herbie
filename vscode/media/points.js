@@ -63,6 +63,8 @@ const sameKey = (field) => {
   return JSON.stringify([
     ...[field.variable, field.level, field.extra, field.special],
     time && [time.kind, time.from === 0 || time.length],
+    // Only in files with all lead times, so that the pins of the others keep their names.
+    ...(field.lead === undefined ? [] : [field.lead]),
   ]);
 };
 
@@ -677,6 +679,7 @@ function seriesPlots(output, request, results) {
         .sort((a, b) => a.step - b.step),
     now: () => active,
     isMissing: ({ run, step }) => [...results.values()].some((item) => item.run === run && item.step === step && item.missing === "file"),
+    isReady: (frame) => Boolean(active) && follow.has({ ...active, ...frame }),
     load: (frame) => follow.load({ ...active, ...frame }),
     show: (frame) => {
       hold(false);
@@ -1185,11 +1188,13 @@ document.addEventListener("keydown", (event) => {
  *   load: (frame: any) => Promise<void>,
  *   show: (frame: any) => Promise<void> | undefined,
  *   isMissing: (frame: any) => boolean,
+ *   isReady: (frame: any) => boolean,
  *   byRun?: () => boolean,
  *   paused?: () => void,
- * }} movie byRun tells whether the files are runs for one valid time or lead time
+ * }} movie isReady tells whether a file is loaded; the element gets the event "loaded" when that
+ *   changes. byRun tells whether the files are runs for one valid time or lead time
  */
-function moviePlayer({ frames, now, load, show, isMissing, byRun = () => false, paused = () => {} }) {
+function moviePlayer({ frames, now, load, show, isMissing, isReady, byRun = () => false, paused = () => {} }) {
   let playing = false;
   let plays = 0;
   const sleep = (time) => new Promise((resolve) => setTimeout(resolve, time));
@@ -1252,6 +1257,7 @@ function moviePlayer({ frames, now, load, show, isMissing, byRun = () => false, 
   );
   element.setAttribute("role", "group");
   element.setAttribute("aria-label", "Movie of the map");
+  element.addEventListener("loaded", () => update());
 
   const place = (list) => list.findIndex(({ run, step }) => step === now()?.step && run === now()?.run);
 
@@ -1307,10 +1313,13 @@ function moviePlayer({ frames, now, load, show, isMissing, byRun = () => false, 
     [...strip.children].forEach((child, i) => {
       const box = /** @type {HTMLElement} */ (child);
       box.classList.toggle("now", i === at);
-      box.classList.toggle("missing", isMissing(list[i]));
+      const missing = isMissing(list[i]);
+      const waiting = i !== at && !missing && !isReady(list[i]);
+      box.classList.toggle("missing", missing);
+      box.classList.toggle("waiting", waiting);
       box.setAttribute("aria-pressed", String(i === at));
       box.tabIndex = i === Math.max(0, at) ? 0 : -1;
-      box.title = about(list[i]);
+      box.title = about(list[i]) + (waiting ? " · Not loaded yet" : "");
       box.setAttribute("aria-label", box.title);
     });
     // Long runs have more rows than there is space for. Only the boxes move, not the page.
@@ -1485,11 +1494,23 @@ function momentMap(place, request, player, unitsNew, section) {
   };
   const keyFor = ({ run, step, field, around }) => JSON.stringify([run, step, sameKey(field), around]);
 
+  const tellPlayer = () => player.dispatchEvent(new Event("loaded"));
+
+  /** Whether all of a map is here, so that it can be shown at once. */
+  function has(item) {
+    const key = keyFor(wanted(item));
+    const answer = cache.get(key);
+    return Boolean(answer) && layersOf(answer).every(({ name }) => cache.has(`${name} ${key}`));
+  }
+
   /** Ask for a part of a map, unless it is here or on its way. */
   async function get(at, method, params) {
     if (cache.has(at)) return cache.get(at);
     if (!coming.has(at)) {
-      const made = ask(method, params).then((data) => cache.set(at, data));
+      const made = ask(method, params).then((data) => {
+        cache.set(at, data);
+        tellPlayer();
+      });
       coming.set(at, made.finally(() => coming.delete(at)));
     }
     await coming.get(at);
@@ -1652,6 +1673,7 @@ function momentMap(place, request, player, unitsNew, section) {
   function follow(next) {
     if (!next) return undefined;
     active = next;
+    tellPlayer(); // Another variable or layer has to be loaded for every time.
     return work();
   }
   /** Mark a place of the cross-section, by its number on the line. */
@@ -1660,7 +1682,7 @@ function momentMap(place, request, player, unitsNew, section) {
     map.marker = at === null ? null : map.line[at];
     map.draw();
   }
-  return Object.assign(follow, { load, repaint, point });
+  return Object.assign(follow, { load, has, repaint, point });
 }
 
 // --- Skew-T ------------------------------------------------------------------

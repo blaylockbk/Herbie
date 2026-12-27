@@ -6,6 +6,7 @@ The rules for building, testing, versions and the README are in [AGENTS.md](AGEN
 | ------------------ | ------------------------------------------------------------------------ |
 | `src/`             | The extension: side bar, page, downloads                                 |
 | `src/apps.ts`      | The list of apps, and what they share                                    |
+| `src/indexes.ts`   | Shows index files in the editor                                          |
 | `src/places.ts`    | The places that the user has saved                                       |
 | `src/page.ts`      | The HTML of the pages: their scripts and the content security policy     |
 | `media/sidebar.js` | The list of apps                                                         |

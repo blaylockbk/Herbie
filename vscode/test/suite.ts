@@ -6,6 +6,7 @@ import { dirname, join } from "node:path";
 import * as vscode from "vscode";
 import type { Herbie } from "../src/herbie";
 import type { Field, FileChoice, Model } from "../src/protocol";
+import { indexUri } from "../src/indexes";
 import type { Pins } from "../src/pins";
 import type { Places } from "../src/places";
 import { commandLine, downloadArguments, findUvx, herbieSource } from "../src/uvx";
@@ -119,6 +120,8 @@ export async function run() {
   }
   assert.deepEqual(places.all, []);
   const { fields } = await herbie.ask<{ fields: (Field & { name: string })[] }>("inventory", file);
+  const index = await vscode.workspace.openTextDocument(indexUri(file, "test.idx"));
+  assert.match(index.getText(), /^1:0:d=\d{10}:.*:TMP:2 m above ground:/ms);
   const field = fields.find((item) => item.variable === "TMP" && item.level.startsWith("2 m"));
   assert(field);
   const speed = fields.find((item) => item.variable === "Wind speed" && item.level.startsWith("10 m"));

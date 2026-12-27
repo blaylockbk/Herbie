@@ -34,16 +34,6 @@ const PICTURES = {
   bulk: "M8 2v8M4.5 6.5L8 10l3.5-3.5M2.5 13.5h11",
 };
 
-function icon(path) {
-  const space = "http://www.w3.org/2000/svg";
-  const svg = document.createElementNS(space, "svg");
-  svg.setAttribute("viewBox", "0 0 16 16");
-  const line = document.createElementNS(space, "path");
-  line.setAttribute("d", path);
-  svg.append(line);
-  return svg;
-}
-
 /** Go through the list with the arrow keys. */
 function move(event) {
   const step = { ArrowDown: 1, ArrowUp: -1 }[event.key];
@@ -83,7 +73,7 @@ function card(item, isPinned) {
     el(
       "button",
       { className: "icon pin", title, "aria-label": title, "aria-pressed": String(isPinned), onclick },
-      icon("M5.5 2h5M6.5 2v4.5L4.5 9.5h7l-2-3V2M8 9.5V14"),
+      icon(PIN),
     ),
   );
   row.dataset.app = item.id;

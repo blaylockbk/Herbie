@@ -33,6 +33,8 @@ header { position: sticky; top: 0; z-index: 4; display: flex; flex-wrap: wrap; a
 .model-list li { display: flex; border-radius: 3px; }
 .model-list li:hover, .model-list li:has(.model[aria-current]) { background: var(--vscode-list-hoverBackground, #8882); }
 .model-list button { border: 0; color: inherit; background: none; }
+.pin svg { display: block; width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 1.3; stroke-linejoin: round; stroke-linecap: round; }
+.pin[aria-pressed="true"] svg { fill: currentColor; }
 .model-list .pin { flex: none; padding: 3px 5px; outline: none; }
 .model-list .pin[aria-pressed="false"] { opacity: 0.45; }
 .model-list .pin:hover { opacity: 1; }
@@ -41,7 +43,7 @@ header { position: sticky; top: 0; z-index: 4; display: flex; flex-wrap: wrap; a
 .model-list .dim { margin-left: 8px; font-size: 0.92em; }
 mark { color: var(--vscode-list-highlightForeground, inherit); background: none; font-weight: 600; }
 .used { flex: 1; display: flex; align-items: center; gap: 8px; min-width: 0; }
-.used .fold { padding: 2px 9px; }
+.used .fold { flex: none; padding: 2px 9px; white-space: nowrap; }
 .used i { flex: none; width: 12px; height: 12px; }
 .used-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .files { padding-bottom: 10px; }
@@ -118,6 +120,9 @@ td.cell:hover { filter: brightness(1.3); }
 .source .link { margin: 0; }
 .source .link:nth-last-child(2) { margin-left: auto; }
 .sources .url { margin-top: 2px; overflow-wrap: anywhere; font-family: var(--vscode-editor-font-family); font-size: 0.9em; color: var(--vscode-descriptionForeground); }
+.source.index { margin-top: 3px; }
+.source.index.none { opacity: 0.6; }
+.source.index.none > :first-child { text-decoration: line-through; }
 .sources .yes { color: var(--vscode-testing-iconPassed, #3a3); }
 .sources .no { color: var(--vscode-descriptionForeground); }
 .special, .limits { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
@@ -127,7 +132,6 @@ td.cell:hover { filter: brightness(1.3); }
 .fields input, .fields select { width: 100%; max-width: 760px; display: block; margin-bottom: 4px; }
 
 .fields:has(section) { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 0 28px; max-width: 1500px; }
-.fields .common { grid-column: 1 / -1; margin: 2px 0 0; }
 .fields h3 { margin-top: 10px; }
 .fields section > input, .fields section > select { max-width: none; }
 @media (max-width: 760px) { .fields:has(section) { grid-template-columns: minmax(0, 1fr); } }
@@ -270,6 +274,7 @@ fieldset .chips { align-items: center; min-height: 26px; margin: 0; max-width: 6
 .player .time.busy { opacity: 0.6; }
 .frames { position: relative; display: grid; grid-template-columns: repeat(auto-fill, minmax(34px, 1fr)); gap: 3px; max-height: 142px; margin-top: 6px; padding: 2px; overflow-y: auto; }
 .frames button { display: flex; flex-direction: column; align-items: center; min-width: 0; padding: 2px 0; border: 0; border-radius: 3px; font-size: 10px; line-height: 1.25; font-variant-numeric: tabular-nums; color: #fff; background: var(--blue); }
+.frames button.waiting { color: var(--vscode-descriptionForeground); background: color-mix(in srgb, var(--vscode-disabledForeground, #888) 25%, transparent); }
 .frames button.missing { color: var(--vscode-foreground); background: repeating-linear-gradient(45deg, color-mix(in srgb, var(--vscode-disabledForeground, #888) 22%, transparent) 0 2px, transparent 2px 6px); }
 .frames button.now { background-color: var(--red); outline: 2px solid var(--vscode-foreground); outline-offset: -1px; }
 .frames button.now.missing { color: var(--vscode-foreground); background-color: transparent; outline-color: var(--red); }

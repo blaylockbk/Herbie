@@ -1,7 +1,8 @@
 import * as vscode from "vscode";
 import { APPS } from "./apps";
 import { Herbie } from "./herbie";
-import { type ImageMenu, Panel, UNITS } from "./panel";
+import { Indexes } from "./indexes";
+import { type FileMenu, type ImageMenu, Panel, UNITS } from "./panel";
 import { Pins } from "./pins";
 import { Places } from "./places";
 import { Sidebar } from "./sidebar";
@@ -67,6 +68,9 @@ export function activate(context: vscode.ExtensionContext) {
     // From the menu of an image, which says which one it is.
     viewPython: (image?: ImageMenu) => Panel.python(image, false),
     copyPython: (image?: ImageMenu) => Panel.python(image, true),
+    // From the menu of a box in the grid.
+    openIndex: (box?: FileMenu) => Panel.fileOf(box, "openIndex"),
+    downloadFile: (box?: FileMenu) => Panel.fileOf(box, "download"),
     walkthrough: async () => {
       // VS Code only ticks a step if its condition becomes true while it knows the walkthrough.
       await isReady(false);
@@ -80,6 +84,8 @@ export function activate(context: vscode.ExtensionContext) {
       ),
   };
 
+  const indexes = new Indexes(herbie);
+  Panel.indexes = indexes;
   const media = vscode.Uri.joinPath(context.extensionUri, "media");
   const sidebar = new Sidebar(media, herbie, appPins, context.globalState);
   // The first step of the walkthrough is done when Herbie runs.
@@ -87,6 +93,7 @@ export function activate(context: vscode.ExtensionContext) {
   context.subscriptions.push(
     log,
     herbie,
+    indexes,
     vscode.window.registerWebviewViewProvider("herbie.models", sidebar),
     vscode.workspace.onDidChangeConfiguration((event) => {
       if (event.affectsConfiguration("herbie.path") || event.affectsConfiguration("herbie.uvxPath")) {

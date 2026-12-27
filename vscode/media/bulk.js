@@ -1,5 +1,5 @@
 // @ts-check
-/* global fieldItems, isPinnedField, pinField, onPins */
+/* global fieldItems, isPinnedField, pinField, pinButton, onPins */
 /* global search, ask, el, group, labeled, link, vscode, state, pad, options, datePicker, firstDay, lastDay, useFiles */
 // Download many files: a range of dates, some lead times, and some variables or whole files.
 "use strict";
@@ -265,16 +265,11 @@ function showBulk(place) {
           const count = Object.keys(field.messages).length;
           const more = count > 1 ? ` · ${count} fields` : "";
           const pinned = isPinned(field);
-          const title = `${pinned ? "Unpin" : "Pin"} ${about(field)}`;
-          const star = el("button", {
-            ...{ type: "button", className: "pin", title, ariaLabel: title },
-            onclick: (event) => {
-              event.preventDefault(); // It is inside of the label of the box.
-              pinField(keys.get(field.search), !pinned);
-            },
-          }, pinned ? "★" : "☆");
-          star.setAttribute("aria-pressed", String(pinned));
-          return el("label", {}, star, box, el("span", {}, about(field)), el("span", { className: "dim" }, field.variable + more));
+          const pin = pinButton(about(field), pinned, (event) => {
+            event.preventDefault(); // It is inside of the label of the box.
+            pinField(keys.get(field.search), !pinned);
+          });
+          return el("label", {}, pin, box, el("span", {}, about(field)), el("span", { className: "dim" }, field.variable + more));
         }),
       );
       if (!found.length) list.append(el("p", { className: "dim" }, "No variable matches."));

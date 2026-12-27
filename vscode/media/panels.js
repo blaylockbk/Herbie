@@ -290,6 +290,9 @@ function continuePanel(panel, chosen) {
 /** Load a file for the panels that follow, so that all change at the same time. */
 const prepareFollowers = (time) => Promise.all(followers().map((panel) => panel.view?.prepare(time)));
 
+/** Whether those that have a map also have the one of this time. */
+const followersHave = (time) => followers().every(({ view }) => !view?.map() || view.has(time));
+
 /** Bring the other panels to the time of the first one. */
 function follow(time) {
   for (const panel of followers()) {

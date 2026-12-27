@@ -999,6 +999,11 @@ function describeCell(cell) {
   const there = isStorms && stormAt(valid.getTime());
   if (there) cell.title += `\n${describeStorm(there)}`;
   cell.setAttribute("aria-label", cell.title.replaceAll("\n", ". "));
+  if (cell.classList.contains("available")) {
+    // Not for the mean, which is made of the files of all members.
+    const menu = { webviewSection: "file", canDownload: !isStamps, app: state.view, run, step: Number(step), preventDefaultContextMenuItems: true };
+    cell.dataset.vscodeContext = JSON.stringify(menu);
+  } else delete cell.dataset.vscodeContext;
 }
 
 function moveInGrid(event) {
@@ -1080,6 +1085,7 @@ function sameField(list, field) {
   const exact = same.filter((item) => item.extra === field.extra);
   const wanted = period(field.time);
   const distance = (item) => {
+    if (item.lead !== field.lead) return 1e7 + Math.abs((item.lead ?? 0) - (field.lead ?? 0));
     const is = period(item.time);
     if (!wanted || !is) return !wanted && !is ? 0 : 1e6;
     return (
@@ -1091,8 +1097,13 @@ function sameField(list, field) {
   return exact.sort((a, b) => distance(a) - distance(b))[0]; // Keeps the order of equal ones.
 }
 
+/** Whether the grid was used last, and not the maps below it. */
+let gridFirst = false;
+for (const type of ["pointerdown", "keydown"]) detail.addEventListener(type, () => (gridFirst = false));
+
 function pick(cell) {
   if (!cell?.classList.contains("cell")) return;
+  gridFirst = true;
   if (!hasGrid) {
     // The view of the application decides what a click means.
     if (!cell.classList.contains("missing")) pickRun(cell.dataset.run, Number(cell.dataset.step));
@@ -1129,7 +1140,11 @@ function megabytes(size) {
 async function showDetail(file, cell, ready = null) {
   /** What is on the map now; a movie changes it without making this part of the page again. */
   const chosen = (state.chosen = { file, tell: () => tellTime(), ...(ready ?? {}) });
-  if (!ready) guide.movie = null;
+  if (!ready) {
+    guide.movie = null;
+    // The page does not move while this is empty, so that the next click finds the same boxes.
+    detail.style.minHeight = `${Math.max(0, window.innerHeight - detail.getBoundingClientRect().top)}px`;
+  }
   tellUsed();
   const current = () => state.chosen === chosen;
   const available = cell.classList.contains("available");
@@ -1139,6 +1154,10 @@ async function showDetail(file, cell, ready = null) {
   const title = el("h2");
   const tellTime = () => {
     const { run, step } = chosen.at ?? chosen.file;
+    if (chosen.list?.some(({ lead }) => lead !== undefined)) {
+      title.replaceChildren(`${chosen.file.model}  ${run} UTC `, el("span", { className: "dim" }, "all lead times in one file"));
+      return;
+    }
     const valid = validTime(run, step);
     title.replaceChildren(
       `${chosen.file.model}  ${run} UTC  F${pad(step)} `,
@@ -1146,10 +1165,13 @@ async function showDetail(file, cell, ready = null) {
     );
   };
   tellTime();
+  const openIndex = () => vscode.postMessage({ type: "openIndex", file: chosen.file });
+  const about = "Open the list of what is in this file, as it is on the server. A right click on its box does the same.";
   const heading = el(
     "div",
     { className: "heading" },
     title,
+    el("button", { disabled: !available, onclick: openIndex, title: about }, "Open Index File"),
     isStamps ? "" : el("button", { disabled: !available, onclick: download }, "Download Whole File"),
   );
   if (ready && map.parentElement === detail) {
@@ -1168,18 +1190,16 @@ async function showDetail(file, cell, ready = null) {
       ? `Could not check if this file is available ${at}. `
       : `This file is not available ${at}. `;
     fields.append(el("p", {}, words, link("See all sources", openDrawer)));
-    detail.scrollIntoView({ block: "nearest" });
     return;
   }
 
   fields.append(el("p", { className: "status busy" }, "Reading the list of variables…"));
-  detail.scrollIntoView({ block: "nearest" });
   try {
     const { fields: list, winds, specials } = await ask("inventory", file);
     if (!current()) return;
     Object.assign(chosen, { list, winds, specials });
+    tellTime();
     showFields(fields, map, { list, winds, specials }, chosen, current);
-    detail.scrollIntoView({ block: "nearest" });
   } catch (error) {
     if (current()) fields.replaceChildren(el("p", { className: "error" }, error.message));
   }
@@ -1293,6 +1313,37 @@ async function showSources(place, file, current) {
   }
 }
 
+/** The index of a file at one source, which is crossed out if there is none. */
+function indexItem(source, file, current) {
+  const name = el("span", {}, "Index");
+  const result = el("span", {}, "…");
+  const row = el("div", { className: "source index" }, name, result);
+  const find = async () => {
+    let unsure = "";
+    for (const url of source.indexes) {
+      const { exists, size, detail: why } = await ask("check", { url });
+      if (exists) return { url, size };
+      if (exists === null) unsure ||= why;
+    }
+    return { unsure };
+  };
+  const tell = ({ url = "", size = null, unsure = "" }) => {
+    if (!current()) return;
+    result.className = url ? "yes" : "no";
+    result.textContent = url ? `✓ ${size === null ? "" : `${Math.ceil(size / 1e3).toLocaleString()} kB`}` : unsure ? "? could not check" : "no index file";
+    result.title = unsure;
+    row.classList.toggle("none", !url && !unsure);
+    if (!url) return;
+    row.title = url;
+    row.append(
+      link("Copy", () => vscode.postMessage({ type: "copy", text: url }), "Copy the URL of the index"),
+      link("Open", () => vscode.postMessage({ type: "openIndex", file: { ...file, provider: source.name } }), "Open the index in the editor"),
+    );
+  };
+  find().then(tell, (error) => tell({ unsure: error.message }));
+  return row;
+}
+
 function sourceItem(source, file, current) {
   const result = el("span", {}, "…");
   const copy = () => vscode.postMessage({ type: "copy", text: source.url });
@@ -1324,6 +1375,7 @@ function sourceItem(source, file, current) {
       link("Open", open, "Open the URL in the browser"),
     ),
     el("div", { className: "url" }, source.url),
+    indexItem(source, file, current),
   );
 }
 
@@ -1362,8 +1414,8 @@ const guide = {
     return { file, list: fields, winds, specials };
   },
   /**
-   * Show the new file around the maps, which stay where they are on the screen. A movie is
-   * quick: it leaves the list of variables as it is.
+   * Show the new file around the maps, which stay where they are on the screen, or the grid
+   * does if it was used last. A movie is quick: it leaves the list of variables as it is.
    */
   show(next, quick = false) {
     const map = detail.children[2];
@@ -1383,7 +1435,7 @@ const guide = {
     const before = map.getBoundingClientRect().top;
     mark(cell);
     showDetail(next.file, cell, { ...next, map });
-    window.scrollBy(0, map.getBoundingClientRect().top - before);
+    if (!gridFirst) window.scrollBy(0, map.getBoundingClientRect().top - before);
   },
 };
 
@@ -1482,13 +1534,6 @@ function chooseSpecial(items, ready, draw, post) {
   return {
     element,
     see: picker.see,
-    /** Show a pinned plot. */
-    use(item) {
-      picked = item;
-      picker.markCurrent(item);
-      describe();
-      act(draw)();
-    },
   };
 }
 
@@ -1581,40 +1626,22 @@ function showFields(place, map, { list, specials }, chosenFile, current, ready =
   // These are for one file, and an ensemble has many.
   download.hidden = copy.hidden = isStamps;
   const common = COMMON.map((item) => [item.text, usual(item, list)]).filter(([, field]) => field);
-  const showCommon = (field, scroll = true) => {
+  /** Show a variable that the user did not choose in the list. The page stays where it is. */
+  const showCommon = (field) => {
     // Also in the list, so that the buttons below it are for the same one.
     state.filter = picker.input.value = "";
     picked = itemOf(field);
     keep();
     picker.fill();
     picker.see();
-    show(field, scroll);
+    show(field, false);
   };
   const special = items.special.length ? chooseSpecial(items.special, ready?.special ? ready : null, show, send) : null;
-  /** A button for each pin, which shows it with one click. */
-  const quick = el("div", { className: "buttons common" });
-  const fillQuick = () => {
-    const pinned = pinnedOf([...items.plain, ...items.special]);
-    quick.hidden = !pinned.length;
-    quick.replaceChildren(
-      ...pinned.map((item) =>
-        el("button", {
-          onclick: () => (item.value.special ? special?.use(item) : showCommon(item.value)),
-          title: `Show on the map: ${item.title}`,
-        }, item.short),
-      ),
-    );
-  };
-  fillQuick();
-  onPins(quick, () => {
-    fillQuick();
-    picker.fill();
-  });
+  onPins(picker.list, picker.fill);
   const tabs = el("div", { className: "panels-of", hidden: hasRivals });
   const fillTabs = () => hasRivals || tabs.replaceChildren(panelTabs());
   place.replaceChildren(
     tabs,
-    quick,
     el(
       "section",
       {},
@@ -1639,7 +1666,7 @@ function showFields(place, map, { list, specials }, chosenFile, current, ready =
   chooser = {
     again,
     add() {
-      showCommon(unused()?.[1] ?? list[0], false);
+      showCommon(unused()?.[1] ?? list[0]);
     },
   };
   if (first) openPanels(map);
@@ -1653,7 +1680,7 @@ function showFields(place, map, { list, specials }, chosenFile, current, ready =
     // For a storm, the wind tells more than the temperature.
     const windy = state.view === "storms" && common.find(([text]) => text === "Wind");
     const start = last ?? (windy || unused())?.[1];
-    if (start) showCommon(start, false);
+    if (start) showCommon(start);
   }
   fillTabs();
 }
@@ -1792,6 +1819,9 @@ window.addEventListener("message", ({ data }) => {
       break;
     case "python":
       askPython(data.image, data.copy);
+      break;
+    case "fileOf":
+      vscode.postMessage({ type: data.then, file: fileOf(data.run, data.step) });
       break;
     case "pinnedFields":
       usePins(data.names);

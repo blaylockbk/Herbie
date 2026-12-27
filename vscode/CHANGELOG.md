@@ -46,11 +46,15 @@ First version.
 - A shade where it is night at the time of the map, with the line of sunrise and sunset
 - Labels of highs and lows
 - Gray land below precipitation, reflectivity and other fields with empty areas
-- A map right after the first click in the grid, and buttons for pinned variables
+- A map right after the first click in the grid
 - Movies of a whole run, of every run with the same valid time, or of the same lead time of every run,
   such as all analyses of some days: click a box of the grid again. Times without a file say so on
   the map
-- A box for each file of a movie, to go through them with the pointer or the arrow keys
+- Menu of a right click on a box of the grid, to download the whole file or open its index file as text
+- Index files in **Sources & Info**, crossed out where a server has none
+- Files with all lead times, such as those of Smoke, say which hour each variable is for
+- A box for each file of a movie, to go through them with the pointer or the arrow keys. It is
+  gray until its map is loaded
 - Names of cities on the maps, with more of them as you zoom in, and a choice of density and opacity
 - Search for a city by name to add it as a point or save it
 - One **Layers** menu for everything on top of a map, and one for **Colors & Units**, the same in

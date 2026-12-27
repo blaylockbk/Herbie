@@ -1,6 +1,7 @@
 import * as vscode from "vscode";
 import { APPS, appOf, type App, type AppId, type Point, type Shared, type Start } from "./apps";
 import type { Herbie } from "./herbie";
+import type { Indexes } from "./indexes";
 import { appPage } from "./page";
 import type { Pins } from "./pins";
 import type { Places } from "./places";
@@ -22,6 +23,7 @@ type Message =
   | { type: "savePlace" | "forgetPlace"; place: Point }
   | { type: "units"; units: Record<string, string> }
   | { type: "saveFigure"; params: object; name: string; method?: string }
+  | { type: "openIndex"; file: FileChoice }
   | { type: "python"; params: object; copy: boolean; wrong: string }
   | { type: "saveText"; text: string; name: string };
 
@@ -29,6 +31,13 @@ type Message =
 export interface ImageMenu {
   app: AppId;
   image: string;
+}
+
+/** What the page tells VS Code about a box of the grid. */
+export interface FileMenu {
+  app: AppId;
+  run: string;
+  step: number;
 }
 
 interface BulkResult {
@@ -98,6 +107,16 @@ export class Panel {
   static python(menu: ImageMenu | undefined, copy: boolean) {
     if (menu) {
       Panel.open.get(menu.app)?.post({ type: "python", image: menu.image, copy });
+    }
+  }
+
+  /** Shows the index of a file in the editor. */
+  static indexes: Indexes;
+
+  /** Ask the page which file a box of its grid is. It answers with the message `then`. */
+  static fileOf(menu: FileMenu | undefined, then: "openIndex" | "download") {
+    if (menu) {
+      Panel.open.get(menu.app)?.post({ type: "fileOf", run: menu.run, step: menu.step, then });
     }
   }
 
@@ -307,6 +326,8 @@ export class Panel {
           await vscode.commands.executeCommand(`herbie.${message.name}`);
         }
         return;
+      case "openIndex":
+        return Panel.indexes.show(message.file);
       case "python":
         if (message.wrong) {
           void vscode.window.showErrorMessage(`Herbie: ${message.wrong}`);
