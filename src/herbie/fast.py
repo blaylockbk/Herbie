@@ -249,6 +249,18 @@ class FastHerbie:
 
         return outFiles
 
+    @staticmethod
+    def _concat_steps(steps: dict, **kwargs) -> xr.Dataset:
+        """Concatenate Datasets, grouped by lead time, along time and step."""
+        return xr.combine_nested(
+            [
+                xr.combine_nested(steps[step], concat_dim="time", **kwargs)
+                for step in sorted(steps)
+            ],
+            concat_dim="step",
+            **kwargs,
+        )
+
     def xarray(
         self,
         search: Optional[str],
@@ -337,24 +349,25 @@ class FastHerbie:
             hypercube_ds_list.sort(
                 key=lambda x: x.time.data.max() if hasattr(x.time, "data") else 0
             )
-            # Reshape list with dimensions (len(DATES), len(fxx))
-            hypercube_ds_list = [
-                hypercube_ds_list[x : x + len(self.fxx)]
-                for x in range(0, len(hypercube_ds_list), len(self.fxx))
-            ]
-            # Concat DataSets
+            # Group the DataSets by lead time. Files may be missing, so the
+            # groups can have different lengths.
+            steps = {}
+            for ds in hypercube_ds_list:
+                steps.setdefault(ds.step.data.max(), []).append(ds)
+            # Concat DataSets, first by run time, then by lead time. A missing
+            # file is filled with NaN.
             try:
-                ds = xr.combine_nested(
-                    hypercube_ds_list,
-                    concat_dim=["time", "step"],
-                    combine_attrs="drop_conflicts",
-                )
+                ds = self._concat_steps(steps, combine_attrs="drop_conflicts")
             except Exception:
                 # TODO: I'm not sure why some cases doesn't like the combine_attrs argument
-                ds = xr.combine_nested(
-                    hypercube_ds_list,
-                    concat_dim=["time", "step"],
-                )
+                ds = self._concat_steps(steps)
+            if "valid_time" in ds.coords and any(
+                len(group) < ds.sizes["time"] for group in steps.values()
+            ):
+                # The missing files have no valid_time, so compute it.
+                attrs = ds.valid_time.attrs
+                ds = ds.assign_coords(valid_time=ds.step + ds.time)
+                ds.valid_time.attrs = attrs
             ds = ds.squeeze()
             hypercubes[type_of_level] = ds
         return (
