@@ -7,6 +7,7 @@ The rules for building, testing, versions and the README are in [AGENTS.md](AGEN
 | `src/`             | The extension: side bar, page, downloads                                 |
 | `src/apps.ts`      | The list of apps, and what they share                                    |
 | `src/places.ts`    | The places that the user has saved                                       |
+| `src/page.ts`      | The HTML of the pages: their scripts and the content security policy     |
 | `media/sidebar.js` | The list of apps                                                         |
 | `media/main.js`    | The page of every app, its banner, and the grid                          |
 | `media/picklist.js` | A list to search, choose and pin, and a button that opens it            |
@@ -32,6 +33,9 @@ The rules for building, testing, versions and the README are in [AGENTS.md](AGEN
 | `python/section.py` | Cross-sections: the line, what is derived, and the figure               |
 | `python/badge.py`  | The sign "Made by Herbie" on figures                                     |
 | `python/special.py` | Recipes of the specialized plots: inputs, formulas, thresholds and colors |
+| `test/test_*.py`   | Tests of the Python helper                                               |
+| `test/pages.test.mjs` | Opens every app in a browser, with small made-up answers of Herbie     |
+| `test/suite.ts`    | Tests in a real VS Code, with real data                                  |
 
 Downloads use the `herbie` command. Everything else uses `python/server.py`, because
 starting Python again for every click would be slow. All apps share it. It uses some private modules of
@@ -43,6 +47,7 @@ Without Node.js installed, put `uvx --from nodejs-wheel` before each `npm` comma
 npm install
 npm run package:local   # herbie-data-<version>.vsix, for this computer only
 HERBIE_VERSION=2026.12.0 npm run package   # herbie-data-<version>.vsix, which uses PyPI
+npm run test:pages      # opens every app in Chrome or Edge, without the network
 npm test                # opens a separate VS Code window and uses real data
 uvx --from "..[v2]" --refresh-package herbie-data --with pytest --with matplotlib \
   --with cartopy --with cmcrameri --with cmocean --with cmweather --with metpy pytest -c test/pytest.ini test

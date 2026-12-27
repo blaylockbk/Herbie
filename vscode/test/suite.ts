@@ -220,7 +220,7 @@ export async function run() {
     openSection: "begin",
     openFires: "fires",
     openStorms: "stormYears",
-    openBulk: "bulkFields",
+    openBulk: "bulkPlan", // Shortly after midnight UTC, today has no files to list the variables of.
   };
   herbie.ask = async function <T>(method: string, params: object = {}, onEvent?: (event: unknown) => void) {
     const result = await ask.call(herbie, method, params, onEvent);

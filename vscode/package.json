@@ -216,6 +216,7 @@
     "build": "node esbuild.mjs",
     "watch": "node esbuild.mjs --watch",
     "test": "node esbuild.mjs --test && node test/run.mjs",
+    "test:pages": "node --test test/pages.test.mjs",
     "package": "npm run check && npm run build && node package.mjs",
     "package:local": "npm run check && node esbuild.mjs --local && node package.mjs"
   },
@@ -226,6 +227,7 @@
     "@vscode/vsce": "^4.1.1",
     "esbuild": "^0.25.0",
     "ovsx": "^1.5.0",
+    "playwright-core": "^1.66.1",
     "typescript": "^5.6.0"
   }
 }

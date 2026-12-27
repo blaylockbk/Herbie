@@ -1,0 +1,204 @@
+// Opens every app in Chrome or Edge, to see that the pages work: npm run test:pages
+//
+// It uses the real pages with their content security policy. The answers of Herbie are made up
+// and as small as possible, so it needs no network. test/suite.ts tests the real ones.
+import assert from "node:assert/strict";
+import { existsSync, readFileSync } from "node:fs";
+import { extname, join } from "node:path";
+import { after, before, test } from "node:test";
+import { fileURLToPath } from "node:url";
+import esbuild from "esbuild";
+import { chromium } from "playwright-core";
+
+const root = fileURLToPath(new URL("..", import.meta.url));
+const ORIGIN = "https://herbie.test";
+const RUN = "2026-12-20 00:00";
+
+// --- Made-up answers of Herbie ---------------------------------------------
+
+const field = {
+  ...{ column: "grib_message", variable: "TMP", level: "2 m above ground", name: "Temperature", units: "K" },
+  ...{ time: "6 hour fcst", extra: "", value: 1, sub: 1, size: 1000 },
+};
+const model = (name, ensemble = null) => ({
+  ...{ name, description: name, about: [name], options: [], websites: {}, ensemble },
+  ...{ firstRun: null, lastRun: null, replacedBy: "" },
+});
+const MODELS = [model("GFS"), model("GEFS", { members: [0, 1, 2], options: {}, products: null, together: false })];
+
+/** A map of 36 × 19 cells that get warmer to the east. */
+function values() {
+  const [columns, rows, places] = [36, 19, 129];
+  const codes = Uint16Array.from({ length: columns * rows }, (_, i) => ((i % columns) * 65534) / (columns - 1));
+  const sphere = new Float32Array(places * places * 3);
+  for (let i = 0; i < places * places; i++) {
+    const lon = ((i % places) / (places - 1)) * 2 * Math.PI - Math.PI;
+    const lat = (Math.floor(i / places) / (places - 1)) * Math.PI - Math.PI / 2;
+    sphere.set([Math.cos(lat) * Math.cos(lon), Math.cos(lat) * Math.sin(lon), Math.sin(lat)], i * 3);
+  }
+  return {
+    ...{ key: "world", box: [-180, 180, -90, 90], regridded: false, rows, columns, low: 0, scale: 30 / 65534 },
+    ...{ values: Buffer.from(codes.buffer).toString("base64"), sphere: Buffer.from(sphere.buffer).toString("base64") },
+    ...{ units: "°C", choices: { "°C": [1, 0] }, kind: "temperature", cmap: "test", suggested: ["test"], vmin: 0, vmax: 30 },
+    ...{ hideBelow: null, least: {}, showsLand: false, title: "GFS  Temperature\nTest" },
+  };
+}
+
+const colors = Buffer.from(Array.from({ length: 256 }, (_, i) => [i, 60, 255 - i]).flat()).toString("base64");
+const variables = { fields: [field], winds: [], specials: [] };
+const ANSWERS = {
+  grid: { stopped: false },
+  inventory: variables,
+  windLevel: { level: "" },
+  values: values(),
+  base: { coast: [], borders: [], states: [] },
+  colorMaps: { kinds: { Test: { test: colors } }, paints: {} },
+  begin: { ...variables, run: RUN, step: 0, steps: [0, 6], times: ["00:00"] },
+  plan: { files: 2, runs: [RUN], steps: [[RUN, [0, 6]]] },
+  sectionPlan: {
+    ...{ barbs: false, fields: 1, levels: 1, size: 1000, shade: "t", lines: "" },
+    choices: [{ key: "t", variable: "Temperature", about: "", group: "Test", lines: true }],
+  },
+  fires: {
+    ...{ years: [2026], least: 100 },
+    fires: [{ name: "Test", state: "UT", acres: 500, began: "2026-12-01", ended: null, contained: 10, lat: 40, lon: -111 }],
+  },
+  stormYears: { years: [2026], stored: [2026] },
+  storms: {
+    storms: [
+      {
+        ...{ id: "1", atcf: "AL012026", code: "01l", name: "Test", basin: "North Atlantic", category: 1, strength: "Category 1" },
+        ...{ color: "#ffffcc", first: "2026-09-01", last: "2026-09-05", lon: -60, pressure: 980, wind: 70, provisional: false },
+      },
+    ],
+  },
+  bulkFields: {
+    ...{ run: RUN, step: 0, size: 1000 },
+    fields: [{ variable: "TMP", level: "2 m above ground", name: "Temperature", search: ":TMP:2 m", messages: { 1: 1000 } }],
+  },
+  bulkPlan: { files: 1, runs: 1, steps: [0], times: ["00:00"], chosen: [0], words: ["download"], python: "", command: "" },
+};
+const EVENTS = {
+  grid: [
+    { provider: "aws", providers: ["aws"], runs: [RUN], steps: [0, 6], stepsUnknown: false, thinned: false },
+    { run: RUN, cells: { 0: "available", 6: "available" }, where: {}, local: [] },
+  ],
+};
+
+// --- The pages -------------------------------------------------------------
+
+/** What the extension uses for its pages, without VS Code. */
+async function load() {
+  const { outputFiles } = await esbuild.build({
+    stdin: {
+      contents: 'export { APPS } from "./apps"; export * from "./page"; export { METHODS } from "./protocol";',
+      resolveDir: join(root, "src"),
+    },
+    ...{ bundle: true, write: false, format: "esm", platform: "node" },
+    plugins: [
+      {
+        name: "vscode",
+        setup(build) {
+          build.onResolve({ filter: /^vscode$/ }, () => ({ path: "vscode", namespace: "fake" }));
+          build.onLoad({ filter: /.*/, namespace: "fake" }, () => ({
+            contents: 'export const Uri = { joinPath: (...parts) => parts.join("/") };',
+          }));
+        },
+      },
+    ],
+  });
+  return import(`data:text/javascript;base64,${Buffer.from(outputFiles[0].contents).toString("base64")}`);
+}
+const { APPS, METHODS, appPage, sidebarPage } = await load();
+
+let browser;
+before(async () => {
+  for (const channel of ["chrome", "msedge"]) browser ??= await chromium.launch({ channel }).catch(() => undefined);
+  assert(browser, "These tests need Chrome or Edge.");
+});
+after(() => browser?.close());
+
+/** Open the page of an app, or the side bar. What goes wrong in it is added to `problems`. */
+async function open(app) {
+  const page = await browser.newPage();
+  page.setDefaultTimeout(10_000);
+  const problems = [];
+  page.on("pageerror", (error) => problems.push(String(error.stack)));
+  page.on("console", (message) => message.type() === "error" && problems.push(message.text()));
+
+  const webview = { cspSource: ORIGIN, asWebviewUri: (uri) => uri };
+  const html = app ? appPage(webview, `${ORIGIN}/media`, app) : sidebarPage(webview, `${ORIGIN}/media`);
+  const types = { ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".png": "image/png" };
+  await page.route("**/*", (route) => {
+    const { pathname } = new URL(route.request().url());
+    if (pathname === "/") return route.fulfill({ contentType: "text/html", body: html });
+    const file = join(root, pathname);
+    if (existsSync(file)) return route.fulfill({ contentType: types[extname(file)], body: readFileSync(file) });
+    problems.push(`${pathname} is missing`);
+    return route.abort();
+  });
+
+  const post = (...messages) => page.evaluate((all) => all.forEach((one) => window.postMessage(one, "*")), messages).catch(() => {});
+  await page.exposeFunction("toExtension", ({ type, id, method }) => {
+    if (type === "ask") {
+      if (!METHODS.has(method)) problems.push(`"${method}" is not in METHODS`);
+      if (!ANSWERS[method]) problems.push(`There is no answer for "${method}" in this file`);
+      const events = (EVENTS[method] ?? []).map((event) => ({ type: "event", id, event }));
+      return post(...events, { type: "answer", id, result: ANSWERS[method] });
+    }
+    if (type !== "ready") return;
+    if (!app) return post({ type: "apps", apps: APPS, pinned: [] }, { type: "started" });
+    return post({
+      ...{ type: "models", models: MODELS, version: "1", extension: "1", saveDir: "", apps: APPS, own: {}, units: {} },
+      ...{ start: { shared: { model: "GFS", points: [{ name: "Test", lat: 40, lon: -111 }] } }, places: [], pinned: [] },
+    });
+  });
+  await page.addInitScript(() => {
+    Object.assign(window, { acquireVsCodeApi: () => ({ postMessage: (message) => window.toExtension(message) }) });
+  });
+  await page.goto(ORIGIN);
+  return { page, problems, post };
+}
+
+// --- Tests -----------------------------------------------------------------
+
+/** Something that each app shows when it is ready. */
+const READY = {
+  ...{ explore: "td.available", compare: "td.available", ensemble: "td.available" },
+  ...{ plume: "text=Draw Time Series", series: "text=Draw Time Series", sounding: "text=Draw Skew-T" },
+  ...{ section: "text=Draw Cross-Section", fires: ".fires tbody tr", storms: ".storms tbody tr", bulk: ".bulk-list input" },
+};
+
+for (const app of APPS) {
+  test(`${app.title} opens`, async () => {
+    const { page, problems } = await open(app);
+    await page.locator(READY[app.id]).first().waitFor().catch((error) => problems.push(error.message));
+    assert.deepEqual(problems, []);
+    await page.close();
+  });
+}
+
+test("the side bar lists the apps and marks the open one", async () => {
+  const { page, problems, post } = await open();
+  await page.locator(".app").nth(APPS.length - 1).waitFor();
+  await post({ type: "tabs", open: ["series"], active: "series" });
+  await page.locator("[aria-current=page]", { hasText: "Time Series" }).first().waitFor();
+  assert.deepEqual(problems, []);
+  await page.close();
+});
+
+test("a click in the grid draws a map", async () => {
+  const { page, problems } = await open(APPS.find(({ id }) => id === "explore"));
+  await page.locator("td.available").first().click();
+  await page.waitForFunction(() => {
+    const map = /** @type {any} */ (document.querySelector("canvas[role=img]"));
+    if (!map?.width) return false;
+    // Lines and the background are gray, so colors can only come from the values.
+    const { data } = map.getContext("2d").getImageData(0, 0, map.width, map.height);
+    let colored = 0;
+    for (let i = 0; i < data.length; i += 4) if (Math.abs(data[i] - data[i + 1]) + Math.abs(data[i + 1] - data[i + 2]) > 40) colored++;
+    return colored > data.length / 4 / 10;
+  }).catch((error) => problems.push(error.message));
+  assert.deepEqual(problems, []);
+  await page.close();
+});

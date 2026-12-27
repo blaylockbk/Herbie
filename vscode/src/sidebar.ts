@@ -1,7 +1,7 @@
 import * as vscode from "vscode";
 import { APPS, appOf } from "./apps";
 import type { Herbie } from "./herbie";
-import { page } from "./page";
+import { sidebarPage } from "./page";
 import { Panel } from "./panel";
 import type { Pins } from "./pins";
 import { StartError } from "./server";
@@ -48,11 +48,7 @@ export class Sidebar implements vscode.WebviewViewProvider {
         this.view = undefined;
       }
     });
-    view.webview.html = page(view.webview, this.media, {
-      style: "sidebar.css",
-      scripts: ["el.js", "sidebar.js"],
-      body: () => `<main id="app"></main>`,
-    });
+    view.webview.html = sidebarPage(view.webview, this.media);
     this.showVersion();
   }
 

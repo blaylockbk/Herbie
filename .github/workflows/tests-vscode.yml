@@ -6,7 +6,7 @@ on:
     paths: &paths
       - "vscode/**"
       - "src/herbie/v2/**"
-      - "src/_herbie_cli/**"
+      - "src/herbie/cli.py"
       - "pyproject.toml"
       - ".github/workflows/tests-vscode.yml"
   pull_request:
@@ -44,6 +44,21 @@ jobs:
           uvx --from "..[v2]" --with pytest --with matplotlib --with cartopy
           --with cmcrameri --with cmocean --with cmweather --with metpy
           pytest -c test/pytest.ini test
+
+  pages:
+    # Opens every app in a browser, with made-up answers of Herbie.
+    name: Pages
+    runs-on: ubuntu-latest # It has Chrome.
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: vscode/package-lock.json
+      - run: npm ci
+      - run: npm run test:pages
 
   extension:
     # Runs in a real VS Code, with Herbie of this commit and real data.

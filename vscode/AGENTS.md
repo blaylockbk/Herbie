@@ -38,13 +38,17 @@ uvx ruff format --check python test
 uvx --from "..[v2]" --refresh-package herbie-data \
   --with pytest --with matplotlib --with cartopy --with cmcrameri --with cmocean \
   --with cmweather --with metpy pytest -c test/pytest.ini test
+npm run test:pages      # opens every app in Chrome or Edge, without the network
 npm test                # opens a separate VS Code window and uses real data
 ```
 
 - `--refresh-package herbie-data` matters: without it, uvx may use an old build of the
   repository, and the results mean nothing.
-- The Python tests do not use the network. Keep it that way.
-- Look at the page too, in a light and a dark theme. Tests do not see text that overlaps.
+- The Python tests and those of the pages do not use the network. Keep it that way.
+- `test/pages.test.mjs` only shows that every app opens and that a map is drawn, with small made-up answers.
+  A new app needs a line in `READY` there, and a method that a page asks for when it opens needs one in `ANSWERS`.
+  Keep it small, and do not add recorded data to the repository.
+- Look at the page too, in a light and a dark theme. Tests do not see text that overlaps, or colors that are wrong.
 - Try new maps with a regional model (HRRR), a global one (GFS) and one of ECMWF (IFS). They
   differ in grids, names of variables, units, and how they count precipitation.
 
@@ -122,9 +126,9 @@ belong in `DEVELOPING.md`.
 - The pages are webviews with a strict content security policy. Do not add inline scripts,
   inline event handlers, `eval`, or anything from a CDN. Make elements with `el()`, which
   never reads text as HTML; do not use `innerHTML`.
-- A page can only ask for the methods in `METHODS` in `src/panel.ts`. A new method needs a
+- A page can only ask for the methods in `METHODS` in `src/protocol.ts`. A new method needs a
   line there and in the table in `main()` of `python/server.py`.
-- All apps use the same page. `src/panel.ts` puts the name of the app in `data-app`, and
+- All apps use the same page. `src/page.ts` puts the name of the app in `data-app`, and
   `state.view` has it in the scripts. A new app needs a line in `src/apps.ts`, its command in
   `package.json`, a picture in `media/sidebar.js`, and its part in `media/main.js`. Name it in the walkthrough too.
 - The walkthrough is in `package.json`. Its pictures in `media/walkthrough` are in the VSIX, so keep
@@ -157,7 +161,7 @@ belong in `DEVELOPING.md`.
 - A recipe in `python/special.py` that compares neighbors needs `spatial=True`; it gets `a["grid"]` with
   the distances on the earth, and is only offered for maps. Never use the size of a cell in the
   projection as a distance.
-- A new script needs its place in the `scripts` list in `src/panel.ts`. They are loaded in
+- A new script needs its place in `SCRIPTS` in `src/page.ts`. They are loaded in
   order and share their names.
 - Settings that choose what is run (`herbie.path`, `herbie.uvxPath`) keep the scope
   `machine`, so that a folder that someone opens cannot change them.
