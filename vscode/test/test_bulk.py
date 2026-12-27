@@ -53,6 +53,31 @@ def test_nothing_in_the_future_and_not_too_much():
         )
 
 
+@pytest.mark.parametrize("provider", ["any", "aws"])
+def test_starts_on_the_newest_day_with_files(monkeypatch, provider):
+    """Only if nobody has chosen the dates, days without files are skipped."""
+
+    class File:
+        def __init__(self, run):
+            self.run = run
+
+        def inventory(self):
+            if self.run > "2021-05-31 18:00":
+                raise DataNotFoundError("not there yet")
+            row = {"variable": "TMP", "level": "2 m", "name": "Temperature"}
+            return [row | {"value": 1, "size": 5}]
+
+    monkeypatch.setattr(server, "one_file", lambda p: File(p["run"]))
+    monkeypatch.setattr(server, "field_rows", lambda df: df)
+    monkeypatch.setattr(bulk, "patterns", lambda df: [TMP])
+    choice = CHOICE | {"first": "2021-06-01", "last": "2021-06-01"}
+    choice |= {"times": None, "provider": provider}
+    found = server.bulk_fields(choice | {"newest": True})
+    assert found["run"] == "2021-05-31 18:00"
+    with pytest.raises(DataNotFoundError):
+        server.bulk_fields(choice | {"newest": False})
+
+
 def test_code_does_the_same(tmp_path, monkeypatch):
     """Run the Python code, and see which files it asks for."""
     from herbie.v2 import HerbieCollection

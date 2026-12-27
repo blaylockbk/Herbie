@@ -202,3 +202,12 @@ test("a click in the grid draws a map", async () => {
   assert.deepEqual(problems, []);
   await page.close();
 });
+
+test("Bulk Download starts on the newest day with files", async () => {
+  const { page, problems } = await open(APPS.find(({ id }) => id === "bulk"));
+  // Today has none in the made-up answers.
+  const dates = page.locator("button.date", { hasText: "Dec 20, 2026" });
+  await dates.nth(1).waitFor().catch((error) => problems.push(error.message));
+  assert.deepEqual(problems, []);
+  await page.close();
+});

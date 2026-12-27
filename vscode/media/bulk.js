@@ -9,6 +9,9 @@ const bulk = {
   key: "",
   first: "",
   last: "",
+  /** The user has chosen the dates. Else they are the newest day with files, once it is `found`. */
+  hasDates: false,
+  found: false,
   /** @type {Set<string> | null} Initialization times such as 06:00; null for all. */ times: null,
   /** Such as 0-48/3; empty for the first lead time, and "all" for every one. */
   steps: "",
@@ -79,7 +82,9 @@ function showBulk(place) {
   if (bulk.key !== key) {
     Object.assign(bulk, { key, times: null, steps: "", plan: null, example: null, exampleKey: "" });
     bulk.fields = new Map();
+    if (!bulk.hasDates) Object.assign(bulk, { first: "", last: "", found: false });
   }
+  if (!bulk.last && state.picked) bulk.hasDates = true; // In another app.
   const inside = (day) => (day < firstDay() ? firstDay() : day > lastDay() ? lastDay() : day);
   bulk.last = inside(bulk.last || state.date);
   bulk.first = inside(bulk.first || state.date);
@@ -107,6 +112,7 @@ function showBulk(place) {
         range: () => [bulk.first, bulk.last],
         onchange: (day) => {
           bulk[name] = day;
+          bulk.hasDates = true;
           if (bulk.first > bulk.last) bulk.first = bulk.last = day;
           drawDates();
           update();
@@ -413,19 +419,36 @@ function showBulk(place) {
   };
 
   // --- Asking Herbie
+  /** Nobody has chosen a day, and the newest one with files is not known yet. */
+  const needsDay = () => !bulk.hasDates && !bulk.found;
+
   async function loadExample() {
     const { searches: _, ...file } = params();
     const wanted = JSON.stringify(file);
     if (bulk.exampleKey === wanted) return;
     bulk.exampleKey = wanted;
+    const newest = needsDay();
     let answer;
     try {
-      answer = await ask("bulkFields", file);
+      answer = await ask("bulkFields", { ...file, newest });
     } catch (error) {
       answer = { error: error.message };
     }
     if (bulk.exampleKey !== wanted) return;
     bulk.example = answer;
+    if (newest && needsDay() && answer.run) {
+      bulk.found = true;
+      const day = answer.run.slice(0, 10);
+      if (day !== bulk.last) {
+        bulk.first = bulk.last = day;
+        bulk.exampleKey = JSON.stringify({ ...file, first: day, last: day });
+        // The view may have been drawn again since.
+        if (!place.contains(variables)) return void (place.isConnected && state.view === "bulk" && showBulk(place));
+        drawDates();
+        void start();
+        return;
+      }
+    }
     if (!place.contains(variables)) return;
     drawVariables();
     drawSummary();
@@ -457,7 +480,7 @@ function showBulk(place) {
       bulk.plan = plan;
       drawSummary();
       showUsed();
-      if (plan.files) void loadExample();
+      if (plan.files || needsDay()) void loadExample();
       return true;
     } catch (error) {
       if (mine === bulk.token && place.contains(summary)) {
@@ -466,6 +489,13 @@ function showBulk(place) {
       }
       return false;
     }
+  }
+
+  async function start() {
+    if (!(await update())) return;
+    drawTimes();
+    drawSteps();
+    drawVariables();
   }
 
   place.replaceChildren(
@@ -480,11 +510,6 @@ function showBulk(place) {
   );
   drawDates();
   summary.textContent = "Counting the files…";
-  void update().then((fresh) => {
-    if (!fresh) return;
-    drawTimes();
-    drawSteps();
-    drawVariables();
-  });
+  void start();
   bulkProgress();
 }

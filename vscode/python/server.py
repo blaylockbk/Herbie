@@ -15,6 +15,7 @@ import html
 import importlib
 import importlib.util
 import inspect
+import itertools
 import json
 import math
 import os
@@ -1805,20 +1806,33 @@ def bulk_plan(p: dict) -> dict:
 
 
 def bulk_fields(p: dict) -> dict:
-    """List what can be chosen, from the newest of the files that exists."""
+    """
+    List what can be chosen, from the newest of the files that exists.
+
+    With ``newest``, nobody has chosen the dates yet. If the last day has no files, as
+    shortly after midnight UTC, this also looks at the days before it.
+    """
     import bulk
 
     from herbie.v2._errors import HerbieError
 
     furthest: dict[datetime, int] = {}
+    places = [p.get("provider")]
+    if p.get("newest"):
+        last = datetime.strptime(p["last"], "%Y-%m-%d")
+        p = p | {"first": f"{last - timedelta(days=3):%Y-%m-%d}"}
+        if places[0] in (None, "", "any"):
+            # Asking all of them for runs that are not there yet can take long.
+            places.insert(0, next(iter(make(p, last, None).SOURCES)))
     for run, step in bulk_files(p)["files"]:
         furthest[run] = max(step, furthest.get(run, step))
     problem: Exception | None = None
-    for run in sorted(furthest, reverse=True)[:8]:
+    runs = sorted(furthest, reverse=True)[: 30 if p.get("newest") else 8]
+    for provider, run in itertools.product(places, runs):
         # The analysis has no rain, so a later file knows more variables.
         choice = p | {"run": f"{run:%Y-%m-%d %H:%M}", "step": furthest[run]}
         try:
-            df = one_file(choice).inventory()
+            df = one_file(choice | {"provider": provider}).inventory()
         except HerbieError as error:
             problem = error
             continue
