@@ -174,6 +174,8 @@
       { "command": "herbie.showLog", "title": "Show Log", "category": "Herbie" },
       { "command": "herbie.viewPython", "title": "View Python Code", "category": "Herbie" },
       { "command": "herbie.copyPython", "title": "Copy Python Code", "category": "Herbie" },
+      { "command": "herbie.copyValue", "title": "Copy Value", "category": "Herbie" },
+      { "command": "herbie.copyPlace", "title": "Copy Latitude, Longitude", "category": "Herbie" },
       { "command": "herbie.openIndex", "title": "Open Index File", "category": "Herbie" },
       { "command": "herbie.downloadFile", "title": "Download Whole File", "category": "Herbie" },
       { "command": "herbie.walkthrough", "title": "Get Started", "category": "Herbie" },
@@ -182,6 +184,8 @@
     ],
     "menus": {
       "webview/context": [
+        { "command": "herbie.copyValue", "when": "webviewId == 'herbie' && value", "group": "0_copy@1" },
+        { "command": "herbie.copyPlace", "when": "webviewId == 'herbie' && place", "group": "0_copy@2" },
         { "command": "herbie.viewPython", "when": "webviewId == 'herbie' && webviewSection == 'image'", "group": "1_python@1" },
         { "command": "herbie.copyPython", "when": "webviewId == 'herbie' && webviewSection == 'image'", "group": "1_python@2" },
         { "command": "herbie.openIndex", "when": "webviewId == 'herbie' && webviewSection == 'file'", "group": "1_file@1" },
@@ -191,6 +195,8 @@
         { "command": "herbie.viewPython", "when": "false" },
         { "command": "herbie.copyPython", "when": "false" },
         { "command": "herbie.openIndex", "when": "false" },
+        { "command": "herbie.copyValue", "when": "false" },
+        { "command": "herbie.copyPlace", "when": "false" },
         { "command": "herbie.downloadFile", "when": "false" }
       ],
       "view/title": [

@@ -1044,6 +1044,10 @@ class HerbieMap {
     this.pointer = pointer;
     const place = pointer && this.place(pointer[0], pointer[1]);
     this.tell(place);
+    // For the menu of a right click, which VS Code makes from this.
+    const [value, where] = this.pointedText ?? [];
+    if (where) this.canvas.dataset.vscodeContext = JSON.stringify({ value, place: where });
+    else if (pointer) delete this.canvas.dataset.vscodeContext;
     this.onHover?.(place);
   }
 
@@ -1064,6 +1068,7 @@ class HerbieMap {
 
   /** Write the value and the coordinates of a place. */
   tell(place) {
+    /** @type {null | [string, string]} */ this.pointedText = null;
     if (this.blank) return; // It says that there is no data.
     if (!place) {
       this.readout.textContent = "";
@@ -1087,6 +1092,7 @@ class HerbieMap {
       `${Math.abs(lat).toFixed(2)}°${lat < 0 ? "S" : "N"} ` +
       `${Math.abs(lon).toFixed(2)}°${lon < 0 ? "W" : "E"}`;
     this.readout.textContent = `${text}   ${where}`;
+    this.pointedText = [value === null ? "" : text, `${lat.toFixed(4)}, ${lon.toFixed(4)}`];
   }
 
   // --- Mouse and keyboard ---------------------------------------------------

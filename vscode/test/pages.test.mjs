@@ -13,6 +13,7 @@ import { chromium } from "playwright-core";
 const root = fileURLToPath(new URL("..", import.meta.url));
 const ORIGIN = "https://herbie.test";
 const RUN = "2026-12-20 00:00";
+const BEFORE = "2026-12-19 18:00";
 
 // --- Made-up answers of Herbie ---------------------------------------------
 
@@ -63,6 +64,7 @@ const ANSWERS = {
     ...{ years: [2026], least: 100 },
     fires: [{ name: "Test", state: "UT", acres: 500, began: "2026-12-01", ended: null, contained: 10, lat: 40, lon: -111 }],
   },
+  storm: { points: [{ time: "2026-09-02 00:00", lat: 20, lon: -60, wind: 70, category: 1, strength: "Category 1", color: "#ffffcc" }] },
   stormYears: { years: [2026], stored: [2026] },
   storms: {
     storms: [
@@ -78,10 +80,17 @@ const ANSWERS = {
   },
   bulkPlan: { files: 1, runs: 1, steps: [0], times: ["00:00"], chosen: [0], words: ["download"], python: "", command: "" },
 };
+ANSWERS.moment = { ...values(), field: variables.fields?.[0] ?? {}, wind: null, winds: [], place: null, way: null };
+ANSWERS.section = {
+  ...{ image: "", title: "Test", units: "K", kind: "", cmap: "test", choices: [], suggested: [], frame: [0.1, 0.9, 0.1, 0.9] },
+  ...{ lat: [40, 41, 42], lon: [-110, -109, -108], distance: [0, 50, 100], pressures: [900, 800], values: [[1, 2], [3, 4]] },
+  steady: { limits: [0, 1], bottom: 1000, crop: [0, 0, 1, 1] },
+};
 const EVENTS = {
   grid: [
-    { provider: "aws", providers: ["aws"], runs: [RUN], steps: [0, 6], stepsUnknown: false, thinned: false },
+    { provider: "aws", providers: ["aws"], runs: [RUN, BEFORE], steps: [0, 6], stepsUnknown: false, thinned: false },
     { run: RUN, cells: { 0: "available", 6: "available" }, where: {}, local: [] },
+    { run: BEFORE, cells: { 0: "available", 6: "available" }, where: {}, local: [] },
   ],
 };
 
@@ -236,6 +245,88 @@ test("the menu of a box in the grid knows its file", async () => {
   await page.waitForTimeout(300);
   const files = sent.filter(({ type }) => ["openIndex", "download"].includes(type));
   assert.deepEqual(files.map(({ type, file }) => [type, file.model, file.run, file.step]), [["openIndex", "GFS", RUN, 6], ["download", "GFS", RUN, 6]]);
+  assert.deepEqual(problems, []);
+  await page.close();
+});
+
+test("a bulk download lists its files", async () => {
+  const { page, problems, post } = await open(APPS.find(({ id }) => id === "bulk"));
+  await page.locator(".bulk-list input").first().waitFor();
+  const tell = (done, failed, file) => ({ type: "bulk", progress: { done, total: 3, failed, file } });
+  await post(
+    tell(1, 0, { name: "one", state: "done", size: 2e6, path: "/data/one.grib2" }),
+    tell(2, 1, { name: "two", state: "failed", error: "No file." }),
+    tell(2, 1, { name: "three", state: "now", size: 1e6, whole: 4e6 }),
+  );
+  await page.locator(".load-now li", { hasText: "25% of 4 MB" }).waitFor({ timeout: 3000 }).catch((error) => problems.push(error.message));
+  assert.match(await page.locator(".load-ready li").innerText(), /one[^]*\/data\/one\.grib2/);
+  assert.match(await page.locator(".load-error li").innerText(), /two[^]*No file\./);
+  const result = { saved: 1, total: 3, size: 2e6, folder: "/data", failed: [], failures: 1, stopped: true };
+  await post({ type: "bulk", progress: { ended: true, result } });
+  await page.locator(".bulk-progress", { hasText: "Stopped." }).waitFor({ timeout: 3000 }).catch((error) => problems.push(error.message));
+  assert.equal(await page.locator(".load-now").count(), 0);
+  assert.equal(await page.locator(".load-error li").count(), 1);
+  assert.deepEqual(problems, []);
+  await page.close();
+});
+
+test("more clicks on a box choose other files for a time series", async () => {
+  const { page, problems, sent } = await open(APPS.find(({ id }) => id === "series"));
+  const plans = () => sent.filter(({ method }) => method === "plan").map(({ params }) => params);
+  const box = page.locator(`td.available[data-run="${RUN}"]`).first();
+  if (!(await box.isVisible())) await page.locator("button", { hasText: /Files$/ }).first().click();
+  const chosen = [];
+  for (let i = 0; i < 4; i++) {
+    await box.click();
+    await page.waitForTimeout(400);
+    const { picked, files } = plans().at(-1);
+    chosen.push([picked, files]);
+  }
+  assert.deepEqual(chosen, [
+    [undefined, undefined],
+    ["valid", [[RUN, [0]], [BEFORE, [6]]]],
+    ["lead", [[RUN, [0]], [BEFORE, [0]]]],
+    [undefined, undefined],
+  ]);
+  assert.deepEqual(problems, []);
+  await page.close();
+});
+
+test("a cross-section has movies", async () => {
+  const { page, problems, sent } = await open(APPS.find(({ id }) => id === "section"));
+  const box = page.locator(`td.available[data-run="${RUN}"]`).first();
+  if (!(await box.isVisible())) await page.locator("button", { hasText: /Files$/ }).first().click();
+  const counts = [];
+  for (let i = 0; i < 5; i++) {
+    await box.click();
+    await page.waitForTimeout(400);
+    counts.push(await page.locator("td.chosen").count());
+  }
+  assert.deepEqual(counts, [1, 2, 2, 2, 1]);
+  await box.click(); // The whole run, of two files.
+  for (const place of ["40, -110", "42, -108"]) {
+    const search = page.locator(".ends input").nth(place.startsWith("40") ? 0 : 1);
+    await search.fill(place);
+    await search.press("Enter");
+  }
+  await page.getByRole("button", { name: "Draw Cross-Section" }).click();
+  await page.locator(".frames button").nth(1).waitFor();
+  await page.getByRole("button", { name: "Play" }).click();
+  await page.waitForFunction(() => !document.querySelector(".frames .waiting"));
+  const drawn = sent.filter(({ method }) => method === "section").map(({ params }) => [params.step, Boolean(params.steady)]);
+  assert.deepEqual(drawn, [[0, false], [6, true]]);
+  assert.deepEqual(problems, []);
+  await page.close();
+});
+
+test("another storm can be chosen, or the one that is shown is kept", async () => {
+  const { page, problems } = await open(APPS.find(({ id }) => id === "storms"));
+  await page.locator(".storms tbody .link").first().click();
+  await page.getByRole("button", { name: "Change Storm" }).click();
+  await page.locator(".storms tbody tr").first().waitFor();
+  await page.getByRole("button", { name: "Keep Test" }).click();
+  await page.getByRole("button", { name: "Change Storm" }).waitFor();
+  assert.equal(await page.locator(".storm-title h2").innerText(), "Test");
   assert.deepEqual(problems, []);
   await page.close();
 });

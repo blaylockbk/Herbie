@@ -19,6 +19,7 @@ import special
 from matplotlib.backends.backend_agg import FigureCanvasAgg
 from matplotlib.figure import Figure
 from matplotlib.patheffects import withStroke
+from matplotlib.transforms import Bbox
 
 COUNT = 201
 """Places along the line."""
@@ -317,9 +318,15 @@ def draw(air: Air, title: str, p: dict, aside: tuple | None = None) -> dict:
     bottom = 1000.0
     if ground is not None:
         bottom = float(np.clip(np.nanmax(ground) + 8, 850, 1060))
+    # In a movie, the colors, the axis and the edges are those of its first section.
+    steady = p.get("steady") or {}
+    bottom = steady.get("bottom", bottom)
     edges = np.linspace(up(bottom), up(top), ROWS + 1)
     pressures = 1000 * np.exp(-(edges[1:] + edges[:-1]) / 2)
     one, look = layer_of(p["shade"], air, pressures, p)
+    look = maps.replace(
+        look, limits=tuple(steady.get("limits") or maps.limits(one.values, look))
+    )
     values = one.values
     if look.hide_below is not None:
         values = np.ma.masked_less(values, look.hide_below)
@@ -415,6 +422,8 @@ def draw(air: Air, title: str, p: dict, aside: tuple | None = None) -> dict:
 
     canvas.draw()
     edges_of = fig.get_tightbbox().padded(0.08)
+    if aside is None and "crop" in steady:
+        edges_of = Bbox.from_extents(*steady["crop"])
     place = ax.get_window_extent()
     (x0, y0), (x1, y1) = place.get_points() / fig.dpi
     step = max(1, ROWS // 80)
@@ -429,6 +438,11 @@ def draw(air: Air, title: str, p: dict, aside: tuple | None = None) -> dict:
         "cmap": look.cmap,
         "choices": maps.choices(look),
         "suggested": look.others,
+        "steady": {
+            "limits": list(look.limits),
+            "bottom": bottom,
+            "crop": [float(edge) for edge in edges_of.extents],
+        },
         "frame": [
             (x0 - edges_of.x0) / edges_of.width,
             (x1 - edges_of.x0) / edges_of.width,

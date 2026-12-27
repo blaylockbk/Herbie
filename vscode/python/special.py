@@ -83,8 +83,8 @@ INPUTS: dict[str, list[tuple[str, str]]] = {
     **{
         f"{name}{level}": [(variable, rf"{level} (mb|hPa)") for variable in variables]
         for name, variables in _ON_LEVELS.items()
-        for level in (1000, 850, 700, 500)
-        if name not in "uv"
+        for level in (1000, 925, 850, 700, 500, 300)
+        if f"{name}{level}" not in ("u500", "v500")
     },
 }
 """Variable and level of each input, by the names of NCEP, ECMWF and Canada."""
@@ -100,6 +100,16 @@ CHOICES: dict[str, list[tuple[str, ...]]] = {
     "moist_l": [("tdl",), ("rhl",), ("ql",)],
     "moist_850": [("td850",), ("rh850",), ("q850",)],
     "moist_700": [("td700",), ("rh700",), ("q700",)],
+    # For the transport of vapor through all of the air. Not every file goes to 300 hPa.
+    **{
+        f"flow_{level}": [
+            (f"q{level}", f"u{level}", f"v{level}"),
+            (f"td{level}", f"u{level}", f"v{level}"),
+            (f"rh{level}", f"t{level}", f"u{level}", f"v{level}"),
+            *([()] if level == 300 else []),
+        ]
+        for level in (1000, 925, 850, 700, 500, 300)
+    },
     # The height of the hub of a turbine is about 80 to 120 m.
     "hub": [("u100", "v100"), ("u80", "v80"), ("speed80",)],
     "ceiling": [("ceiling",), ("ceiling_msl", "terrain")],
@@ -344,6 +354,27 @@ def moisture_transport(a: Values) -> Any:
     """Return the wind times the mixing ratio, in g/kg m/s."""
     moist = mixing_ratio(vapor_at(a, "l", a["level"]), a["level"])
     return moist * np.ma.hypot(a["ul"], a["vl"])
+
+
+def vapor_transport(a: Values) -> Any:
+    """Return the vapor that the wind carries through all of the air, in kg/m/s."""
+    levels = [p for p in (1000, 925, 850, 700, 500, 300) if f"u{p}" in a]
+    flows = []
+    for p in levels:
+        e = vapor_at(a, f"{p}", p)
+        q = 0.622 * e / (p - 0.378 * e)
+        flows.append((q * a[f"u{p}"], q * a[f"v{p}"]))
+    ground = a["p"] / 100
+    east = north = 0
+    for i in range(len(levels) - 1):
+        low, high = levels[i : i + 2]
+        # Only the part of the layer that is above the ground.
+        part = np.ma.clip((ground - high) / (low - high), 0, 1)
+        weight = part * (low - high) * 100 / 9.80665
+        (u1, v1), (u2, v2) = flows[i : i + 2]
+        east = east + weight * (u2 + part * (u1 - u2) / 2)
+        north = north + weight * (v2 + part * (v1 - v2) / 2)
+    return np.ma.hypot(east, north)
 
 
 # --- Layers of air ---
@@ -881,6 +912,21 @@ SPECIALS: dict[str, Special] = {
         (50, 100, 150, 200, 250, 300, 500),
         units="g kg-1 m s-1",
         levels=(850, 925, 700),
+    ),
+    "vapor_transport": Special(
+        *(
+            _SEA,
+            "Integrated vapor transport (IVT)",
+        ),
+        ("p", *(f"flow_{p}" for p in (1000, 925, 850, 700, 500, 300))),
+        vapor_transport,
+        "The water vapor that the wind carries through all of the air, from the ground "
+        "to 300 hPa, or to 500 hPa if the file has no moisture above. It shows "
+        "atmospheric rivers: long, narrow bands with at least 250 kg/m/s. This uses up "
+        "to 6 levels, so it is an estimate, and it downloads about 20 fields.",
+        ("#ffe985", "#fdb43c", "#f2711c", "#d7263d", "#9c1f7c", "#4b1d73"),
+        (250, 375, 500, 750, 1000, 1250, 1600),
+        units="kg m-1 s-1",
     ),
     "vpd": Special(
         *(_FIRE, "Vapor pressure deficit", ("t", "moisture"), saturation_deficit),

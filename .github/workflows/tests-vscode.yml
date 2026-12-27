@@ -42,7 +42,7 @@ jobs:
       - name: Run tests
         run: >
           uvx --from "..[v2]" --with pytest --with matplotlib --with cartopy
-          --with cmcrameri --with cmocean --with cmweather --with metpy
+          --with cmcrameri --with cmocean --with cmweather --with metpy --with ruff
           pytest -c test/pytest.ini test
 
   pages:

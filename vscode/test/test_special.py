@@ -322,3 +322,16 @@ def test_plots_on_levels():
     assert all(item["spatial"] for item in found)
     assert [part["level"] for part in found[1]["parts"]] == ["700 mb"] * 3
     assert server.same_field(found, found[1])["level"] == "700 mb"
+
+
+def test_vapor_transport():
+    """The same air on all levels gives the known sum, less what is below the ground."""
+    levels = (1000, 925, 850, 700, 500, 300)
+    air = {
+        f"{k}{p}": v for p in levels for k, v in (("q", 0.005), ("u", 12), ("v", 16))
+    }
+    whole = 0.005 * 20 * 700e2 / 9.80665
+    found = special.vapor_transport(of(p=101325, **air))[0]
+    assert found == pytest.approx(whole, rel=1e-3)
+    high = special.vapor_transport(of(p=80000, **air))[0]
+    assert high == pytest.approx(whole * 5 / 7, rel=1e-3)

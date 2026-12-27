@@ -55,7 +55,7 @@ HERBIE_VERSION=2026.12.0 npm run package   # herbie-data-<version>.vsix, which u
 npm run test:pages      # opens every app in Chrome or Edge, without the network
 npm test                # opens a separate VS Code window and uses real data
 uvx --with-editable "..[v2]" --with pytest --with matplotlib \
-  --with cartopy --with cmcrameri --with cmocean --with cmweather --with metpy pytest -c test/pytest.ini test
+  --with cartopy --with cmcrameri --with cmocean --with cmweather --with metpy --with ruff pytest -c test/pytest.ini test
 ```
 
 **Only `package:local` works until a Herbie release with the `[v2]` extra is on PyPI.**

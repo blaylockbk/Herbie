@@ -50,13 +50,32 @@ function stormOption() {
 const stormPlace = el("section", { className: "storms" });
 const strip = el("div", { className: "toggles days" });
 
+/** The user looks for another storm. The one that is shown stays until then. */
+let changing = false;
+
+/** What is above the list while there is a storm: its name, and the way back to it. */
+function keepStorm() {
+  const { storm } = state;
+  const back = () => {
+    changing = false;
+    showStorm(false);
+  };
+  return el(
+    "div",
+    { className: "now" },
+    el("h2", {}, "Choose a Storm"),
+    el("span", { className: "dim" }, `The maps show ${storm.name}, ${storm.first.slice(0, 4)}.`),
+    el("button", { onclick: back }, `Keep ${storm.name}`),
+  );
+}
+
 /** The part of the page above the grid: the list of storms, or the one that is chosen. */
 async function showStorms() {
-  if (state.storm) return showStorm();
+  if (state.storm && !changing) return showStorm();
   stormPlace.replaceChildren(el("p", { className: "status busy" }, "Looking for storms…"));
   try {
     const { years, stored } = await ask("stormYears", {});
-    if (state.storm) return;
+    if (state.storm && !changing) return;
     state.stormYear = years.includes(state.stormYear) ? state.stormYear : years[0];
     const list = el("div");
     const name = (year) => `${year}${stored.includes(year) ? "" : " (download 3 MB)"}`;
@@ -103,6 +122,7 @@ async function showStorms() {
         ),
       );
     stormPlace.replaceChildren(
+      ...(state.storm ? [keepStorm()] : []),
       el("div", { className: "controls" }, labeled("Storms that began in", picker)),
       list,
     );
@@ -146,22 +166,21 @@ function stormTable(place, storms) {
 async function chooseStorm(storm) {
   state.storm = { ...storm, year: state.stormYear };
   track = [];
+  changing = false;
   for (const panel of panels) panel.look.area = null; // The maps go to the new storm.
   state.newStorm = true;
   await showStorm();
 }
 
 /** Get the track of the chosen storm, then show the days it had and the grid. */
-async function showStorm() {
+async function showStorm(isNew = true) {
   const { storm } = state;
-  const other = link("Choose another storm", () => {
-    state.storm = null;
-    track = [];
-    remember();
-    buildForm();
-    refresh();
-    showStorms();
-  });
+  const change = async () => {
+    changing = true;
+    await showStorms();
+    /** @type {any} */ (stormPlace.querySelector('input[type="search"]') ?? stormPlace.querySelector("button"))?.focus();
+  };
+  const other = el("button", { className: "primary", onclick: change, title: "Go to the list of storms" }, "Change Storm");
   const facts = [
     storm.basin,
     `${storm.first} to ${storm.last}`,
@@ -173,11 +192,12 @@ async function showStorm() {
       "div",
       { className: "storm-title" },
       el("h2", {}, swatch(storm.color), storm.name),
-      el("span", { className: "dim" }, [storm.strength, ...facts].filter(Boolean).join(" · ")),
       other,
+      el("span", { className: "dim" }, [storm.strength, ...facts].filter(Boolean).join(" · ")),
     ),
     strip,
   );
+  if (!isNew && track.length) return fillStrip(); // Nothing else has changed.
   strip.replaceChildren();
   try {
     const { points } = await ask("storm", { year: storm.year, id: storm.id });

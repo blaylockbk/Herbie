@@ -12,8 +12,10 @@ import os
 import time
 import uuid
 import zlib
-from collections.abc import Iterator, Sequence
+from collections.abc import Callable, Generator, Iterator, Sequence
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass
 from pathlib import Path
 from threading import Event
@@ -24,6 +26,7 @@ from rich.progress import (
     DownloadColumn,
     Progress,
     SpinnerColumn,
+    TaskID,
     TextColumn,
     TimeRemainingColumn,
     TransferSpeedColumn,
@@ -53,6 +56,45 @@ class ByteRange:
         """Number of bytes; only valid once ``end`` is known."""
         assert self.end is not None
         return self.end - self.start + 1
+
+
+# ---------------------------------------------------------------------------
+# Progress for other programs
+# ---------------------------------------------------------------------------
+
+Tell = Callable[[int, int | None], None]
+"""Gets the bytes that are here, and those of the whole file if that is known."""
+
+_watcher: ContextVar[Tell | None] = ContextVar("watcher", default=None)
+
+
+@contextmanager
+def watching(tell: Tell) -> Generator[None]:
+    """
+    Call *tell* while files are downloaded, instead of showing a progress bar.
+
+    This is for programs with a display of their own, such as the VS Code extension.
+    It holds for downloads that this thread begins. *tell* is called from several
+    threads, and often, so it must be quick.
+    """
+    token = _watcher.set(tell)
+    try:
+        yield
+    finally:
+        _watcher.reset(token)
+
+
+class _Watched(Progress):
+    """Tells a program how far a file is."""
+
+    def __init__(self, tell: Tell) -> None:
+        super().__init__(disable=True)
+        self._tell = tell
+
+    def advance(self, task_id: TaskID, advance: float = 1) -> None:
+        super().advance(task_id, advance)
+        task = self._tasks[task_id]
+        self._tell(int(task.completed), None if task.total is None else int(task.total))
 
 
 # ---------------------------------------------------------------------------
@@ -115,6 +157,8 @@ def _part_path(dest: Path) -> Path:
 
 
 def _progress(*, verbose: bool) -> Progress:
+    if tell := _watcher.get():
+        return _Watched(tell)
     return Progress(
         SpinnerColumn(),
         TextColumn("[cyan]{task.description}"),

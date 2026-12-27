@@ -204,3 +204,12 @@ def test_too_few_levels(monkeypatch):
     p = {"model": "RTMA", "options": {}, "run": "2026-01-01 00:00", "step": 0}
     with pytest.raises(ValueError, match="too few pressure levels"):
         server.levels_of(p)
+
+
+def test_the_sections_of_a_movie_look_the_same():
+    """The colors, the axis and the edges are those of the first one."""
+    p = ASKED | {"shade": "speed", "lines": ""}
+    first = section.draw(air(), "First", p)["steady"]
+    first["limits"] = [0, 77]
+    again = section.draw(air(), "A longer title", p | {"steady": first})
+    assert again["steady"] == first

@@ -263,3 +263,40 @@ def test_index_as_text(web, monkeypatch):
     first, second = made["text"].splitlines()
     assert first.startswith("# This file has no index.")
     assert second == "1:0:d=2026122612:TMP:surface:6 hour fcst:"
+
+
+def test_a_file_with_all_lead_times_is_like_one_for_each(monkeypatch):
+    """Every hour has its own fields, and the file is only read once."""
+    from types import SimpleNamespace
+
+    import polars as pl
+
+    from herbie.v2._errors import DataNotFoundError
+
+    row = {"variable": "TMP", "level": "2 m above ground"}
+    hours = [1, 2, 5]
+    rows = pl.DataFrame(
+        [
+            row | {"grib_message": i, "forecast_time": timedelta(hours=hour)}
+            for i, hour in enumerate(hours)
+        ]
+    )
+    read = []
+    file = SimpleNamespace(inventory=lambda: read.append(1) or rows)
+    monkeypatch.setattr(server, "one_file", lambda _: file)
+    monkeypatch.setattr(server, "_leads", {})
+    monkeypatch.setattr(server, "_tables", server.Kept(4))
+    p = {"model": "NDFD", "options": {}, "run": "2026-12-26 12:00"}
+    run = datetime(2026, 12, 26, 12)
+    assert server.steps_of(p, run) is None
+    server.find_leads(p, [run])
+    assert server.steps_of(p, run) == hours
+    known = server.inventory(p | {"step": 5})
+    assert [(f["value"], f["time"]) for f in known["fields"]] == [(2, "")]
+    assert known["steps"] == hours
+    with pytest.raises(DataNotFoundError, match="no F003"):
+        server.inventory(p | {"step": 3})
+    assert len(read) == 1
+    # Another run probably has the same ones, and Smoke always has.
+    assert server.steps_of(p, run - timedelta(hours=1)) == hours
+    assert server.steps_of(p | {"model": "Smoke"}, run) == list(range(52))

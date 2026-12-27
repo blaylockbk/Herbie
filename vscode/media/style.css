@@ -337,9 +337,19 @@ fieldset .chips { align-items: center; min-height: 26px; margin: 0; max-width: 6
 .bulk-list input { flex: none; margin: 0; align-self: center; }
 .bulk-list p { margin: 8px; }
 .points > div > input[type="search"] { width: 100%; max-width: 760px; }
-.bulk-progress { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
-.bulk-progress progress { width: 260px; accent-color: var(--blue); }
-.bulk-progress p, .bulk-progress details { flex-basis: 100%; margin: 4px 0; }
+.bulk-progress { max-width: 980px; }
+.bulk-progress progress { width: 200px; accent-color: var(--blue); }
+.loads-all { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 10px 0; }
+.loads-all progress { width: 260px; }
+.loads h3 { margin: 12px 0 4px; }
+.loads ul { max-height: 220px; margin: 0; padding: 4px 0; overflow: auto; list-style: none; border: 1px solid var(--vscode-panel-border, #8884); border-radius: 3px; font-variant-numeric: tabular-nums; }
+.loads li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 12px; padding: 3px 10px; user-select: text; }
+.loads li > strong { min-width: 175px; }
+.loads .path { flex-basis: 100%; overflow-wrap: anywhere; font-family: var(--vscode-editor-font-family, monospace); font-size: 0.9em; color: var(--vscode-descriptionForeground); }
+.load-ready li > strong { color: var(--vscode-testing-iconPassed, #3a3); }
+.load-error h3, .load-error li > strong, p.load-error > strong { color: var(--vscode-errorForeground, #e33); }
+.load-error ul, p.load-error { border: 1px solid var(--vscode-inputValidation-errorBorder, #e33); background: var(--vscode-inputValidation-errorBackground, #e332); }
+p.load-error { padding: 8px 10px; border-radius: 3px; }
 .code { max-width: 980px; max-height: 420px; margin: 8px 0; padding: 10px 12px; overflow: auto; font-family: var(--vscode-editor-font-family, monospace); font-size: 0.95em; background: var(--vscode-textCodeBlock-background, #8882); border-radius: 3px; user-select: text; }
 
 .open-in { position: relative; }
@@ -368,7 +378,8 @@ details.group[open] { flex-basis: 100%; width: fit-content; padding-bottom: 10px
 .storms input[type="search"] { width: 100%; margin-top: 8px; }
 .storms .fire-table { max-height: 380px; }
 .storms td .link { margin: 0; }
-.storm-title { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; margin-bottom: 8px; }
+.storms .now { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin-bottom: 8px; }
+.storm-title { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin-bottom: 8px; }
 .storm-title h2 { margin: 0; font-size: 1.2em; }
 .extra { max-width: 620px; margin-top: 10px; padding: 4px 14px 14px; border: 1px solid var(--vscode-panel-border, #8886); border-left: 3px solid var(--blue); border-radius: 4px; }
 

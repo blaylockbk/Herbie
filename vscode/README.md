@@ -126,10 +126,12 @@ next to it always says which files the app uses, and in the grid they are orange
 
 - **Explore & Map**, **Compare Models**, **Ensemble Maps** and **Hurricanes & Typhoons** use one file, or many for a movie;
   see below.
-- **Skew-T** and **Cross-Section** use one file. Click another box to use that one.
+- **Skew-T** uses one file. Click another box to use that one.
+- **Cross-Section** uses one file, or many for a movie; click the same box again.
 - **Ensemble Time Series** uses one run with its lead times.
 - **Time Series** and **Wildfires** use many: one run with its lead times, several runs, or
-  every run with a forecast for the same time. Click a box to begin with its run.
+  every run with a forecast for the same time. Click a box to begin with its run, and
+  again to compare every run for the same valid time, or with the same lead time.
 - **Bulk Download** shows what it will download.
 
 Orange stripes mean that a file is needed but not available. For more than seven days of runs,
@@ -153,12 +155,15 @@ takes longer, because each file is downloaded; the movie of a long run can be mo
 If a file is not available, or does not have the variable, the map is empty for that time and says
 **No data**, so the movie leaves nothing out.
 
+**Right-click a map, a time series or a cross-section** to copy the value under the mouse, or its latitude and longitude.
+
 **Right-click a blue box** to download the whole file, or to open its index file as text. The index is the
 list of what is in the file. If a server has none, Herbie shows a list that it reads from the file itself.
 **Open Index File** next to the name of the file does the same.
 
-Some models have all lead times in one file, such as Smoke, AQM, Dust and NDFD. The grid has one box for each run, and the
-list of variables has a line for each hour, such as **5 hour fcst**.
+Smoke, AQM, Dust and NDFD have all lead times of a run in one file. The grid has a box for each of them, so maps, movies and
+time series work as for other models. **Download Whole File** gets all hours at once. The hours of NDFD change from run to
+run, so those of a run are only certain once you have clicked it.
 
 **+ Add Panel** shows another variable beside the first one, up to four in all. Each panel has a
 tab with its own variable, layers and colors; click a tab or its map to change them, and **×** to
@@ -262,6 +267,9 @@ Point at a line to see which member it is, the mean and the spread. The map show
    large they are.
 4. Click **Download**, or **Show Code** to copy the Python code or the command.
 
+The page lists the files that are being downloaded, each with its progress, and those that are
+ready, with their folder. Errors are in red. Above the lists are the speed and the time that is left.
+
 Files that you already have are not downloaded again. **Stop** ends after the files that are
 being downloaded.
 
@@ -288,7 +296,7 @@ and GFS, than for others.
 | Severe storms    | Severe storm ingredients, instability, significant tornado parameter, rotating storms, energy helicity index, K index, total totals, lapse rate, cloud base height, moisture convergence |
 | Fronts and lift  | Frontogenesis, temperature advection, absolute vorticity and its advection, divergence                            |
 | Upper air        | Equivalent potential temperature, jet stream, thickness from 1000 to 500 mb                                       |
-| Moisture and sea | Moist air and atmospheric rivers, moisture transport, marine wind categories                                      |
+| Moisture and sea | Moist air, integrated vapor transport (IVT) for atmospheric rivers, moisture transport, marine wind categories    |
 | Wind and solar   | Wind turbine output, wind power density, wind turbine problems, solar panel output, wind and solar together       |
 
 You can change the thresholds for red flag conditions, severe storm ingredients and turbines. The
@@ -444,6 +452,11 @@ see a value, and where that place is on the map beside it. The map can show any 
 specialized plot, with the same **Layers** and **Colors & Units** as the other maps. **Save Figure…**
 saves the section together with the map.
 
+For a movie, click the same box of the grid again: the whole run, then every run with the same valid
+time, then every run with the same lead time. Press play below the section; the map plays with it, and
+the colors stay the same. Each file is downloaded when the movie needs it, so choose fewer under
+**Files** if that is slow.
+
 A cross-section needs every variable at many levels. For the HRRR, that is about 35 MB with a level
 every 50 hPa up to 200 hPa; **All levels** is about twice as much. Fewer levels, such as only up to 500
 hPa, make it faster. What was read stays, so changes of the colors need no new download.
@@ -482,6 +495,7 @@ about safety.
 2. Choose a storm. The page goes to the day when it was strongest, and the grid has the runs
    of that time. Click another day of the storm to go there.
 3. Click a box and a variable, as in **Explore & Map**.
+4. Click **Change Storm** next to the name of the storm to choose another one.
 
 The map and the figure show the best track, with a color for each strength. The circle is where
 the storm was at the valid time of the forecast, so you can see how far off the forecast was.
@@ -514,7 +528,7 @@ install it. To use another one, run **Herbie: Choose Where Herbie Is Installed�
 `herbie.path` to the full path of one of these folders:
 
 - **A Python environment** (conda or venv) with `herbie-data[v2]`, `matplotlib`, `cartopy`,
-  `cmcrameri`, `cmocean`, `cmweather` and `metpy`. It does not need uv.
+  `cmcrameri`, `cmocean`, `cmweather` and `metpy`. With `ruff` too, the Python code that it writes is formatted. It does not need uv.
 - **A copy of the Herbie repository**, to try changes in Herbie. This needs uv.
 
 **Herbie: Use the Released Version of Herbie** goes back to the default. The page shows which

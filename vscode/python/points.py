@@ -390,7 +390,7 @@ def series_figure(p: dict) -> dict:
         locator = AutoDateLocator()
         ax.xaxis.set_major_locator(locator)
         ax.xaxis.set_major_formatter(ConciseDateFormatter(locator))
-    axes[-1].set_xlabel("Valid time (UTC)", fontsize=9)
+    axes[-1].set_xlabel(p.get("axis") or "Valid time (UTC)", fontsize=9)
     if legend:
         names = [name for name in LEGEND if name in legend]
         fig.legend(

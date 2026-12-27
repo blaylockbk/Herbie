@@ -17,6 +17,7 @@ import maps
 import metadata
 import script
 import script_points as sp
+import tidy
 
 LAT, LON = np.linspace(50, 30, 21), np.linspace(230, 260, 31)
 PLACE = (40.2, -111.8)  # Closest to row 10 and column 18
@@ -64,6 +65,8 @@ def execute(monkeypatch):
 
     def start(code):
         known = {}
+        code = tidy.tidy(code)
+        tidy.ruff(tidy.CHECK, code)  # It has nothing to say.
         exec(compile(code, "points.py", "exec"), known)  # noqa: S102
         return known
 

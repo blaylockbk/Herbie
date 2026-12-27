@@ -31,6 +31,9 @@ type Message =
 export interface ImageMenu {
   app: AppId;
   image: string;
+  /** The value under the mouse, and its latitude and longitude. */
+  value?: string;
+  place?: string;
 }
 
 /** What the page tells VS Code about a box of the grid. */
@@ -431,9 +434,13 @@ export class Panel {
         { location: vscode.ProgressLocation.Notification, title: "Herbie: bulk download", cancellable: true },
         async (notification, token) => {
           token.onCancellationRequested(() => void this.herbie.ask("stop", { what: "bulk" }).catch(() => undefined));
+          let before = 0;
           return this.herbie.ask<BulkResult>("bulk", params, (event) => {
             const { done, total } = event as { done: number; total: number };
-            notification.report({ message: `${done} of ${total} files`, increment: 100 / total });
+            if (done !== before) {
+              notification.report({ message: `${done} of ${total} files`, increment: (100 * (done - before)) / total });
+              before = done;
+            }
             progress(event as object);
           });
         },

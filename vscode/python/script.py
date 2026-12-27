@@ -1128,11 +1128,14 @@ class Script:
                 for line in part.splitlines()
             ):
                 packages.append(name)
+        first_line, *others = title.replace("\\", "").split("\n")
         head = [
             *metadata.inline(packages),
-            '"""',
-            *title.replace("\\", "").split("\n"),
             "",
+            '"""',
+            f"{first_line.rstrip('.')}.",
+            "",
+            *([*others, ""] if others else []),
             f"Written by Herbie Data for VS Code. Save it as {file}. This installs what it needs and runs it:",
             "",
             f"    uv run {file}",

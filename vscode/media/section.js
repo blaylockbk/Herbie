@@ -1,12 +1,19 @@
 // @ts-check
 /* global el, ask, state, series, group, labeled, select, options, remember, pad, look, utc, validTime, pretty, vscode, useOne */
 /* global runPicker, leadTime, momentMap, placeSearch, samePlace, spot, usual, COMMON, COLORS, colorMenu, colorMapsOf */
+/* global moviePlayer, useMovieKeys, useRuns, isMissing, framesOf, sameFile */
 /* global numberOf, fieldMenu, megabytes, searchBox:writable, pointsChanged:writable */
 // The air between two places, with a map that shows where the line is.
 "use strict";
 
 /** The last cross-section of the page, so that it is still there for another run. */
 /** @type {any} */ let drawnSection = null;
+
+/** Sections that are drawn already, by all that they show, so that a movie can repeat. */
+/** @type {Map<string, any>} */ const drawnSections = new Map();
+const MOST_DRAWN = 200;
+/** The colors, the axis and the edges of the first section of a movie, for all others. */
+const steady = { key: "", is: null };
 
 const EARTH = 6371;
 const toRadians = (degrees) => (degrees * Math.PI) / 180;
@@ -39,8 +46,63 @@ function sectionView(place, begin) {
   const output = el("div");
   const hint = el("span", { className: "dim" });
   const draw = el("button", { className: "primary", onclick: () => load() }, "Draw Cross-Section");
-  const stop = el("button", { hidden: true, onclick: () => ask("stop", { what: "section" }) }, "Stop");
+  const stop = el("button", { hidden: true, onclick: () => (player.pause(), ask("stop", { what: "section" })) }, "Stop");
   const save = el("button", { hidden: true, title: "The figure has the map with the line too", onclick: () => saveIt() }, "Save Figure…");
+
+  // --- One time, or many for a movie ---
+  const { picked } = series;
+  wish.skip ??= 1;
+  const chosen = () => {
+    const files = picked ? framesOf(picked.kind) : [];
+    return files.length ? files.filter((_, i) => i % wish.skip === 0) : [];
+  };
+  let frames = chosen();
+  /** @type {{ run: string, step: number }} */ let now = { run, step: series.step };
+  /** Begin with the box that was clicked, or with the one closest to it. */
+  function nearest() {
+    if (!frames.length) return;
+    const all = framesOf(picked?.kind);
+    const at = all.findIndex((frame) => sameFile(frame, now));
+    now = frames[Math.min(frames.length - 1, Math.round(Math.max(0, at) / wish.skip))];
+  }
+  nearest();
+  const tellFiles = () => {
+    if (!frames.length) return useOne(now);
+    /** @type {Map<string, number[]>} */ const runs = new Map();
+    for (const frame of frames) runs.set(frame.run, [...(runs.get(frame.run) ?? []), frame.step]);
+    return useRuns([...runs]);
+  };
+  const time = el("div", { className: "controls" });
+  function fillTime() {
+    if (!picked || !frames.length) {
+      const use = () => {
+        now = { run, step: series.step };
+        tellFiles();
+        settle();
+      };
+      time.replaceChildren(runPicker(begin), leadTime(steps, run, use));
+      return;
+    }
+    const all = framesOf(picked.kind);
+    const about = {
+      run: `All lead times of the run ${run} UTC.`,
+      valid: `Every run with a forecast for ${utc(validTime(now.run, now.step))} UTC.`,
+      lead: `F${pad(now.step)} of every run.`,
+    }[picked.kind];
+    const skips = [1, 2, 3, 6, 12].filter((n) => n === 1 || n === wish.skip || all.length / n >= 2);
+    const every = select(skips.map((n) => [n === 1 ? "All of them" : `One of ${n}`, n]), wish.skip, (i) => {
+      wish.skip = skips[i];
+      frames = chosen();
+      nearest();
+      tellFiles();
+      settle();
+    });
+    const single = () => {
+      series.picked = null;
+      sectionView(place, begin);
+    };
+    time.replaceChildren(el("p", {}, about), labeled("Files", every, "Fewer files need less to download"), el("button", { onclick: single }, "Use Only One File"));
+  }
 
   // --- The line ---
   const ends = { from: el("div", { className: "end" }), to: el("div", { className: "end" }) };
@@ -135,12 +197,16 @@ function sectionView(place, begin) {
     if (!tint.reverse || !name) return name;
     return name.endsWith("_r") ? name.slice(0, -2) : `${name}_r`;
   };
-  const params = () => ({
-    ...{ model: state.model, options: options(), provider: state.provider, run, step: series.step },
+  const params = (at = now) => ({
+    ...{ model: state.model, options: options(), provider: state.provider, run: at.run, step: at.step },
     ...{ from: wish.from, to: wish.to, shade: wish.shade, lines: wish.lines, barbs: wish.barbs, freezing: wish.freezing },
     ...{ top: wish.top, every: wish.every, units: look.units },
     ...{ cmap: colorsNow(), vmin: numberOf(tint.vmin), vmax: numberOf(tint.vmax) },
   });
+
+  /** All that a section shows, but its time. */
+  const lookKey = () => JSON.stringify({ ...params(), run: "", step: 0 });
+  const keyOf = (at) => JSON.stringify([at.run, at.step, lookKey()]);
 
   let plans = 0;
   /** Ask what this file can show, and how much there is to download. */
@@ -157,9 +223,11 @@ function sectionView(place, begin) {
       remember();
       fillChoices();
       const size = plan.size ? `, about ${megabytes(plan.size)}` : "";
+      const there = frames.filter((frame) => !isMissing(frame)).length;
+      const all = plan.size ? ` All ${there} files are about ${megabytes(plan.size * there)}; they are downloaded while the movie plays.` : "";
       const ready = wish.from && wish.to;
       draw.disabled = !ready;
-      hint.textContent = `${ready ? "" : "Choose both places first. "}${plan.levels} levels, ${plan.fields} fields${size} to download`;
+      hint.textContent = `${ready ? "" : "Choose both places first. "}${plan.levels} levels, ${plan.fields} fields${size} to download${frames.length > 1 ? ` for each file.${all}` : ""}`;
       return Boolean(ready);
     } catch (error) {
       if (mine !== plans || !place.contains(hint)) return false;
@@ -171,38 +239,115 @@ function sectionView(place, begin) {
   /** After a choice: the first drawing waits for the button, and the next ones do not. */
   const settle = async () => {
     remember();
+    forget();
     const ready = await readPlan();
     if (ready && drawnSection) load();
   };
   const changed = () => settle();
 
+  // --- Loading: one section after the other, as each needs many fields ---
+  /** @typedef {{ key: string, at: any, promise: Promise<void>, finish: (value?: any) => void }} Item */
+  /** @type {Map<string, Item>} */ const waiting = new Map();
+  /** Why a section could not be drawn. @type {Map<string, string>} */ const failed = new Map();
+  /** @type {Item | null} */ let running = null;
+
+  /** Get a section, unless it is here. What goes wrong is told when it is shown. */
+  function get(at) {
+    const key = keyOf(at);
+    if (drawnSections.has(key) || failed.has(key) || isMissing(at)) return Promise.resolve();
+    let item = waiting.get(key);
+    if (!item) {
+      let finish = () => {};
+      const promise = /** @type {Promise<void>} */ (new Promise((resolve) => (finish = resolve)));
+      item = { key, at, promise, finish };
+      waiting.set(key, item);
+      if (!running) work();
+    }
+    return item.promise;
+  }
+
+  /** Leave out what nobody waits for now. */
+  function drop() {
+    for (const item of waiting.values()) {
+      if (item === running) continue;
+      waiting.delete(item.key);
+      item.finish();
+    }
+  }
+
+  /** After another choice, nothing that is on its way is of use. */
+  function forget() {
+    failed.clear();
+    player.pause();
+    drop();
+    if (running) ask("stop", { what: "section" });
+  }
+
+  async function work() {
+    const far = ({ at }) => {
+      const place = (one) => frames.findIndex((frame) => sameFile(frame, one));
+      return (place(at) - place(now) + frames.length) % (frames.length || 1);
+    };
+    running = [...waiting.values()][0];
+    await null; // All that is asked for at once is here then, and the next of the movie goes first.
+    while (waiting.size && place.contains(draw)) {
+      const item = [...waiting.values()].reduce((best, one) => (far(one) < far(best) ? one : best));
+      running = item;
+      const look = lookKey();
+      const request = params(item.at);
+      const same = steady.key === look ? steady.is : null;
+      try {
+        const result = await ask("section", { ...request, steady: same }, (data) => item.key === keyOf(now) && tellRead(data));
+        if (!result.stopped) {
+          if (steady.key !== look) Object.assign(steady, { key: look, is: result.steady });
+          drawnSections.set(item.key, { result, request: { ...request, steady: result.steady } });
+          if (drawnSections.size > MOST_DRAWN) drawnSections.delete(drawnSections.keys().next().value);
+        }
+      } catch (error) {
+        failed.set(item.key, error.message);
+      }
+      waiting.delete(item.key);
+      item.finish();
+      player.update();
+    }
+    running = null;
+    drop();
+  }
+
+  function tellRead({ done, total, read, size }) {
+    const much = size ? `, ${megabytes(read)} of ${megabytes(size)}` : "";
+    status.textContent = `Reading the levels… ${done} of ${total} fields${much}`;
+  }
+
   let loads = 0;
+  /** Show the section of the time that is chosen now. */
   async function load() {
     if (!wish.from || !wish.to) return;
     const mine = ++loads;
     const wanted = () => mine === loads && place.contains(output);
-    const request = params();
-    useOne({ run, step: series.step });
-    status.className = "status busy";
-    status.textContent = "Looking for the levels…";
-    stop.hidden = false;
-    try {
-      const result = await ask("section", request, ({ done, total, read, size }) => {
-        if (!wanted()) return;
-        const much = size ? `, ${megabytes(read)} of ${megabytes(size)}` : "";
-        status.textContent = `Reading the levels… ${done} of ${total} fields${much}`;
-      });
-      if (!wanted()) return;
-      status.className = "status";
-      status.textContent = result.stopped ? "Stopped." : "";
-      stop.hidden = true;
-      if (!result.stopped) await show(result, request);
-    } catch (error) {
+    const at = now;
+    const key = keyOf(at);
+    player.update();
+    if (!drawnSections.has(key) && !isMissing(at)) {
+      if (!player.playing()) failed.delete(key);
+      status.className = "status busy";
+      status.textContent = "Looking for the levels…";
+      stop.hidden = false;
+      await get(at);
       if (!wanted()) return;
       stop.hidden = true;
-      status.className = "status error";
-      status.textContent = error.message;
     }
+    const drawn = drawnSections.get(key);
+    status.className = drawn || !(failed.has(key) || isMissing(at)) ? "status" : "status error";
+    status.textContent = drawn ? "" : isMissing(at) ? "This file is not available." : (failed.get(key) ?? "Stopped.");
+    if (drawn) await show(drawn);
+    else if (picture.firstChild) {
+      // The picture of another time would be wrong here.
+      picture.style.minHeight = `${picture.offsetHeight}px`;
+      picture.replaceChildren(el("p", { className: "dim" }, `Run ${at.run} UTC · F${pad(at.step)} · No data`));
+      showMap();
+    }
+    player.update();
   }
 
   // --- The figure and the map ---
@@ -210,15 +355,32 @@ function sectionView(place, begin) {
   const side = el("div", { className: "side" });
   /** @type {any} */ let map = null;
   let mapLine = "";
+  const onMap = (frame) => ({ run: frame.run, step: frame.step, missing: isMissing(frame), point: 0, field: 0 });
+  const player = moviePlayer({
+    frames: () => frames,
+    now: () => now,
+    byRun: () => Boolean(picked) && picked?.kind !== "run",
+    isMissing: (frame) => isMissing(frame) || failed.has(keyOf(frame)),
+    isReady: (frame) => drawnSections.has(keyOf(frame)),
+    load: async (frame) => {
+      await Promise.all([get(frame), map?.load(onMap(frame))]);
+    },
+    show: (frame) => {
+      now = { run: frame.run, step: frame.step };
+      return load();
+    },
+    paused: drop,
+  });
+  useMovieKeys(player.step);
   const view = el(
     "div",
     { className: "series" },
-    el("div", {}, el("div", { className: "toolbar" }, palette.element), picture),
+    el("div", {}, el("div", { className: "toolbar" }, palette.element), picture, player.element),
     side,
   );
 
-  async function show(result, request) {
-    drawnSection = { result, request };
+  async function show(drawn) {
+    const { result } = (drawnSection = drawn);
     if (!view.isConnected) output.replaceChildren(view);
     save.hidden = false;
     palette.fillUnits(result);
@@ -236,13 +398,13 @@ function sectionView(place, begin) {
       const around = { lat: middle.lat, lon: middle.lon, reach: Math.max(80, 0.62 * middle.distance) };
       series.mapField ??= COMMON.map((item) => usual(item, fields)).find(Boolean) ?? fields[0];
       const request = { model: state.model, options: options(), provider: state.provider, points: [middle], fields: [series.mapField] };
-      // One file has no movie, so there is nothing to play.
+      // The buttons of the movie are below the section, and the map follows them.
       map = momentMap(side, request, el("span"), () => map.repaint(), {
         ...{ around, line },
         note: "The red line is the cross-section. Point at the figure to see the place here.",
       });
     }
-    map({ run, step: series.step, point: 0, field: 0 });
+    map(onMap(now));
   }
 
   function saveIt() {
@@ -252,17 +414,18 @@ function sectionView(place, begin) {
     vscode.postMessage({
       ...{ type: "saveFigure", method: "section" },
       params: {
-        ...params(),
+        ...request,
         map: { field: series.mapField, around: { ...middle, reach: Math.max(80, 0.62 * distance) } },
       },
-      name: `${state.model}_${run.replace(/\D/g, "").slice(0, 10)}_F${pad(series.step)}_section_${names}`,
+      name: `${state.model}_${request.run.replace(/\D/g, "").slice(0, 10)}_F${pad(request.step)}_section_${names}`,
     });
   }
 
   fillEnds();
+  fillTime();
   place.replaceChildren(
     el("section", {}, el("h3", {}, "Line"), el("div", { className: "ends" }, ends.from, swap, ends.to)),
-    el("section", {}, el("h3", {}, "Time"), el("div", { className: "controls" }, runPicker(begin), leadTime(steps, run, () => settle()))),
+    el("section", {}, el("h3", {}, "Time"), time),
     el(
       "section",
       {},
@@ -281,7 +444,7 @@ function sectionView(place, begin) {
     output,
   );
   levels.setAttribute("aria-label", "Which levels");
-  useOne({ run, step: series.step });
+  tellFiles();
   readPlan().then((ready) => ready && drawnSection && load());
 }
 
@@ -310,6 +473,10 @@ function sectionFigure(result, onPlace) {
       el("div", {}, `${Math.round(pressures[row])} hPa, ${Math.round(distance[at]).toLocaleString()} km from A`),
       el("div", {}, `${lat[at].toFixed(2)}, ${lon[at].toFixed(2)}`),
     );
+    // For the menu of a right click.
+    const text = value === null ? "" : `${value} ${pretty(units)}`.trim();
+    const place = `${lat[at].toFixed(4)}, ${lon[at].toFixed(4)}`;
+    box.dataset.vscodeContext = JSON.stringify({ value: text, place, preventDefaultContextMenuItems: true });
     const isRight = x > 0.55;
     Object.assign(tip.style, {
       ...{ left: isRight ? "" : `calc(${x * 100}% + 12px)`, right: isRight ? `calc(${(1 - x) * 100}% + 12px)` : "" },

@@ -146,6 +146,13 @@ class Fake:
         return self.path
 
 
+def test_the_file_of_a_run():
+    """A bulk download has the runs as times, not as texts."""
+    run, step = server.bulk_files(CHOICE)["files"][0]
+    file = server.one_file(CHOICE | {"run": run, "step": step})
+    assert (file.date, file.step) == (run, step)
+
+
 def test_missing_files_do_not_stop_the_others(tmp_path, monkeypatch):
     """They are listed at the end."""
     monkeypatch.setattr(
@@ -155,7 +162,11 @@ def test_missing_files_do_not_stop_the_others(tmp_path, monkeypatch):
     result = server.bulk(CHOICE, told.append, lambda: True)
     assert (result["saved"], result["failures"], result["size"]) == (2, 2, 8)
     assert min(result["failed"]) == "2021-06-01 01:00 F000: No file."
-    assert told[-1] == {"done": 4, "total": 4, "failed": 2}
+    assert told[-1].items() >= {"done": 4, "total": 4, "failed": 2}.items()
+    ends = [one["file"] for one in told if one["file"]["state"] != "now"]
+    assert sorted(one["state"] for one in ends) == ["failed", "failed", "here", "here"]
+    assert {one.get("error") for one in ends} == {None, "No file."}
+    assert all(one["path"].startswith(str(tmp_path)) for one in ends if "path" in one)
     assert not result["stopped"]
 
 

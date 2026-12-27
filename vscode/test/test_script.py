@@ -15,6 +15,7 @@ sys.path.insert(0, str(Path(__file__).parents[1] / "python"))
 import maps
 import script
 import special
+import tidy
 
 GLOBE = ccrs.Globe(semimajor_axis=6371229, semiminor_axis=6371229, ellipse=None)
 ROWS, COLUMNS = 40, 60
@@ -152,7 +153,10 @@ def run(monkeypatch):
             **more,
         )
         known = {}
-        exec(compile(script.write(picture), "map.py", "exec"), known)  # noqa: S102
+        code = tidy.tidy(script.write(picture))
+        tidy.ruff(tidy.CHECK, code)  # It has nothing to say.
+        assert tidy.ruff(tidy.FORMAT, code).stdout == code
+        exec(compile(code, "map.py", "exec"), known)  # noqa: S102
         return known
 
     yield source, start

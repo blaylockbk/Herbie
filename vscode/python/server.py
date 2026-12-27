@@ -25,7 +25,7 @@ import tempfile
 import threading
 import traceback
 from collections import Counter, OrderedDict, defaultdict
-from collections.abc import Callable, Iterable, Iterator
+from collections.abc import Callable, Iterable, Iterator, Sequence
 from concurrent.futures import Future, ThreadPoolExecutor, as_completed
 from datetime import UTC, datetime, timedelta
 from itertools import chain, islice
@@ -106,6 +106,7 @@ def list_models(_: dict) -> dict:
                 "lastRun": f"{model.LAST_RUN:%Y-%m-%d}" if model.LAST_RUN else None,
                 "firstRun": f"{model.FIRST_RUN:%Y-%m-%d}" if model.FIRST_RUN else None,
                 "replacedBy": model.REPLACED_BY,
+                "packed": name in PACKED,
                 "ensemble": (one := ensemble.layout(name, model.PARAMS))
                 and {
                     "members": one.members,
@@ -122,6 +123,44 @@ def list_models(_: dict) -> dict:
     }
 
 
+#: Models with all lead times of a run in one file. The grid shows them as if each had
+#: its own, so that maps, movies and time series work as for the others. These are the
+#: usual lead times, or None if they depend on the run; reading a file tells its own.
+PACKED: dict[str, Sequence[int] | None] = {
+    "AQM": range(1, 73),
+    "Dust": range(1, 49),
+    "NDFD": None,
+    "Smoke": range(52),
+}
+_leads: dict[str, list[int]] = {}
+
+
+def _leads_key(p: dict, run: datetime | str = "") -> str:
+    when = run if isinstance(run, str) else f"{run:%Y-%m-%d %H:%M}"
+    return json.dumps([p["model"], p.get("options"), when], sort_keys=True)
+
+
+def steps_of(p: dict, run: datetime) -> list[int] | None:
+    """Return the lead times of a run, or None if they are not known."""
+    if p["model"] not in PACKED:
+        return make(p, run, None).steps
+    # Those of another run are the best guess until this file has been read.
+    known = _leads.get(_leads_key(p, run)) or _leads.get(_leads_key(p))
+    usual = PACKED[p["model"]]
+    return known or (list(usual) if usual else None)
+
+
+def minutes_of(model: Any) -> list[int]:
+    """
+    Return the minutes of the hour at which a model runs.
+
+    The NDFD can be issued at any minute, but it is about once an hour. For a full hour,
+    Herbie finds the newest one until then.
+    """
+    is_any = model.MODEL_NAME in PACKED and len(model.minutes) == 60
+    return [0] if is_any else model.minutes
+
+
 def make(p: dict, run: datetime | str, step: int | None, **more: Any) -> Any:
     """Return the Herbie object for a request."""
     from herbie.v2 import Herbie
@@ -130,6 +169,8 @@ def make(p: dict, run: datetime | str, step: int | None, **more: Any) -> Any:
         more.setdefault("save_dir", p["saveDir"])
     if p.get("member") is not None:
         p, _ = member_file(p)
+    if p["model"] in PACKED:
+        step = None  # It is one file for all of them.
     return Herbie[p["model"]](
         run, step, verbose=False, **(p.get("options") or {}), **more
     )
@@ -307,12 +348,18 @@ class Grid:
             run
             for day in days
             for hour in sorted(first.cycles, reverse=True)
-            for minute in sorted(first.minutes, reverse=True)
+            for minute in sorted(minutes_of(first), reverse=True)
             if (run := day + timedelta(hours=hour, minutes=minute)) <= now
         ]
-        steps = {run: chosen or make(p, run, None).steps for run in runs}
+        if p["model"] in PACKED and not chosen:
+            find_leads(p | {"provider": provider}, runs)
+        steps = {run: chosen or steps_of(p, run) for run in runs}
         guessed = any(value is None for value in steps.values())
         steps = {run: value or [first.step] for run, value in steps.items()}
+        columns = {s for value in steps.values() for s in value}
+        if p["model"] in PACKED and PACKED[p["model"]] is None and not chosen:
+            # Other runs have other hours, which are known when their file is read.
+            columns = set(range(min(columns), max(columns) + 3))
         thinned = False
         if p.get("until") and not chosen:
             # Forecasts for after a storm are of no use, and long ones have many files.
@@ -323,7 +370,7 @@ class Grid:
                 "providers": providers,
                 "provider": provider,
                 "runs": [f"{run:%Y-%m-%d %H:%M}" for run in runs],
-                "steps": sorted({s for value in steps.values() for s in value}),
+                "steps": sorted(columns),
                 "stepsUnknown": guessed,
                 "thinned": thinned,
             }
@@ -350,7 +397,12 @@ class Grid:
         cells: dict[int, str] = {}
         where: dict[int, str] = {}
         models = {}
-        for step in steps:
+        if p["model"] in PACKED:
+            one = make(p, run, None, priority=order)
+            if len(one.minutes) == 60 and not one:
+                order = []  # Its name is only known from the list of files.
+            models = dict.fromkeys(steps, one)
+        for step in steps if not models else ():
             try:
                 models[step] = make(p, run, step)
             except ValueError:
@@ -402,8 +454,11 @@ _scanned: OrderedDict[str, tuple[Any, Any]] = OrderedDict()
 
 
 def _file_key(p: dict) -> str:
-    names = ("model", "options", "provider", "run", "step")
-    return json.dumps([p.get(name) for name in names], sort_keys=True)
+    names = ["model", "options", "provider", "run"]
+    if p["model"] not in PACKED:
+        names.append("step")
+    # In a bulk download, the run is not a text.
+    return json.dumps([p.get(name) for name in names], sort_keys=True, default=str)
 
 
 def _keep_scan(p: dict, model: Any) -> None:
@@ -414,11 +469,52 @@ def _keep_scan(p: dict, model: Any) -> None:
             _scanned.popitem(last=False)
 
 
+def all_rows(p: dict) -> Any:
+    """Return the inventory of a file, with all of its lead times."""
+    model = one_file(p)
+    rows = model.inventory()
+    _keep_scan(p, model)
+    return rows
+
+
+def rows_of(p: dict) -> Any:
+    """Return the inventory of a file, for one lead time."""
+    if p["model"] not in PACKED:
+        return all_rows(p)
+    import polars as pl
+
+    from herbie.v2._errors import DataNotFoundError
+
+    # The maps of a movie need it at the same time, and it takes some seconds.
+    rows = _tables.get(_file_key(p), lambda: all_rows(p))
+    hours = [int(t.total_seconds() // 3600) for t in rows["forecast_time"].unique()]
+    _leads[_leads_key(p, p["run"])] = sorted(hours)
+    own = rows.filter(pl.col("forecast_time") == timedelta(hours=p["step"]))
+    if own.is_empty():
+        raise DataNotFoundError(f"The file of this run has no F{p['step']:03d}.")
+    return own
+
+
+def find_leads(p: dict, runs: list[datetime]) -> None:
+    """Read the newest file to learn the lead times, if they are not known."""
+    from herbie.v2._errors import HerbieError
+
+    if not runs or steps_of(p, runs[0]):
+        return
+    for run in runs[:8]:
+        when = f"{run:%Y-%m-%d %H:%M}"
+        with contextlib.suppress(HerbieError):
+            rows_of(p | {"run": when, "step": 0})
+        if known := _leads.get(_leads_key(p, when)):
+            _leads[_leads_key(p)] = known
+            return
+
+
 def describe(p: dict) -> dict:
     """Return the addresses of a file. This does not use the network."""
     model = make(p, p["run"], p["step"])
     return {
-        "valid": f"{model.valid_date:%Y-%m-%d %H:%M}",
+        "valid": f"{model.date + timedelta(hours=p['step']):%Y-%m-%d %H:%M}",
         "sources": [
             {
                 "name": name,
@@ -638,10 +734,10 @@ def inventory(p: dict) -> dict:
     """List the fields of a file, and those that can be derived from them."""
     if p.get("member") is not None:
         return member_inventory(p)
-    model = one_file(p)
-    fields = list(field_rows(model.inventory()))
-    _keep_scan(p, model)
-    return with_derived(fields)
+    known = with_derived(list(field_rows(rows_of(p))))
+    if p["model"] in PACKED:
+        known["steps"] = _leads[_leads_key(p, p["run"])]
+    return known
 
 
 def with_derived(fields: list[dict]) -> dict:
@@ -935,7 +1031,7 @@ def _layer_key(p: dict, field: dict) -> str:
 class Layers:
     """Keeps the fields that were used last, so that only the first look is slow."""
 
-    LIMIT = 24  # The wind of six models has three for each.
+    LIMIT = 40  # The transport of vapor needs about 20 for one map.
 
     def __init__(self) -> None:
         self._kept = Kept(self.LIMIT)
@@ -1068,13 +1164,13 @@ def run_before(p: dict, field: dict) -> tuple[dict, dict]:
         runs = [
             day + timedelta(hours=hour, minutes=minute)
             for hour in model.cycles
-            for minute in model.minutes
+            for minute in minutes_of(model)
         ]
         for older in sorted(runs, reverse=True):
             hours = (run - older).total_seconds() / 3600 + p["step"]
             if older >= run or hours != int(hours):
                 continue
-            steps = make(p, older, None).steps
+            steps = steps_of(p, older)
             if steps and int(hours) not in steps:
                 continue
             choice = p | {"run": f"{older:%Y-%m-%d %H:%M}", "step": int(hours)}
@@ -1285,7 +1381,7 @@ def searches_for(file: dict, field: dict) -> tuple[str | None, str | None]:
         own = own.filter(pl.col("submessage").fill_null(1) == field.get("sub", 1))
     if own.is_empty():
         raise ValueError(f"{field['variable']} was not found in the file.")
-    if "lead" in field:
+    if "lead" in field or file["model"] in PACKED:
         raise ValueError(
             "There is no Python code yet for files that have all lead times together."
         )
@@ -1362,8 +1458,15 @@ def source_of(p: dict, field: dict) -> Any:
 
 def python(p: dict) -> dict:
     """Write Python code that makes the same image."""
+    import tidy
+
+    return {"code": tidy.tidy(code_of(p))}
+
+
+def code_of(p: dict) -> str:
+    """Write the code, before it is formatted."""
     if plot := p.get("plot"):
-        return {"code": {"series": series_code, "sounding": sounding_code}[plot](p)}
+        return {"series": series_code, "sounding": sounding_code}[plot](p)
     import maps
     import script
 
@@ -1425,7 +1528,7 @@ def python(p: dict) -> dict:
             for name, x, y in maps.choose_cities(found, one.crs, box, width)
         ]
     with _drawing:
-        return {"code": script.write(picture)}
+        return script.write(picture)
 
 
 def turn_at(p: dict, part: dict, place: tuple[float, float]) -> float:
@@ -1448,6 +1551,11 @@ def series_code(p: dict) -> str:
 
     if not p["files"]:
         raise ValueError("There are no values yet, so there is no code.")
+    if p.get("picked"):
+        raise ValueError(
+            "There is no Python code yet for one forecast of each run. "
+            "Click the box again for a whole run, which has code."
+        )
     runs = {run: sorted(steps) for run, steps in sorted(p["files"].items())}
     # The files of all runs are alike, so one for each lead time is enough.
     newest = {step: run for run, steps in runs.items() for step in steps}
@@ -1810,9 +1918,9 @@ def _runs_on(model: str, options: str, day: datetime) -> tuple:
     p = {"model": model, "options": json.loads(options)}
     one = make(p, day, None)
     return tuple(
-        (run, make(p, run, None).steps or None)
+        (run, steps_of(p, run) or None)
         for hour in sorted(one.cycles, reverse=True)
-        for minute in sorted(one.minutes, reverse=True)
+        for minute in sorted(minutes_of(one), reverse=True)
         for run in [day + timedelta(hours=hour, minutes=minute)]
     )
 
@@ -1980,7 +2088,9 @@ def at_points(p: dict, field: dict) -> dict:
 
 def lead_times(p: dict, run: datetime, chosen: list[int] | None) -> list[int]:
     """Return the lead times that the user has chosen, or all of the run."""
-    steps = chosen or make(p, run, None).steps
+    if p["model"] in PACKED and not chosen:
+        find_leads(p, [run])
+    steps = chosen or steps_of(p, run)
     if not steps:
         raise ValueError(
             "The lead times of this model are not known in advance. "
@@ -1994,8 +2104,10 @@ def series_files(p: dict) -> list[tuple[str, list[int]]]:
     Return the runs of a time series and their lead times, the newest run first.
 
     Either a run and some before it, or the runs with forecasts for a range of
-    valid times.
+    valid times; or the files that were chosen in the grid.
     """
+    if p.get("files"):
+        return [(run, list(steps)) for run, steps in p["files"]]
     chosen = parse_steps(p["steps"]) if p.get("steps") else None
     count, every = max(1, int(p.get("runs") or 1)), max(1, int(p.get("every") or 1))
     start = end = None
@@ -2011,7 +2123,7 @@ def series_files(p: dict) -> list[tuple[str, list[int]]]:
         last = min(end, datetime.now(UTC).replace(tzinfo=None))
     day = last.replace(hour=0, minute=0)
     model = make(p, day, chosen[0] if chosen else None)
-    hours = [(hour, minute) for hour in model.cycles for minute in model.minutes]
+    hours = [(hour, minute) for hour in model.cycles for minute in minutes_of(model)]
     found: list[tuple[str, list[int]]] = []
     newest = None
     furthest = 0
@@ -2062,7 +2174,7 @@ def begin(p: dict) -> dict:
         last = min(last, ended.replace(tzinfo=None))
     day = last.replace(hour=0, minute=0)
     model = make(p, day, chosen[0] if chosen else 0)
-    hours = [(hour, minute) for hour in model.cycles for minute in model.minutes]
+    hours = [(hour, minute) for hour in model.cycles for minute in minutes_of(model)]
     problem: Exception | None = None
     # A chosen day is not silently replaced by another one.
     runs = [
@@ -2080,7 +2192,9 @@ def begin(p: dict) -> dict:
         places.insert(0, next(iter(model.SOURCES)))
     for provider in places:
         for run in runs:
-            steps = chosen or make(p, run, None).steps or [0]
+            if p["model"] in PACKED and not chosen:
+                find_leads(p | {"provider": provider}, [run])
+            steps = chosen or steps_of(p, run) or [0]
             # The first one has no rain yet, so the list of its fields is shorter.
             step = steps[min(1, len(steps) - 1)]
             choice = {"run": f"{run:%Y-%m-%d %H:%M}", "step": step}
@@ -2092,7 +2206,10 @@ def begin(p: dict) -> dict:
             return (
                 known
                 | choice
-                | {"steps": steps, "times": [f"{h:02d}:{m:02d}" for h, m in hours]}
+                | {
+                    "steps": chosen or known.get("steps") or steps,
+                    "times": [f"{h:02d}:{m:02d}" for h, m in hours],
+                }
             )
     raise problem or ValueError(f"{p['model']} has no run at that time.")
 
@@ -2127,7 +2244,9 @@ def bulk_files(p: dict) -> dict:
     text = (p.get("steps") or "").strip()
     chosen = parse_steps(text) if text and text != "all" else None
     model = make(p, last, chosen[0] if chosen else None)
-    every = sorted((hour, minute) for hour in model.cycles for minute in model.minutes)
+    every = sorted(
+        (hour, minute) for hour in model.cycles for minute in minutes_of(model)
+    )
     times = [
         (hour, minute)
         for hour, minute in every
@@ -2146,7 +2265,9 @@ def bulk_files(p: dict) -> dict:
                 continue
             steps = make(p, run, None).steps
             known.update(steps or [])
-            if steps is None:
+            if p["model"] in PACKED:
+                files.append((run, 0))
+            elif steps is None:
                 files += [(run, step) for step in chosen or [make(p, run, None).step]]
             elif text == "all":
                 files += [(run, step) for step in steps]
@@ -2258,7 +2379,14 @@ def bulk_fields(p: dict) -> dict:
 
 
 def bulk(p: dict, tell: Callable[[dict], None], wanted: Callable[[], bool]) -> dict:
-    """Download many files, or the same fields of each, and tell how far it is."""
+    """
+    Download many files, or the same fields of each, and tell how far it is.
+
+    Each message has the numbers of files, and one file: its name, what happens to it
+    ("now", "done", "here" if it was there before, or "failed"), its bytes, and its
+    path or the problem.
+    """
+    from herbie.v2._download import watching
     from herbie.v2._errors import HerbieError
 
     search = "|".join(p.get("searches") or []) or None
@@ -2266,16 +2394,35 @@ def bulk(p: dict, tell: Callable[[dict], None], wanted: Callable[[], bool]) -> d
     if not files:
         raise ValueError("There are no runs for this choice.")
 
-    def get(run: datetime, step: int) -> tuple[Path | None, str]:
+    counts = {"done": 0, "total": len(files), "failed": 0}
+
+    def named(run: datetime, step: int) -> str:
+        return f"{run:%Y-%m-%d %H:%M} F{step:03d}"
+
+    def get(run: datetime, step: int) -> tuple[Path | None, str, bool]:
         if not wanted():
-            return None, ""
+            return None, "", False
         choice = p | {"run": run, "step": step}
+        last = 0.0
+        fetched = False
+
+        def far(now: int, whole: int | None) -> None:
+            nonlocal last, fetched
+            fetched = True
+            if monotonic() - last < 0.3:
+                return
+            last = monotonic()
+            about = {"name": named(run, step), "state": "now", "size": now}
+            tell(counts | {"file": about | {"whole": whole}})
+
+        tell(counts | {"file": {"name": named(run, step), "state": "now", "size": 0}})
         try:
             # Herbie leaves out what is here already.
-            path = one_file(choice).download(search, max_workers=3, verbose=False)
+            with watching(far):
+                path = one_file(choice).download(search, max_workers=3, verbose=False)
         except (HerbieError, ValueError) as error:
-            return None, str(error).splitlines()[0]
-        return path, ""
+            return None, str(error).splitlines()[0], fetched
+        return path, "", fetched
 
     done = saved = size = 0
     folder = ""
@@ -2287,7 +2434,7 @@ def bulk(p: dict, tell: Callable[[dict], None], wanted: Callable[[], bool]) -> d
             if job.cancelled():
                 continue
             try:
-                path, error = job.result()
+                path, error, fetched = job.result()
             except Exception as trouble:  # noqa: BLE001
                 # Such as a full disk; the others would fail too.
                 problem = problem or trouble
@@ -2296,14 +2443,18 @@ def bulk(p: dict, tell: Callable[[dict], None], wanted: Callable[[], bool]) -> d
             if path is None and not error:
                 continue  # The user has stopped it.
             done += 1
+            about: dict = {"name": named(*jobs[job])}
             if path is not None:
                 saved += 1
-                size += path.stat().st_size
+                size += (own := path.stat().st_size)
                 folder = folder or str(path.parent)
+                state = "done" if fetched else "here"
+                about |= {"state": state, "size": own, "path": str(path)}
             else:
-                run, step = jobs[job]
-                failed.append(f"{run:%Y-%m-%d %H:%M} F{step:03d}: {error}")
-            tell({"done": done, "total": len(files), "failed": len(failed)})
+                failed.append(f"{about['name']}: {error}")
+                about |= {"state": "failed", "error": error}
+            counts.update(done=done, failed=len(failed))
+            tell(counts | {"file": about})
     if problem:
         raise problem
     return {

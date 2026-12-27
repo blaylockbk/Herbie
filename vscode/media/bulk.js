@@ -28,12 +28,157 @@ const bulk = {
 /** Draws the progress again, while the view is open. */
 let bulkProgress = () => {};
 
+/** The files of the download that runs, or of the last one. */
+const loads = {
+  began: 0,
+  stopping: false,
+  /** @type {Map<string, any>} Those that are on their way. */ now: new Map(),
+  /** @type {any[]} The newest is first. */ ready: [],
+  /** @type {any[]} */ failed: [],
+  /** Files and bytes that came over the network, for the time that is left. */
+  fetched: 0,
+  bytes: 0,
+  timer: 0,
+};
+const MOST_ROWS = 300; // More are only counted, so that the page stays quick.
+
 const count = (number, word) => `${number.toLocaleString()} ${word}${number === 1 ? "" : "s"}`;
 
 /** Write a size in bytes. */
 function amount(size) {
   const [unit, by] = size >= 1e12 ? ["TB", 1e12] : size >= 1e9 ? ["GB", 1e9] : ["MB", 1e6];
   return `${Number((size / by).toPrecision(size / by >= 100 ? 3 : 2)).toLocaleString()} ${unit}`;
+}
+
+/** Write how long something takes, such as "about 5 minutes". */
+function duration(seconds) {
+  if (seconds < 60) return `${Math.max(1, Math.round(seconds))} s`;
+  const minutes = Math.round(seconds / 60);
+  return minutes < 60 ? `${minutes} min` : `${Math.floor(minutes / 60)} h ${minutes % 60} min`;
+}
+
+function bulkStart(files) {
+  Object.assign(loads, { began: Date.now(), stopping: false, ready: [], failed: [], fetched: 0, bytes: 0 });
+  loads.now.clear();
+  bulk.progress = { done: 0, total: files, failed: 0 };
+  bulkProgress();
+}
+
+/** Take a message about the download. There are many, so the page is drawn a few times a second. */
+function bulkTold(now) {
+  const { file, ...counts } = now ?? {};
+  if (file?.state === "now") {
+    loads.now.set(file.name, file);
+  } else if (file) {
+    loads.now.delete(file.name);
+    (file.state === "failed" ? loads.failed : loads.ready).unshift(file);
+    if (file.state === "done") {
+      loads.fetched += 1;
+      loads.bytes += file.size;
+    }
+  }
+  const isOver = !now || counts.ended;
+  // An error of the whole download has no numbers, and those until then stay.
+  bulk.progress = now && { ...bulk.progress, ...counts };
+  if (isOver) {
+    loads.now.clear();
+    clearTimeout(loads.timer);
+    loads.timer = 0;
+    bulkProgress();
+  } else if (!loads.timer) {
+    loads.timer = window.setTimeout(() => {
+      loads.timer = 0;
+      if (loadsPlace?.isConnected) drawProgress(loadsPlace);
+    }, 250);
+  }
+}
+
+/** @type {HTMLElement | null} */ let loadsPlace = null;
+
+/** How fast it is, and how long it still takes. */
+function speed({ done, total }) {
+  const seconds = (Date.now() - loads.began) / 1000;
+  const under = [...loads.now.values()];
+  const parts = under.reduce((sum, { size, whole }) => sum + (whole ? size / whole : 0), 0);
+  const bytes = loads.bytes + under.reduce((sum, { size }) => sum + size, 0);
+  const files = loads.fetched + parts;
+  if (seconds < 2 || !bytes || files < 0.05) return "";
+  const left = ((total - done - parts) * seconds) / files;
+  return ` · ${amount(bytes / seconds)}/s · about ${duration(left)} left`;
+}
+
+/** One part of the list, which stays open or closed as the user leaves it. */
+function loadSection(name, title, rows, total = rows.length) {
+  const more = total - rows.length;
+  if (more > 0) rows = [...rows, el("li", { className: "dim" }, `and ${more.toLocaleString()} more`)];
+  const list = el("ul", { tabIndex: 0 }, ...rows);
+  list.setAttribute("aria-label", title);
+  return el("section", { className: `loads ${name}` }, el("h3", {}, `${title} (${total.toLocaleString()})`), list);
+}
+
+function drawProgress(place) {
+  loadsPlace = place;
+  const now = bulk.progress;
+  if (!now) return place.replaceChildren();
+  // The lists keep their place while files come in.
+  const places = new Map([...place.querySelectorAll("ul")].map((list) => [list.parentElement?.className, list.scrollTop]));
+  const inButton = place.contains(document.activeElement) && document.activeElement?.tagName === "BUTTON";
+  const { done = 0, total = 0, ended, error, result } = now;
+  const parts = [];
+  if (!ended) {
+    const under = [...loads.now.values()].reduce((sum, { size, whole }) => sum + (whole ? size / whole : 0), 0);
+    const stop = () => {
+      loads.stopping = true;
+      drawProgress(place);
+      vscode.postMessage({ type: "stopBulk" });
+    };
+    parts.push(
+      el(
+        "div",
+        { className: "loads-all" },
+        el("progress", { max: total || 1, value: done + under, ariaLabel: "All files" }),
+        el("strong", {}, `${done.toLocaleString()} of ${count(total, "file")}`),
+        el("span", { className: "dim" }, loads.stopping ? "Stopping after the files that are on their way…" : speed(now).slice(3)),
+        el("button", { onclick: stop, disabled: loads.stopping }, "Stop"),
+      ),
+    );
+  } else if (error) {
+    parts.push(el("p", { className: "load-error", role: "alert" }, el("strong", {}, "The download has ended with an error: "), error));
+  } else if (result) {
+    const { saved, size, folder, failures, stopped } = result;
+    parts.push(
+      el(
+        "p",
+        { role: "status" },
+        el("strong", {}, stopped ? "Stopped. " : failures ? "Finished, but not all files are here. " : "Finished. "),
+        `${count(saved, "file")} (${amount(size)})${folder ? `, the first in ${folder}` : ""}.`,
+      ),
+    );
+  }
+  if (loads.failed.length) {
+    const rows = loads.failed.slice(0, MOST_ROWS).map((file) => el("li", {}, el("strong", {}, `✗ ${file.name}`), el("span", {}, file.error)));
+    parts.push(loadSection("load-error", "Errors", rows, loads.failed.length));
+  }
+  if (loads.now.size) {
+    const rows = [...loads.now.values()].map(({ name, size, whole }) => {
+      const share = whole ? Math.floor((100 * size) / whole) : null;
+      const bar = el("progress", { max: 100, ...(share === null ? {} : { value: share }), ariaLabel: name });
+      const text = share === null ? (size ? amount(size) : "Starting…") : `${share}% of ${amount(whole)}`;
+      return el("li", {}, el("strong", {}, name), bar, el("span", {}, text));
+    });
+    parts.push(loadSection("load-now", "Downloading", rows));
+  }
+  if (loads.ready.length) {
+    const rows = loads.ready
+      .slice(0, MOST_ROWS)
+      .map(({ name, state: how, size, path }) =>
+        el("li", {}, el("strong", {}, `✓ ${name}`), el("span", {}, how === "here" ? `${amount(size)}, was here already` : amount(size)), el("span", { className: "path" }, path)),
+      );
+    parts.push(loadSection("load-ready", "Downloaded", rows, loads.ready.length));
+  }
+  place.replaceChildren(...parts);
+  for (const list of place.querySelectorAll("ul")) list.scrollTop = places.get(list.parentElement?.className) ?? 0;
+  if (inButton) /** @type {any} */ (place.querySelector("button"))?.focus();
 }
 
 /** Write lead times shortly: 0, 1, 2, 3, 6 becomes 0-3, 6. */
@@ -332,8 +477,7 @@ function showBulk(place) {
       className: "primary",
       onclick: () => {
         const { files } = bulk.plan;
-        bulk.progress = { done: 0, total: files, failed: 0 };
-        drawSummary();
+        bulkStart(files);
         vscode.postMessage({ type: "bulk", params: params(), files, size: total() });
       },
     },
@@ -373,43 +517,7 @@ function showBulk(place) {
   };
 
   bulkProgress = () => {
-    if (!progress.isConnected) return;
-    const now = bulk.progress;
-    progress.replaceChildren();
-    if (now && !now.ended) {
-      progress.append(
-        el("progress", { max: now.total, value: now.done, ariaLabel: "Download" }),
-        el(
-          "span",
-          {},
-          `${now.done.toLocaleString()} of ${now.total.toLocaleString()} files` +
-            (now.failed ? `, ${now.failed.toLocaleString()} not available` : ""),
-        ),
-        el("button", { onclick: () => vscode.postMessage({ type: "stopBulk" }) }, "Stop"),
-      );
-    } else if (now?.error) {
-      progress.append(el("p", { className: "error" }, now.error));
-    } else if (now?.result) {
-      const { saved, size: got, folder: where, failed, failures, stopped } = now.result;
-      progress.append(
-        el(
-          "p",
-          {},
-          `${stopped ? "Stopped. " : ""}${count(saved, "file")} downloaded (${amount(got)})` +
-            (where ? `, the first in ${where}.` : "."),
-        ),
-      );
-      if (failures) {
-        progress.append(
-          el(
-            "details",
-            {},
-            el("summary", {}, `${count(failures, "file")} could not be downloaded`),
-            el("pre", { className: "code" }, failed.join("\n") + (failures > failed.length ? "\n…" : "")),
-          ),
-        );
-      }
-    }
+    if (progress.isConnected) drawProgress(progress);
     drawSummary();
   };
 

@@ -68,6 +68,9 @@ export function activate(context: vscode.ExtensionContext) {
     // From the menu of an image, which says which one it is.
     viewPython: (image?: ImageMenu) => Panel.python(image, false),
     copyPython: (image?: ImageMenu) => Panel.python(image, true),
+    // What is under the mouse, on a map or a plot.
+    copyValue: (image?: ImageMenu) => copy(image?.value),
+    copyPlace: (image?: ImageMenu) => copy(image?.place),
     // From the menu of a box in the grid.
     openIndex: (box?: FileMenu) => Panel.fileOf(box, "openIndex"),
     downloadFile: (box?: FileMenu) => Panel.fileOf(box, "download"),
@@ -105,4 +108,11 @@ export function activate(context: vscode.ExtensionContext) {
     ),
   );
   return { herbie, pins, fieldPins, places, tabs: () => Panel.tabs }; // For the test.
+}
+
+async function copy(text?: string) {
+  if (text) {
+    await vscode.env.clipboard.writeText(text);
+    vscode.window.setStatusBarMessage(`Copied ${text}`, 3000);
+  }
 }

@@ -18,6 +18,8 @@ export interface Model {
   firstRun: string | null;
   lastRun: string | null;
   replacedBy: string;
+  /** A file has all lead times of its run. */
+  packed: boolean;
 }
 
 /** One file, as the user chose it. */
@@ -27,6 +29,8 @@ export interface FileChoice {
   provider: string;
   run: string;
   step: number;
+  /** The file has all lead times of its run. */
+  packed?: boolean;
 }
 
 export interface Field {

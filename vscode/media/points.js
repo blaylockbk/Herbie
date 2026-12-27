@@ -1,7 +1,7 @@
 // @ts-check
 /* global HerbieMap, bytes, ask, el, group, labeled, select, vscode, state, look, pad, model, options, remember, today */
 /* global fieldItems, fieldMenu, sectionView */
-/* global useRuns, useOne, useFiles, pointView */
+/* global framesOf, sameFile, tellClicks, useRuns, useOne, useFiles, pointView */
 /* global dataTable, link */
 /* global isPlume, allMembers, memberLines, memberLegend, memberView, togetherText */
 /* global zoomButtons, OVERLAYS, LAYERS, COLORS, layerMenu, colorMenu, numberOf, placeSearch */
@@ -41,6 +41,11 @@ const series = {
   step: 0,
   /** The run to begin with, if the user comes from a map. */
   wanted: "",
+  /**
+   * One forecast of each run, that was chosen with more clicks on a box of the grid: those
+   * for its valid time, or those with its lead time. Without it, the runs are whole.
+   */
+  /** @type {null | { kind: "run" | "valid" | "lead", files: [string, number[]][] }} */ picked: null,
   token: 0,
 };
 
@@ -326,6 +331,7 @@ async function loadStart(run = "") {
   if (!run && state.picked) Object.assign(file, { day: state.date });
   const start = await ask("begin", file);
   if (mine !== series.token) return null;
+  series.picked = null;
   series.start = { ...start, key: placeKey() };
   series.run = start.run;
   if (!start.steps.includes(series.step)) series.step = start.step;
@@ -406,6 +412,16 @@ async function showPoints(place) {
 function pickRun(run, step) {
   const isOne = ["sounding", "section"].includes(state.view);
   if (state.view === "bulk" || (!isOne && state.series.mode !== "run")) return;
+  const here = { run, step };
+  pointView.style.minHeight = `${pointView.offsetHeight}px`; // So that the page does not move.
+  if (canPick() && state.anchor && sameFile(state.anchor, here) && series.start) {
+    // The next of `pickKinds`, and after the last one the first again.
+    const kind = nextPick();
+    series.picked = kind === pickKinds()[0] ? null : { kind, files: pickedFiles(kind) };
+    showPoints(pointView);
+    return;
+  }
+  state.anchor = here;
   if (isOne) {
     series.step = step;
     state.sounding.now = true;
@@ -415,6 +431,27 @@ function pickRun(run, step) {
   series.wanted = run;
   if (series.start) series.start.key = ""; // The view is made again, also for the same run.
   showPoints(pointView);
+}
+
+/** Whether more clicks on a box choose other files, as they do for a movie. */
+const canPick = () => ["series", "section"].includes(state.view) || isFires;
+
+/** What the clicks choose, in this order. A cross-section is of one file, or it is a movie. */
+const pickKinds = () => /** @type {("one" | "run" | "valid" | "lead")[]} */ (state.view === "section" ? ["one", "run", "valid", "lead"] : ["run", "valid", "lead"]);
+
+/** One forecast of each run in the grid, for the valid time or the lead time of the box. */
+function pickedFiles(kind) {
+  const there = framesOf(kind).filter(({ run, step }) => state.rows.get(run)?.cells?.[step] === "available");
+  return there.map(({ run, step }) => /** @type {[string, number[]]} */ ([run, [step]])).reverse();
+}
+
+/** What the next click on the same box chooses. */
+function nextPick() {
+  const kinds = pickKinds();
+  let next = kinds.indexOf(series.picked?.kind ?? kinds[0]);
+  do next = (next + 1) % kinds.length;
+  while (next && pickedFiles(kinds[next]).length < 2);
+  return kinds[next];
 }
 
 const placeKey = () => JSON.stringify([state.model, options(), state.provider, state.date]);
@@ -468,6 +505,21 @@ function seriesView(place, begin) {
       plan.end = new Date(now + 24 * 36e5).toISOString().slice(0, 16);
     }
     const number = { type: "number", min: "1" };
+    if (series.picked) {
+      const { kind, files } = series.picked;
+      const { run: at, step } = state.anchor;
+      const about =
+        kind === "valid"
+          ? `How the forecast for ${utc(validTime(at, step))} UTC changed over ${files.length} runs.`
+          : `F${pad(step)} of ${files.length} runs, over time.`;
+      const whole = () => {
+        series.picked = null;
+        fillTimes();
+        again();
+      };
+      times.replaceChildren(el("p", {}, `${about} `), el("button", { onclick: whole }, "Use a Whole Run"));
+      return;
+    }
     const leads = group("Lead times", input("steps", "Hours", "For example 0-48/3; empty for all", { placeholder: "all", size: 10 }));
     if (isPlume) {
       times.replaceChildren(runPicker(begin), leads);
@@ -542,6 +594,7 @@ function seriesView(place, begin) {
     ...{ model: state.model, options: options(), provider: state.provider },
     ...{ ...plan, run, ...ofMean() },
     ...(isPlume ? { members: [...allMembers()] } : {}),
+    ...(series.picked ? { picked: series.picked.kind, files: series.picked.files } : {}),
     points: [...state.points],
     fields: [...series.fields],
   });
@@ -550,6 +603,7 @@ function seriesView(place, begin) {
       const { files, runs, steps } = await ask("plan", params());
       if (!place.contains(planned)) return;
       useRuns(steps);
+      tellClicks();
       if (!state.points.length) {
         planned.textContent = isFires ? "Choose a fire first." : "Add a point first.";
         return;
@@ -600,7 +654,9 @@ function seriesView(place, begin) {
         if (!wanted()) return;
         if (event.files !== undefined) {
           total = event.files;
-          request.range = event.range.map((time) => validTime(time, 0).getTime());
+          const runs = request.files?.map(([name]) => name).sort();
+          const ends = request.picked === "valid" ? [runs[0], runs.at(-1)] : event.range;
+          request.range = ends.map((time) => validTime(time, 0).getTime());
         }
         else {
           results.set(`${event.run}|${event.step}`, event);
@@ -673,10 +729,11 @@ function seriesPlots(output, request, results) {
   const player = moviePlayer({
     frames: () =>
       [...results.values()]
-        .filter((item) => item.run === active?.run)
+        .filter((item) => request.picked || item.run === active?.run)
         // Those without data are shown as such, so that the movie leaves nothing out.
         .map(({ run, step, missing }) => ({ run, step, missing: missing === "file" }))
-        .sort((a, b) => a.step - b.step),
+        .sort((a, b) => (a.run === b.run ? a.step - b.step : a.run < b.run ? -1 : 1)),
+    byRun: () => Boolean(request.picked),
     now: () => active,
     isMissing: ({ run, step }) => [...results.values()].some((item) => item.run === run && item.step === step && item.missing === "file"),
     isReady: (frame) => Boolean(active) && follow.has({ ...active, ...frame }),
@@ -691,7 +748,11 @@ function seriesPlots(output, request, results) {
     const what = request.fields.map((field) => field.variable.replace(/\W+/g, "-")).join("_").slice(0, 60);
     return `${request.model}_${isPlume ? "ensemble" : "series"}_${what}`;
   };
-  const title = `${request.model} ${isPlume ? `ensemble, run ${request.run} UTC` : "forecasts"}`;
+  const [first] = request.files ?? [];
+  const chosen = first && { valid: `forecasts for ${utc(validTime(first[0], first[1][0]))} UTC`, lead: `forecasts, F${pad(first[1][0])} of each run` }[request.picked];
+  const title = `${request.model} ${isPlume ? `ensemble, run ${request.run} UTC` : (chosen ?? "forecasts")}`;
+  /** For one valid time, the axis is the time at which the runs began. */
+  const axis = request.picked === "valid" ? "Initialization time (UTC)" : "";
   imageMenu(charts, "time series", () => {
     const files = {};
     for (const { run, step, fields } of results.values()) if (fields) (files[run] ??= []).push(step);
@@ -709,7 +770,7 @@ function seriesPlots(output, request, results) {
       onclick: () =>
         vscode.postMessage({
           ...{ type: "saveFigure", method: "seriesFigure", name: save() },
-          params: { title, plots: plots() },
+          params: { title, axis, plots: plots() },
         }),
     }, "Save Figure…"),
     pythonButton("time series"),
@@ -765,14 +826,17 @@ function seriesPlots(output, request, results) {
       if (!about && found.units) about = found;
       const value = found.values[point];
       const wind = found.wind?.[point];
-      if (!runs.has(item.run)) runs.set(item.run, []);
-      runs.get(item.run).push({ run: item.run, step: item.step, value, wind, time: validTime(item.run, item.step).getTime() });
+      // One forecast of each run makes one line, not one for each.
+      const line = request.picked ? "" : item.run;
+      if (!runs.has(line)) runs.set(line, []);
+      const time = validTime(item.run, request.picked === "valid" ? 0 : item.step).getTime();
+      runs.get(line).push({ run: item.run, step: item.step, value, wind, time });
     }
     const unit = look.units[about?.kind];
     const [factor, offset] = about?.choices?.[unit] ?? [1, 0];
     const lines = [...runs.entries()].sort(([a], [b]) => (a < b ? -1 : 1));
     for (const [, line] of lines) {
-      line.sort((a, b) => a.step - b.step);
+      line.sort((a, b) => a.time - b.time);
       for (const item of line) if (item.value !== null) item.value = item.value * factor + offset;
     }
     const units = factor === 1 && offset === 0 ? (about?.units ?? "") : unit;
@@ -870,6 +934,7 @@ function seriesPlots(output, request, results) {
             south: point.lat < 0,
             ...{ lines, bands, width, range, dots: isDirection(field) },
             label: `${fieldName(field)} at ${spot(point)}`,
+            place: `${point.lat}, ${point.lon}`,
             units,
             onPick: (item) => !held && !player.playing() && activate({ ...item, point: i, field: k }),
             onHold: (item) => {
@@ -887,7 +952,7 @@ function seriesPlots(output, request, results) {
           );
         }),
       ]),
-      isPlume ? memberLegend(request, request.run) : seriesLegend(results),
+      isPlume ? memberLegend(request, request.run) : request.picked ? el("p", { className: "dim" }, `${title}. ${axis ? "The times below the plot are those of the runs." : ""}`) : seriesLegend(results),
     );
     for (const mark of marks) mark();
     player.update();
@@ -978,7 +1043,7 @@ function niceStep(range, count) {
  * Draw lines over time.
  * @param {any} about
  */
-function lineChart({ lines, bands, width, range, units, dots, label, wind, south, onPick, onHold }) {
+function lineChart({ lines, bands, width, range, units, dots, label, place, wind, south, onPick, onHold }) {
   const band = wind.length ? 38 : 0; // Space for wind barbs above the lines.
   const height = (isPlume ? 260 : 190) + band; // Many lines need more room.
   const edge = { left: 46, right: 10, top: 8 + band, bottom: 34 };
@@ -1103,8 +1168,8 @@ function lineChart({ lines, bands, width, range, units, dots, label, wind, south
 
   /** Mark a time, and the value of its run. */
   function mark(active, mine) {
-    const line = active ? lines.findIndex(({ run, member }) => run === active.run && member === active.member) : -1;
-    const item = lines[line]?.items.find((one) => one.step === active.step);
+    const line = active ? lines.findIndex(({ run, member }) => (run || active.run) === active.run && member === active.member) : -1;
+    const item = lines[line]?.items.find((one) => one.step === active.step && (one.run ?? active.run) === active.run);
     const hidden = !item || item.value === null;
     for (const node of [cross, dot]) node.setAttribute("visibility", hidden ? "hidden" : "visible");
     tip.hidden = hidden || !mine;
@@ -1117,10 +1182,13 @@ function lineChart({ lines, bands, width, range, units, dots, label, wind, south
     dot.setAttribute("cy", String(py));
     dot.setAttribute("fill", colorOf(line));
     if (!mine) return;
+    const text = `${Number(item.value.toPrecision(4))} ${pretty(units)}`.trim();
+    root.dataset.vscodeContext = JSON.stringify({ value: text, place }); // For the menu of a right click.
+    const valid = validTime(item.run, item.step); // The axis can have the time of the run.
     tip.replaceChildren(
       el("strong", {}, `${lines[line].name ? `${lines[line].name}: ` : ""}${Number(item.value.toPrecision(4)).toLocaleString()} ${pretty(units)}`),
       ...togetherText(item.all, units, item.member === "mean").map((text) => el("div", {}, text)),
-      el("div", {}, `Valid ${utc(new Date(item.time))} UTC (${fromNow(new Date(item.time))})`),
+      el("div", {}, `Valid ${utc(valid)} UTC (${fromNow(valid)})`),
       el("div", {}, `Run ${item.run} UTC, F${pad(item.step)}`),
     );
     const right = px > width / 2;

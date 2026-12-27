@@ -1,6 +1,7 @@
 // @ts-check
-/* global LAYERS, look, datePicker, moveDay, showBulk, bulk, bulkProgress, fieldName, usual, COMMON, pointsChanged, samePlace, usePlaces */
+/* global LAYERS, look, datePicker, moveDay, showBulk, bulkTold, count, fieldName, usual, COMMON, pointsChanged, samePlace, usePlaces */
 /* global panels, active:writable, chooser:writable, openPanels, panelTabs, startPanel, continuePanel, fieldIn, loseFields */
+/* global canPick, nextPick, pickKinds */
 /* global modelMenu, pickList, PIN_LIST, fieldItems, fieldGroups, pinnedOf, onPins, usePins */
 /* global useModels, fillCompareBar, compareBar, rivalMenus, startRivals */
 /* global ensemblesOf, useMembers, fillMemberBar, memberBar */
@@ -86,7 +87,7 @@ const state = {
   /** @type {{ models: null | string[], runs: string, closest: boolean, difference: boolean, members: null | number[], spread: boolean }} */
   compare: { models: null, runs: "same", closest: true, difference: false, members: null, spread: true },
   sounding: { point: 0, every: 50, now: false },
-  /** @type {any} */ section: { from: null, to: null, shade: "speed", lines: "theta", barbs: true, freezing: true, top: 200, every: 50 },
+  /** @type {any} */ section: { from: null, to: null, shade: "speed", lines: "theta", barbs: true, freezing: true, top: 200, every: 50, skip: 1 },
 };
 
 const isFires = state.view === "fires";
@@ -218,6 +219,7 @@ function fileOf(run, step) {
     run,
     step,
     ...(isStamps ? { member: "mean" } : {}),
+    ...(model().packed ? { packed: true } : {}),
   };
 }
 
@@ -337,7 +339,10 @@ function useRuns(runs) {
   const hidden = span > MOST_DAYS ? `; the grid shows the last ${MOST_DAYS} days` : "";
   useFiles(`${which} · ${times} · ${count(total, "file")}${hidden}`, {
     has: (run, step) => Boolean(steps.get(run)?.has(step)),
-    ...{ date: last.slice(0, 10), days: Math.min(MOST_DAYS, span) },
+    // More clicks on a box compare it with other runs, so some of those before are there too.
+    ...(series.picked && used
+      ? { date: used.date, days: used.days }
+      : { date: last.slice(0, 10), days: Math.min(MOST_DAYS, canPick() ? Math.max(3, span) : span) }),
   });
 }
 
@@ -463,7 +468,15 @@ function nextStage() {
 function tellClicks() {
   if (!hasGrid) {
     const one = ["sounding", "section"].includes(state.view);
-    clickHint.textContent = state.view === "bulk" ? "" : `Click a blue box to use ${one ? "that file" : "its run"}.`;
+    const some = /\/(\d+)/.exec(state.series.steps)?.[1];
+    clickHint.textContent =
+      state.view === "bulk"
+        ? ""
+        : `Click a blue box to use ${one ? "that file" : "its run"}.` +
+          (canPick() && state.anchor && (one || state.series.mode === "run")
+            ? ` Now: ${STAGES[series.picked?.kind ?? pickKinds()[0]]}. Click the same box again for ${STAGES[nextPick()]}.`
+            : "") +
+          (isPlume && some ? ` Orange boxes are used: every ${some} hours, because each one is downloaded for all members. Change that in Lead times below.` : "");
     return;
   }
   if (!state.anchor || !state.chosen) {
@@ -475,7 +488,7 @@ function tellClicks() {
     clickHint.textContent = "Now: only this file. Click another box to use that one.";
     return;
   }
-  const files = (stage) => count(framesOf(stage).length, "file");
+  const files = (stage) => count(framesOf(stage).length, model().packed ? "forecast" : "file");
   const now = state.stage === "one" ? STAGES.one : `${STAGES[state.stage]} (${files(state.stage)})`;
   const then = next === "one" ? STAGES.one : `${STAGES[next]} (${files(next)})`;
   clickHint.replaceChildren(`Now: ${now}. Click the same box again for `, el("strong", {}, then), ".");
@@ -863,8 +876,11 @@ function finish() {
   const unsure = cells.filter((cell) => cell === "unknown").length;
   const from = !state.provider || state.provider === "any" ? "" : ` at ${state.provider}`;
   status.className = "status";
+  const rows = [...state.rows.values()].filter((row) => Object.values(row.cells ?? {}).includes("available"));
   status.textContent =
-    `${found.toLocaleString()} of ${cells.length.toLocaleString()} files are available${from}.` +
+    (model().packed
+      ? `${count(rows.length, "file")} available${from}. Each has all lead times of its run, with a box for each.`
+      : `${found.toLocaleString()} of ${cells.length.toLocaleString()} files are available${from}.`) +
     (unsure ? ` ${unsure.toLocaleString()} could not be checked.` : "") +
     (state.unknownSteps
       ? " The lead times of this file are not known in advance; enter some under Lead times to see more."
@@ -947,6 +963,21 @@ function fillRow({ run, cells, where, local }) {
     tellUsed();
     guide.movie?.update();
   }
+}
+
+/** Show the lead times that are really in a file with all of them, once it has been read. */
+function correctRow(run, steps) {
+  const row = state.rows.get(run);
+  if (!hasGrid || !row?.cells) return;
+  const known = Object.keys(row.cells).map(Number);
+  if (known.length === steps.length && steps.every((step) => step in row.cells)) return;
+  const at = Object.values(row.where)[0];
+  const isLocal = [...row.elements.values()].some((cell) => cell.classList.contains("local"));
+  const cells = {};
+  for (const step of known) cells[step] = "missing";
+  for (const step of steps) cells[step] = "available";
+  const where = Object.fromEntries(steps.map((step) => [step, at]));
+  fillRow({ run, cells, where, local: isLocal ? steps : [] });
 }
 
 /** Highlight the selected box, and outline the ones with the same valid time. */
@@ -1195,7 +1226,8 @@ async function showDetail(file, cell, ready = null) {
 
   fields.append(el("p", { className: "status busy" }, "Reading the list of variables…"));
   try {
-    const { fields: list, winds, specials } = await ask("inventory", file);
+    const { fields: list, winds, specials, steps } = await ask("inventory", file);
+    if (steps) correctRow(file.run, steps);
     if (!current()) return;
     Object.assign(chosen, { list, winds, specials });
     tellTime();
@@ -1831,14 +1863,14 @@ window.addEventListener("message", ({ data }) => {
       if (state.models.length) refresh(); // Other files are downloaded there.
       break;
     case "bulk":
-      bulk.progress = data.progress;
-      bulkProgress();
+      bulkTold(data.progress);
       break;
     case "downloaded": {
       const { model: name, run, step } = data.file;
       if (data.whole && name === state.model) {
-        const cell = state.rows.get(run)?.elements.get(step);
-        if (cell && !cell.classList.contains("local")) {
+        const cells = state.rows.get(run)?.elements;
+        for (const cell of model().packed ? (cells?.values() ?? []) : [cells?.get(step)]) {
+          if (!cell?.classList.contains("cell") || cell.classList.contains("local")) continue;
           cell.classList.add("local");
           cell.dataset.about += ", downloaded";
         }

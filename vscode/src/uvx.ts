@@ -44,7 +44,7 @@ export type Source =
   | { python: string };
 
 /** The Python packages that python/server.py needs besides Herbie. */
-const PACKAGES = ["matplotlib", "cartopy", "cmcrameri", "cmocean", "cmweather", "metpy"];
+const PACKAGES = ["matplotlib", "cartopy", "cmcrameri", "cmocean", "cmweather", "metpy", "ruff"];
 
 /** Return where Herbie comes from: the released version if `setting` is empty. */
 export function herbieSource(setting: string): Source {
@@ -114,7 +114,10 @@ export function environment(source: Source): NodeJS.ProcessEnv {
 
 /** Arguments of `herbie` that download a file, or one field of it. */
 export function downloadArguments(file: FileChoice, saveDir: string, field?: Field): string[] {
-  const words = ["download", "-m", file.model, "-d", file.run, "-f", String(file.step)];
+  const words = ["download", "-m", file.model, "-d", file.run];
+  if (!file.packed) {
+    words.push("-f", String(file.step));
+  }
   for (const [name, value] of Object.entries(file.options)) {
     if (value !== null && value !== "") {
       words.push(`--${name}=${value}`);

@@ -52,7 +52,14 @@ First version.
   the map
 - Menu of a right click on a box of the grid, to download the whole file or open its index file as text
 - Index files in **Sources & Info**, crossed out where a server has none
-- Files with all lead times, such as those of Smoke, say which hour each variable is for
+- A box for each hour of Smoke, AQM, Dust and NDFD, which have all lead times in one file
+- Bulk downloads list the files that are downloading, downloaded or failed, with their progress and the time that is left
+- A button to change the storm
+- Menu of a right click on a map, a time series or a cross-section, to copy the value or the latitude and longitude under the mouse
+- Integrated vapor transport (IVT), which shows atmospheric rivers
+- More clicks on a box of the grid compare the runs in Time Series, for one valid time or one lead time
+- Movies of cross-sections: a whole run, one valid time or one lead time
+- The Python code is formatted and checked with Ruff
 - A box for each file of a movie, to go through them with the pointer or the arrow keys. It is
   gray until its map is loaded
 - Names of cities on the maps, with more of them as you zoom in, and a choice of density and opacity

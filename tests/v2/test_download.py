@@ -10,7 +10,7 @@ import pytest
 import requests
 
 from herbie.v2 import DataNotFoundError, HerbieModel, _http
-from herbie.v2._download import download_groups
+from herbie.v2._download import download_groups, watching
 from herbie.v2._errors import DownloadError, SourceUnavailableError
 from herbie.v2._headers import message_length
 from herbie.v2._sources import DirectorySource
@@ -37,6 +37,19 @@ def test_second_download_uses_the_local_file(fake, server, ncep_file):
     server.requests.clear()
     fake.ncep().download("TMP")
     assert not server.requests
+
+
+def test_a_program_can_watch_a_download(fake, ncep_file):
+    """It hears of the bytes until all are here, and of nothing after that."""
+    told = []
+    with watching(lambda now, total: told.append((now, total))):
+        fake.ncep().download()
+        size = len(ncep_file)
+        assert max(told) == (size, size)
+        told.clear()
+        fake.ncep().download()  # It is here already.
+    fake.ncep(save_dir=fake.ncep().save_dir / "other").download()
+    assert not told
 
 
 def test_ecmwf_index_replaces_the_extension(fake, ecmwf_file):

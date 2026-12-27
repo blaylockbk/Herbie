@@ -276,7 +276,7 @@ def test_wind_for_barbs(monkeypatch):
     monkeypatch.setattr(server, "_picker", lambda path, places: [parts.pop(0)])
     u, v = (field(name) for name in ("UGRD", "VGRD"))
     speed = field("Wind speed", units="m s-1", derived="speed", parts=[u, v])
-    p = {"points": [{"lat": 40, "lon": -110}, {"lat": 0, "lon": 0}]}
+    p = {"model": "HRRR", "points": [{"lat": 40, "lon": -110}, {"lat": 0, "lon": 0}]}
     found = server.at_points(p, speed)
     assert found["values"] == [10, None]
     assert found["wind"] == [[19.4, 270], None]
