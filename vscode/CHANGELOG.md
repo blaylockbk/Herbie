@@ -80,5 +80,5 @@ First version.
 - A line above the grid that says what the next click on the same box does
 - Banner at the top of every app with the model and its options. The menu of models has a search
   box and pins
-- **Files** in the banner says which files an app uses, and unfolds the grid with them in orange
+- **Files** in the banner says which files an app uses, and opens the grid with them in orange, on top of the page
 - Warning with a link to the installation page if uv is missing

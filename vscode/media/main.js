@@ -101,8 +101,8 @@ const isEnsemble = isStamps || isPlume;
 /** Whether the other panels show the variable of the first one, of another model or member. */
 const hasRivals = isCompare || isStamps;
 const hasGrid = ["explore", "compare", "ensemble"].includes(state.view) || isStorms;
-/** The others only show there what they use, so it is folded at first. */
-state.gridOpen = hasGrid;
+/** The grid is on top of the page. It opens by itself only where a file must be chosen first. */
+state.gridOpen = false;
 if (isStorms) {
   // A global model, with every provider, because the old files are only at some.
   Object.assign(state, { model: "GFS", days: 3, provider: "any" });
@@ -129,7 +129,7 @@ const remember = () =>
     // Most other models have no members, so the next application keeps its own.
     shared: isEnsemble ? { ...shared(), model: undefined } : shared(),
     own: {
-      ...{ days: state.days, gridOpen: state.gridOpen, field: state.field, special: state.special, limits: state.limits, layers: state.layers },
+      ...{ days: state.days, field: state.field, special: state.special, limits: state.limits, layers: state.layers },
       // The valid times are for today, so they start anew.
       series: { ...state.series, start: "", end: "" },
       ...(isFires ? { points: state.points, fireYear: state.fireYear } : {}),
@@ -241,27 +241,25 @@ const modelBox = modelMenu({
   pin: (name, pinned) => vscode.postMessage({ type: "pin", name, pinned }),
 });
 
-/** Which files make the pictures, with a button that unfolds the grid. */
+/** Which files make the pictures, with a button that opens the grid. */
 const usedText = el("span", { className: "used-text" });
 const fold = el(
   "button",
   {
     className: "fold",
-    onclick: () => {
-      state.gridOpen = !state.gridOpen;
-      remember();
-      showFold();
-      if (state.gridOpen) {
-        gridNeeded();
-        window.scrollTo({ top: 0 });
-      }
-    },
+    title: "Choose files. Those that are used are orange",
+    onclick: () => (state.gridOpen ? closeFiles() : openFiles()),
   },
+  "Files ▾",
 );
 fold.setAttribute("aria-controls", "files");
+fold.setAttribute("aria-haspopup", "dialog");
 const usedBar = el("div", { className: "used" }, fold, el("i", { className: "cell available chosen" }), usedText);
 const gridControls = el("div", { className: "controls" });
-const files = el("section", { id: "files", className: "files", ariaLabel: "Files" });
+const files = el("section", { id: "files", className: "files", ariaLabel: "Files", role: "dialog", tabIndex: -1 });
+/** Dims the application while files are chosen. A click there is like "Done". */
+const shade = el("div", { className: "files-shade", onclick: () => closeFiles() });
+shade.addEventListener("wheel", (event) => event.preventDefault(), { passive: false });
 /** @type {HTMLElement} */ (banner.querySelector(".versions")).before(form);
 /** The name of the application, below the logo. */
 const heading = el("h1");
@@ -274,13 +272,28 @@ new ResizeObserver(() =>
   document.documentElement.style.setProperty("--banner", `${banner.offsetHeight}px`),
 ).observe(banner);
 
-function showFold() {
-  fold.textContent = `${state.gridOpen ? "▾" : "▸"} Files`;
-  fold.title = state.gridOpen ? "Hide the grid of files" : "Show the grid of files, where those that are used are orange";
-  fold.setAttribute("aria-expanded", String(state.gridOpen));
+function showFiles() {
   const nothing = isStorms && !state.storm;
+  const open = state.gridOpen && !nothing;
+  fold.setAttribute("aria-expanded", String(open));
   usedBar.hidden = nothing;
-  files.hidden = nothing || !state.gridOpen;
+  files.hidden = shade.hidden = !open;
+  // The keyboard cannot go to what is behind it.
+  for (const part of app.children) /** @type {HTMLElement} */ (part).inert = open && ![files, shade, drawer].includes(/** @type {any} */ (part));
+}
+
+function openFiles() {
+  state.gridOpen = true;
+  showFiles();
+  gridNeeded();
+  const cell = /** @type {HTMLElement | null} */ (scroller.querySelector('td[tabindex="0"]'));
+  (cell ?? files).focus();
+}
+
+function closeFiles() {
+  state.gridOpen = false;
+  showFiles();
+  fold.focus({ preventScroll: true });
 }
 
 function build() {
@@ -289,9 +302,10 @@ function build() {
   tools.replaceChildren(openMenu(), infoButton());
   // It explains why these take a while.
   const slow = ["series", "plume", "sounding", "section", "fires"].includes(state.view);
-  files.replaceChildren(gridControls, status, legend(), clickHint, scroller);
+  const done = el("button", { className: "primary", onclick: closeFiles, title: "Close the files (Escape)" }, "Done");
+  files.replaceChildren(el("div", { className: "heading" }, el("h2", {}, "Files"), done), gridControls, status, legend(), clickHint, scroller);
   app.replaceChildren(
-    ...[about, files],
+    ...[about, shade, files],
     ...(isStorms ? [stormPlace] : isCompare ? [compareBar] : isStamps ? [memberBar] : []),
     ...[hasGrid ? detail : pointView, ...(slow ? [notes] : []), drawer],
   );
@@ -392,7 +406,7 @@ function tellUsed() {
   const file = shownNow();
   const list = framesOf();
   if (!file || state.stage === "one" || !list.length) {
-    usedText.textContent = file ? oneFile(file) : "Click a box of the grid to choose a file.";
+    usedText.textContent = file ? oneFile(file) : "No file is chosen yet.";
     return;
   }
   const [first, last] = [list[0], list[list.length - 1]];
@@ -476,7 +490,7 @@ function tellClicks() {
           (canPick() && state.anchor && (one || state.series.mode === "run")
             ? ` Now: ${STAGES[series.picked?.kind ?? pickKinds()[0]]}. Click the same box again for ${STAGES[nextPick()]}.`
             : "") +
-          (isPlume && some ? ` Orange boxes are used: every ${some} hours, because each one is downloaded for all members. Change that in Lead times below.` : "");
+          (isPlume && some ? ` Orange boxes are used: every ${some} hours, because each one is downloaded for all members. Change that under Lead times on the page.` : "");
     return;
   }
   if (!state.anchor || !state.chosen) {
@@ -745,7 +759,7 @@ function buildForm() {
   ));
   // A bulk download takes each file from any provider that has it.
   else if (state.view !== "bulk") gridControls.append(group("Files to use", provider));
-  showFold();
+  showFiles();
 
   if (state.providers.length) fillProviders(state.providers);
 
@@ -818,7 +832,11 @@ async function loadGrid() {
   if (hasGrid) {
     Object.assign(state, { chosen: null, anchor: null, stage: "one" });
     guide.movie = null;
-    detail.replaceChildren();
+    const missing = !isStorms || Boolean(state.storm && !whyNoFiles());
+    detail.replaceChildren(...(missing ? [el("p", { className: "dim" }, "Choose a file to begin. "), el("button", { className: "primary", onclick: openFiles }, "Choose a File")] : []));
+    // Without a file, there is nothing else to do here, but a storm has its days to choose from.
+    if (!isStorms) state.gridOpen = true;
+    showFiles();
     tellUsed();
   }
   scroller.replaceChildren();
@@ -1292,7 +1310,9 @@ function toggleDrawer() {
 }
 
 window.addEventListener("keydown", (event) => {
-  if (event.key === "Escape" && drawer.isConnected && !drawer.hidden) closeDrawer();
+  if (event.key !== "Escape") return;
+  if (drawer.isConnected && !drawer.hidden) closeDrawer();
+  else if (!files.hidden) closeFiles();
 });
 
 function website(text, url) {

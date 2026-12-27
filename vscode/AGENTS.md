@@ -136,6 +136,8 @@ belong in `DEVELOPING.md`.
   model, the date and the points.
 - The banner of every app has the model, its options and the files that are used. An app that
   does not choose its file in the grid tells the banner with `useRuns`, `useOne` or `useFiles`.
+- The grid is on top of the page, and opens by itself only if a file must be chosen first. It stays
+  open after a click, because more clicks on a box choose more files.
 - Every map has the same controls in the same order: a `toolbar` that begins with `layerMenu` and
   `colorMenu` of `media/preview.js`, the title, the map, the movie, and the colors. Put something
   new for maps into these, not into one app. What only one app has goes last in its menu.

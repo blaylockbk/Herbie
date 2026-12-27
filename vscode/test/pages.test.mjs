@@ -215,6 +215,23 @@ test("a click in the grid draws a map", async () => {
   await page.close();
 });
 
+test("the files are on top of the page until they are closed", async () => {
+  const { page, problems } = await open(APPS.find(({ id }) => id === "explore"));
+  const files = page.getByRole("dialog", { name: "Files" });
+  await page.locator("td.available").first().click();
+  assert(await files.isVisible(), "It stays open, as more clicks choose more files.");
+  assert(await page.locator(".detail").evaluate((part) => /** @type {any} */ (part).inert));
+  await page.keyboard.press("Escape");
+  assert(!(await files.isVisible()));
+  assert(!(await page.locator(".detail").evaluate((part) => /** @type {any} */ (part).inert)));
+  await page.locator(".fold").click();
+  assert(await files.isVisible());
+  await page.locator(".files-shade").click({ position: { x: 3, y: 3 } });
+  assert(!(await files.isVisible()));
+  assert.deepEqual(problems, []);
+  await page.close();
+});
+
 test("a click in the grid does not scroll the page", async () => {
   const { page, problems } = await open(APPS.find(({ id }) => id === "explore"));
   await page.setViewportSize({ width: 900, height: 420 });
@@ -274,7 +291,7 @@ test("more clicks on a box choose other files for a time series", async () => {
   const { page, problems, sent } = await open(APPS.find(({ id }) => id === "series"));
   const plans = () => sent.filter(({ method }) => method === "plan").map(({ params }) => params);
   const box = page.locator(`td.available[data-run="${RUN}"]`).first();
-  if (!(await box.isVisible())) await page.locator("button", { hasText: /Files$/ }).first().click();
+  await page.locator(".fold").click();
   const chosen = [];
   for (let i = 0; i < 4; i++) {
     await box.click();
@@ -295,7 +312,7 @@ test("more clicks on a box choose other files for a time series", async () => {
 test("a cross-section has movies", async () => {
   const { page, problems, sent } = await open(APPS.find(({ id }) => id === "section"));
   const box = page.locator(`td.available[data-run="${RUN}"]`).first();
-  if (!(await box.isVisible())) await page.locator("button", { hasText: /Files$/ }).first().click();
+  await page.locator(".fold").click();
   const counts = [];
   for (let i = 0; i < 5; i++) {
     await box.click();
@@ -304,6 +321,7 @@ test("a cross-section has movies", async () => {
   }
   assert.deepEqual(counts, [1, 2, 2, 2, 1]);
   await box.click(); // The whole run, of two files.
+  await page.getByRole("button", { name: "Done" }).click();
   for (const place of ["40, -110", "42, -108"]) {
     const search = page.locator(".ends input").nth(place.startsWith("40") ? 0 : 1);
     await search.fill(place);
@@ -339,6 +357,7 @@ test("the boxes of a movie are gray until their maps are loaded", async () => {
   await box.click(); // The whole run, of two files.
   await page.locator(".frames button").nth(1).waitFor();
   assert.equal(await page.locator(".frames .waiting").count(), 1);
+  await page.getByRole("button", { name: "Done" }).click();
   await page.getByRole("button", { name: "Play" }).click();
   await page.waitForFunction(() => !document.querySelector(".frames .waiting")).catch((error) => problems.push(error.message));
   assert.deepEqual(problems, []);
@@ -358,6 +377,7 @@ test("a map has a menu for its Python code", async () => {
   // VS Code sends this back after a click in the menu.
   await post({ type: "python", image: context.image, copy: true });
   await wait(1);
+  await page.getByRole("button", { name: "Done" }).click();
   await page.getByRole("button", { name: "View Python" }).click();
   await wait(2);
   assert.deepEqual(asked().map(({ copy, wrong }) => [copy, wrong]), [[true, ""], [false, ""]]);
