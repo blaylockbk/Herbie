@@ -688,6 +688,17 @@ function seriesPlots(output, request, results) {
     const what = request.fields.map((field) => field.variable.replace(/\W+/g, "-")).join("_").slice(0, 60);
     return `${request.model}_${isPlume ? "ensemble" : "series"}_${what}`;
   };
+  const title = `${request.model} ${isPlume ? `ensemble, run ${request.run} UTC` : "forecasts"}`;
+  imageMenu(charts, "time series", () => {
+    const files = {};
+    for (const { run, step, fields } of results.values()) if (fields) (files[run] ??= []).push(step);
+    const all = plots();
+    return {
+      ...{ ...request, plot: "series", title, files, point: shown, names: all.map(({ name }) => name) },
+      ...{ units: all.map(({ units }) => units), dots: all.map(({ dots }) => dots) },
+      ...{ barbs: state.series.lineBarbs !== false, view: state.series.members ?? "both" },
+    };
+  });
   const buttons = el(
     "div",
     { className: "buttons" },
@@ -695,9 +706,10 @@ function seriesPlots(output, request, results) {
       onclick: () =>
         vscode.postMessage({
           ...{ type: "saveFigure", method: "seriesFigure", name: save() },
-          params: { title: `${request.model} ${isPlume ? `ensemble, run ${request.run} UTC` : "forecasts"}`, plots: plots() },
+          params: { title, plots: plots() },
         }),
     }, "Save Figure…"),
+    pythonButton("time series"),
     el("button", {
       onclick: () => vscode.postMessage({ type: "saveText", name: `${save()}.csv`, text: table() }),
     }, "Save Values…"),
@@ -1699,6 +1711,11 @@ function soundingView(place, begin) {
       });
     },
   }, "Save Figure…");
+  const python = pythonButton("skew-T");
+  python.hidden = true;
+  /** What the diagram on the page was made with. */
+  /** @type {any} */ let made = null;
+  imageMenu(output, "skew-T", () => ({ ...made, plot: "sounding" }));
   const draw = el("button", { className: "primary", onclick: () => load() }, "Draw Skew-T");
   const hint = el("span", { className: "dim" });
 
@@ -1714,7 +1731,8 @@ function soundingView(place, begin) {
     status.className = "status busy";
     status.textContent = "Looking for the levels…";
     try {
-      const result = await ask("sounding", params(), (event) => {
+      const asked = params();
+      const result = await ask("sounding", asked, (event) => {
         if (!wanted()) return;
         const size = event.size ? ` (${Math.round(event.size / 1e6).toLocaleString()} MB)` : "";
         status.textContent = `Downloading ${event.fields} fields${size}…`;
@@ -1722,7 +1740,8 @@ function soundingView(place, begin) {
       if (!wanted() || result.stopped) return;
       status.className = "status";
       status.textContent = "";
-      save.hidden = false;
+      save.hidden = python.hidden = false;
+      made = asked;
       const image = el("img", { src: `data:image/png;base64,${result.image}`, alt: `Skew-T: ${result.title}` });
       output.replaceChildren(el("div", { className: "figure" }, image));
     } catch (error) {
@@ -1755,7 +1774,7 @@ function soundingView(place, begin) {
     // Another point replaces the diagram that is there.
     if (drawn && next && !samePlace(drawn, next)) load();
   };
-  place.replaceChildren(pointList(pointsNew), el("h3", {}, "Time"), points, el("div", { className: "buttons" }, draw, hint, save), status, output);
+  place.replaceChildren(pointList(pointsNew), el("h3", {}, "Time"), points, el("div", { className: "buttons" }, draw, hint, save, python), status, output);
   useOne({ run, step: series.step });
   if (wish.now) {
     wish.now = false;

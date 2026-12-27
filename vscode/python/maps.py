@@ -1873,6 +1873,9 @@ class Track:
     points: list[tuple[float, float, str]]
     #: Where the storm was at the time of the forecast.
     now: tuple[float, float] | None
+    #: The number of the storm in IBTrACS, and the year.
+    id: str = ""
+    year: int = 0
 
 
 def track_on(crs: Any, box: Box, lon: Any, lat: Any) -> tuple[np.ndarray, np.ndarray]:

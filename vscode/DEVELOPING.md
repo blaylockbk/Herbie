@@ -24,6 +24,8 @@ The rules for building, testing, versions and the README are in [AGENTS.md](AGEN
 | `media/storms.js`  | The storms, their days and their tracks                                  |
 | `python/server.py` | Answers questions about Herbie; started once with `uvx` and kept running |
 | `python/script.py` | Writes the Python code that makes the same image as a map                |
+| `python/script_points.py` | The same for time series, ensembles and skew-T diagrams               |
+| `python/metadata.py` | The first lines of these scripts, from which `uv run` installs packages  |
 | `python/sun.py`    | Where it is day and night, for figures; `media/map.js` does it for maps  |
 | `python/wildfires.py` | Wildfires of each year, and their outlines at a time                  |
 | `python/storms.py` | Best tracks of hurricanes; downloads one year of a large CSV file        |

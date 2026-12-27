@@ -1218,8 +1218,13 @@ def figure(p: dict) -> dict:
         )
 
 
-def search_for(file: dict, field: dict) -> str:
-    """Return a search that finds only this field, and at other lead times too if possible."""
+def searches_for(file: dict, field: dict) -> tuple[str | None, str | None]:
+    """
+    Return two searches for a field, or None for one that also finds others.
+
+    The first has the variable and its level, which are the same at all lead times. The
+    second has the whole text.
+    """
     import bulk
     import polars as pl
 
@@ -1233,9 +1238,18 @@ def search_for(file: dict, field: dict) -> str:
         raise ValueError(f"{field['variable']} was not found in the file.")
     texts = rows.select(search_text(rows).alias("text"))["text"]
     text = own.select(search_text(own).alias("text"))["text"][0]
-    for search in (bulk.patterns(own)[0], bulk.escape(text)):
-        if texts.str.contains(search).sum() == 1:
-            return search
+    # GFS has the rain of the first hours twice, under the same text.
+    short, whole = (
+        search if texts.filter(texts.str.contains(search)).n_unique() == 1 else None
+        for search in (bulk.patterns(own)[0], bulk.escape(text))
+    )
+    return short, whole
+
+
+def search_for(file: dict, field: dict) -> str:
+    """Return a search that finds only this field, and at other lead times too if possible."""
+    if search := next(filter(None, searches_for(file, field)), None):
+        return search
     raise ValueError(
         f"The file has {field['variable']} more than once under the same name, so there "
         "is no search that finds only this one."
@@ -1295,6 +1309,8 @@ def source_of(p: dict, field: dict) -> Any:
 
 def python(p: dict) -> dict:
     """Write Python code that makes the same image."""
+    if plot := p.get("plot"):
+        return {"code": {"series": series_code, "sounding": sounding_code}[plot](p)}
     import maps
     import script
 
@@ -1357,6 +1373,170 @@ def python(p: dict) -> dict:
         ]
     with _drawing:
         return {"code": script.write(picture)}
+
+
+def turn_at(p: dict, part: dict, place: tuple[float, float]) -> float:
+    """Return the angle from the y axis of the grid to north at a point, in degrees."""
+    messages = _picker(download_field(for_reading(p), p, part), [place])
+    north = messages[min(part.get("sub", 1), len(messages)) - 1].north[0]
+    return math.degrees(float(north))
+
+
+def series_code(p: dict) -> str:
+    """
+    Write Python code for a time series at one point.
+
+    ``files`` has the lead times of each run that were read, ``point`` is the number of
+    the point, and ``units`` are those of each plot.
+    """
+    import maps
+    import script
+    import script_points
+
+    if not p["files"]:
+        raise ValueError("There are no values yet, so there is no code.")
+    runs = {run: sorted(steps) for run, steps in sorted(p["files"].items())}
+    # The files of all runs are alike, so one for each lead time is enough.
+    newest = {step: run for run, steps in runs.items() for step in steps}
+    at = p["points"][p["point"]]
+    place = at["lat"], at["lon"]
+    every = list(p.get("members") or [])
+    one = ensemble_of(p) if every else None
+    together = one is not None and one.together
+    missing = []
+    if together and every[0] == 0:
+        # The control run can be in a file of its own.
+        every, missing = every[1:], ["the control run"]
+    if one and not every:
+        raise ValueError("Choose more members than the control run.")
+    number = every[-1] if every else None
+
+    def find(field: dict, step: int) -> tuple[dict, dict] | None:
+        """Return the request for a file, and the field there."""
+        choice = p | {"run": newest[step], "step": step, "member": number}
+        known = inventory(choice)
+        found = same_field(known["fields"] + known["specials"], field)
+        if found is None:
+            return None
+        file = member_file(choice)[0] if one else choice
+        return {k: v for k, v in file.items() if k != "member"}, found
+
+    def searches(found: tuple[dict, dict] | None) -> list | None:
+        if found is None:
+            return None
+        file, field = found
+        texts = [searches_for(file, part) for part in field.get("parts", [field])]
+        if together:
+            mark = f":{number}:"
+            texts = [(None, b and b.replace(mark, ":{member}:")) for _, b in texts]
+            if not all(b and "{member}" in b for _, b in texts):
+                raise ValueError("There is no code for the members of this file.")
+        return texts
+
+    plots = []
+    for i, field in enumerate(p["fields"]):
+        with ThreadPoolExecutor(8) as pool:
+            files = dict(
+                zip(
+                    newest, pool.map(lambda s, f=field: find(f, s), newest), strict=True
+                )
+            )
+            texts = dict(zip(newest, pool.map(searches, files.values()), strict=True))
+        there = [step for step in sorted(files) if files[step]]
+        if not there:
+            raise ValueError(f"{field['variable']} is not in the files.")
+        file, own = files[there[0]]
+        parts = own.get("parts", [own])
+        layers = [read_layer(file, part) for part in parts]
+        about = at_points(file | {"points": [at]}, own)
+        found, needs = [], []
+        for k, layer in enumerate(layers):
+            name = f"searches_{i + 1}" + (f"_{k + 1}" if len(layers) > 1 else "")
+            search, lines = script_points.search_code(
+                {step: texts[step][k] for step in there}, name
+            )
+            needs += lines
+            found.append((search, layer.attrs["name"]))
+        layer = layers[0]
+        if own.get("derived") == "special":
+            layer = maps.replace(layer, units=own["units"])
+        is_wind = own.get("derived") in ("speed", "direction")
+        title = (
+            own["variable"] if "derived" in own else own.get("name") or own["variable"]
+        )
+        plots.append(
+            script_points.Plot(
+                p["names"][i] or title,
+                p["units"][i],
+                about.get("kind", ""),
+                script.Source(
+                    *(file, own, layer, found, tuple(every)),
+                    member_option=not together,
+                ),
+                needs,
+                turn_at(file, parts[0], place) if is_wind else 0,
+                p["dots"][i],
+                bool(p.get("barbs")) and not every and own.get("derived") == "speed",
+            )
+        )
+    title = p["title"]
+    return script_points.Series(
+        title=title,
+        place=place,
+        runs=runs,
+        plots=plots,
+        members=every,
+        view=p.get("view", "both"),
+        missing=missing,
+    ).write()
+
+
+def sounding_code(p: dict) -> str:
+    """Write Python code for a skew-T."""
+    import bulk
+    import polars as pl
+    import script_points
+
+    from herbie.v2._inventory import search_text
+
+    at = p["points"][0]
+    place = at["lat"], at["lon"]
+    (choice, wanted), lower = profile_fields(p)
+    rows = one_file(choice).inventory()
+    rows = rows.with_columns(search_text(rows).alias("text"))
+    levels, layer = {}, None
+    turn = 0.0
+    for key, names in zip(("t", "td", "rh", "q", "u", "v"), ON_LEVELS, strict=True):
+        parts = [part for part in wanted if part["variable"] in names]
+        if not parts:
+            continue
+        own = rows.filter(pl.col(parts[0]["column"]).is_in([f["value"] for f in parts]))
+        if "submessage" in own.columns:
+            sub = pl.col("submessage").fill_null(1)
+            own = own.filter(sub == parts[0].get("sub", 1))
+        search = script_points.level_search(
+            own["text"].to_list(),
+            bulk.patterns(own.drop("text")),
+            rows["text"].to_list(),
+        )
+        one = read_layer(choice, parts[0])
+        layer = layer or one
+        levels[key] = search, one.attrs["name"]
+        if key == "u":
+            turn = turn_at(choice, parts[0], place)
+    sounding = script_points.Sounding(
+        sounding_title(p), place, choice, levels, layer, turn=turn
+    )
+    if lower:
+        file, parts = lower
+        found = {key: (part, read_layer(file, part)) for key, part in parts.items()}
+        sounding.ground_file = file
+        sounding.ground = {
+            key: (search_for(file, part), one.attrs["name"])
+            for key, (part, one) in found.items()
+        }
+        sounding.ground_layer = next(one for _, one in found.values())
+    return script_points.SkewT(sounding).write()
 
 
 def values(p: dict) -> dict:
@@ -1464,6 +1644,7 @@ def track_of(p: dict) -> Any:
         chosen["name"],
         [(q["lon"], q["lat"], q["color"]) for q in points],
         (now["lon"], now["lat"]) if now else None,
+        *(chosen["id"], chosen["year"]),
     )
 
 
@@ -2336,15 +2517,12 @@ def sounding_fields(fields: list[dict], extra: str, every: int) -> list[dict]:
 ENOUGH_LEVELS = 10
 
 
-def read_profile(p: dict, tell: Callable[[dict], None]) -> Any:
-    """Download the levels above a point, and what is at the ground."""
-    # This downloads whole grids to use one number of each. Zarr would be much faster;
-    # see "Why points are slow" in DEVELOPING.md.
-    import points
-    import polars as pl
+def profile_fields(
+    p: dict,
+) -> tuple[tuple[dict, list[dict]], tuple[dict, dict[str, dict]] | None]:
+    """Return the files and fields of a sounding: the levels, and those at the ground."""
     import special
 
-    place = [(p["points"][0]["lat"], p["points"][0]["lon"])]
     upper = lower = None
     most = 0
     for choice, fields in inventories(p):
@@ -2365,8 +2543,18 @@ def read_profile(p: dict, tell: Callable[[dict], None]) -> Any:
             break
     if upper is None:
         raise ValueError(f"{p['model']} has no pressure levels for this time.")
+    return upper, lower
 
-    choice, wanted = upper
+
+def read_profile(p: dict, tell: Callable[[dict], None]) -> Any:
+    """Download the levels above a point, and what is at the ground."""
+    # This downloads whole grids to use one number of each. Zarr would be much faster;
+    # see "Why points are slow" in DEVELOPING.md.
+    import points
+    import polars as pl
+
+    place = [(p["points"][0]["lat"], p["points"][0]["lon"])]
+    (choice, wanted), lower = profile_fields(p)
     # Both parts of the wind can be in one message.
     size = sum({f["value"]: f.get("size") or 0 for f in wanted}.values())
     tell({"size": size, "fields": len(wanted)})
@@ -2400,6 +2588,18 @@ def read_profile(p: dict, tell: Callable[[dict], None]) -> Any:
 _profiles: OrderedDict[str, Any] = OrderedDict()
 
 
+def sounding_title(p: dict) -> str:
+    """Return the two lines above a skew-T."""
+    at = p["points"][0]
+    run = datetime.strptime(p["run"], "%Y-%m-%d %H:%M")
+    valid = run + timedelta(hours=p["step"])
+    return (
+        f"{p['model']}  {at['name']} ({at['lat']:.2f}, {at['lon']:.2f})\n"
+        f"Run {run:%Y-%m-%d %H:%M} UTC   F{p['step']:03d}   "
+        f"Valid {valid:%Y-%m-%d %H:%M} UTC"
+    )
+
+
 def sounding(p: dict, tell: Callable[[dict], None], wanted: Callable[[], bool]) -> dict:
     """Draw a skew-T of the air above a point."""
     import points
@@ -2413,16 +2613,8 @@ def sounding(p: dict, tell: Callable[[dict], None], wanted: Callable[[], bool]) 
             _profiles.popitem(last=False)
     if not wanted():
         return {"stopped": True}
-    at = p["points"][0]
-    run = datetime.strptime(p["run"], "%Y-%m-%d %H:%M")
-    valid = run + timedelta(hours=p["step"])
-    title = (
-        f"{p['model']}  {at['name']} ({at['lat']:.2f}, {at['lon']:.2f})\n"
-        f"Run {run:%Y-%m-%d %H:%M} UTC   F{p['step']:03d}   "
-        f"Valid {valid:%Y-%m-%d %H:%M} UTC"
-    )
     with _drawing:
-        return points.skew_t(one, title, p) | {
+        return points.skew_t(one, sounding_title(p), p) | {
             "levels": [
                 [round(value, 2) if math.isfinite(value) else None for value in row]
                 for row in zip(

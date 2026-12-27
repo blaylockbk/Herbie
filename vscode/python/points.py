@@ -25,6 +25,8 @@ from matplotlib.dates import AutoDateLocator, ConciseDateFormatter
 from matplotlib.figure import Figure
 from matplotlib.patches import Patch
 
+from herbie.v2.logo import add_logo
+
 EARTH = 6371.0
 KNOTS = 3.6 / 1.852
 
@@ -256,11 +258,14 @@ def direction(u: Message, v: Message) -> np.ndarray:
 # Time series
 # ---------------------------------------------------------------------------
 
-OLD, NEW, NEWEST = (201, 211, 223), (29, 106, 203), "#e2192a"
+OLD = (201, 211, 223)
+NEW = (29, 106, 203)
+NEWEST = "#e2192a"
 
 
+# The same as in media/points.js.
 def run_color(place: int, count: int) -> str:
-    """Return the color of a run; media/points.js has the same."""
+    """Return the color of a run: from pale to blue, and red for the newest."""
     if place == count - 1:
         return NEWEST
     part = 1 if count == 2 else place / max(1, count - 2)
@@ -440,16 +445,30 @@ def dewpoint(kelvin: float, rh: float) -> float:
 
 
 def profile(messages: list[Message], ground: dict[str, float], at: int = 0) -> Profile:
-    """
-    Put the levels of a file in order.
-
-    *ground* has the values at the surface: p in Pa, t and td in K or rh, and u
-    and v in knots. Levels below the ground are left out.
-    """
-    levels: dict[float, dict[str, Message]] = {}
+    """Put the levels of a file in order; *ground* is that of `sort_levels`."""
+    found: dict[float, dict[str, Message]] = {}
     for message in messages:
         if message.name in NAMES and np.isfinite(message.values[at]):
-            levels.setdefault(message.level, {})[NAMES[message.name]] = message
+            found.setdefault(message.level, {})[NAMES[message.name]] = message
+    levels: dict[float, dict[str, float]] = {}
+    for pressure, level in found.items():
+        levels[pressure] = {name: float(m.values[at]) for name, m in level.items()}
+        if {"u", "v"} <= level.keys():
+            wind = true_wind(level["u"], level["v"], at)
+            levels[pressure] |= zip("uv", wind, strict=True)
+    return sort_levels(levels, ground)
+
+
+def sort_levels(
+    levels: dict[float, dict[str, float]], ground: dict[str, float]
+) -> Profile:
+    """
+    Put the levels in order, from the ground up.
+
+    *levels* has the values at each pressure in hPa: t and td in K, rh in % or q in
+    kg/kg, and u and v in knots. *ground* has the same at the surface, and p in Pa.
+    Levels below the ground are left out.
+    """
     surface = ground["p"] / 100 if {"p", "t"} <= ground.keys() else np.inf
     rows = []
     if np.isfinite(surface):
@@ -467,22 +486,19 @@ def profile(messages: list[Message], ground: dict[str, float], at: int = 0) -> P
         # A level at the ground would be there twice.
         if "t" not in level or pressure > surface - 1 or pressure < 50:
             continue
-        kelvin = float(level["t"].values[at])
+        kelvin = level["t"]
         if "td" in level:
-            td = float(level["td"].values[at]) - 273.15
+            td = level["td"] - 273.15
         elif "rh" in level:
-            td = dewpoint(kelvin, float(level["rh"].values[at]))
+            td = dewpoint(kelvin, level["rh"])
         elif "q" in level:
-            q = max(float(level["q"].values[at]), 1e-9)
+            q = max(level["q"], 1e-9)
             part = np.log(q * pressure / (0.622 + 0.378 * q) / 6.112)
             td = 243.04 * part / (17.625 - part)
         else:
             td = np.nan
-        wind = (
-            true_wind(level["u"], level["v"], at)
-            if {"u", "v"} <= level.keys()
-            else (np.nan, np.nan)
-        )
+        both = {"u", "v"} <= level.keys()
+        wind = (level["u"], level["v"]) if both else (np.nan, np.nan)
         rows.append((pressure, kelvin - 273.15, min(td, kelvin - 273.15), *wind))
     if len(rows) < 5:
         raise ValueError("There are too few levels at this point for a sounding.")
@@ -565,15 +581,24 @@ def indices(one: Profile) -> list[tuple[str, float | None, str]]:
 
 
 def skew_t(one: Profile, title: str, p: dict) -> dict:
-    """Draw a skew-T with a hodograph, and return its numbers too."""
+    """Draw a skew-T for the page."""
+    fig = Figure(figsize=SKEW_T_SIZE)
+    FigureCanvasAgg(fig)
+    draw_skew_t(fig, one, title)
+    return {"image": image_of(fig, p), "title": title}
+
+
+SKEW_T_SIZE = (10.5, 8)
+
+
+def draw_skew_t(fig: Any, one: Profile, title: str) -> None:
+    """Draw a skew-T with a hodograph and the numbers of the sounding."""
     from metpy import calc
     from metpy.plots import Hodograph, SkewT
     from metpy.units import units
 
     numbers = indices(one)
-    fig = Figure(figsize=(10.5, 8))
-    FigureCanvasAgg(fig)
-    skew = SkewT(fig, rotation=45, rect=(0.06, 0.06, 0.62, 0.85))
+    skew = SkewT(fig, rotation=45, rect=(0.075, 0.06, 0.605, 0.85))
     ax = skew.ax
     ax.set_ylim(1050, 100)
     # Up to 40 °C, also in the cold, because the lines lean to the right.
@@ -613,8 +638,8 @@ def skew_t(one: Profile, title: str, p: dict) -> dict:
         skew.plot_barbs(levels[shown], one.u[shown], one.v[shown], length=6)
     ax.set_xlabel("Temperature (°C)")
     ax.set_ylabel("Pressure (hPa)")
-    fig.text(0.06, 0.925, title, fontsize=11, va="bottom")
-    badge.add(fig, (0.985, 1), -HEADER - 9)
+    fig.text(0.075, 0.925, title, fontsize=11, va="bottom")
+    add_logo(fig, (0.985, 1), offset=(0, -22))
 
     z = heights(one)
     low = np.isfinite(one.u) & (z <= 12_000)
@@ -647,4 +672,3 @@ def skew_t(one: Profile, title: str, p: dict) -> dict:
     if not one.ground:
         fig.text(0.735, 0.1, "Without the values at the surface:\nlevels below the "
                  "ground may be shown.", fontsize=8, color="#a02020")  # fmt: skip
-    return {"image": image_of(fig, p), "title": title}

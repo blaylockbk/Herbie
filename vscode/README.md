@@ -36,7 +36,7 @@ choose the run, the variable, the area and the colors, and get to the data behin
 - **Add layers.** City names, US county lines, wind barbs of any level, contours of sea level
   pressure and 500 mb height, labels of highs and lows, and a shade where it is night.
 - **Make figures.** Save a map for a paper or a presentation as PNG, PDF or SVG.
-- **Get the Python code.** Right-click a map to see the code that makes the same image, and go on from there.
+- **Get the Python code.** Right-click a map, a time series or a skew-T to see the code that makes the same image, and go on from there.
 - **Use your units.** °C or °F, m/s, knots or mph, mm or inches.
 - **Download.** Get one variable or the whole file, or copy the `herbie` command that does it.
 - **Download in bulk.** Choose a range of dates, the times, lead times and variables, and
@@ -358,11 +358,12 @@ at the edge of a regional model can be missing.
 less on flat maps. Mountains in a model are smoother and lower than the real ones. A few models,
 such as the NBM and the RRFS, do not have it in their files.
 
-**Python code.** Right-click a map or a figure and choose **View Python Code** or **Copy Python Code**,
-or click **View Python** above a large map. The code opens in a new editor tab. It makes the same map with Herbie,
-Matplotlib and Cartopy: the same data, area, colors and layers. The first lines say how to run it. Details such
+**Python code.** Right-click a map, a time series or a skew-T and choose **View Python Code** or **Copy Python Code**,
+or click **View Python**. The code opens in a new editor tab. It makes the same image with Herbie and
+Matplotlib: the same data, area, colors and layers. The code for a storm downloads its best track from NOAA with Polars. Save it, for example as `map.py`, and run `uv run map.py`: the
+first lines name the packages it needs, and uv installs them. This needs Herbie 2026.12.0 or newer. Details such
 as the places of labels differ a little, and labels of highs and lows and wildfire outlines are not in the code.
-Plots of time series, skew-T diagrams and cross-sections do not have this yet.
+Cross-sections do not have this yet.
 
 **Night** shades where the sun is down at the valid time of the map, and moves with the movie. The
 line is where the sun rises or sets, and the shade gets darker until the end of civil twilight. *Opacity*

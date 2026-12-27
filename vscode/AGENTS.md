@@ -193,10 +193,13 @@ belong in `DEVELOPING.md`.
 
 - The extension is called **Herbie Data**. Use the logos of `docs/_static/logo_v2`, not the
   older ones.
-- `script.py` writes Python code for the same image as `figure` in `maps.py`. A new layer needs a place in both,
+- `script.py` writes Python code for the same image as `figure` in `maps.py`, and `script_points.py` for
+  those of `points.py`. A new layer needs a place in both,
   or in `missing` there, so that the code says what it leaves out. The code must only use Herbie and public
-  packages. It gets copies of the functions of `maps.py` and `special.py` that it needs, so these should
+  packages. It gets copies of the functions of `maps.py`, `points.py` and `special.py` that it needs, so these should
   not need much themselves. Run the code for a few models and compare the images after a change.
+- Every Python script that the extension writes begins with `metadata.inline()`, so that `uv run` alone runs it.
+  A new package must be in the list in `Script.whole`.
 - Every figure has the sign "MADE BY" Herbie from `badge.py`, which uses `herbie.v2.logo`.
 - Use the color variables of VS Code (`--vscode-…`) for the page, so that it fits every theme.
 - Everything must work with the keyboard and have a label for screen readers.

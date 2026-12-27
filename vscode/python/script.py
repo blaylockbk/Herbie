@@ -12,21 +12,23 @@ import ast
 import builtins
 import functools
 import inspect
-import json
 import re
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field, replace
 from datetime import datetime
-from importlib.metadata import distribution
 from pathlib import Path
 from typing import Any
-from urllib.parse import urlsplit
-from urllib.request import url2pathname
+from urllib.request import urlretrieve
 
 import cartopy.crs as ccrs
 import maps
+import metadata
 import numpy as np
+import points
+import polars as pl
 import special
+import storms
+import xarray as xr
 from bulk import quoted
 from maps import Box, centers
 
@@ -117,15 +119,78 @@ def closest(
     return np.ma.masked_where(~inside, found)
 
 
+def at_point(
+    H: Any, search: str, name: str, place: tuple[float, float], zigzag: bool = False
+) -> Any:
+    """
+    Read the grid point that is closest to a latitude and longitude.
+
+    With *zigzag*, every second row runs backwards, which the coordinates do not say.
+    """
+    da = H.xarray(search)[name].squeeze()
+    lat, lon = xr.broadcast(np.radians(da.latitude), np.radians(da.longitude))
+    north, east = np.radians(place)
+    # The square of the distance through the earth.
+    far = (
+        (np.cos(lat) * np.cos(lon) - np.cos(north) * np.cos(east)) ** 2
+        + (np.cos(lat) * np.sin(lon) - np.cos(north) * np.sin(east)) ** 2
+        + (np.sin(lat) - np.sin(north)) ** 2
+    )
+    closest = [int(i) for i in np.unravel_index(int(far.argmin()), far.shape)]
+    if zigzag and closest[0] % 2:
+        closest[1] = far.shape[1] - 1 - closest[1]
+    return da.isel(dict(zip(far.dims, closest)))
+
+
+def best_track(storm: str, name: str) -> pl.DataFrame:
+    """Download the best tracks of NOAA once, and return that of one storm."""
+    if not Path(name).is_file():
+        folder = (
+            "https://www.ncei.noaa.gov/data/"
+            "international-best-track-archive-for-climate-stewardship-ibtracs/"
+            "v04r01/access/csv/"
+        )
+        print(f"Downloading {name}")
+        urlretrieve(folder + name, f"{name}.part")
+        Path(f"{name}.part").replace(name)
+    return (
+        # The second line has the units.
+        pl.scan_csv(name, infer_schema=False, skip_rows_after_header=1)
+        .filter(
+            pl.col("SID") == storm,
+            # A spur is a second center that joins the storm or leaves it.
+            ~pl.col("TRACK_TYPE").str.contains("spur"),
+        )
+        .select(
+            time=pl.col("ISO_TIME").str.to_datetime("%Y-%m-%d %H:%M:%S"),
+            lat=pl.col("LAT").str.strip_chars().cast(pl.Float64),
+            lon=pl.col("LON").str.strip_chars().cast(pl.Float64),
+            wind=pl.col("USA_WIND").str.strip_chars().cast(pl.Float64, strict=False),
+            category=pl.col("USA_SSHS")
+            .str.strip_chars()
+            .cast(pl.Int8, strict=False)
+            .fill_null(-5),
+        )
+        .sort("time")
+        .collect()
+    )
+
+
 OWN = {path.stem for path in Path(__file__).parent.glob("*.py")}
 """The modules of this extension, which a script cannot import."""
 
 
 @functools.cache
-def _definitions() -> dict[str, tuple[str, ast.stmt, str]]:
-    """Return the text and the syntax of everything that can be copied, by its name."""
+def _definitions(first: str) -> dict[str, tuple[str, ast.stmt, str]]:
+    """
+    Return the text and the syntax of everything that can be copied, by its name.
+
+    If two modules have the same name, that of the module *first* counts.
+    """
+    modules = [inspect.getmodule(closest), maps, special, points]
+    modules.sort(key=lambda module: module.__name__ != first)
     found: dict[str, tuple[str, ast.stmt, str]] = {}
-    for module in (inspect.getmodule(closest), maps, special):
+    for module in modules:
         text = inspect.getsource(module)
         lines = text.splitlines()
         for node in ast.parse(text).body:
@@ -145,10 +210,11 @@ def _definitions() -> dict[str, tuple[str, ast.stmt, str]]:
                     continue
                 case _:
                     continue
-            first = min(
+            begin = min(
                 [node.lineno, *(d.lineno for d in getattr(node, "decorator_list", []))]
             )
-            body = "\n".join(lines[first - 1 : node.end_lineno])
+            body = "\n".join(lines[begin - 1 : node.end_lineno])
+            body = re.sub(r" +# (noqa|fmt)[^\n]*", "", body)
             for name in names:
                 found.setdefault(name, (body, node, type(node).__name__))
     return found
@@ -160,14 +226,16 @@ def _names(node: ast.AST) -> set[str]:
     for item in ast.walk(node):
         if isinstance(item, ast.arg):
             own.add(item.arg)
+        elif isinstance(item, ast.FunctionDef) and isinstance(node, ast.FunctionDef):
+            own.add(item.name)  # A function within a function.
         elif isinstance(item, ast.Name):
             (used if isinstance(item.ctx, ast.Load) else own).add(item.id)
     return used - own
 
 
-def copied(wanted: Iterable[str]) -> tuple[set[str], list[str]]:
+def copied(wanted: Iterable[str], first: str = "") -> tuple[set[str], list[str]]:
     """Return the imports and the definitions that some names need, in the right order."""
-    known = _definitions()
+    known = _definitions(first)
     imports: set[str] = set()
     done: list[str] = []
     seen: set[str] = set()
@@ -194,16 +262,6 @@ def copied(wanted: Iterable[str]) -> tuple[set[str], list[str]]:
 # ---------------------------------------------------------------------------
 
 
-def herbie_option() -> str:
-    """Return the option of `uv run` for this Herbie: a release, or a local copy."""
-    about = json.loads(distribution("herbie-data").read_text("direct_url.json") or "{}")
-    if not about.get("dir_info"):
-        return '--with "herbie-data[v2]"'
-    # A backslash would be an escape in the text of the script.
-    folder = url2pathname(urlsplit(about["url"]).path).replace("\\", "/")
-    return f'--with-editable "{folder}[v2]"'
-
-
 def number(value: float) -> str:
     """Write a number without more digits than it needs."""
     return f"{float(value):.10g}"
@@ -222,6 +280,12 @@ def call(name: str, arguments: list[str], indent: str = "") -> str:
 def raw(text: str) -> str:
     """Write a search, as a raw string if it has a backslash."""
     return f'r"{text}"' if "\\" in text and '"' not in text else quoted(text)
+
+
+class Code(str):
+    """A search that is written as code, because it depends on the lead time."""
+
+    __slots__ = ()
 
 
 def projection(crs: Any) -> str:
@@ -408,7 +472,7 @@ class Script:
         return call(
             file["model"],
             [
-                quoted(file["run"]),
+                file["run"] if isinstance(file["run"], Code) else quoted(file["run"]),
                 f"step={file['step']}",
                 *(f"{name}={quoted(value)}" for name, value in options.items()),
                 *([f"member={member}"] if member else []),
@@ -495,6 +559,8 @@ class Script:
         def get(part: tuple[str, str]) -> str:
             search, name = part
             text = f"f{raw(search)}" if "{member}" in search else raw(search)
+            if isinstance(search, Code):
+                text = search
             return f'{read}({herbie}, {text}, "{name}")'
 
         if "derived" not in about:
@@ -508,16 +574,21 @@ class Script:
         if about["derived"] == "speed":
             return [*lines, "values = np.ma.hypot(u, v)"]
         lines.append("toward = np.ma.arctan2(u, v)")
+        lines += self.turned(layer)
+        return [*lines, "values = (np.degrees(toward) + 180) % 360"]
+
+    def turned(self, layer: Any) -> list[str]:
+        """Return the lines that make a direction relative to true north."""
         if layer.attrs.get("GRIB_uvRelativeToGrid") == 1 and not isinstance(
             layer.crs, ccrs.PlateCarree
         ):
             self.copy("north_at", "centers")
-            lines += [
+            return [
                 "# The wind is relative to the grid, which only points north in the middle.",
                 self.places("u.shape"),
                 "toward = toward - north_at(data_crs, x, y)[0]",
             ]
-        return [*lines, "values = (np.degrees(toward) + 180) % 360"]
+        return []
 
     @staticmethod
     def places(shape: str) -> str:
@@ -943,30 +1014,49 @@ class Script:
         )
 
     def storm(self) -> None:
-        """Draw the best track of a storm."""
+        """Draw the best track of a storm, from the archive of NOAA."""
         track = self.picture.track
+        when = self.picture.valid
+        # The small file has the last three years, but not those before.
+        recent = track.year >= datetime.now().year - 1
+        name = f"ibtracs.{'last3years' if recent else 'since1980'}.list.v04r01.csv"
+        self.copy("best_track")
+        self.imports |= {
+            "from datetime import datetime",
+            "from matplotlib.patches import Patch",
+        }
         self.add(
             "",
-            f"# Best track of {track.name} from IBTrACS: longitude, latitude, color",
-            "track = [",
-        )
-        self.add(
+            f"# The best track of {track.name} from IBTrACS, with the category of each point",
+            f'track = best_track("{track.id}", "{name}")'
+            + ("" if recent else "  # 145 MB, only the first time"),
+            "strength = {",
             *(
-                f'    ({number(lon)}, {number(lat)}, "{color}"),'
-                for lon, lat, color in track.points
-            )
-        )
-        self.add(
-            "]",
-            "lon, lat, color = zip(*track)",
+                f'    {k}: ("{name}", "{color}"),'
+                for k, (name, color) in storms.CATEGORIES.items()
+            ),
+            "}",
+            'color = [strength[c][1] for c in track["category"]]',
+            'lon, lat = track["lon"].to_numpy(), track["lat"].to_numpy()',
             'ax.plot(lon, lat, color="black", linewidth=1, transform=ccrs.Geodetic(), zorder=6)',
-            'ax.scatter(lon, lat, s=16, c=color, edgecolors="black", linewidths=0.4, transform=ccrs.PlateCarree(), zorder=7)',
+            'ax.scatter(lon, lat, s=16, c=color, edgecolors="black", linewidths=0.4, '
+            "transform=ccrs.PlateCarree(), zorder=7)",
+            "there = [strength[c] for c in strength if c in set(track['category'])]",
+            "patches = [Patch(facecolor=c, edgecolor='black', label=name) for name, c in dict(there).items()]",
+            f"legend = ax.legend(handles=patches, title={quoted(f'Best track of {track.name} (IBTrACS)')}, "
+            'loc="upper right", fontsize=7, title_fontsize=7)',
+            "legend.set_zorder(9)",
         )
         if track.now:
-            lon, lat = track.now
             self.add(
-                f'ax.scatter({number(lon)}, {number(lat)}, s=120, facecolors="none", edgecolors="black", '
-                "transform=ccrs.PlateCarree(), zorder=8)"
+                "",
+                "# Where the storm was at the time of the forecast",
+                f"valid = datetime({when.year}, {when.month}, {when.day}, {when.hour}, {when.minute})",
+                'hours = [(time - valid).total_seconds() / 3600 for time in track["time"]]',
+                "x = np.interp(0, hours, np.unwrap(lon, period=360))",
+                "y = np.interp(0, hours, lat)",
+                'ax.scatter(x, y, s=120, facecolors="none", edgecolors="black", '
+                "transform=ccrs.PlateCarree(), zorder=8)",
             )
 
     def finish(self) -> None:
@@ -1021,26 +1111,36 @@ class Script:
 
     def text(self) -> str:
         """Put all parts of the script together."""
-        p = self.picture
-        more, definitions = copied(self.helpers)
+        return self.whole(self.picture.title, "map.py", self.picture.missing)
+
+    def whole(
+        self, title: str, file: str, missing: Iterable[str] = (), first: str = ""
+    ) -> str:
+        """Put all parts together, with a header; *first* is that of `copied`."""
+        more, definitions = copied(self.helpers, first)
+        more = {line for line in more if not line.startswith("from herbie.v2")}
         imports = self.imports | more
-        packages = ["matplotlib", "cartopy"]
-        for name in ("cmcrameri", "cmocean", "cmweather", "metpy"):
-            if any(re.match(rf"(import|from) {name}\b", line) for line in imports):
+        packages = ["matplotlib"]
+        for name in ("cartopy", "cmcrameri", "cmocean", "cmweather", "metpy"):
+            if any(
+                re.match(rf"\s*(import|from) {name}\b", line)
+                for part in (*imports, *definitions)
+                for line in part.splitlines()
+            ):
                 packages.append(name)
-        with_all = " ".join([herbie_option(), *(f"--with {name}" for name in packages)])
         head = [
+            *metadata.inline(packages),
             '"""',
-            *p.title.replace("\\", "").split("\n"),
+            *title.replace("\\", "").split("\n"),
             "",
-            "Written by Herbie Data for VS Code. Save it as map.py, and run it with:",
+            f"Written by Herbie Data for VS Code. Save it as {file}. This installs what it needs and runs it:",
             "",
-            f"    uv run {with_all} map.py",
+            f"    uv run {file}",
         ]
-        if p.missing:
+        if missing:
             head += [
                 "",
-                f"The image also has these, which are not in this code: {', '.join(p.missing)}.",
+                f"The image also has these, which are not in this code: {', '.join(missing)}.",
             ]
         head.append('"""')
         own = (
@@ -1055,6 +1155,10 @@ class Script:
             "datetime",
             "typing",
             "collections",
+            "threading",
+            "concurrent",
+            "pathlib",
+            "urllib",
         }
 
         def kind(line: str) -> bool:
@@ -1078,7 +1182,8 @@ class Script:
         was_block = None
         for piece in [*definitions, *readers]:
             is_block = re.match(r"(def|class|@)", piece)
-            text += ("\n\n\n" if is_block or was_block else "\n\n") + piece
+            lines = 3 if is_block or was_block else 2 if was_block is None else 1
+            text += "\n" * lines + piece
             was_block = is_block
         main = "\n".join(self.lines).strip("\n")
         return re.sub(r"\n{4,}", "\n\n\n", f"{text}\n\n\n{main}\n")

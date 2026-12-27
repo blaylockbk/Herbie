@@ -133,6 +133,12 @@ async function askPython(image, copy) {
   vscode.postMessage({ type: "python", params, copy, wrong });
 }
 
+/** A button that opens the Python code of an image. A right click on the image does the same. */
+function pythonButton(image) {
+  const title = "Open the Python code that makes this image. A right click on the image does the same.";
+  return el("button", { title, onclick: () => askPython(image, false) }, "View Python");
+}
+
 /** Drop-down menus whose content is open now. */
 const openMenus = new Set();
 document.addEventListener("pointerdown", (event) => {
@@ -656,14 +662,7 @@ async function showPreview(panel, file, field, winds, guide, current) {
       ...{ cmap: colorsOf().cmap || colorsOf().reverse ? colorName() : cmap, limits: [vmin, vmax], area: { box: map.view() } },
     };
   });
-  const python = el(
-    "button",
-    {
-      title: "Open the Python code that makes this image. A right click on the image does the same.",
-      onclick: () => askPython(`panel ${panel.id}`, false),
-    },
-    "View Python",
-  );
+  const python = pythonButton(`panel ${panel.id}`);
   contentMenu.ariaLabel = "What to show of the variable";
   showContents();
   panel.toolbar.replaceChildren(layers.element, palette.element, contentMenu, difference ?? "", point, useView, select, whole, save, python, pointed);

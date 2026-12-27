@@ -8,6 +8,8 @@ from collections.abc import Sequence
 from datetime import datetime
 from typing import Any
 
+import metadata
+
 # The command prompt of Windows takes 8191 characters, and uvx needs some too.
 LONGEST_COMMAND = 7000
 
@@ -73,7 +75,9 @@ def python_code(
     else:
         unit, times = "minute", list(minutes)
     lines = [
-        '# Run this with: uv run --with "herbie-data[v2]" download.py',
+        *metadata.inline(),
+        "# This installs what it needs and runs it: uv run download.py",
+        "",
         "from datetime import datetime, timedelta",
         "",
         f"from herbie.v2 import {model}",

@@ -92,6 +92,7 @@ def test_code_does_the_same(tmp_path, monkeypatch):
     plan = server.bulk_plan(p)
     exec(plan["python"], {})  # noqa: S102
     assert asked == [(server.bulk_files(p)["files"], TMP)]
+    assert plan["python"].startswith("# /// script")
     words = " ".join(plan["words"])
     assert "-d 2021060100 2021060101 2021060200 2021060201 -f 0 3 6" in words
 
