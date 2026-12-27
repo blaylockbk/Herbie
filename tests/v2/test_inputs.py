@@ -9,7 +9,7 @@ import pandas as pd
 import polars as pl
 import pytest
 
-from herbie.v2 import GFS, HRRR, NBM
+from herbie.v2 import GFS, HRRR, NBM, Herbie
 from herbie.v2._config import load_config
 
 
@@ -158,3 +158,20 @@ def test_things_that_are_not_dates(date):
     """A missing or unreadable date is an error."""
     with pytest.raises(ValueError):
         HRRR(date)
+
+
+@pytest.mark.parametrize(
+    ("options", "answer"),
+    [
+        ({"model": "hrrr", "fxx": 6}, "Write: Herbie.HRRR('2026-12-20', step=6)"),
+        ({}, "Write: Herbie.HRRR('2026-12-20')"),
+        ({"model": "ecmwf"}, "Write: Herbie.IFS('2026-12-20')"),
+        ({"model": "urma_ak"}, "Write: Herbie.URMA('2026-12-20', domain='alaska')"),
+        ({"model": "nonsense"}, "No v2 model is named 'nonsense'. Available: AIFS"),
+    ],
+)
+def test_a_v1_call_explains_how_to_write_it_in_v2(options, answer):
+    """People and coding assistants who know v1 will try this first."""
+    with pytest.raises(TypeError) as error:
+        Herbie("2026-12-20", **options)
+    assert answer in str(error.value)

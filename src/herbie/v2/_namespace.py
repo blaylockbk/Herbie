@@ -4,10 +4,25 @@ from __future__ import annotations
 
 import warnings
 from importlib.metadata import entry_points
+from typing import Any, NoReturn
 
 from herbie.v2 import models
 from herbie.v2._base import HerbieModel
 from herbie.v2._config import plain
+
+# v1 names that are written differently in v2, or are an option there.
+OLD_NAMES: dict[str, tuple[str, dict[str, str]]] = {
+    "ecmwf": ("IFS", {}),
+    "graphcast": ("GraphCastGFS", {}),
+    "navgemnomads": ("NAVGEM", {}),
+    "rapncei": ("RAPHistorical", {}),
+    "rtmagu": ("RTMA", {"domain": "guam"}),
+    "rtmahi": ("RTMA", {"domain": "hawaii"}),
+    "rtmapr": ("RTMA", {"domain": "puertorico"}),
+    "urmaak": ("URMA", {"domain": "alaska"}),
+    "urmahi": ("URMA", {"domain": "hawaii"}),
+    "urmapr": ("URMA", {"domain": "puertorico"}),
+}
 
 
 class Herbie:
@@ -98,6 +113,28 @@ class Herbie:
         SPCPost,
         StageIV,
     )
+
+    def __new__(cls, *args: Any, **kwargs: Any) -> NoReturn:
+        """Explain how to write a v1 call, such as ``Herbie(date, model="hrrr")``."""
+        dates = [repr(arg) for arg in args[:1]]
+        name = str(kwargs.pop("model", "hrrr")).lower()
+        name, implied = OLD_NAMES.get(name.replace("_", ""), (name, {}))
+        if "fxx" in kwargs:
+            kwargs.setdefault("step", kwargs.pop("fxx"))
+        try:
+            model = cls[name].__name__
+        except KeyError:
+            hint = (
+                f"No v2 model is named {name!r}. "
+                f"Available: {', '.join(cls.available_models())}."
+            )
+        else:
+            options = [f"{key}={value!r}" for key, value in (implied | kwargs).items()]
+            hint = f"Write: Herbie.{model}({', '.join(dates + options) or '...'})"
+        raise TypeError(
+            "In Herbie v2 each model has its own class, so Herbie(...) cannot be "
+            f"called. {hint} (For the v1 API, use 'from herbie import Herbie'.)"
+        )
 
     @classmethod
     def available_models(cls) -> list[str]:

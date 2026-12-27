@@ -2,7 +2,7 @@
 
 Herbie v2 introduces major architectural improvements, better performance, and several new features designed to make working with numerical weather prediction (NWP) data easier and more flexible.
 
-The v2 API was introduced with Herbie 2026.6.0, and is imported as follows
+The v2 API was introduced with Herbie 2026.12.0, and is imported as follows
 
 ```python
 from herbie.v2 import Herbie
@@ -115,7 +115,11 @@ Downloaded files now preserve the **original directory structure of the data sou
 
 ### New Import Structure
 
-Herbie is now a **namespace containing model-specific classes**.
+Herbie is now a **namespace containing model-specific classes**. Calling
+`Herbie(...)` as in v1 gives an error that shows the v2 way to write it.
+
+The first time you use the v1 API (`from herbie import Herbie`), a short message
+says that v2 is available. It is shown only once.
 
 **Example**
 

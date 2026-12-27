@@ -26,7 +26,7 @@ from herbie.v2._config import plain
 from herbie.v2._console import console
 from herbie.v2._errors import HerbieError
 from herbie.v2._inventory import Search
-from herbie.v2._namespace import Herbie
+from herbie.v2._namespace import OLD_NAMES, Herbie
 
 if TYPE_CHECKING:
     from herbie.v2._base import HerbieModel
@@ -52,20 +52,6 @@ Examples:
   herbie list gefs
   herbie download -m gefs -d 2026-12-23 --member 5 --where variable=TMP
 """
-
-# v1 names that are written differently in v2, or are an option there.
-OLD_NAMES: dict[str, tuple[str, dict[str, str]]] = {
-    "ecmwf": ("IFS", {}),
-    "graphcast": ("GraphCastGFS", {}),
-    "navgemnomads": ("NAVGEM", {}),
-    "rapncei": ("RAPHistorical", {}),
-    "rtmagu": ("RTMA", {"domain": "guam"}),
-    "rtmahi": ("RTMA", {"domain": "hawaii"}),
-    "rtmapr": ("RTMA", {"domain": "puertorico"}),
-    "urmaak": ("URMA", {"domain": "alaska"}),
-    "urmahi": ("URMA", {"domain": "hawaii"}),
-    "urmapr": ("URMA", {"domain": "puertorico"}),
-}
 
 ONLY_V1 = ("geps", "reps")
 
