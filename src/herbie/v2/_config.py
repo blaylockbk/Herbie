@@ -53,7 +53,7 @@ SOURCES = frozenset(
     {
         *("aws", "azure", "google", "nomads", "ftpprd", "ncep", "ncei", "ecmwf"),
         *("msc", "ncar_rda", "pando", "pando2"),
-        *("navgem", "navgem_grib2", "nogaps"),
+        "godae",
     }
 )
 """The sources of all models in Herbie. A test compares them."""

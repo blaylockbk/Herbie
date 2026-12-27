@@ -61,7 +61,7 @@ Everything that a template needs is in `herbie.v2.templates`.
 | `GribSource(url)` | A GRIB file with an index at `url + ".idx"` |
 | `GribSource(url, index_suffixes=[])` | A GRIB file without an index. Herbie reads the fields from the file itself |
 | `EccodesGribSource(url)` | A GRIB file with an index in the format of ECMWF |
-| `DirectorySource(url, file_pattern=...)` | A folder with one file for each field, as in Canada |
+| `DirectorySource(url, file_pattern=...)` | A folder with one file for each field, as in Canada. If the folder is very large, `listing` can name a shorter list, as in `navy.py` |
 
 If several servers have the same file, `mirrors()` saves typing:
 

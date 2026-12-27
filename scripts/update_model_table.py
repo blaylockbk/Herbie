@@ -44,8 +44,7 @@ SOURCES = {
     "ncar_rda": "NCAR",
     "ftpprd": "NCEP FTPPRD",
     "pando": "Utah",
-    "navgem": "GODAE",
-    "nogaps": "GODAE",
+    "godae": "GODAE",
 }
 REQUIRED = {
     "HAFSA": {"storm": "13l"},
@@ -53,7 +52,7 @@ REQUIRED = {
     "HWRF": {"storm": "zita08p"},
     "NWPS": {"office": "box"},
 }
-NO_FILES_LEFT = ("HREF", "NAVGEM_GODAE")
+NO_FILES_LEFT = ("HREF",)
 
 
 def dates(model: type, sources: list[str]) -> str:

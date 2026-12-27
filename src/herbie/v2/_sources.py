@@ -22,7 +22,7 @@ DirectorySource
     A web directory where *each file* holds a single GRIB message.
     Inventory is built by scraping the directory listing and parsing
     filenames with a regex.  Used for Canadian MSC models (HRDPS, RDPS,
-    GDPS) and some Navy products.
+    GDPS) and the archive of the Navy's NAVGEM.
 """
 
 from __future__ import annotations
@@ -155,6 +155,15 @@ class DirectorySource:
     beyond what named regex groups provide (e.g. unit conversions,
     level standardisation).  If *None* the regex named groups alone are
     used.
+    """
+
+    suffix: str = ".grib2"
+    """Ending of the local file into which the fields are joined."""
+
+    listing: str = ""
+    """
+    Where the names of the files are, if not in the listing itself: a file in the
+    folder, or a query such as ``?P=*_006_*``, with which Apache lists fewer files.
     """
 
 

@@ -9,7 +9,7 @@
 | `CFS` | NOAA Climate Forecast System | 3 products, `member`, `kind`, `variable`, `month`, `hour` | AWS, NOMADS | Since 2018-10 |
 | `GALWEM` | US Air Force global model (557th Weather Wing) |  | NOMADS | Last few days |
 | `NAVGEM` | Navy Global Environment Model, NOMADS (recent) |  | NOMADS | Last few days |
-| `NAVGEM_GODAE` | NAVGEM / NOGAPS Historical, GODAE Archive | 4 products, `variable` | GODAE | Ended, no files left |
+| `NAVGEM_GODAE` | Navy Global Environment Model, GODAE archive |  | GODAE | Since 2013-02 |
 
 **Global ensembles**
 

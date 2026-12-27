@@ -15,7 +15,7 @@ from collections.abc import Generator, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
 from threading import BoundedSemaphore, Lock
-from typing import Literal
+from typing import Any, Literal
 from urllib.parse import urlsplit
 
 import requests
@@ -83,7 +83,7 @@ _SLOW_HOSTS = {
     "ftpprd.ncep.noaa.gov": (4, 1.9),
     "data.ecmwf.int": (4, None),
     "dd.weather.gc.ca": (8, None),
-    "usgodae.org": (4, None),
+    "nrlgodae1.nrlmry.navy.mil": (4, None),
 }
 _DEFAULT_LIMIT = (32, None)
 _limits: dict[str, _HostLimit] = {}
@@ -102,11 +102,25 @@ def _limit_for(host: str) -> _HostLimit:
         return _limits[host]
 
 
+class _IPv4Adapter(HTTPAdapter):
+    """Connect with IPv4 only."""
+
+    def init_poolmanager(self, *args: Any, **kwargs: Any) -> None:
+        """Bind to an IPv4 address, which rules out all others."""
+        super().init_poolmanager(*args, source_address=("0.0.0.0", 0), **kwargs)
+
+
+# These accept a connection with IPv6, but then never answer.
+_ONLY_IPV4 = ("nrlgodae1.nrlmry.navy.mil",)
+
+
 def _make_session() -> requests.Session:
     session = requests.Session()
     adapter = HTTPAdapter(pool_connections=32, pool_maxsize=32)
     session.mount("https://", adapter)
     session.mount("http://", adapter)
+    for host in _ONLY_IPV4:
+        session.mount(f"https://{host}/", _IPv4Adapter())
     # Compressed answers would make sizes and byte ranges meaningless.
     session.headers["Accept-Encoding"] = "identity"
     return session

@@ -44,6 +44,7 @@ from herbie.v2._console import console
 from herbie.v2._errors import DataNotFoundError, SourceUnavailableError
 from herbie.v2._inventory import (
     Search,
+    check_directory,
     count_extra_fields,
     create_download_groups,
     filter_inventory,
@@ -685,7 +686,9 @@ class HerbieModel(ABC):
         path = self.save_dir / name.removesuffix(".gz")
         if isinstance(main, DirectorySource):
             # The source is a folder of one-field files, joined into one file.
-            path /= f"{self.MODEL_NAME}.{self.date:%Y%m%d%H}.f{self.step:03d}.grib2"
+            path /= (
+                f"{self.MODEL_NAME}.{self.date:%Y%m%d%H}.f{self.step:03d}{main.suffix}"
+            )
         return path
 
     def _subset_path(self, search: Search | None) -> Path:
@@ -725,7 +728,15 @@ class HerbieModel(ABC):
 
     def _check(self, url: str) -> bool:
         """Ask the server about a URL and remember the answer."""
-        self._checks[url] = _http.check(url)
+        folders = {
+            source.url: source
+            for source in self.SOURCES.values()
+            if isinstance(source, DirectorySource)
+        }
+        # A folder can exist before, or without, the files that belong in it.
+        self._checks[url] = (
+            check_directory(folders[url]) if url in folders else _http.check(url)
+        )
         return self._checks[url].exists is True
 
     def _find_grib(self) -> tuple[str, str] | None:

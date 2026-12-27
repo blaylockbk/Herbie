@@ -36,7 +36,7 @@ ARCHIVE = {
     "RAPHistorical": "2023-06-15",
 }
 # No server has their files any more; the templates find copies that users saved.
-GONE = ("HREF", "NAVGEM_GODAE")
+GONE = ("HREF",)
 # Hours between a run and its files, for the models that are much later than most.
 LATE = {"NLDAS": 96, "CORe": 36, "URMA": 9, "CCPA": 18}
 # Runs to try for each product. NOMADS blocks clients that ask too much.

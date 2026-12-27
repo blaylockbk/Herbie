@@ -166,6 +166,23 @@ def test_large_grids_have_the_same_coordinates(tmp_path, monkeypatch):
     np.testing.assert_allclose(quick["longitude"], slow["longitude"], atol=1e-5)
 
 
+def test_a_last_longitude_below_zero(tmp_path):
+    """The Navy means 315 degrees; the values must not move to the west."""
+    handle = eccodes.codes_grib_new_from_samples("regular_ll_sfc_grib1")
+    keys = {"Ni": 8, "Nj": 3, "iDirectionIncrement": 45000}
+    keys |= {"longitudeOfFirstGridPoint": 0, "longitudeOfLastGridPoint": -45000}
+    for key, value in keys.items():
+        eccodes.codes_set(handle, key, value)
+    eccodes.codes_set_values(handle, np.tile(np.arange(8.0), 3))
+    with (tmp_path / "x.grib").open("wb") as file:
+        eccodes.codes_write(handle, file)
+    eccodes.codes_release(handle)
+    ds = load_xarray(tmp_path / "x.grib")
+    assert ds["longitude"].values.tolist() == list(range(0, 360, 45))
+    values = next(iter(ds.data_vars.values()))
+    assert values.sel(longitude=45).values.tolist() == [1, 1, 1]
+
+
 def test_fields_that_cannot_be_told_apart(tmp_path):
     """Say so instead of leaving one out; but an exact repetition is no loss."""
     mean = AIR_2M | {"productDefinitionTemplateNumber": 2, "derivedForecast": 0}

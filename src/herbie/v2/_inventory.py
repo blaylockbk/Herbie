@@ -45,6 +45,7 @@ from typing import Any, Literal
 import polars as pl
 
 from herbie.v2 import _http, _search_map
+from herbie.v2._errors import DataNotFoundError, SourceUnavailableError
 from herbie.v2._headers import message_length, read_headers
 from herbie.v2._sources import DirectorySource
 from herbie.v2._variables import abbreviation
@@ -211,7 +212,8 @@ def has_wrong_ranges(df: pl.DataFrame) -> bool:
 def read_directory(folder: DirectorySource) -> pl.DataFrame:
     """Turn a web page listing one-field files into an inventory."""
     rows: dict[str, dict] = {}
-    for match in re.finditer(folder.file_pattern, _http.get_text(folder.url)):
+    names = _http.get_text(folder.url + folder.listing)
+    for match in re.finditer(folder.file_pattern, names):
         meta = match.groupdict()
         name = meta.pop("filename", None) or match.group(0)
         if folder.parse_metadata:
@@ -232,6 +234,19 @@ def read_directory(folder: DirectorySource) -> pl.DataFrame:
         schema_overrides={"start_byte": pl.Int64, "end_byte": pl.Int64},
     )
     return _tidy(df.with_columns(pl.lit(1, pl.Int64).alias("grib_message")))
+
+
+def check_directory(folder: DirectorySource) -> _http.Check:
+    """Find out whether a folder has files that belong to the model."""
+    try:
+        empty = read_directory(folder).is_empty()
+    except DataNotFoundError as error:
+        return _http.Check("missing", detail=str(error))
+    except SourceUnavailableError as error:
+        return _http.Check("unknown", detail=str(error))
+    if empty:
+        return _http.Check("missing", detail=f"No such files in {folder.url}")
+    return _http.Check("found")
 
 
 def parse_index(text: str, source_url: str) -> pl.DataFrame:

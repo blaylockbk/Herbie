@@ -11,6 +11,7 @@ Most models are on several servers. Herbie looks at them in a fixed order, and u
 | `ncep` | [NCEP's radar server](https://mrms.ncep.noaa.gov/) | MRMS | A day |
 | `ecmwf` | [ECMWF open data](https://www.ecmwf.int/en/forecasts/datasets/open-data) | IFS, AIFS | A few days |
 | `msc` | [MSC Datamart](https://eccc-msc.github.io/open-data/) of Canada | GDPS, RDPS, HRDPS | A day |
+| `godae` | [GODAE server](https://nrlgodae1.nrlmry.navy.mil/) of the US Navy | NAVGEM_GODAE | For years |
 | `ncei` | [NCEI](https://www.ncei.noaa.gov/) | Older RAP and RUC runs | For years |
 | `ncar_rda` | [NCAR Research Data Archive](https://rda.ucar.edu/) | GFS | For years |
 | `pando`, `pando2` | University of Utah | Older HRRR runs | For years |
