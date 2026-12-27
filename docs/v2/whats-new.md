@@ -192,6 +192,7 @@ In a notebook, a Herbie object shows what you would want to know about it:
 - the contents of the file, once they have been read
 - all options of the model, with their values and meaning
 - code to copy for the next step
+- links to pages about the model, behind the ⓘ in the corner
 
 ## Model Template System
 

@@ -427,6 +427,7 @@ class CollectionView:
     selection: str
     """What the last search found, or nothing."""
     code: tuple[tuple[str, str], ...]
+    links: tuple[tuple[str, str], ...]
 
     @property
     def counts(self) -> list[tuple[State, int]]:
@@ -505,6 +506,7 @@ def collection_view(collection: HerbieCollection) -> CollectionView:
         states=states,
         selection=selection,
         code=tuple(code if search else code[:3]),
+        links=tuple(first.MODEL_WEBSITES.items()),
     )
 
 

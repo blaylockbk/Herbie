@@ -9,6 +9,7 @@ both work. Without the style sheet the pages are still readable.
 
 from __future__ import annotations
 
+import functools
 from collections.abc import Iterable, Sequence
 from html import escape
 from typing import TYPE_CHECKING
@@ -25,6 +26,7 @@ from herbie.v2._display import (
     collection_view,
     view,
 )
+from herbie.v2.logo import LOGO
 
 if TYPE_CHECKING:
     from herbie.v2._base import HerbieModel
@@ -32,12 +34,36 @@ if TYPE_CHECKING:
     from herbie.v2._contents import Contents
 
 _LINE = "rgba(128,128,128,.35)"
+# The list of links lies on top of the page, so it needs the colors of the page:
+# those of Jupyter, VS Code, Colab or the documentation, or else of the browser.
+_BACK = (
+    "var(--jp-layout-color1, var(--vscode-editor-background, "
+    "var(--colab-primary-surface-color, var(--pst-color-background, Canvas))))"
+)
+_TEXT = (
+    "var(--jp-ui-font-color1, var(--vscode-editor-foreground, "
+    "var(--colab-primary-text-color, var(--pst-color-text-base, CanvasText))))"
+)
 _CSS = f"""
 .herbie {{max-width: 960px; padding: 10px 14px; border: 1px solid {_LINE};
   border-radius: 6px; line-height: 1.45; font-family: system-ui, sans-serif;
   font-size: 13px}}
 .herbie p {{margin: 2px 0}}
-.herbie .hb-title {{font-size: 1.25em}}
+.herbie .hb-head {{display: flex; align-items: flex-start; gap: 12px;
+  margin-bottom: 6px}}
+.herbie .hb-logo {{flex: none; line-height: 0; margin-top: 3px}}
+.herbie .hb-logo svg {{height: 20px; width: auto; max-width: none}}
+.herbie .hb-title {{flex: 1; margin: 0; font-size: 1.25em}}
+.herbie .hb-info {{flex: none; position: relative; margin: 0}}
+.herbie .hb-info summary {{list-style: none; width: 20px; height: 20px; padding: 0;
+  border: 1px solid; border-radius: 50%; text-align: center; opacity: .72;
+  font: italic bold 14px/20px Georgia, serif}}
+.herbie .hb-info summary::-webkit-details-marker {{display: none}}
+.herbie .hb-info summary:hover, .herbie .hb-info[open] summary {{opacity: 1}}
+.herbie .hb-links {{position: absolute; right: 0; top: 28px; z-index: 10;
+  width: max-content; max-width: 320px; padding: 8px 14px; border: 1px solid {_LINE};
+  border-radius: 6px; box-shadow: 0 4px 16px rgba(0,0,0,.25);
+  background: {_BACK}; color: {_TEXT}}}
 .herbie .hb-soft {{opacity: .72}}
 .herbie .hb-status {{margin: 8px 0; padding: 3px 10px; border-left: 4px solid #888}}
 .herbie .hb-saved, .herbie .hb-found {{border-color: #2e9e4f}}
@@ -104,6 +130,32 @@ def _table(headings: Sequence[str], rows: Iterable[Sequence[str]]) -> str:
         for row in rows
     )
     return f"<table><thead><tr>{head}</tr></thead><tbody>{body}</tbody></table>"
+
+
+@functools.cache
+def _logo() -> str:
+    """Return the logo; its letters have the color of the text around it."""
+    svg = LOGO.read_text(encoding="utf-8").replace("#181818", "currentColor")
+    return svg.replace("<svg ", '<svg role="img" aria-label="Herbie" ', 1).strip()
+
+
+def _header(name: str, about: str, links: Sequence[tuple[str, str]]) -> str:
+    """Return the logo and the name, with links about the model behind an icon."""
+    title = f'<b>{escape(name)}</b> <span class="hb-soft">{escape(about)}</span>'
+    info = ""
+    if links:
+        items = "".join(_tag("p", _link(label, url)) for label, url in links)
+        info = (
+            '<details class="hb-info"><summary title="Links about this model" '
+            'aria-label="Links about this model">i</summary>'
+            f'<div class="hb-links"><p><b>About this model</b></p>{items}</div>'
+            "</details>"
+        )
+    return _tag(
+        "div",
+        f'<span class="hb-logo">{_logo()}</span>{_tag("p", title, "hb-title")}{info}',
+        "hb-head",
+    )
 
 
 def _contents_table(contents: Contents) -> str:
@@ -251,14 +303,8 @@ def model_html(model: HerbieModel) -> str:
             _contents_table(item.contents),
             is_open=True,
         )
-    links = " · ".join(_link(label, url) for label, url in item.links)
     return _page(
-        _tag(
-            "p",
-            f"<b>Herbie {escape(item.name)}</b> "
-            f'<span class="hb-soft">{escape(item.description)}</span>',
-            "hb-title",
-        ),
+        _header(item.name, item.description, item.links),
         _tag(
             "p",
             f"Run <b>{item.run:%Y-%m-%d %H:%M} UTC</b> · "
@@ -271,7 +317,6 @@ def model_html(model: HerbieModel) -> str:
         _options(item.options, item.common, item.schedule),
         _sources(item),
         _code(item.code),
-        _tag("p", f"More about this model: {links}", "hb-soft") if links else "",
     )
 
 
@@ -311,11 +356,10 @@ def collection_html(collection: HerbieCollection) -> str:
     # Some files missing is a warning; only all of them missing is a failure.
     state: State = states[0] if len(states) == 1 else "unsure"
     return _page(
-        _tag(
-            "p",
-            f"<b>{escape(item.name)}, {plural(len(item.files), 'file')}</b> "
-            f'<span class="hb-soft">{escape(item.description)}</span>',
-            "hb-title",
+        _header(
+            f"{item.name}, {plural(len(item.files), 'file')}",
+            item.description,
+            item.links,
         ),
         _tag(
             "p",

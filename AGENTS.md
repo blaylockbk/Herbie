@@ -36,6 +36,7 @@ CI runs the same checks. The v1 tests (`tests/test_*.py`) download large files a
 | `src/herbie/v2/_http.py`, `_download.py` | All network access |
 | `src/herbie/v2/_search_map.py` | Search translation |
 | `src/herbie/v2/_variables.py`, `_variables.tsv` | Names of variables |
+| `src/herbie/v2/logo.py`, `_logo.svg` | The logo for figures; the VS Code extension uses it too |
 | `src/herbie/v2/cli.py`, `src/herbie/cli.py` | The `herbie` command, and what starts it |
 | `tests/v2/conftest.py` | A small web server with fake files for the tests |
 | `scripts/scan_model.py` | Shows which files a server has |

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 import warnings
+from html import escape
 from html.parser import HTMLParser
 
 import polars as pl
@@ -353,6 +354,20 @@ def test_text_from_the_user_is_escaped(fake, tmp_path):
     bad = "<b onclick=x>&"
     model = fake.ncep(save_dir=f"{tmp_path}/{bad}")
     assert bad in check_page(model._repr_html_()).text.replace("\\", "/")
+
+
+def test_the_header_has_the_logo_and_the_links():
+    """One file and many files begin alike. The links are folded away."""
+    for shown in (GFS("2026-12-22"), GFS("2026-12-22", step=[0, 6])):
+        html = shown._repr_html_()
+        page = check_page(html)
+        head = html[html.index('class="hb-head"') :]
+        assert ("aria-label", "Herbie") in page.attributes
+        assert 'fill="currentColor"' in head  # Readable in a dark theme too.
+        info = head[head.index('<details class="hb-info">') :].split("</details>")[0]
+        for label, url in GFS.MODEL_WEBSITES.items():
+            assert f'href="{escape(url)}"' in info
+            assert label in page.text
 
 
 # ── Many files ─────────────────────────────────────────────────────────────
