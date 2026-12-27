@@ -18,7 +18,6 @@ from typing import TYPE_CHECKING, Any
 
 import polars as pl
 from rich import box
-from rich.console import Console
 from rich.table import Table
 
 from herbie.v2._collection import HerbieCollection
@@ -338,7 +337,7 @@ def _status(args: argparse.Namespace) -> int:
 
 
 def _list(args: argparse.Namespace) -> int:
-    out = Console()
+    console.stderr = False  # Here the table is the result.
     if args.name is None:
         table = Table(box=box.SIMPLE_HEAD)
         table.add_column("Model", style="bold cyan")
@@ -347,14 +346,14 @@ def _list(args: argparse.Namespace) -> int:
         for name in Herbie.available_models():
             model = Herbie[name]
             table.add_row(name, model.MODEL_DESCRIPTION, ", ".join(model.PARAMS))
-        out.print(table)
+        console.print(table)
         return 0
 
     try:
         model, _ = _find_model(args.name)
     except KeyError:
         raise _UsageError(_unknown_model(args.name)) from None
-    out.print(f"[bold cyan]{model.__name__}[/]  {model.MODEL_DESCRIPTION}")
+    console.print(f"[bold cyan]{model.__name__}[/]  {model.MODEL_DESCRIPTION}")
     for name, option in model.PARAMS.items():
         about = f": {option['help']}" if "help" in option else ""
         table = Table(
@@ -370,9 +369,9 @@ def _list(args: argparse.Namespace) -> int:
             other = "any other" if notes else "anything"
             usual = f" (default: {default})" if default and not notes else ""
             table.add_row(other + usual)
-        out.print(table)
+        console.print(table)
     for label, url in model.MODEL_WEBSITES.items():
-        out.print(f"[dim]{label}:[/] {url}", soft_wrap=True)
+        console.print(f"[dim]{label}:[/] {url}", soft_wrap=True)
     return 0
 
 

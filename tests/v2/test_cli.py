@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import errno
+import io
 import json
 import os
 import subprocess
@@ -179,6 +180,19 @@ def test_output_that_nobody_reads(args):
     errors = process.stderr.read()
     process.stderr.close()
     assert (process.wait(), errors) == (0, "")
+
+
+@pytest.mark.parametrize("args", [["list"], ["list", "gfs"], ["status", *RUN]])
+def test_the_closed_output_of_linux(command, ncep_file, monkeypatch, args):
+    """Rich must not end the command itself, which would give exit code 1."""
+
+    class Closed(io.StringIO):
+        def write(self, text):
+            raise BrokenPipeError
+
+    monkeypatch.setattr(sys, "stdout", Closed())
+    with pytest.raises(BrokenPipeError):
+        command(*args)
 
 
 def test_other_errors_are_not_hidden(monkeypatch):
