@@ -9,7 +9,8 @@ import pytest
 
 from herbie.v2 import GFS, HRRR, IFS, DataNotFoundError
 from herbie.v2._search_map import PRESSURE_LEVEL, SURFACE, suggest, translate
-from tests.v2.test_inventory import load, model_with_index
+
+from .test_inventory import load, model_with_index
 
 IFS_INDEX = "ifs_oper_0p25_f006.index"
 GFS_INDEX = "gfs_0p25_f006.idx"

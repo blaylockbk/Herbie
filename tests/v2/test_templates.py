@@ -19,7 +19,8 @@ import requests
 
 from herbie import v2
 from herbie.v2 import Herbie, HerbieModel, _namespace, models
-from tests.v2.conftest import STORM
+
+from .conftest import STORM
 
 ALL = [getattr(models, name) for name in models.__all__]
 

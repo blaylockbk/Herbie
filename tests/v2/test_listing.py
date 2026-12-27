@@ -19,8 +19,9 @@ from herbie.v2 import (
 )
 from herbie.v2.cli import main
 from herbie.v2.models import mrms, ndfd
-from tests.v2.conftest import fake_message
-from tests.v2.test_headers import message
+
+from .conftest import fake_message
+from .test_headers import message
 
 NAME = "MRMS_MergedReflectivityQCComposite_00.50"
 FOLDER = "/mrms/CONUS/MergedReflectivityQCComposite_00.50"

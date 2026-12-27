@@ -76,7 +76,7 @@ jobs:
       - name: Install only the core dependencies
         run: |
           uv venv
-          uv pip install --editable . pytest pytest-cov
+          uv pip install --editable . pytest pytest-cov scipy  # scipy writes NetCDF
       - name: polars and rich are absent, v1 imports, v2 explains itself
         run: uv run --no-sync python tests/check_plain_install.py
       - name: Run core v1 tests
@@ -91,7 +91,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v6
-      - run: uv run --only-group dev --no-install-project ruff format --check src/herbie/v2 src/herbie/cli.py tests/v2
-      - run: uv run --only-group dev --no-install-project ruff check src/herbie/v2 src/herbie/cli.py tests/v2
       - run: uv sync --extra extras --extra v2 --extra gribberish
+      - run: uv run --no-sync ruff format --check src/herbie/v2 src/herbie/cli.py tests/v2
+      - run: uv run --no-sync ruff check src/herbie/v2 src/herbie/cli.py tests/v2
       - run: uv run --no-sync ty check src/herbie/v2 src/herbie/cli.py

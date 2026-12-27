@@ -20,7 +20,8 @@ from herbie.v2._inventory import (
 from herbie.v2._search_help import print_search_help
 from herbie.v2.models.ecmwf import IFS
 from herbie.v2.models.hrrr import HRRR
-from tests.v2.conftest import FIXTURES
+
+from .conftest import FIXTURES
 
 
 def load(name: str) -> pl.DataFrame:

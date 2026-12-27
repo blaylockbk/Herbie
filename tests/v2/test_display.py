@@ -22,7 +22,8 @@ from herbie.v2._errors import DataNotFoundError
 from herbie.v2._inventory import filter_inventory, read_index
 from herbie.v2._typing import Common
 from herbie.v2._variables import _table
-from tests.v2.conftest import FIXTURES, STORM
+
+from .conftest import FIXTURES, STORM
 
 INDEXES = sorted(path.name for path in FIXTURES.glob("*.id*x")) + sorted(
     path.name for path in FIXTURES.glob("*.index")
