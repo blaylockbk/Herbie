@@ -36,6 +36,9 @@ const LAYERS = {
   barbs: "",
   density: 3,
   opacity: 80,
+  /** Whether to shade where it is night. */
+  night: false,
+  nightOpacity: 30,
 };
 
 /** What the user chose. It stays for the next field and the next file. */
@@ -106,6 +109,28 @@ function inUnits(original) {
     vmax: convert(original.vmax),
     hideBelow: original.least[unit] ?? convert(original.hideBelow),
   };
+}
+
+/** How to ask for the Python code of each image on the page, by its name. */
+/** @type {Map<string, () => any>} */ const codeOf = new Map();
+
+/** Give an element the menu of an image, which VS Code shows after a right click. */
+function imageMenu(element, image, params) {
+  codeOf.set(image, params);
+  const { app } = /** @type {HTMLElement} */ (document.getElementById("app")).dataset;
+  element.dataset.vscodeContext = JSON.stringify({ webviewSection: "image", app, image, preventDefaultContextMenuItems: true });
+}
+
+/** Show or copy the Python code that makes an image. */
+async function askPython(image, copy) {
+  let params = {};
+  let wrong = "";
+  try {
+    params = (await codeOf.get(image)?.()) ?? {};
+  } catch (error) {
+    wrong = error.message;
+  }
+  vscode.postMessage({ type: "python", params, copy, wrong });
 }
 
 /** Drop-down menus whose content is open now. */
@@ -190,6 +215,7 @@ function layerMenu(choice, { changed, styled, released }, track = false) {
   };
   const cityStyle = el("div", { className: "sliders" }, slider("cityDensity", "Density", 1, 5, 1), slider("cityOpacity", "Opacity", 10, 100, 10));
   const barbStyle = el("div", { className: "sliders" }, slider("density", "Density", 1, 5, 1), slider("opacity", "Opacity", 10, 100, 10));
+  const nightStyle = el("div", { className: "sliders" }, slider("nightOpacity", "Opacity", 5, 80, 5));
   const levels = el("select", {
     onchange: () => {
       choice.barbs = levels.value;
@@ -207,14 +233,17 @@ function layerMenu(choice, { changed, styled, released }, track = false) {
     ...Object.entries(OVERLAYS).map(([kind, text]) =>
       check(text, LAYER_HINTS[kind] ?? "", choice.overlays.has(kind), (on) => (on ? choice.overlays.add(kind) : choice.overlays.delete(kind)), kind),
     ),
+    toggle("night", "Night", "Shade where the sun is down at the time of the map, with a line where it rises and sets"),
+    nightStyle,
     barbs,
     // The last, so that the others are at the same place in every app.
     ...(track ? [toggle("track", "Best track of the storm", "")] : []),
   );
   function update() {
     cityStyle.hidden = !choice.cities;
+    nightStyle.hidden = !choice.night;
     barbStyle.hidden = !levels.value;
-    const on = [track && choice.track, choice.cities, choice.counties, levels.value].filter(Boolean).length;
+    const on = [track && choice.track, choice.cities, choice.counties, choice.night, levels.value].filter(Boolean).length;
     menu.tell(on + choice.overlays.size);
   }
   function fillBarbs(winds, height) {
@@ -448,6 +477,7 @@ async function showPreview(panel, file, field, winds, guide, current) {
     overlays: [...look.overlays],
     counties: look.counties,
     cities: look.cities ? { density: look.cityDensity, opacity: look.cityOpacity / 100 } : null,
+    night: look.night ? { opacity: look.nightOpacity / 100 } : null,
     track: isStorms && look.track ? storm() : null,
     area: look.area,
     cmap: colorsOf().cmap || colorsOf().reverse ? colorName() : null,
@@ -550,6 +580,7 @@ async function showPreview(panel, file, field, winds, guide, current) {
     else if (!map) return; // It is there once the map is.
     else if (kind === "counties") showCounties();
     else if (kind === "cities") showCities();
+    else if (kind === "night") styleLayers();
     else if (kind === "track") showTrack();
     else if (kind === "barbs") showBarbs();
     else overlay(kind);
@@ -557,6 +588,7 @@ async function showPreview(panel, file, field, winds, guide, current) {
   const styleLayers = () => {
     map?.setBarbStyle(look.density, look.opacity / 100);
     map?.setCityStyle(look.cityDensity, look.cityOpacity / 100);
+    map?.setNight(look.night, look.nightOpacity / 100);
   };
   const fillBarbs = () => layers.fillBarbs(winds, height);
   fillBarbs();
@@ -615,9 +647,26 @@ async function showPreview(panel, file, field, winds, guide, current) {
     },
     "Save Figure…",
   );
+  imageMenu(stage, `panel ${panel.id}`, async () => {
+    if (blank) throw new Error("There is no data for this time, so there is no code.");
+    if (look.tab !== "map") return { ...chosen(), ...extra };
+    const { vmin, vmax, cmap } = map.data;
+    return {
+      ...{ ...chosen(), ...(await content(asked)) },
+      ...{ cmap: colorsOf().cmap || colorsOf().reverse ? colorName() : cmap, limits: [vmin, vmax], area: { box: map.view() } },
+    };
+  });
+  const python = el(
+    "button",
+    {
+      title: "Open the Python code that makes this image. A right click on the image does the same.",
+      onclick: () => askPython(`panel ${panel.id}`, false),
+    },
+    "View Python",
+  );
   contentMenu.ariaLabel = "What to show of the variable";
   showContents();
-  panel.toolbar.replaceChildren(layers.element, palette.element, contentMenu, difference ?? "", point, useView, select, whole, save, pointed);
+  panel.toolbar.replaceChildren(layers.element, palette.element, contentMenu, difference ?? "", point, useView, select, whole, save, python, pointed);
   /** What differs from the first model, such as another time. */
   const remark = el("p", { className: "remark" }, panel.note);
   // The controls above are those of the first model, so the figures of the others have their own button.
@@ -820,6 +869,7 @@ async function showPreview(panel, file, field, winds, guide, current) {
       if (!wanted()) return;
       map = new HerbieMap(data, useArea);
       map.original = data;
+      map.valid = validTime(file.run, file.step);
       map.change = mode();
       if (panel.member !== null) map.readout.textContent = ""; // The mean has the same hint.
       showUnits();
@@ -1290,6 +1340,7 @@ async function showPreview(panel, file, field, winds, guide, current) {
     // With the same colors, the maps can be compared.
     const data = { ...next.data, cmap, vmin, vmax, hideBelow, suggested };
     map.original = data;
+    map.valid = validTime(file.run, file.step);
     const moved = map.setData(data);
     if (leads(panel)) guide.show({ ...next, field: next.found }, quick);
     unsettled = quick ? next : null;

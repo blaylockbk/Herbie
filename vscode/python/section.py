@@ -403,9 +403,7 @@ def draw(air: Air, title: str, p: dict, aside: tuple | None = None) -> dict:
     heading = ax.set_title(title, loc="left", fontsize=10)
     extent = heading.get_window_extent()
     fits = extent.width * 72 / fig.dpi + badge.width() + 12 < wide * 72
-    badge.add(
-        fig, (1, 1), ax.transAxes, 7 if fits else 12 + extent.height * 72 / fig.dpi
-    )
+    badge.add(ax, (1, 1), 7 if fits else 12 + extent.height * 72 / fig.dpi)
     maps.color_bar(ax, image, one, look, (wide, high), down=0.86)
     for i, note in enumerate(notes):
         ax.annotate(

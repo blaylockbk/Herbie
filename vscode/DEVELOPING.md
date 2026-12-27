@@ -23,6 +23,8 @@ The rules for building, testing, versions and the README are in [AGENTS.md](AGEN
 | `media/table.js`   | A table to search and sort, for fires and storms                         |
 | `media/storms.js`  | The storms, their days and their tracks                                  |
 | `python/server.py` | Answers questions about Herbie; started once with `uvx` and kept running |
+| `python/script.py` | Writes the Python code that makes the same image as a map                |
+| `python/sun.py`    | Where it is day and night, for figures; `media/map.js` does it for maps  |
 | `python/wildfires.py` | Wildfires of each year, and their outlines at a time                  |
 | `python/storms.py` | Best tracks of hurricanes; downloads one year of a large CSV file        |
 | `python/cities.py` | Names of cities from GeoNames, for the search box and the maps           |
@@ -49,7 +51,7 @@ npm run package:local   # herbie-data-<version>.vsix, for this computer only
 HERBIE_VERSION=2026.12.0 npm run package   # herbie-data-<version>.vsix, which uses PyPI
 npm run test:pages      # opens every app in Chrome or Edge, without the network
 npm test                # opens a separate VS Code window and uses real data
-uvx --from "..[v2]" --refresh-package herbie-data --with pytest --with matplotlib \
+uvx --with-editable "..[v2]" --with pytest --with matplotlib \
   --with cartopy --with cmcrameri --with cmocean --with cmweather --with metpy pytest -c test/pytest.ini test
 ```
 

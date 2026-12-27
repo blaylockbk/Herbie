@@ -1,0 +1,1123 @@
+"""
+Write the Python code that makes the same image as a map of the page.
+
+The script only needs Herbie and public packages. Formulas and helpers that are longer than a
+few lines are copied from the source of this extension, with all that they need, so that they
+cannot differ from what the page shows.
+"""
+
+from __future__ import annotations
+
+import ast
+import builtins
+import functools
+import inspect
+import json
+import re
+from collections.abc import Callable, Iterable
+from dataclasses import dataclass, field, replace
+from datetime import datetime
+from importlib.metadata import distribution
+from pathlib import Path
+from typing import Any
+from urllib.parse import urlsplit
+from urllib.request import url2pathname
+
+import cartopy.crs as ccrs
+import maps
+import numpy as np
+import special
+from bulk import quoted
+from maps import Box, centers
+
+WIDE = 96
+"""Longer calls get a line for each argument."""
+
+
+# ---------------------------------------------------------------------------
+# What the page asks for
+# ---------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class Source:
+    """A field in one file or in the files of all members."""
+
+    file: dict
+    """The request for the file; `options` are those of Herbie."""
+    field: dict
+    layer: Any
+    """The field as it is in the file, or the first part of a derived one."""
+    parts: list[tuple[str, str]]
+    """The search and the name in xarray, for the field or each of its parts."""
+    members: tuple = ()
+    """The members to combine, or none for a single file."""
+    member_option: bool = True
+    """Whether each member has its own file, or a place in the search."""
+
+
+@dataclass
+class Picture:
+    """Everything that is on an image."""
+
+    title: str
+    map: Any
+    """The layer as it is shown, on the projection of the map."""
+    look: Any
+    box: Box
+    main: Source
+    norm: Any
+    cmap: str
+    valid: datetime
+    other: Source | None = None
+    """What is subtracted."""
+    combine: str = ""
+    """Empty, or `spread`, `change` or `minus`."""
+    contours: dict[str, Source] = field(default_factory=dict)
+    barbs: tuple[Source, dict] | None = None
+    counties: bool = False
+    cities: list[tuple[str, float, float]] = field(default_factory=list)
+    city_opacity: float = 1
+    night: float | None = None
+    track: Any = None
+    point: tuple[float, float] | None = None
+    line: list[tuple[float, float]] = field(default_factory=list)
+    """Latitude and longitude of both ends of a cross-section."""
+    missing: list[str] = field(default_factory=list)
+    """What the image has and the code does not."""
+
+    @property
+    def names(self) -> list[str]:
+        """Return the categories, if the values are only their numbers."""
+        paint = maps.PAINTS.get(self.cmap.removesuffix("_r"))
+        return paint.names if paint and hasattr(self.norm, "boundaries") else []
+
+
+# ---------------------------------------------------------------------------
+# Helpers that a script can get a copy of
+# ---------------------------------------------------------------------------
+
+
+def closest(
+    values: Any, crs: Any, extent: Any, other: Any, area: Any, shape: Any
+) -> Any:
+    """Return the closest value for each cell of another grid."""
+    x, y = np.meshgrid(centers(*area[:2], shape[1]), centers(*area[2:], shape[0]))
+    place = crs.transform_points(other, x, y)
+    x, y = place[..., 0], place[..., 1]
+    left, right, low, high = extent
+    if isinstance(crs, ccrs.PlateCarree) and right - left > 359:
+        x = left + (x - left) % 360
+    rows, columns = values.shape
+    with np.errstate(invalid="ignore"):
+        inside = (x >= left) & (x <= right) & (y >= low) & (y <= high)
+    i = np.where(inside, (x - left) / (right - left) * columns, 0).astype(int)
+    j = np.where(inside, (y - low) / (high - low) * rows, 0).astype(int)
+    found = values[np.minimum(j, rows - 1), np.minimum(i, columns - 1)]
+    return np.ma.masked_where(~inside, found)
+
+
+OWN = {path.stem for path in Path(__file__).parent.glob("*.py")}
+"""The modules of this extension, which a script cannot import."""
+
+
+@functools.cache
+def _definitions() -> dict[str, tuple[str, ast.stmt, str]]:
+    """Return the text and the syntax of everything that can be copied, by its name."""
+    found: dict[str, tuple[str, ast.stmt, str]] = {}
+    for module in (inspect.getmodule(closest), maps, special):
+        text = inspect.getsource(module)
+        lines = text.splitlines()
+        for node in ast.parse(text).body:
+            match node:
+                case ast.FunctionDef(name=name) | ast.ClassDef(name=name):
+                    names = [name]
+                case ast.Assign(targets=[ast.Name(id=name)]):
+                    names = [name]
+                case ast.Import() | ast.ImportFrom():
+                    for item in node.names:
+                        name = item.asname or item.name
+                        one = type(node)(
+                            **{**dict(ast.iter_fields(node)), "names": [item]}
+                        )
+                        if getattr(node, "module", None) not in OWN and name not in OWN:
+                            found.setdefault(name, (ast.unparse(one), node, "import"))
+                    continue
+                case _:
+                    continue
+            first = min(
+                [node.lineno, *(d.lineno for d in getattr(node, "decorator_list", []))]
+            )
+            body = "\n".join(lines[first - 1 : node.end_lineno])
+            for name in names:
+                found.setdefault(name, (body, node, type(node).__name__))
+    return found
+
+
+def _names(node: ast.AST) -> set[str]:
+    """Return the names that a piece of code takes from its module."""
+    used, own = set(), set()
+    for item in ast.walk(node):
+        if isinstance(item, ast.arg):
+            own.add(item.arg)
+        elif isinstance(item, ast.Name):
+            (used if isinstance(item.ctx, ast.Load) else own).add(item.id)
+    return used - own
+
+
+def copied(wanted: Iterable[str]) -> tuple[set[str], list[str]]:
+    """Return the imports and the definitions that some names need, in the right order."""
+    known = _definitions()
+    imports: set[str] = set()
+    done: list[str] = []
+    seen: set[str] = set()
+
+    def add(name: str) -> None:
+        if name in seen or name not in known or hasattr(builtins, name):
+            return
+        seen.add(name)
+        text, node, kind = known[name]
+        if kind == "import":
+            imports.add(text)
+            return
+        for other in sorted(_names(node)):
+            add(other)
+        done.append(text)
+
+    for name in wanted:
+        add(name)
+    return imports, done
+
+
+# ---------------------------------------------------------------------------
+# Pieces of code
+# ---------------------------------------------------------------------------
+
+
+def herbie_option() -> str:
+    """Return the option of `uv run` for this Herbie: a release, or a local copy."""
+    about = json.loads(distribution("herbie-data").read_text("direct_url.json") or "{}")
+    if not about.get("dir_info"):
+        return '--with "herbie-data[v2]"'
+    # A backslash would be an escape in the text of the script.
+    folder = url2pathname(urlsplit(about["url"]).path).replace("\\", "/")
+    return f'--with-editable "{folder}[v2]"'
+
+
+def number(value: float) -> str:
+    """Write a number without more digits than it needs."""
+    return f"{float(value):.10g}"
+
+
+def call(name: str, arguments: list[str], indent: str = "") -> str:
+    """Write a call, on several lines if it is long."""
+    line = f"{name}({', '.join(arguments)})"
+    if len(indent) + len(line) <= WIDE:
+        return line
+    return "\n".join(
+        [f"{name}(", *(f"{indent}    {a}," for a in arguments), f"{indent})"]
+    )
+
+
+def raw(text: str) -> str:
+    """Write a search, as a raw string if it has a backslash."""
+    return f'r"{text}"' if "\\" in text and '"' not in text else quoted(text)
+
+
+def projection(crs: Any) -> str:
+    """Write the code for a projection of `maps.projection`."""
+    get = crs.proj4_params.get
+    globe = crs.globe
+    earth = (
+        f'ccrs.Globe(ellipse="{globe.ellipse}")'
+        if globe.ellipse
+        else f"ccrs.Globe(semimajor_axis={number(globe.semimajor_axis)}, "
+        f"semiminor_axis={number(globe.semiminor_axis)}, ellipse=None)"
+    )
+    name = type(crs).__name__
+    middle = number(get("lon_0", 0))
+    match crs:
+        case ccrs.PlateCarree():
+            middle = number(get("pm", 0))
+            return f"ccrs.PlateCarree({'' if middle == '0' else middle})"
+        case ccrs.RotatedPole():
+            pole = number((get("lon_0") - 180 + 180) % 360 - 180)
+            return call(
+                f"ccrs.{name}",
+                [f"pole_longitude={pole}", f"pole_latitude={number(get('o_lat_p'))}"],
+            )
+        case ccrs.LambertConformal():
+            more = [
+                f"central_latitude={number(get('lat_0'))}",
+                f"standard_parallels=({number(get('lat_1'))}, {number(get('lat_2'))})",
+                *(["cutoff=30"] if crs.cutoff > 0 else []),
+            ]
+        case ccrs.Mercator():
+            more = [f"latitude_true_scale={number(get('lat_ts', 0))}"]
+        case ccrs.NorthPolarStereo() | ccrs.SouthPolarStereo():
+            more = []
+        case _:
+            raise ValueError(f"There is no code for the projection {name}.")
+    return call(
+        f"ccrs.{name}", [f"central_longitude={middle}", *more, f"globe={earth}"]
+    )
+
+
+class Written:
+    """Stands in for the values of a field, and writes down what is done with them."""
+
+    def __init__(self, text: str, mean: float) -> None:
+        """Begin with the name of a variable, and the mean of its values."""
+        self.text, self._mean = text, mean
+
+    def mean(self) -> float:
+        """Return the mean, by which `maps.measure` knows a temperature."""
+        return self._mean
+
+    def astype(self, _: Any) -> Written:
+        """Return the same, as the type does not matter here."""
+        return self
+
+    def __mul__(self, factor: float) -> Written:
+        """Write a multiplication."""
+        if factor == 1:
+            return self
+        text = f"({self.text})" if re.search(r" [+-] ", self.text) else self.text
+        return Written(f"{text} * {number(factor)}", self._mean)
+
+    def __add__(self, offset: float) -> Written:
+        """Write an addition."""
+        if offset == 0:
+            return self
+        sign = "-" if offset < 0 else "+"
+        return Written(f"{self.text} {sign} {number(abs(offset))}", self._mean)
+
+
+def in_units(source: Source, look: Any, units: str, *, first: bool = False) -> str:
+    """
+    Return the change of `values` from the units of the file to those on the map.
+
+    With *first*, it stops at the first unit of the quantity, before two are subtracted.
+    """
+    about, layer = source.field, source.layer
+    name = "" if "derived" in about else about.get("name", "")
+    name = name or about["variable"]
+    values = Written("values", float(layer.values.mean()))
+    extra = about.get("extra", "")
+    if (
+        "special" not in about
+        and "prob" not in extra
+        and not extra.startswith(("<", ">"))
+    ):
+        one = replace(layer, values=values)
+        values = maps.measure(one, name.lower(), about.get("units", ""))[0].values
+    if not first and units in (known := maps.UNITS.get(look.kind, {})):
+        factor, offset = known[units]
+        values = values * factor + (0 if look.difference else offset)
+    return values.text
+
+
+def colors(name: str) -> tuple[list[str], str]:
+    """Return the imports and the code for a color map of `maps.color_map`."""
+    plain = name.removesuffix("_r")
+    if plain.startswith("special."):
+        recipe = special.SPECIALS[plain.removeprefix("special.")]
+        steps = [f'({number(place)}, "{color}")' for place, color in recipe.palette()]
+        code = "\n".join(
+            [
+                "LinearSegmentedColormap.from_list(",
+                f"    {quoted(recipe.label)},",
+                "    [",
+                *(f"        {step}," for step in steps),
+                "    ],",
+                ")",
+            ]
+        )
+        if plain != name:
+            code += ".reversed()"
+        return ["from matplotlib.colors import LinearSegmentedColormap"], code
+    if name in maps.cm.cmaps:
+        return (
+            [
+                "import cmcrameri  # noqa: F401  The scientific color maps of Crameri",
+                MPL,
+            ],
+            f'mpl.colormaps["cmc.{name}"]',
+        )
+    package = (
+        "import cmocean  # noqa: F401  The color maps of cmocean"
+        if plain.startswith("cmo.")
+        else "import cmweather  # noqa: F401  The color maps of cmweather"
+        if plain in maps.RADAR
+        else "import herbie.paint  # noqa: F401  The color maps of Herbie Paint"
+        if plain in maps.PAINTS
+        else ""
+    )
+    code = f'mpl.colormaps["{plain}"]' + ("" if plain == name else ".reversed()")
+    return [*filter(None, [package]), MPL], code
+
+
+MPL = "import matplotlib as mpl"
+
+
+# ---------------------------------------------------------------------------
+# The script
+# ---------------------------------------------------------------------------
+
+
+class Script:
+    """Collects the lines of a script, and what they need."""
+
+    def __init__(self, picture: Picture) -> None:
+        """Begin with an empty script."""
+        self.picture = picture
+        self.imports = {
+            "import cartopy.crs as ccrs",
+            "import cartopy.feature as cfeature",
+            "import matplotlib.pyplot as plt",
+            "import numpy as np",
+        }
+        self.helpers: list[str] = []
+        self.readers: dict[str, str] = {}
+        """The functions that read a field, by the order of the points in the files."""
+        self.lines: list[str] = []
+        self.models: set[str] = set()
+        self.files: dict[str, str] = {}
+        """The names of the Herbie objects, by the code that makes them."""
+
+    def add(self, *lines: str) -> None:
+        """Add lines to the script."""
+        self.lines += lines
+
+    def copy(self, *names: str) -> None:
+        """Copy functions of this extension to the script."""
+        self.helpers += [name for name in names if name not in self.helpers]
+
+    # --- Reading ---
+
+    def herbie(self, file: dict, *, member: str = "") -> str:
+        """Return the code for a Herbie object."""
+        self.models.add(file["model"])
+        options = {
+            k: v for k, v in (file.get("options") or {}).items() if v not in (None, "")
+        }
+        if member:
+            options.pop("member", None)
+        if file.get("provider") and file["provider"] != "any":
+            options["priority"] = [file["provider"]]
+        return call(
+            file["model"],
+            [
+                quoted(file["run"]),
+                f"step={file['step']}",
+                *(f"{name}={quoted(value)}" for name, value in options.items()),
+                *([f"member={member}"] if member else []),
+            ],
+        )
+
+    def open(self, file: dict, name: str) -> str:
+        """Make a Herbie object, unless there is one for this file, and return its name."""
+        code = self.herbie(file)
+        if code not in self.files:
+            taken = set(self.files.values())
+            name = next(
+                n
+                for n in (name, *(f"{name}{i}" for i in range(2, 99)))
+                if n not in taken
+            )
+            self.files[code] = name
+            self.add(f"{name} = {code}")
+        return self.files[code]
+
+    def reader(self, layer: Any) -> str:
+        """Return the name of a function that reads fields in the order of this one."""
+        attrs = layer.attrs
+        given = "da = H.xarray(search)[name].squeeze()"
+        plain = "np.ma.masked_invalid(da.values)"
+        grid = attrs.get("GRIB_gridType", "")
+        rows = not (
+            attrs.get("GRIB_alternativeRowScanning")
+            or attrs.get("GRIB_jPointsAreConsecutive")
+        )
+        middle = (
+            number(layer.crs.proj4_params.get("pm", 0))
+            if isinstance(layer.crs, ccrs.PlateCarree)
+            else "0"
+        )
+        if layer.regridded:
+            self.copy("average")
+            about = "Read one field, and average its points in cells of latitude and longitude."
+            body = [
+                given,
+                f"return average({plain}, da.latitude.values, da.longitude.values, {middle})[0]",
+            ]
+        elif not rows:
+            self.copy("in_order")
+            about = "Read one field, with rows from south to north."
+            keys = ", ".join(f'"{key}"' for key in maps.READ_KEYS[:6])
+            body = [
+                "# The points are in an unusual order, which these keys tell.",
+                f"keys = [{keys}]",
+                'da = H.xarray(search, backend_kwargs={"read_keys": keys})[name].squeeze()',
+                f"return in_order({plain}, da.GRIB_Ny, da.GRIB_Nx, da.attrs)",
+            ]
+        elif grid.startswith("regular") or isinstance(layer.crs, ccrs.PlateCarree):
+            about = "Read one field, with rows from south to north and columns from west to east."
+            shift = "" if middle == "0" else f" - {middle}"
+            body = [
+                given,
+                f"west_to_east = (da.longitude{shift} + 180) % 360 - 180",
+                'da = da.assign_coords(longitude=west_to_east).sortby(["latitude", "longitude"])',
+            ]
+            if grid == "regular_gg":
+                body += [
+                    "# Its rows are not evenly spaced, but those of an image are.",
+                    "even = np.linspace(da.latitude[0], da.latitude[-1], da.latitude.size)",
+                    'da = da.sel(latitude=even, method="nearest")',
+                ]
+            body.append(f"return {plain}")
+        else:
+            about = "Read one field, with rows from south to north."
+            down = "" if attrs.get("GRIB_jScansPositively") else "::-1"
+            back = ", ::-1" if attrs.get("GRIB_iScansNegatively") else ""
+            turn = f"[{down or ':'}{back}]" if down or back else ""
+            body = [given, f"return {plain}{turn}"]
+        code = "\n".join([f'    """{about}"""', *(f"    {line}" for line in body)])
+        if code not in self.readers:
+            self.readers[code] = f"read{len(self.readers) + 1 if self.readers else ''}"
+        return self.readers[code]
+
+    def value(self, source: Source, herbie: str) -> list[str]:
+        """Return the lines that make `values` from one Herbie object, in the units of the file."""
+        about, layer = source.field, source.layer
+        read = self.reader(layer)
+
+        def get(part: tuple[str, str]) -> str:
+            search, name = part
+            text = f"f{raw(search)}" if "{member}" in search else raw(search)
+            return f'{read}({herbie}, {text}, "{name}")'
+
+        if "derived" not in about:
+            return [f"values = {get(source.parts[0])}"]
+        if about["derived"] == "special":
+            return self.recipe(source, get)
+        lines = [
+            f"{name} = {get(part)}"
+            for name, part in zip("uv", source.parts, strict=True)
+        ]
+        if about["derived"] == "speed":
+            return [*lines, "values = np.ma.hypot(u, v)"]
+        lines.append("toward = np.ma.arctan2(u, v)")
+        if layer.attrs.get("GRIB_uvRelativeToGrid") == 1 and not isinstance(
+            layer.crs, ccrs.PlateCarree
+        ):
+            self.copy("north_at", "centers")
+            lines += [
+                "# The wind is relative to the grid, which only points north in the middle.",
+                self.places("u.shape"),
+                "toward = toward - north_at(data_crs, x, y)[0]",
+            ]
+        return [*lines, "values = (np.degrees(toward) + 180) % 360"]
+
+    @staticmethod
+    def places(shape: str) -> str:
+        """Return the code for x and y of all cells."""
+        return f"x, y = np.meshgrid(centers(*extent[:2], {shape}[1]), centers(*extent[2:], {shape}[0]))"
+
+    def recipe(self, source: Source, get: Callable) -> list[str]:
+        """Return the lines for a specialized plot, with its own formula."""
+        about, layer = source.field, source.layer
+        recipe = special.SPECIALS[about["special"]]
+        inputs = about["inputs"]
+        lines = [
+            "a = {",
+            *(
+                f'    "{n}": {get(p)},'
+                for n, p in zip(inputs, source.parts, strict=True)
+            ),
+            "}",
+        ]
+        if recipe.spatial:
+            self.copy("grid_of", "centers")
+            winds = [name for name in inputs if name in ("u", "ul")]
+            earth = layer.attrs.get("GRIB_uvRelativeToGrid") != 1
+            if winds and earth and not isinstance(layer.crs, ccrs.PlateCarree):
+                self.copy("north_at")
+                shape = f'a["{winds[0]}"].shape'
+                lines += [
+                    "# The wind is relative to true north; turn it to the rows and columns.",
+                    self.places(shape),
+                    "turn = north_at(data_crs, x, y)[0]",
+                    "sin, cos = np.sin(turn), np.cos(turn)",
+                ]
+                for u in winds:
+                    v = u.replace("u", "v")
+                    lines.append(
+                        f'a["{u}"], a["{v}"] = a["{u}"] * cos + a["{v}"] * sin, a["{v}"] * cos - a["{u}"] * sin'
+                    )
+            lines += [
+                f'grid = grid_of(data_crs, extent, a["{inputs[0]}"].shape)',
+                "a = {name: grid.smooth(part) for name, part in a.items()}",
+                'a["grid"] = grid',
+            ]
+        if recipe.levels:
+            lines.append(f'a["level"] = {number(float(about["level"].split()[0]))}')
+        limits = recipe.limits | (about.get("limits") or {})
+        given = "{" + ", ".join(f'"{k}": {number(v)}' for k, v in limits.items()) + "}"
+        names, formula, uses = _formula(about["special"])
+        self.copy(*uses)
+        if formula:
+            if len(names) > 1:
+                lines.append(f"{names[1]} = {given}")
+            result = formula if names[0] == "a" else f"({formula})"
+        else:
+            result = f"{names[0]}(a, {given})" if recipe.limits else f"{names[0]}(a)"
+        return [*lines, f"values = np.ma.masked_invalid({result})"]
+
+    def field(self, source: Source, name: str, converted: str) -> None:
+        """Add the lines that make `values` from a source, with all of its members."""
+        change = [f"values = {converted}"] if converted != "values" else []
+        if not source.members:
+            herbie = self.open(source.file, name)
+            self.add(*self.value(source, herbie), *change)
+            return
+        members = list(source.members)
+        even = members == list(range(members[0], members[-1] + 1))
+        given = f"range({members[0]}, {members[-1] + 1})" if even else repr(members)
+        self.add(
+            "",
+            "# This reads the files of all members, which can take a while.",
+            "found = []",
+        )
+        one = source.file
+        if not source.member_option:
+            herbie = self.open(one, name)
+        self.add(f"for member in {given}:")
+        if source.member_option:
+            herbie = name
+            code = f"{name} = {self.herbie(one, member='member')}"
+            self.add(*(f"    {line}" for line in code.splitlines()))
+        self.add(*(f"    {line}" for line in self.value(source, herbie)))
+        self.add("    found.append(values)")
+        how = "std" if self.picture.combine == "spread" else "mean"
+        self.add(f"values = np.ma.stack(found).{how}(axis=0)", *change)
+
+    # --- Drawing ---
+
+    def grid(self, layer: Any, shown: str = "") -> None:
+        """Say where the values are."""
+        self.add("", "# The grid of the model: its projection, and its edges there.")
+        self.add(f"data_crs = {projection(layer.crs)}")
+        self.add(
+            f"extent = ({', '.join(map(number, layer.box))})  # West, east, south, north"
+        )
+        self.add("")
+
+    def write(self) -> str:
+        """Return the whole script."""
+        p = self.picture
+        self.grid(p.main.layer)
+        same = p.map.key == p.main.layer.key
+        converted = in_units(p.main, p.look, p.map.units, first=bool(p.other))
+        if p.other:
+            self.subtract(converted)
+            same = p.map.key == p.other.layer.key
+        else:
+            self.field(p.main, "H", converted)
+            if p.names:
+                self.add("values = np.ma.round(values)")
+        self.canvas(same)
+        self.layers(same)
+        self.finish()
+        return self.text()
+
+    def subtract(self, converted: str) -> None:
+        """Add the lines for a change or for the difference between two models."""
+        p = self.picture
+        other = p.other
+        assert other is not None
+        base = in_units(other, p.look, p.map.units, first=True)
+        factor = maps.UNITS.get(p.look.kind, {}).get(p.map.units, (1, 0))[0]
+        if p.combine == "minus":
+            self.field(p.main, "H", converted)
+            shape = "x".join(map(str, other.layer.values.shape))
+            self.copy("closest", "centers")
+            self.add(
+                "",
+                "# The other model has its own grid.",
+                "own_crs, own_extent, own = data_crs, extent, values",
+            )
+            self.grid(other.layer)
+            self.field(other, "reference", base)
+            self.add(
+                "",
+                f"# The closest value of the first model for each of the {shape} cells.",
+                "own = closest(own, own_crs, own_extent, data_crs, extent, values.shape)",
+                "values = own - values",
+            )
+        else:
+            self.field(p.main, "H", converted)
+            self.add("new = values", "")
+            self.field(other, "before", base)
+            self.add("", "values = new - values")
+        if p.map.units == "°" and "direction" in p.main.field["variable"].lower():
+            self.add("values = (values + 180) % 360 - 180  # From 350° to 10° is 20°.")
+        if factor != 1:
+            self.add(f"values = values * {number(factor)}")
+
+    def canvas(self, same: bool) -> None:
+        """Add the axes and the values."""
+        p = self.picture
+        look = p.look
+        imports, cmap = colors(p.cmap)
+        self.imports.update(imports)
+        if look.hide_below is not None:
+            self.add(
+                "values = np.ma.masked_less(values, "
+                f"{number(look.hide_below)})  # Less than that is not shown."
+            )
+        self.add("", "# The map")
+        self.add("crs = data_crs" if same else f"crs = {projection(p.map.crs)}")
+        self.add(
+            f"area = ({', '.join(map(number, p.box))})  # West, east, south, north"
+        )
+        aspect = (p.box[1] - p.box[0]) / (p.box[3] - p.box[2])
+        height = min(8.7 / aspect, 8.0)
+        width = height * aspect
+        # Space in inches for the title and for what is below the map.
+        # The logo is above the title if there is no space beside it.
+        longest = max(map(len, p.title.split("\n")))
+        self.beside = longest * 5.6 + 115 < width * 72
+        above = 0.55 if self.beside else 0.8
+        below = 0.3 + 0.18 * -(-len(p.names) // 3) if p.names else 0.65
+        wide, high = max(width, 3.5) + 0.3, height + above + below
+        place = 0.15 / wide, below / high, width / wide, height / high
+        self.add(
+            f"fig = plt.figure(figsize=({wide:.2f}, {high:.2f}))",
+            f"ax = fig.add_axes(({', '.join(f'{part:.3f}' for part in place)}), projection=crs)",
+            "ax.set_xlim(area[:2])",
+            "ax.set_ylim(area[2:])",
+            f'ax.set_facecolor("{"#f4f4f4" if look.hide_below is None else "white"}")',
+            "",
+            f"cmap = {cmap}",
+        )
+        bounds = getattr(p.norm, "boundaries", None)
+        if bounds is not None:
+            self.imports.add("from matplotlib.colors import BoundaryNorm")
+            self.add(f"bounds = [{', '.join(map(number, bounds))}]")
+            self.add("norm = BoundaryNorm(bounds, cmap.N)")
+        else:
+            self.imports.add("from matplotlib.colors import Normalize")
+            self.add(f"norm = Normalize({p.norm.vmin:.5g}, {p.norm.vmax:.5g})")
+        arguments = [
+            "values",
+            'origin="lower"',
+            "extent=extent",
+            "cmap=cmap",
+            "norm=norm",
+        ]
+        if not same:
+            arguments += ["transform=data_crs", "regrid_shape=1500"]
+        if p.names:
+            arguments.append('interpolation="nearest"')
+        self.add(f"image = {call('ax.imshow', arguments)}")
+        if not same:  # Cartopy makes the view as large as the image.
+            self.add("ax.set_xlim(area[:2])", "ax.set_ylim(area[2:])")
+
+    def layers(self, same: bool) -> None:
+        """Add what is on top of the values."""
+        p = self.picture
+        across = (p.box[1] - p.box[0]) * maps.kilometers(p.map.crs)
+        wide, small = across > 15_000, across < 1800
+        scale = "50m" if wide else "10m"
+        thick = 1.4 if small else 0.6 if wide else 1
+        self.add("", "# Coasts and borders")
+        for name, width in (("COASTLINE", 0.7), ("BORDERS", 0.5), ("STATES", 0.3)):
+            if name == "STATES":
+                if wide:
+                    continue
+                code = f'cfeature.NaturalEarthFeature("cultural", "admin_1_states_provinces_lines", "{scale}")'
+            else:
+                code = f'cfeature.{name}.with_scale("{scale}")'
+            more = [
+                code,
+                'edgecolor="#1a1a1a"',
+                'facecolor="none"',
+                f"linewidth={number(width * thick)}",
+            ]
+            self.add(call("ax.add_feature", more))
+        if p.counties and not wide:
+            self.imports.add("from metpy.plots import USCOUNTIES")
+            width = 0.3 if small else 0.12
+            self.add(
+                f'ax.add_feature(USCOUNTIES.with_scale("5m"), edgecolor="#1a1a1a", linewidth={width}, alpha=0.6)'
+            )
+        if p.look.shows_land:
+            self.add("# Gray land where the values are not shown")
+            for name, color in (("LAND", maps.LAND_COLOR), ("LAKES", "white")):
+                self.add(
+                    f'ax.add_feature(cfeature.{name}.with_scale("{scale}"), facecolor="{color}", edgecolor="none", zorder=-1)'
+                )
+        if p.night is not None:
+            self.night(p.night)
+        for kind, source in p.contours.items():
+            self.contour(kind, source)
+        if p.barbs:
+            self.wind(*p.barbs)
+        if p.cities:
+            self.towns()
+        if p.track:
+            self.storm()
+        if p.line:
+            lat, lon = zip(*p.line, strict=True)
+            ends = [f"[{', '.join(map(number, part))}]" for part in (lon, lat)]
+            self.add("", "# Where the cross-section is")
+            more = [
+                '"o-"',
+                'color="black"',
+                "linewidth=1.5",
+                "transform=ccrs.Geodetic()",
+            ]
+            self.add(call("ax.plot", [*ends, *more]))
+        if p.point:
+            lat, lon = p.point
+            self.add(
+                "",
+                f'ax.plot({number(lon)}, {number(lat)}, "o", color="white", markeredgecolor="black", '
+                "transform=ccrs.PlateCarree())",
+            )
+
+    def night(self, opacity: float) -> None:
+        """Shade the night, with a function of Cartopy."""
+        t = self.picture.valid
+        self.imports |= {
+            "from datetime import datetime",
+            "from cartopy.feature.nightshade import Nightshade",
+        }
+        when = f"datetime({t.year}, {t.month}, {t.day}, {t.hour}, {t.minute})"
+        self.add("", "# Night at the valid time, where the sun is down")
+        arguments = [
+            when,
+            "refraction=-0.833",
+            'color="#26262e"',
+            f"alpha={number(opacity)}",
+        ]
+        self.add(call("ax.add_feature", [call("Nightshade", arguments)]))
+
+    def contour(self, kind: str, source: Source) -> None:
+        """Draw contour lines of a field."""
+        p, layer = self.picture, source.layer
+        look = maps.CONTOURS[kind]
+        *_, levels = maps.contour_grid(kind, layer, p.map.crs, p.box)
+        if not len(levels):
+            return
+        scale = {"Pa": 0.01, "hPa": 1, "gpm": 0.1, "m": 0.1}.get(
+            layer.units, 0.1 / 9.80665
+        )
+        scale *= 10 if look.units == "m" else 1
+        cell = layer.cell * maps.kilometers(layer.crs)
+        wide = (p.box[1] - p.box[0]) * maps.kilometers(p.map.crs)
+        sigma = (
+            max(0.6 * cell, wide / 900)
+            if look.fine
+            else max(20 if cell < 13 else 0, 0.6 * cell, wide / 400)
+        )
+        self.add(
+            "", f"# {look.label} in {look.units}, without details too small to read"
+        )
+        saved = self.lines
+        self.lines = []
+        self.field(source, "H", "values" if scale == 1 else f"values * {number(scale)}")
+        own, self.lines = self.lines, saved
+        self.add(*(re.sub(r"\bvalues\b(?!\()", "lines", line) for line in own))
+        self.copy("smooth")
+        self.add(
+            f"lines = np.ma.masked_invalid(smooth(lines.filled(np.nan), {sigma / cell:.3g}))"
+        )
+        crs, extent = "data_crs", "extent"
+        if layer.key != self.grid_layer.key or layer.box != self.grid_layer.box:
+            crs, extent = f"{kind}_crs", f"{kind}_extent"
+            self.add(f"{crs} = {projection(layer.crs)}")
+            self.add(f"{extent} = ({', '.join(map(number, layer.box))})")
+        self.copy("centers")
+        every = levels[1] - levels[0] if len(levels) > 1 else look.every
+        arguments = [
+            f"centers(*{extent}[:2], lines.shape[1])",
+            f"centers(*{extent}[2:], lines.shape[0])",
+            "lines",
+            f"levels=np.arange({number(levels[0])}, {number(levels[-1] + every / 2)}, {number(every)})",
+            f'colors="{look.color}"',
+            f"linewidths={0.4 if look.fine else 0.8}",
+            f'linestyles="{"--" if look.dashed else "-"}"',
+        ]
+        if layer.key != p.map.key:
+            arguments.append(f"transform={crs}")
+        self.add(f"drawn = {call('ax.contour', arguments)}")
+        self.add('ax.clabel(drawn, fmt="%g", fontsize=7)')
+
+    def wind(self, source: Source, chosen: dict) -> None:
+        """Draw wind barbs in knots."""
+        p, layer = self.picture, source.layer
+        to_grid = layer.attrs.get("GRIB_uvRelativeToGrid") == 1
+        spacing = maps.BARB_SPACING[min(max(chosen["density"], 1), 5) - 1]
+        aspect = (p.box[1] - p.box[0]) / (p.box[3] - p.box[2])
+        width = min(8.7, 8.0 * aspect)
+        apart = spacing * (p.box[1] - p.box[0]) * maps.kilometers(p.map.crs) / width
+        n = max(1, round(apart / (layer.cell * maps.kilometers(layer.crs))))
+        self.copy("centers")
+        self.add("", f"# Wind barbs in knots, {chosen['level']}")
+        for name, part in zip("uv", source.parts, strict=True):
+            plain = {k: v for k, v in source.field.items() if k != "derived"}
+            one = replace(source, field=plain, parts=[part])
+            saved, self.lines = self.lines, []
+            self.field(one, "H", "values")
+            own, self.lines = self.lines, saved
+            self.add(*(re.sub(r"\bvalues\b(?!\()", name, line) for line in own))
+        crs, extent = "data_crs", "extent"
+        if layer.key != self.grid_layer.key or layer.box != self.grid_layer.box:
+            crs, extent = "wind_crs", "wind_extent"
+            self.add(f"{crs} = {projection(layer.crs)}")
+            self.add(f"{extent} = ({', '.join(map(number, layer.box))})")
+        self.add(self.places("u.shape").replace("extent", extent))
+        self.add(f"some = np.s_[{n // 2}::{n}, {n // 2}::{n}]  # Not all of them")
+        self.add(
+            "x, y, u, v = x[some], y[some], u[some] * 3.6 / 1.852, v[some] * 3.6 / 1.852"
+        )
+        same = layer.key == p.map.key
+        if not same:
+            self.add(f"place = crs.transform_points({crs}, x, y)")
+            self.add("x0, y0, x, y = x, y, place[..., 0], place[..., 1]")
+        if same and isinstance(layer.crs, ccrs.PlateCarree):
+            self.add("lat = y")
+        else:
+            self.copy("north_at")
+            self.add("turn, lat = north_at(crs, x, y)")
+            if not (to_grid and same):
+                self.add(
+                    "# They are relative to true north, which is not up everywhere."
+                )
+                if to_grid and not isinstance(layer.crs, ccrs.PlateCarree):
+                    self.add(f"turn = turn - north_at({crs}, x0, y0)[0]")
+                self.add(
+                    "sin, cos = np.sin(turn), np.cos(turn)",
+                    "u, v = u * cos + v * sin, v * cos - u * sin",
+                )
+        self.imports.add("from matplotlib.patheffects import withStroke")
+        self.add(
+            "ax.barbs(",
+            "    *(x, y, u, v),",
+            f"    length={number(min(5.5, 3.2 + spacing * 7))},",
+            "    linewidth=0.5,",
+            f"    alpha={number(chosen['opacity'])},",
+            "    flip_barb=lat < 0,",
+            '    sizes={"emptybarb": 0.08},',
+            '    path_effects=[withStroke(linewidth=1.3, foreground="white")],',
+            "    zorder=4,",
+            ")",
+        )
+
+    def towns(self) -> None:
+        """Write the names of cities."""
+        p = self.picture
+        self.imports.add("from matplotlib.patheffects import withStroke")
+        self.add("", "# Cities from GeoNames (CC BY 4.0)", "cities = [")
+        self.add(
+            *(f"    ({quoted(n)}, {lon:.3f}, {lat:.3f})," for n, lon, lat in p.cities)
+        )
+        look = f"alpha={number(p.city_opacity)}, zorder=5"
+        self.add(
+            "]",
+            "for name, lon, lat in cities:",
+            "    x, y = crs.transform_point(lon, lat, ccrs.PlateCarree())",
+            f'    ax.scatter(x, y, s=7, color="black", edgecolors="white", linewidths=0.6, {look})',
+            "    ax.annotate(",
+            "        name,",
+            "        (x, y),",
+            "        (4, 0),",
+            '        textcoords="offset points",',
+            '        va="center_baseline",',
+            "        fontsize=7.5,",
+            f"        {look},",
+            '        path_effects=[withStroke(linewidth=1.8, foreground="white")],',
+            "    )",
+        )
+
+    def storm(self) -> None:
+        """Draw the best track of a storm."""
+        track = self.picture.track
+        self.add(
+            "",
+            f"# Best track of {track.name} from IBTrACS: longitude, latitude, color",
+            "track = [",
+        )
+        self.add(
+            *(
+                f'    ({number(lon)}, {number(lat)}, "{color}"),'
+                for lon, lat, color in track.points
+            )
+        )
+        self.add(
+            "]",
+            "lon, lat, color = zip(*track)",
+            'ax.plot(lon, lat, color="black", linewidth=1, transform=ccrs.Geodetic(), zorder=6)',
+            'ax.scatter(lon, lat, s=16, c=color, edgecolors="black", linewidths=0.4, transform=ccrs.PlateCarree(), zorder=7)',
+        )
+        if track.now:
+            lon, lat = track.now
+            self.add(
+                f'ax.scatter({number(lon)}, {number(lat)}, s=120, facecolors="none", edgecolors="black", '
+                "transform=ccrs.PlateCarree(), zorder=8)"
+            )
+
+    def finish(self) -> None:
+        """Add the title and the colors."""
+        p = self.picture
+        self.add("", "# Title and colors")
+        first, second = p.title.split("\n")
+        self.add(
+            "title = (",
+            f"    {quoted(first)}",
+            f"    {quoted(chr(10) + second)}",
+            ")",
+            'ax.set_title(title, loc="left", fontsize=10)',
+        )
+        self.add("add_logo(ax)" if self.beside else "add_logo(ax, offset=(0, 38))")
+        if p.names:
+            self.imports.add("from matplotlib.patches import Patch")
+            self.add(
+                "names = [",
+                *(f"    {quoted(name)}," for name in p.names),
+                "]",
+                "shown = np.unique(values.compressed()).astype(int)",
+                "patches = [Patch(facecolor=cmap(norm(n)), label=names[n - 1]) for n in shown if 0 < n <= len(names)]",
+                'fig.legend(handles=patches, loc="lower left", ncols=3, fontsize=8, frameon=False)',
+            )
+        else:
+            shown = p.map.crop(p.box).values.compressed()
+            low = shown.size and shown.min() < p.norm.vmin and p.look.hide_below is None
+            high = shown.size and shown.max() > p.norm.vmax
+            ends = {(0, 0): "neither", (1, 0): "min", (0, 1): "max", (1, 1): "both"}
+            around = p.norm.vmin == 0 and p.norm.vmax == 360
+            units = "Wind from" if around else maps.pretty(p.map.units)
+            tall = min(8.0, 8.7 * (p.box[3] - p.box[2]) / (p.box[1] - p.box[0]))
+            self.add(
+                f"below = ax.inset_axes((0.01, {-0.21 / tall:.3f}, 0.44, {0.11 / tall:.3f}))",
+                'bar = fig.colorbar(image, cax=below, orientation="horizontal", '
+                f'extend="{ends[bool(low), bool(high)]}")',
+                "bar.ax.tick_params(labelsize=8)",
+                f"bar.set_label({quoted(units)}, fontsize=8)",
+            )
+            if around:
+                self.add(
+                    'bar.set_ticks([0, 90, 180, 270, 360], labels=["N", "E", "S", "W", "N"])'
+                )
+        self.add("", '# fig.savefig("map.png", dpi=300)', "plt.show()")
+
+    @property
+    def grid_layer(self) -> Any:
+        """The layer whose grid is `extent` when the map is drawn."""
+        p = self.picture
+        return p.other.layer if p.combine == "minus" and p.other else p.main.layer
+
+    def text(self) -> str:
+        """Put all parts of the script together."""
+        p = self.picture
+        more, definitions = copied(self.helpers)
+        imports = self.imports | more
+        packages = ["matplotlib", "cartopy"]
+        for name in ("cmcrameri", "cmocean", "cmweather", "metpy"):
+            if any(re.match(rf"(import|from) {name}\b", line) for line in imports):
+                packages.append(name)
+        with_all = " ".join([herbie_option(), *(f"--with {name}" for name in packages)])
+        head = [
+            '"""',
+            *p.title.replace("\\", "").split("\n"),
+            "",
+            "Written by Herbie Data for VS Code. Save it as map.py, and run it with:",
+            "",
+            f"    uv run {with_all} map.py",
+        ]
+        if p.missing:
+            head += [
+                "",
+                f"The image also has these, which are not in this code: {', '.join(p.missing)}.",
+            ]
+        head.append('"""')
+        own = (
+            f"from herbie.v2 import {', '.join(sorted(self.models))}\n"
+            "from herbie.v2.logo import add_logo"
+        )
+        standard = {
+            "ast",
+            "functools",
+            "re",
+            "dataclasses",
+            "datetime",
+            "typing",
+            "collections",
+        }
+
+        def kind(line: str) -> bool:
+            return line.split()[1].split(".")[0] in standard
+
+        def order(line: str) -> tuple:
+            return line.startswith("from"), line.lower()
+
+        first = sorted((i for i in imports if kind(i)), key=order)
+        rest = sorted((i for i in imports if not kind(i)), key=order)
+        parts = [
+            "\n".join(head),
+            *(["\n".join(first)] if first else []),
+            "\n".join([*rest, "", own]),
+        ]
+        text = "\n\n".join(parts)
+        readers = [
+            f"def {name}(H, search, name):\n{code}"
+            for code, name in self.readers.items()
+        ]
+        was_block = None
+        for piece in [*definitions, *readers]:
+            is_block = re.match(r"(def|class|@)", piece)
+            text += ("\n\n\n" if is_block or was_block else "\n\n") + piece
+            was_block = is_block
+        main = "\n".join(self.lines).strip("\n")
+        return re.sub(r"\n{4,}", "\n\n\n", f"{text}\n\n\n{main}\n")
+
+
+@functools.cache
+def _formula(key: str) -> tuple[list[str], str, list[str]]:
+    """
+    Return how a specialized plot is calculated.
+
+    That is the name of a function, or the names of the arguments and the text of a short
+    formula; and the functions that it needs.
+    """
+    text = inspect.getsource(special)
+    table = next(
+        node.value
+        for node in ast.parse(text).body
+        if isinstance(node, ast.AnnAssign)
+        and getattr(node.target, "id", "") == "SPECIALS"
+    )
+    assert isinstance(table, ast.Dict)
+    recipe = next(
+        v
+        for k, v in zip(table.keys, table.values, strict=True)
+        if getattr(k, "value", "") == key
+    )
+    short = [node for node in ast.walk(recipe) if isinstance(node, ast.Lambda)]
+    if not short:
+        name = special.SPECIALS[key].make.__name__
+        return [name], "", [name]
+    one = short[0]
+    formula = ast.get_source_segment(text, one.body) or ast.unparse(one.body)
+    return (
+        [arg.arg for arg in one.args.args],
+        " ".join(formula.split()),
+        sorted(_names(one.body)),
+    )
+
+
+def write(picture: Picture) -> str:
+    """Return a script that makes the same image."""
+    return Script(picture).write()

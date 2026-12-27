@@ -1,7 +1,7 @@
 import * as vscode from "vscode";
 import { APPS } from "./apps";
 import { Herbie } from "./herbie";
-import { Panel, UNITS } from "./panel";
+import { type ImageMenu, Panel, UNITS } from "./panel";
 import { Pins } from "./pins";
 import { Places } from "./places";
 import { Sidebar } from "./sidebar";
@@ -64,6 +64,9 @@ export function activate(context: vscode.ExtensionContext) {
     restart: () => herbie.restart(),
     showLog: () => log.show(),
     openGitHub: () => vscode.env.openExternal(vscode.Uri.parse("https://github.com/blaylockbk/Herbie")),
+    // From the menu of an image, which says which one it is.
+    viewPython: (image?: ImageMenu) => Panel.python(image, false),
+    copyPython: (image?: ImageMenu) => Panel.python(image, true),
     walkthrough: async () => {
       // VS Code only ticks a step if its condition becomes true while it knows the walkthrough.
       await isReady(false);

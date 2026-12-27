@@ -134,6 +134,8 @@ export async function run() {
     ...file, field, units: { temperature: "°F" },
   });
   assert.deepEqual([fahrenheit.units, fahrenheit.cmap], ["°F", "nws.tmp"]);
+  const { code } = await herbie.ask<{ code: string }>("python", { ...file, field, overlays: ["mslp"] });
+  assert.match(code, /from herbie\.v2 import/);
   const about = fields.find((field) => field.variable === "TMP" && field.level === "2 m above ground");
   const results: { run?: string; fields?: { values: number[] }[] }[] = [];
   await herbie.ask(

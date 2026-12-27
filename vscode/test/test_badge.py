@@ -10,17 +10,6 @@ import badge
 import maps
 
 
-def test_logo_is_read_from_the_file():
-    """All shapes of the logo are within its size."""
-    width, height, shapes = badge.logo()
-    assert len(shapes) == 3
-    for path, color in shapes:
-        x, y = path.vertices.T
-        assert -1 <= x.min() < x.max() <= width + 1
-        assert -1 <= y.min() < y.max() <= height + 1
-        assert color.startswith("#")
-
-
 def test_nothing_is_beside_the_sign(monkeypatch):
     """Notes are below the map, also if a legend of categories is there."""
     from matplotlib.axes import Axes
@@ -51,7 +40,7 @@ def test_sign_is_on_every_map(monkeypatch):
     """Beside the title if there is space, and above it if not."""
     places = []
     add = badge.add
-    monkeypatch.setattr(badge, "add", lambda *a: (places.append(a[3]), add(*a)))
+    monkeypatch.setattr(badge, "add", lambda *a: (places.append(a[2]), add(*a)))
     values = np.ma.array(np.random.default_rng(1).random((20, 20), "float32"))
     for box in ((-125, -65, 25, 50), (-112, -108, 25, 50)):
         one = maps.Layer(values, box, maps.PLATE, "m", {})

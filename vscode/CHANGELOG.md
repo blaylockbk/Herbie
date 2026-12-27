@@ -42,6 +42,8 @@ First version.
 - Time series of all members of an ensemble, with their mean and range, and a map of the mean
 - Contours of sea level pressure and 500 mb height
 - Contours of the terrain of the model
+- The Python code that makes the same map, from the menu of a right click or the button **View Python**
+- A shade where it is night at the time of the map, with the line of sunrise and sunset
 - Labels of highs and lows
 - Gray land below precipitation, reflectivity and other fields with empty areas
 - A map right after the first click in the grid, and buttons for pinned variables

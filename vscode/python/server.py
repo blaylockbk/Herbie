@@ -717,6 +717,28 @@ def read_field(p: dict, field: dict) -> Any:
     return derive(field, [read_layer(p, part) for part in field["parts"]])
 
 
+def official(p: dict, field: dict) -> tuple[dict, dict] | None:
+    """Return the file with the mean or the spread and its field there, if there is one.
+
+    It is one small file instead of one for each member.
+    """
+    import ensemble
+
+    from herbie.v2._errors import HerbieError
+
+    name = ensemble_of(p).official.get(p["member"])
+    if not name or "derived" in field:
+        return None
+    file = member_file(p)[0]
+    file["options"] = file["options"] | {"member": name}
+    try:
+        fields = ensemble.without_member(field_rows(one_file(file).inventory()))
+    except (HerbieError, ValueError):
+        return None  # This product or run does not have it.
+    found = same_field(fields, field)
+    return (file, found) if found else None
+
+
 def statistic(p: dict, field: dict) -> Any:
     """Return the mean or the spread of an ensemble."""
     import ensemble
@@ -737,16 +759,9 @@ def statistic(p: dict, field: dict) -> Any:
     if field["variable"] in DIRECTIONS:
         raise ValueError(f"The {which} of a direction is not shown. Look at the wind.")
     one = ensemble_of(p)
-    if (name := one.official.get(which)) and "derived" not in field:
-        # It is one small file instead of one for each member.
-        file = member_file(p)[0]
-        file["options"] = file["options"] | {"member": name}
-        try:
-            fields = ensemble.without_member(field_rows(one_file(file).inventory()))
-            if found := same_field(fields, field):
-                return read_layer(file, found)
-        except (HerbieError, ValueError):
-            pass  # This product or run does not have it.
+    if found := official(p, field):
+        with contextlib.suppress(HerbieError, ValueError):
+            return read_layer(*found)
 
     def add_up() -> dict:
         sums = ensemble.Sums()
@@ -843,7 +858,9 @@ def read_layer(p: dict, field: dict) -> Any:
         if len(arrays) > 1:
             first = re.sub(r"[\d_]|Wind", "", field["variable"])[:1].lower()
             da = next((a for a in arrays if str(a.name).lower()[:1] == first), da)
-        return maps.layer(da)
+        one = maps.layer(da)
+        # The code for an image needs its name.
+        return maps.replace(one, attrs=one.attrs | {"name": str(da.name)})
 
 
 def derive(field: dict, parts: list) -> Any:
@@ -1171,6 +1188,10 @@ def figure(p: dict) -> dict:
         # Without the archive, there is still the figure.
         with contextlib.suppress(Exception):
             burnt, _ = fire_outlines(p, one.crs, one.box)
+    night = None
+    if chosen := p.get("night"):
+        run = datetime.strptime(p["run"], "%Y-%m-%d %H:%M")
+        night = maps.Night(run + timedelta(hours=p["step"]), chosen["opacity"])
     area = p.get("area")
     box = area["box"] if area and area["key"] == one.key else None
     with _drawing:
@@ -1187,6 +1208,7 @@ def figure(p: dict) -> dict:
             counties=p.get("counties", False),
             fires=burnt,
             cities=names,
+            night=night,
             like=p.get("like"),
             cmap=p.get("cmap"),
             vmin=p.get("vmin"),
@@ -1194,6 +1216,147 @@ def figure(p: dict) -> dict:
             file_format=p.get("format", "png"),
             dpi=p.get("dpi", 170),
         )
+
+
+def search_for(file: dict, field: dict) -> str:
+    """Return a search that finds only this field, and at other lead times too if possible."""
+    import bulk
+    import polars as pl
+
+    from herbie.v2._inventory import search_text
+
+    rows = one_file(file).inventory()
+    own = rows.filter(pl.col(field["column"]) == field["value"])
+    if own.height > 1 and "submessage" in own.columns:
+        own = own.filter(pl.col("submessage").fill_null(1) == field.get("sub", 1))
+    if own.is_empty():
+        raise ValueError(f"{field['variable']} was not found in the file.")
+    texts = rows.select(search_text(rows).alias("text"))["text"]
+    text = own.select(search_text(own).alias("text"))["text"][0]
+    for search in (bulk.patterns(own)[0], bulk.escape(text)):
+        if texts.str.contains(search).sum() == 1:
+            return search
+    raise ValueError(
+        f"The file has {field['variable']} more than once under the same name, so there "
+        "is no search that finds only this one."
+    )
+
+
+def source_of(p: dict, field: dict) -> Any:
+    """Return where a field of a map comes from, for the code that makes the same map."""
+    import ensemble
+    import script
+
+    whole = _layers.get(p, field)
+    parts = field["parts"] if "derived" in field else [field]
+
+    def searches(file: dict, parts: list[dict]) -> list[tuple[str, str]]:
+        return [
+            (search_for(file, part), read_part(file, part).attrs["name"])
+            for part in parts
+        ]
+
+    def read_part(file: dict, part: dict) -> Any:
+        return whole if "derived" not in field else read_layer(file, part)
+
+    member = p.get("member")
+    if member is None:
+        return script.Source(p, field, whole, searches(p, parts))
+    if member not in ensemble.STATISTICS:
+        file, own = member_field(p, field)
+        parts = own["parts"] if "derived" in own else [own]
+        return script.Source(file, own, whole, searches(file, parts))
+    if found := official(p, field):
+        file, own = found
+        return script.Source(file, own, whole, searches(file, [own]))
+    if field.get("derived") == "direction":
+        raise ValueError(
+            "There is no code yet for the mean direction of the wind. The one for the "
+            "speed works."
+        )
+    one = ensemble_of(p)
+    both = []
+    for number in one.members[-2:] if one.together else one.members[:1]:
+        file, own = member_field(p | {"member": number}, field)
+        own_parts = own["parts"] if "derived" in own else [own]
+        both.append((number, searches(file, own_parts)))
+    number, found = both[0]
+    if one.together:
+        # The member is a part of the search.
+        found = [(re.sub(rf":{number}:", ":{member}:", s), name) for s, name in found]
+        other, wanted = both[1]
+        if [(s.replace("{member}", str(other)), name) for s, name in found] != wanted:
+            raise ValueError("There is no code for the members of this file.")
+        # The control run can be in a file of its own.
+        members = one.members[1:] if one.members[0] == 0 else one.members
+        return script.Source(file, field, whole, found, members, member_option=False)
+    return script.Source(file, field, whole, found, one.members)
+
+
+def python(p: dict) -> dict:
+    """Write Python code that makes the same image."""
+    import maps
+    import script
+
+    one, look, title = map_of(p)
+    area = p.get("area")
+    box = tuple(area["box"]) if area else one.box
+    part = one.crop(box)
+    cmap = p.get("cmap") or look.cmap
+    vmin, vmax = p.get("vmin"), p.get("vmax")
+    if shown := p.get("limits"):
+        # Those of the interactive map, which are for all of it and not for this part.
+        look = maps.replace(look, limits=tuple(shown))
+    if (like := p.get("like")) and like["units"] == one.units:
+        cmap = p.get("cmap") or like["cmap"]
+        if like["limits"]:
+            vmin = like["limits"][0] if vmin is None else vmin
+            vmax = like["limits"][1] if vmax is None else vmax
+    norm = maps.normalize(part.values, look, cmap, one.units, vmin, vmax)
+    combine, other = "", None
+    if p.get("minus"):
+        combine, other = "minus", source_of(p["minus"], p["minus"]["field"])
+    elif p.get("change"):
+        combine, other = "change", source_of(*run_before(p, p["field"]))
+    elif p.get("member") == "spread":
+        combine = "spread"
+    run = datetime.strptime(p["run"], "%Y-%m-%d %H:%M")
+    picture = script.Picture(
+        *(title, one, look, box, source_of(p, p["field"]), norm, cmap),
+        run + timedelta(hours=p["step"]),
+        other=other,
+        combine=combine,
+        counties=p.get("counties", False),
+        track=track_of(p),
+        night=p["night"]["opacity"] if p.get("night") else None,
+        line=[(end["lat"], end["lon"]) for end in p.get("line") or []],
+    )
+    if (near := p.get("around")) and not picture.line:
+        picture.point = near["lat"], near["lon"]
+    problems = {"centers": "highs and lows", "fires": "wildfire outlines"}
+    for kind in p.get("overlays", []):
+        if kind in problems:
+            picture.missing.append(problems[kind])
+        else:
+            choice, field = find_overlay(p, kind, p["field"])
+            picture.contours[kind] = source_of(choice, field)
+    if chosen := p.get("barbs"):
+        u, v = (source_of(p, chosen[name]) for name in "uv")
+        picture.barbs = maps.replace(u, parts=[*u.parts, *v.parts]), chosen
+        if u.layer.regridded and u.layer.attrs.get("GRIB_uvRelativeToGrid") == 1:
+            raise ValueError("The wind barbs of this model cannot be drawn.")
+    if chosen := p.get("cities"):
+        import cities
+
+        found = maps.Cities(cities.on_map(one.crs, box), chosen["density"])
+        width = min(8.7, 8.0 * (box[1] - box[0]) / (box[3] - box[2]))
+        picture.city_opacity = chosen["opacity"]
+        picture.cities = [
+            (name, *maps.PLATE.transform_point(x, y, one.crs))
+            for name, x, y in maps.choose_cities(found, one.crs, box, width)
+        ]
+    with _drawing:
+        return {"code": script.write(picture)}
 
 
 def values(p: dict) -> dict:
@@ -2678,6 +2841,7 @@ def main() -> None:
         "check": check,
         "inventory": inventory,
         "figure": figure,
+        "python": python,
         "values": values,
         "base": base,
         "counties": counties,

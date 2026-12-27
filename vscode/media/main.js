@@ -1790,6 +1790,9 @@ window.addEventListener("message", ({ data }) => {
       modelBox.fill();
       for (const menu of rivalMenus) menu.fill();
       break;
+    case "python":
+      askPython(data.image, data.copy);
+      break;
     case "pinnedFields":
       usePins(data.names);
       break;

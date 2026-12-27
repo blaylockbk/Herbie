@@ -1370,6 +1370,8 @@ function momentMap(place, request, player, unitsNew, section) {
   const status = el("p", { className: "status", role: "status" });
   const wrong = el("p", { className: "error" });
   const stage = el("div", {});
+  /** The file and the field on the map, for its Python code. */
+  /** @type {any} */ let shownFile = null;
   /** @type {any} */ let map = null;
   /** @type {any} */ let active = null;
   /** @type {any} */ let colors = null;
@@ -1415,12 +1417,29 @@ function momentMap(place, request, player, unitsNew, section) {
   };
   const changed = () => {
     keep();
+    styleLayers();
     follow(active);
   };
   const styleLayers = () => {
     map?.setBarbStyle(layers.density, layers.opacity / 100);
     map?.setCityStyle(layers.cityDensity, layers.cityOpacity / 100);
+    map?.setNight(layers.night, layers.nightOpacity / 100);
   };
+  imageMenu(stage, "side map", () => {
+    if (!map || !shownFile || map.blank) throw new Error("The map is not there yet.");
+    const { vmin, vmax, cmap } = map.data;
+    const [least, most] = [numberOf(tint.vmin), numberOf(tint.vmax)];
+    const name = tint.cmap || cmap;
+    const reversed = name.endsWith("_r") ? name.slice(0, -2) : `${name}_r`;
+    const { density, opacity, cityDensity, cityOpacity, nightOpacity } = layers;
+    return {
+      ...{ ...shownFile, units: look.units, overlays: [...layers.overlays], counties: layers.counties },
+      ...{ cmap: tint.reverse ? reversed : name, vmin: least, vmax: most, limits: [vmin, vmax], area: { box: map.view() } },
+      cities: layers.cities ? { density: cityDensity, opacity: cityOpacity / 100 } : null,
+      night: layers.night ? { opacity: nightOpacity / 100 } : null,
+      barbs: shownFile.wind && { ...shownFile.wind, density, opacity: opacity / 100 },
+    };
+  });
   const menu = layerMenu(layers, { changed, styled: styleLayers, released: keep });
   const tint = { ...COLORS };
   const palette = colorMenu(tint, { restyled: () => repaint(), unitChanged: unitsNew });
@@ -1541,6 +1560,8 @@ function momentMap(place, request, player, unitsNew, section) {
     const notes = [];
     menu.fillBarbs(winds, wind?.level ?? "");
     styleLayers();
+    const barb = layers.barbs === "same" ? wind : winds.find(({ level }) => level === layers.barbs);
+    shownFile = { ...file, wind: barb ?? null };
     const list = layersOf({ wind, winds });
     const on = (name) => list.some((item) => item.name.startsWith(name));
     for (const kind of Object.keys(OVERLAYS)) if (!on(kind)) map.setContours(kind, null);
@@ -1602,6 +1623,7 @@ function momentMap(place, request, player, unitsNew, section) {
       map.element.append(zoomButtons(map));
       stage.replaceChildren(map.element);
     }
+    map.valid = validTime(question.run, question.step);
     map.original = original;
     map.marker = section ? null : answer.place;
     map.setLine(answer.way);

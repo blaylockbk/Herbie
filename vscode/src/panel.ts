@@ -22,7 +22,14 @@ type Message =
   | { type: "savePlace" | "forgetPlace"; place: Point }
   | { type: "units"; units: Record<string, string> }
   | { type: "saveFigure"; params: object; name: string; method?: string }
+  | { type: "python"; params: object; copy: boolean; wrong: string }
   | { type: "saveText"; text: string; name: string };
+
+/** What the page tells VS Code about an image, for the menu of a right click. */
+export interface ImageMenu {
+  app: AppId;
+  image: string;
+}
 
 interface BulkResult {
   saved: number;
@@ -84,6 +91,13 @@ export class Panel {
       panel.start = { ...start, shared: { ...panel.start.shared, ...start.shared } };
     } else {
       panel.post({ type: "handover", start });
+    }
+  }
+
+  /** Ask the page what is on an image, to write the Python code for it. */
+  static python(menu: ImageMenu | undefined, copy: boolean) {
+    if (menu) {
+      Panel.open.get(menu.app)?.post({ type: "python", image: menu.image, copy });
     }
   }
 
@@ -293,6 +307,12 @@ export class Panel {
           await vscode.commands.executeCommand(`herbie.${message.name}`);
         }
         return;
+      case "python":
+        if (message.wrong) {
+          void vscode.window.showErrorMessage(`Herbie: ${message.wrong}`);
+          return;
+        }
+        return this.python(message.params, message.copy);
       case "saveText": {
         const target = await vscode.window.showSaveDialog({
           defaultUri: this.placeFor(message.name),
@@ -323,6 +343,25 @@ export class Panel {
   private placeFor(name: string): vscode.Uri {
     const folder = vscode.workspace.workspaceFolders?.[0]?.uri ?? vscode.Uri.file(this.herbie.saveDir);
     return vscode.Uri.joinPath(folder, name);
+  }
+
+  /** Show or copy the Python code that makes the same image. */
+  private async python(params: object, copy: boolean) {
+    try {
+      const { code } = await vscode.window.withProgress(
+        { location: vscode.ProgressLocation.Notification, title: "Herbie: writing the Python code" },
+        () => this.herbie.ask<{ code: string }>("python", { ...params, page: this.app.id }),
+      );
+      if (copy) {
+        await vscode.env.clipboard.writeText(code);
+        vscode.window.setStatusBarMessage("Python code copied", 2000);
+        return;
+      }
+      const document = await vscode.workspace.openTextDocument({ language: "python", content: code });
+      await vscode.window.showTextDocument(document, { viewColumn: vscode.ViewColumn.Beside, preview: false });
+    } catch (error) {
+      void vscode.window.showErrorMessage(`Herbie: ${text(error)}`);
+    }
   }
 
   /** Draw a figure again, sharp enough to print, in the format of the file name. */

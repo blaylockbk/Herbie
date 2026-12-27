@@ -279,6 +279,18 @@ H.contents().to_polars()   # as a DataFrame
 
 In a notebook, `H` by itself shows the run, where it is available, its contents once they have been read, the model's options, and code to copy for the next step. Displaying an object never uses the network. An object for [many files](many-files.ipynb) has the same view, with a table of the runs and lead times that were found.
 
+## The Herbie Logo on Your Figures
+
+The new logo comes with Herbie. `add_logo` puts it above the upper right corner of a Matplotlib plot:
+
+```python
+from herbie.v2.logo import add_logo
+
+add_logo(ax)
+```
+
+It is drawn as shapes, so it stays sharp at any size and in PDF files. You can change the place, the height and the words before it.
+
 ## Where Is My File?
 
 Herbie looks for a file when you ask for data, not when you make the object. You can also ask where it is. See [Where is my file?](example_status.ipynb)

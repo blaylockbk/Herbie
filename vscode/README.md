@@ -1,7 +1,11 @@
 # Herbie Data
 
-Explore weather model data without leaving VS Code: see which forecasts are available,
-put any variable on a map, and download what you need.
+Browse recent and archived weather model data directly in your editor. This extension runs
+[Herbie](https://herbie.readthedocs.io/) on your computer to find the files of numerical weather
+prediction models, put any variable on a map, and download what you need.
+
+It is the step between looking at a website with weather maps and writing your own Python: you
+choose the run, the variable, the area and the colors, and get to the data behind the map.
 
 ![The side bar with the apps, and the runs and lead times of the HRRR that are available](https://raw.githubusercontent.com/blaylockbk/Herbie/main/vscode/images/browse.png)
 
@@ -30,8 +34,9 @@ put any variable on a map, and download what you need.
 - **Look back at hurricanes and typhoons.** Choose a storm since 2014, see the forecasts from
   that time, and compare them with the best track on the map.
 - **Add layers.** City names, US county lines, wind barbs of any level, contours of sea level
-  pressure and 500 mb height, and labels of highs and lows.
+  pressure and 500 mb height, labels of highs and lows, and a shade where it is night.
 - **Make figures.** Save a map for a paper or a presentation as PNG, PDF or SVG.
+- **Get the Python code.** Right-click a map to see the code that makes the same image, and go on from there.
 - **Use your units.** °C or °F, m/s, knots or mph, mm or inches.
 - **Download.** Get one variable or the whole file, or copy the `herbie` command that does it.
 - **Download in bulk.** Choose a range of dates, the times, lead times and variables, and
@@ -352,6 +357,16 @@ at the edge of a regional model can be missing.
 **Terrain height** draws contours of the ground as the model sees it, in meters, every 500 m or
 less on flat maps. Mountains in a model are smoother and lower than the real ones. A few models,
 such as the NBM and the RRFS, do not have it in their files.
+
+**Python code.** Right-click a map or a figure and choose **View Python Code** or **Copy Python Code**,
+or click **View Python** above a large map. The code opens in a new editor tab. It makes the same map with Herbie,
+Matplotlib and Cartopy: the same data, area, colors and layers. The first lines say how to run it. Details such
+as the places of labels differ a little, and labels of highs and lows and wildfire outlines are not in the code.
+Plots of time series, skew-T diagrams and cross-sections do not have this yet.
+
+**Night** shades where the sun is down at the valid time of the map, and moves with the movie. The
+line is where the sun rises or sets, and the shade gets darker until the end of civil twilight. *Opacity*
+changes how dark it is.
 
 **City names** come from [GeoNames](https://www.geonames.org/). From far away, only large cities
 are shown, and smaller ones appear as you zoom in, down to about 500 people. *Density* and *Opacity*

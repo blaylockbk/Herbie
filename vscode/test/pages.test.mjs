@@ -123,6 +123,7 @@ async function open(app) {
   const page = await browser.newPage();
   page.setDefaultTimeout(10_000);
   const problems = [];
+  const sent = [];
   page.on("pageerror", (error) => problems.push(String(error.stack)));
   page.on("console", (message) => message.type() === "error" && problems.push(message.text()));
 
@@ -139,7 +140,9 @@ async function open(app) {
   });
 
   const post = (...messages) => page.evaluate((all) => all.forEach((one) => window.postMessage(one, "*")), messages).catch(() => {});
-  await page.exposeFunction("toExtension", ({ type, id, method }) => {
+  await page.exposeFunction("toExtension", (message) => {
+    const { type, id, method } = message;
+    sent.push(message);
     if (type === "ask") {
       if (!METHODS.has(method)) problems.push(`"${method}" is not in METHODS`);
       if (!ANSWERS[method]) problems.push(`There is no answer for "${method}" in this file`);
@@ -157,7 +160,7 @@ async function open(app) {
     Object.assign(window, { acquireVsCodeApi: () => ({ postMessage: (message) => window.toExtension(message) }) });
   });
   await page.goto(ORIGIN);
-  return { page, problems, post };
+  return { page, problems, post, sent };
 }
 
 // --- Tests -----------------------------------------------------------------
@@ -199,6 +202,28 @@ test("a click in the grid draws a map", async () => {
     for (let i = 0; i < data.length; i += 4) if (Math.abs(data[i] - data[i + 1]) + Math.abs(data[i + 1] - data[i + 2]) > 40) colored++;
     return colored > data.length / 4 / 10;
   }).catch((error) => problems.push(error.message));
+  assert.deepEqual(problems, []);
+  await page.close();
+});
+
+test("a map has a menu for its Python code", async () => {
+  const { page, problems, post, sent } = await open(APPS.find(({ id }) => id === "explore"));
+  await page.locator("td.available").first().click();
+  await page.locator("canvas[role=img]").waitFor();
+  const context = JSON.parse((await page.locator(".stage").getAttribute("data-vscode-context")) ?? "{}");
+  assert.equal(context.webviewSection, "image");
+  const asked = () => sent.filter(({ type }) => type === "python");
+  const wait = async (count) => {
+    for (let i = 0; i < 50 && asked().length < count; i++) await page.waitForTimeout(50);
+  };
+  // VS Code sends this back after a click in the menu.
+  await post({ type: "python", image: context.image, copy: true });
+  await wait(1);
+  await page.getByRole("button", { name: "View Python" }).click();
+  await wait(2);
+  assert.deepEqual(asked().map(({ copy, wrong }) => [copy, wrong]), [[true, ""], [false, ""]]);
+  assert.equal(asked()[0].params.field.variable, "TMP");
+  assert.equal(asked()[0].params.limits.length, 2);
   assert.deepEqual(problems, []);
   await page.close();
 });

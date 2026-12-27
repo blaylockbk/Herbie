@@ -328,7 +328,7 @@ def series_figure(p: dict) -> dict:
     FigureCanvasAgg(fig)
     axes = fig.subplots(len(plots), 1, sharex=True, squeeze=False)[:, 0]
     fig.suptitle(p["title"], x=0.01, ha="left", fontsize=11)
-    badge.add(fig, (0.995, 1), "figure fraction", -HEADER)
+    badge.add(fig, (0.995, 1), -HEADER)
     legend: dict[str, Any] = {}  # Of an ensemble, which is the same for all plots.
     for ax, plot in zip(axes, plots, strict=True):
         ax.set_title(plot["name"], loc="left", fontsize=9)
@@ -614,7 +614,7 @@ def skew_t(one: Profile, title: str, p: dict) -> dict:
     ax.set_xlabel("Temperature (°C)")
     ax.set_ylabel("Pressure (hPa)")
     fig.text(0.06, 0.925, title, fontsize=11, va="bottom")
-    badge.add(fig, (0.985, 1), "figure fraction", -HEADER - 9)
+    badge.add(fig, (0.985, 1), -HEADER - 9)
 
     z = heights(one)
     low = np.isfinite(one.u) & (z <= 12_000)

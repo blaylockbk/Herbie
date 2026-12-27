@@ -14,6 +14,7 @@ import io
 import re
 import sys
 from dataclasses import dataclass, field, replace
+from datetime import datetime
 from typing import Any
 
 import badge
@@ -23,6 +24,7 @@ import cmocean
 import cmweather  # noqa: F401  So does this.
 import matplotlib as mpl
 import numpy as np
+import sun
 from cmcrameri import cm
 from contourpy import contour_generator
 from matplotlib.backends.backend_agg import FigureCanvasAgg
@@ -289,7 +291,7 @@ def layer(da: Any) -> Layer:
     rows, columns = attrs.get("GRIB_Ny"), attrs.get("GRIB_Nx")
     if not (rows and columns and rows * columns == values.size):
         return _regrid(values, lat, lon, units, attrs)
-    ordered = _in_order(values, rows, columns, attrs)
+    ordered = in_order(values, rows, columns, attrs)
     if lat.ndim == 1 and values.ndim == 2:
         return _from_axes(ordered, lat, lon, units, attrs)
     crs = projection(attrs, south)
@@ -299,7 +301,7 @@ def layer(da: Any) -> Layer:
     return _regrid(values, lat, lon, units, attrs)
 
 
-def _in_order(values, rows: int, columns: int, attrs: dict[str, Any]) -> Any:
+def in_order(values, rows: int, columns: int, attrs: dict[str, Any]) -> Any:
     """
     Return rows from south to north, each from west to east.
 
@@ -386,12 +388,19 @@ def _edges(lat, lon, rows: int, columns: int, crs: Any, attrs: dict) -> Box | No
 
 
 def _regrid(values, lat, lon, units, attrs) -> Layer:
-    """Average scattered points in cells of latitude and longitude."""
-    values, lat, lon = values.ravel(), lat.ravel(), lon.ravel()
+    """Put scattered points on a grid of latitude and longitude."""
     west = (lon + 180) % 360 - 180
     middle = (
         0 if np.ptp(west) <= np.ptp(lon % 360) + 1e-6 or np.ptp(west) > 350 else 180
     )
+    mean, box = average(values, lat, lon, middle)
+    crs = ccrs.PlateCarree(central_longitude=middle) if middle else PLATE
+    return Layer(mean, box, crs, units, attrs, regridded=True)
+
+
+def average(values: Any, lat: Any, lon: Any, middle: float) -> tuple[Any, Any]:
+    """Average scattered points in cells of latitude and longitude."""
+    values, lat, lon = values.ravel(), lat.ravel(), lon.ravel()
     x = (lon - middle + 180) % 360 - 180
     x0, y0 = float(x.min()), float(lat.min())
     width, height = float(np.ptp(x)) or 1.0, float(np.ptp(lat)) or 1.0
@@ -408,9 +417,7 @@ def _regrid(values, lat, lon, units, attrs) -> Layer:
         total = np.where(empty, near_total / np.maximum(near_count, 1), total)
         count = np.where(empty, 1, count)
     mean = np.ma.masked_where(count == 0, total / np.maximum(count, 1))
-    crs = ccrs.PlateCarree(central_longitude=middle) if middle else PLATE
-    box = (x0, x0 + columns * size, y0, y0 + rows * size)
-    return Layer(mean.astype("float32"), box, crs, units, attrs, regridded=True)
+    return mean.astype("float32"), (x0, x0 + columns * size, y0, y0 + rows * size)
 
 
 def _neighbors(a: np.ndarray) -> np.ndarray:
@@ -2064,6 +2071,45 @@ BARB_SPACING = (0.62, 0.46, 0.34, 0.27, 0.22)
 """Inches between wind barbs, for each density."""
 
 
+@dataclass(frozen=True)
+class Night:
+    """The time for which the night is shaded, in UTC."""
+
+    time: datetime
+    opacity: float
+
+
+def _draw_night(ax: Any, night: Night, part: Layer, box: Box) -> bool:
+    """Shade where it is night. Return False if it is day on the whole map."""
+    columns, rows = 400, 400
+    x, y = np.meshgrid(centers(*box[:2], columns), centers(*box[2:], rows))
+    place = PLATE.transform_points(part.crs, x, y)
+    with np.errstate(invalid="ignore"):
+        heights = sun.height(night.time, place[..., 1], place[..., 0])
+    dark = sun.darkness(heights)
+    if part.regridded:
+        # Not where the model has no data.
+        height, width = part.values.shape
+        row, column = np.indices(dark.shape)
+        empty = np.ma.getmaskarray(part.values)
+        dark[empty[row * height // rows, column * width // columns]] = 0
+    if not dark.any():
+        return False
+    shade = np.empty((rows, columns, 4))
+    shade[..., :3] = sun.COLOR
+    shade[..., 3] = dark * min(max(night.opacity, 0), 1)
+    ax.imshow(shade, origin="lower", extent=box, zorder=0.5)
+    lines = ax.contour(
+        *(x, y, np.ma.masked_invalid(heights)),
+        *([sun.SUNSET],),
+        colors=[sun.COLOR],
+        linewidths=1,
+        linestyles="-",
+    )
+    lines.set_path_effects([withStroke(linewidth=2, foreground="#ffffffb0")])
+    return True
+
+
 def _draw_barbs(ax: Any, wind: Barbs, one: Layer, box: Box, width: float) -> None:
     """Draw wind barbs, with the same distance on paper for every area."""
     spacing = BARB_SPACING[min(max(wind.density, 1), 5) - 1]
@@ -2102,17 +2148,19 @@ CITY_SPACE = (26, 14, 7, 3, 1)
 """Points around the name of a city, for each density."""
 
 
-def _draw_cities(ax: Any, cities: Cities, one: Layer, box: Box, width: float) -> int:
-    """Write the names of cities, the largest first, and return how many there are."""
+def choose_cities(
+    cities: Cities, crs: Any, box: Box, width: float
+) -> list[tuple[str, float, float]]:
+    """Return the names that have enough space, the largest first, with x and y."""
     from cities import least
 
     density = min(max(cities.density, 1), 5)
-    across = (box[1] - box[0]) * kilometers(one.crs)
+    across = (box[1] - box[0]) * kilometers(crs)
     space = CITY_SPACE[density - 1]
     dots = width * 72 / (box[1] - box[0])  # Points for each unit of the projection.
     high = (box[3] - box[2]) * dots
     taken: list[tuple[float, float, float, float]] = []
-    spots: list[tuple[float, float]] = []
+    chosen: list[tuple[str, float, float]] = []
     for name, x, y, people in cities.places.iter_rows():
         if people < least(across, density) or len(taken) > 400:
             break
@@ -2130,7 +2178,14 @@ def _draw_cities(ax: Any, cities: Cities, one: Layer, box: Box, width: float) ->
         ):
             continue
         taken.append(place)
-        spots.append((x, y))
+        chosen.append((name, x, y))
+    return chosen
+
+
+def _draw_cities(ax: Any, cities: Cities, one: Layer, box: Box, width: float) -> int:
+    """Write the names of cities, and return how many there are."""
+    chosen = choose_cities(cities, one.crs, box, width)
+    for name, x, y in chosen:
         ax.annotate(
             name,
             (x, y),
@@ -2143,9 +2198,9 @@ def _draw_cities(ax: Any, cities: Cities, one: Layer, box: Box, width: float) ->
             path_effects=[withStroke(linewidth=1.8, foreground="white")],
             zorder=5,
         )
-    if spots:
+    if chosen:
         ax.scatter(
-            *zip(*spots, strict=True),
+            *zip(*((x, y) for _, x, y in chosen), strict=True),
             s=7,
             c="black",
             edgecolors="white",
@@ -2153,7 +2208,7 @@ def _draw_cities(ax: Any, cities: Cities, one: Layer, box: Box, width: float) ->
             alpha=min(max(cities.opacity, 0.05), 1),
             zorder=5,
         )
-    return len(taken)
+    return len(chosen)
 
 
 def color_bar(
@@ -2267,6 +2322,7 @@ def figure(
     counties: bool = False,
     fires: list[dict] | None = None,
     cities: Cities | None = None,
+    night: Night | None = None,
     like: dict[str, Any] | None = None,
     cmap: str | None = None,
     vmin: float | None = None,
@@ -2363,6 +2419,8 @@ def figure(
             )
 
     notes = []
+    if night and _draw_night(ax, night, part, box):
+        notes.append("Shaded: night at the valid time")
     for kind, source in (overlays or {}).items():
         if kind == "centers":
             # Those of the whole map, so that a part of it shows the same ones.
@@ -2392,7 +2450,7 @@ def figure(
     # Above the title if there is no space beside it.
     beside = extent.width * 72 / fig.dpi + badge.width() + 12 < width * 72
     up = 7 if beside else 12 + extent.height * 72 / fig.dpi
-    badge.add(fig, (1, 1), ax.transAxes, up)
+    badge.add(ax, (1, 1), up)
     if names:
         notes.clear()  # The numbers on the lines have to do; the legend needs the space.
     if wind:

@@ -38,7 +38,7 @@ export function findUvx(setting: string): string | undefined {
 
 /** Where Herbie comes from. */
 export type Source =
-  /** For `uvx --from`. `local` is a copy of the repository, which may have changed. */
+  /** For uvx. `local` is a copy of the repository, which may have changed. */
   | { spec: string; local: boolean }
   /** A Python environment that has Herbie. */
   | { python: string };
@@ -71,14 +71,21 @@ export function herbieSource(setting: string): Source {
   return { python };
 }
 
+/**
+ * Arguments of uvx that name the package. An editable install always has the current files of a
+ * copy of the repository; with `--from`, uv may use an old build, even with `--refresh-package`.
+ */
+function packageArguments({ spec, local }: { spec: string; local: boolean }): string[] {
+  return [local ? "--with-editable" : "--from", spec];
+}
+
 /** Arguments of uvx, or of Python in an environment, that start the helper. */
 export function serverArguments(source: Source, server: string): string[] {
   if ("python" in source) {
     return [server];
   }
   return [
-    ...(source.local ? ["--refresh-package", "herbie-data"] : []),
-    ...["--from", source.spec],
+    ...packageArguments(source),
     ...PACKAGES.flatMap((name) => ["--with", name]),
     ...["python", server],
   ];
@@ -86,7 +93,10 @@ export function serverArguments(source: Source, server: string): string[] {
 
 /** Arguments of the same program that run the `herbie` command. */
 export function commandArguments(source: Source): string[] {
-  return "python" in source ? ["-m", "herbie.cli"] : ["--from", source.spec, "herbie"];
+  if ("python" in source) {
+    return ["-m", "herbie.cli"];
+  }
+  return [...packageArguments(source), ...(source.local ? ["python", "-m", "herbie.cli"] : ["herbie"])];
 }
 
 /** Variables for the program. Conda on Windows needs the folders that activating would add. */

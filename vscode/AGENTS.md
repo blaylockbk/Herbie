@@ -35,15 +35,14 @@ All of these must pass before a commit:
 ```bash
 uvx ruff check python test
 uvx ruff format --check python test
-uvx --from "..[v2]" --refresh-package herbie-data \
+uvx --with-editable "..[v2]" \
   --with pytest --with matplotlib --with cartopy --with cmcrameri --with cmocean \
   --with cmweather --with metpy pytest -c test/pytest.ini test
 npm run test:pages      # opens every app in Chrome or Edge, without the network
 npm test                # opens a separate VS Code window and uses real data
 ```
 
-- `--refresh-package herbie-data` matters: without it, uvx may use an old build of the
-  repository, and the results mean nothing.
+- `--with-editable` matters: with `--from`, uvx may use an old build of the repository, and the results mean nothing.
 - The Python tests and those of the pages do not use the network. Keep it that way.
 - `test/pages.test.mjs` only shows that every app opens and that a map is drawn, with small made-up answers.
   A new app needs a line in `READY` there, and a method that a page asks for when it opens needs one in `ANSWERS`.
@@ -182,7 +181,8 @@ belong in `DEVELOPING.md`.
   in `maps.py` for the scan order, the units and the direction of the wind.
 - Changes and differences have no offset: 10 °C is a difference of 18 °F, not of 50 °F.
 - Do not compare totals that count from the start of different runs.
-- `least` in `cities.py` and `leastPeople` in `media/map.js` must agree too.
+- `least` in `cities.py` and `leastPeople` in `media/map.js` must agree too, and so must `sun.py` and
+  `sunAt` with its constants in `media/map.js`.
 - `coloring` in `media/preview.js` and `normalize` in `maps.py` must give the same colors,
   and `sameField` in `media/main.js` must agree with `same_field` in `server.py`. Change
   them together.
@@ -193,7 +193,11 @@ belong in `DEVELOPING.md`.
 
 - The extension is called **Herbie Data**. Use the logos of `docs/_static/logo_v2`, not the
   older ones.
-- Every figure has the sign "MADE BY" Herbie from `badge.py`.
+- `script.py` writes Python code for the same image as `figure` in `maps.py`. A new layer needs a place in both,
+  or in `missing` there, so that the code says what it leaves out. The code must only use Herbie and public
+  packages. It gets copies of the functions of `maps.py` and `special.py` that it needs, so these should
+  not need much themselves. Run the code for a few models and compare the images after a change.
+- Every figure has the sign "MADE BY" Herbie from `badge.py`, which uses `herbie.v2.logo`.
 - Use the color variables of VS Code (`--vscode-…`) for the page, so that it fits every theme.
 - Everything must work with the keyboard and have a label for screen readers.
 - Write short, plain sentences, and say in an error what the user can do.

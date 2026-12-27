@@ -51,9 +51,11 @@ def spaced(numbers: Sequence[int]) -> str:
 
 def quoted(value: Any) -> str:
     """Write a value as Python code, with double quotes around text."""
-    return (
-        json.dumps(value, ensure_ascii=False) if isinstance(value, str) else repr(value)
-    )
+    if isinstance(value, list):
+        return f"[{', '.join(map(quoted, value))}]"
+    if isinstance(value, str):
+        return json.dumps(value, ensure_ascii=False)
+    return repr(value)
 
 
 def python_code(

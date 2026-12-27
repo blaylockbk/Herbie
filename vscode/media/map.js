@@ -17,6 +17,26 @@ function bytes(text) {
   return found;
 }
 
+/** Color of the night; python/sun.py has the same, and the same heights of the sun. */
+const NIGHT_COLOR = [38, 38, 46];
+/** Height of the sun when it rises or sets, and at the end of twilight, in degrees. */
+const [SUNSET, DARK] = [-0.833, -6];
+
+/**
+ * Return the direction from the center of the earth to the sun, as a point on a sphere.
+ * It is right to about 0.01 degrees; `direction` in python/sun.py does the same.
+ */
+function sunAt(time) {
+  const days = time.getTime() / 864e5 - 10957.5; // Since 2000-01-01 12:00.
+  const [sin, cos] = [Math.sin, Math.cos].map((of) => (degrees) => of((degrees * Math.PI) / 180));
+  const anomaly = 357.528 + 0.9856003 * days;
+  const along = 280.46 + 0.9856474 * days + 1.915 * sin(anomaly) + 0.02 * sin(2 * anomaly);
+  const tilt = 23.439 - 4e-7 * days;
+  const turned = 280.46061837 + 360.98564736629 * days; // How far the earth has turned.
+  const [x, y, z] = [cos(along), cos(tilt) * sin(along), sin(tilt) * sin(along)];
+  return [x * cos(turned) + y * sin(turned), y * cos(turned) - x * sin(turned), z];
+}
+
 /** Gray and white squares, which say that there is nothing, like in a program for pictures. */
 function checkerboard() {
   const size = 8;
@@ -62,6 +82,10 @@ class HerbieMap {
     this.cityOpacity = 0.9;
     this.density = 3;
     this.opacity = 0.8;
+    /** @type {Date | null} */ this.valid = null; // The time of the map.
+    this.showsNight = false;
+    this.nightOpacity = 0.3;
+    /** @type {any} */ this.night = null; // Its picture and the line around it, for one time.
     this.selecting = false;
     /** @type {string[] | null} */ this.names = null; // Of categories.
     /** @type {null | (null | number[])[]} */ this.line = null; // That of a cross-section.
@@ -354,6 +378,83 @@ class HerbieMap {
     this.draw();
   }
 
+  setNight(on, opacity) {
+    this.showsNight = on;
+    this.nightOpacity = opacity;
+    this.draw();
+  }
+
+  /** Find where it is night at the time of the map. */
+  findNight() {
+    const { valid, sphere } = this;
+    if (!valid) return null;
+    if (this.night?.sphere === sphere && this.night.time === valid.getTime()) return this.night;
+    const size = 129; // As in latLon.
+    const [sx, sy, sz] = sunAt(valid);
+    const heights = new Float32Array(size * size); // The sine of the height of the sun.
+    for (let i = 0; i < heights.length; i++) heights[i] = sphere[3 * i] * sx + sphere[3 * i + 1] * sy + sphere[3 * i + 2] * sz;
+    const [sunset, dark] = [SUNSET, DARK].map((height) => Math.sin((height * Math.PI) / 180));
+
+    // The shade gets darker during twilight.
+    const fine = 3;
+    const wide = (size - 1) * fine;
+    const image = document.createElement("canvas");
+    image.width = image.height = wide;
+    const context = /** @type {CanvasRenderingContext2D} */ (image.getContext("2d"));
+    const picture = context.createImageData(wide, wide);
+    const pixels = new Uint32Array(picture.data.buffer);
+    const [red, green, blue] = NIGHT_COLOR;
+    const color = (blue << 16) | (green << 8) | red;
+    for (let row = 0; row < wide; row++) {
+      const v = (wide - row - 0.5) / fine; // The first row of the sphere is the southernmost.
+      const j = Math.floor(v);
+      const b = v - j;
+      for (let column = 0; column < wide; column++) {
+        const u = (column + 0.5) / fine;
+        const i = Math.floor(u);
+        const a = u - i;
+        const at = j * size + i;
+        const height =
+          (heights[at] * (1 - a) + heights[at + 1] * a) * (1 - b) + (heights[at + size] * (1 - a) + heights[at + size + 1] * a) * b;
+        // Places that are not on the earth have no number, and stay clear.
+        const part = Math.min(1, Math.max(0, (sunset - height) / (sunset - dark))) || 0;
+        pixels[row * wide + column] = ((Math.round(255 * part) << 24) | color) >>> 0;
+      }
+    }
+    context.putImageData(picture, 0, 0);
+    if (this.inside) {
+      // Not where the model has no data.
+      context.globalCompositeOperation = "destination-in";
+      context.drawImage(this.inside, 0, 0, wide, wide);
+    }
+
+    // The line of sunrise and sunset crosses the sides of some cells.
+    const [x0, x1, y0, y1] = this.data.box;
+    const line = new Path2D();
+    const x = (i) => x0 + ((x1 - x0) * i) / (size - 1);
+    const y = (j) => y0 + ((y1 - y0) * j) / (size - 1);
+    for (let j = 0; j < size - 1; j++) {
+      for (let i = 0; i < size - 1; i++) {
+        const corners = [[i, j], [i + 1, j], [i + 1, j + 1], [i, j + 1]];
+        const over = corners.map(([p, q]) => heights[q * size + p] - sunset);
+        if (over.some(Number.isNaN)) continue;
+        const points = [];
+        for (let k = 0; k < 4; k++) {
+          const next = (k + 1) % 4;
+          if (over[k] < 0 === over[next] < 0) continue;
+          const part = over[k] / (over[k] - over[next]);
+          points.push([0, 1].map((n) => corners[k][n] + part * (corners[next][n] - corners[k][n])));
+        }
+        for (let k = 0; k + 1 < points.length; k += 2) {
+          line.moveTo(x(points[k][0]), y(points[k][1]));
+          line.lineTo(x(points[k + 1][0]), y(points[k + 1][1]));
+        }
+      }
+    }
+    this.night = { sphere, time: valid.getTime(), image, line };
+    return this.night;
+  }
+
   // --- View -----------------------------------------------------------------
 
   resize() {
@@ -496,6 +597,14 @@ class HerbieMap {
     context.imageSmoothingEnabled = ((x1 - x0) * zoom) / this.data.columns < 1.5;
     context.imageSmoothingQuality = "high";
     if (!this.blank) context.drawImage(this.image, left, top, (x1 - x0) * zoom, (y1 - y0) * zoom);
+    const night = this.showsNight && !this.blank ? this.findNight() : null;
+    if (night) {
+      context.save();
+      context.imageSmoothingEnabled = true;
+      context.globalAlpha = this.nightOpacity;
+      context.drawImage(night.image, left, top, (x1 - x0) * zoom, (y1 - y0) * zoom);
+      context.restore();
+    }
 
     context.save();
     context.beginPath();
@@ -518,6 +627,16 @@ class HerbieMap {
       if (fine && wide) continue;
       context.lineWidth = line / zoom;
       this.paintTiles(context, tiles);
+    }
+    if (night) {
+      context.save();
+      context.lineCap = "round";
+      for (const [color, line] of [["#ffffffb0", 3], [`rgb(${NIGHT_COLOR.join(" ")})`, 1.5]]) {
+        context.strokeStyle = /** @type {string} */ (color);
+        context.lineWidth = Number(line) / zoom;
+        context.stroke(night.line);
+      }
+      context.restore();
     }
     for (const { lines, color, dashed, width: line, halo } of this.blank ? [] : this.contours.values()) {
       const dash = [5 / zoom, 3 / zoom];

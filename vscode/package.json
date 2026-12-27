@@ -172,11 +172,21 @@
       { "command": "herbie.useReleased", "title": "Use the Released Version of Herbie", "category": "Herbie" },
       { "command": "herbie.restart", "title": "Restart", "category": "Herbie", "icon": "$(refresh)" },
       { "command": "herbie.showLog", "title": "Show Log", "category": "Herbie" },
+      { "command": "herbie.viewPython", "title": "View Python Code", "category": "Herbie" },
+      { "command": "herbie.copyPython", "title": "Copy Python Code", "category": "Herbie" },
       { "command": "herbie.walkthrough", "title": "Get Started", "category": "Herbie" },
       { "command": "herbie.openGitHub", "title": "Herbie on GitHub", "category": "Herbie" },
       { "command": "herbie.acknowledgments", "title": "Acknowledgments", "category": "Herbie" }
     ],
     "menus": {
+      "webview/context": [
+        { "command": "herbie.viewPython", "when": "webviewId == 'herbie' && webviewSection == 'image'", "group": "1_python@1" },
+        { "command": "herbie.copyPython", "when": "webviewId == 'herbie' && webviewSection == 'image'", "group": "1_python@2" }
+      ],
+      "commandPalette": [
+        { "command": "herbie.viewPython", "when": "false" },
+        { "command": "herbie.copyPython", "when": "false" }
+      ],
       "view/title": [
         { "command": "herbie.chooseSaveDirectory", "when": "view == herbie.models", "group": "navigation@1" },
         { "command": "herbie.restart", "when": "view == herbie.models", "group": "navigation@2" },
