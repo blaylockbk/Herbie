@@ -78,7 +78,7 @@
           {
             "id": "files",
             "title": "Choose a model and a file",
-            "description": "Choose a model next to the Herbie logo. In the grid, each row is a run and each column is a lead time. Click a blue box to use that file, and then **Done**. **Files** opens the grid again.\n[Open Explore & Map](command:herbie.open)",
+            "description": "Choose a model next to the Herbie logo. In the grid, each row is a run and each column is a lead time. Click a blue box to use that file, and then **Done**. **Choose Files** opens the grid again.\n[Open Explore & Map](command:herbie.open)",
             "media": {
               "image": "media/walkthrough/files.webp",
               "altText": "The menu of models and the grid of runs and lead times"
@@ -90,7 +90,7 @@
           {
             "id": "map",
             "title": "Look at the map",
-            "description": "Scroll to zoom and drag to move. **Layers** adds wind barbs, city names, pressure and more. Open **Files** and click the same box again to play the whole run. **Figure** makes a picture for a paper or a talk.\n[Open Explore & Map](command:herbie.open)",
+            "description": "Scroll to zoom and drag to move. **Layers** adds wind barbs, city names, pressure and more. Click **Choose Files** and then the same box again to play the whole run. **Figure** makes a picture for a paper or a talk.\n[Open Explore & Map](command:herbie.open)",
             "media": {
               "image": "media/walkthrough/map.webp",
               "altText": "A map of the wind with the Layers menu"

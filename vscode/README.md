@@ -65,10 +65,10 @@ Code, or set the path of `uvx` in the setting `herbie.uvxPath`.
 1. Click the Herbie icon in the activity bar. The first time, **Explore & Map** opens with it.
 2. Choose a model next to the Herbie logo.
 3. Click a blue box in the grid, and then **Done**. The map shows the temperature, or what you looked at
-   last. **Files** at the top opens the grid again.
+   last. **Choose Files** at the top opens the grid again.
 4. Double-click another variable in the list, such as **Wind**, or click it and then
    **Show on Map**. After that, each box you click shows the same variable.
-5. Open **Files**, click the same box again and then **Done**, and press **▶** to play the whole run. The line above the grid says what
+5. Click **Choose Files**, click the same box again and then **Done**, and press **▶** to play the whole run. The line above the grid says what
    the next click does.
 
 **Herbie: Get Started**, also in the **…** menu of the side bar, opens a walkthrough of the extension.
@@ -120,11 +120,13 @@ Each row of the grid is a model run, and each column is a lead time. Blue files 
 available and gray ones are not. A dashed box means that the server could not be asked,
 so the file may exist. A white dot marks files you already downloaded in full. Point at a
 box to see when the run started, when the forecast is valid, and how far that is from now.
-The box you click turns orange, and boxes with the same valid time get an orange outline.
+The box you click turns orange. Boxes with an outline, white in dark themes, have the valid time that is closest to now.
 
-The grid is the same in every app. **Files** in the banner opens it on top of the page. It stays open
-while you choose, and **Done**, Escape or a click beside it closes it. **Explore & Map**, **Compare Models** and
-**Ensemble Maps** need a file first, so there it opens by itself. The line next to **Files** always says which files the app uses, and in the grid they are orange:
+The grid is the same in every app. The wide field in the banner always says which files the app uses.
+Its icon shows it too: one orange box for a file, a row for a run, a column for a lead time, a diagonal for a valid time, or all boxes.
+Click anywhere on it to open the grid on top of the page. It stays open
+while you choose, and **Done** at the same place, Escape or a click beside it closes it. **Explore & Map**, **Compare Models** and
+**Ensemble Maps** need a file first, so there it opens by itself. The files that are used are orange:
 
 - **Explore & Map**, **Compare Models**, **Ensemble Maps** and **Hurricanes & Typhoons** use one file, or many for a movie;
   see below.
@@ -463,7 +465,7 @@ saves the section together with the map.
 For a movie, click the same box of the grid again: the whole run, then every run with the same valid
 time, then every run with the same lead time. Press play below the section; the map plays with it, and
 the colors stay the same. Each file is downloaded when the movie needs it, so choose fewer under
-**Files** if that is slow.
+**Choose Files** if that is slow.
 
 A cross-section needs every variable at many levels. For the HRRR, that is about 35 MB with a level
 every 50 hPa up to 200 hPa; **All levels** is about twice as much. Fewer levels, such as only up to 500

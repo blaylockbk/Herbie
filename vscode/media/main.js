@@ -241,20 +241,26 @@ const modelBox = modelMenu({
   pin: (name, pinned) => vscode.postMessage({ type: "pin", name, pinned }),
 });
 
-/** Which files make the pictures, with a button that opens the grid. */
+/**
+ * Which files make the pictures. Like the field of a date picker, all of it is one button
+ * that opens the grid, and closes it again at the same place.
+ */
 const usedText = el("span", { className: "used-text" });
+const foldAction = el("span", { className: "fold-action" });
+const gridIcon = el("span", { className: "grid-icon" }, ...Array.from({ length: 9 }, () => el("i")));
+gridIcon.setAttribute("aria-hidden", "true");
+/**
+ * Make the icon look like the files in the grid: a box, a row, a column, a diagonal or all.
+ * @param {"none" | "one" | "run" | "lead" | "valid" | "all"} shape
+ */
+const setIcon = (shape) => (gridIcon.dataset.shape = shape);
 const fold = el(
   "button",
-  {
-    className: "fold",
-    title: "Choose files. Those that are used are orange",
-    onclick: () => (state.gridOpen ? closeFiles() : openFiles()),
-  },
-  "Files ▾",
+  { className: "fold", onclick: () => (state.gridOpen ? closeFiles() : openFiles()) },
+  ...[gridIcon, usedText, foldAction],
 );
 fold.setAttribute("aria-controls", "files");
 fold.setAttribute("aria-haspopup", "dialog");
-const usedBar = el("div", { className: "used" }, fold, el("i", { className: "cell available chosen" }), usedText);
 const gridControls = el("div", { className: "controls" });
 const files = el("section", { id: "files", className: "files", ariaLabel: "Files", role: "dialog", tabIndex: -1 });
 /** Dims the application while files are chosen. A click there is like "Done". */
@@ -266,7 +272,7 @@ const heading = el("h1");
 banner.prepend(el("div", { className: "brand" }, ...banner.querySelectorAll(".logo"), heading));
 /** Buttons that are the same in every application. */
 const tools = el("div", { className: "tools" });
-banner.append(el("div", { className: "bar" }, usedBar, tools));
+banner.append(el("div", { className: "bar" }, fold, tools));
 // What stays in view while scrolling must fit below the banner.
 new ResizeObserver(() =>
   document.documentElement.style.setProperty("--banner", `${banner.offsetHeight}px`),
@@ -276,7 +282,11 @@ function showFiles() {
   const nothing = isStorms && !state.storm;
   const open = state.gridOpen && !nothing;
   fold.setAttribute("aria-expanded", String(open));
-  usedBar.hidden = nothing;
+  // A bulk download chooses its files on the page, and the grid only shows them.
+  const what = state.view === "bulk" ? "Show Files" : "Choose Files";
+  foldAction.textContent = open ? "Done ▴" : `${what} ▾`;
+  fold.title = open ? "Close the files (Escape)" : `${what} in the grid of runs and lead times`;
+  fold.hidden = nothing;
   files.hidden = shade.hidden = !open;
   // The keyboard cannot go to what is behind it.
   for (const part of app.children) /** @type {HTMLElement} */ (part).inert = open && ![files, shade, drawer].includes(/** @type {any} */ (part));
@@ -286,6 +296,7 @@ function openFiles() {
   state.gridOpen = true;
   showFiles();
   gridNeeded();
+  markNow();
   const cell = /** @type {HTMLElement | null} */ (scroller.querySelector('td[tabindex="0"]'));
   (cell ?? files).focus();
 }
@@ -302,8 +313,7 @@ function build() {
   tools.replaceChildren(openMenu(), infoButton());
   // It explains why these take a while.
   const slow = ["series", "plume", "sounding", "section", "fires"].includes(state.view);
-  const done = el("button", { className: "primary", onclick: closeFiles, title: "Close the files (Escape)" }, "Done");
-  files.replaceChildren(el("div", { className: "heading" }, el("h2", {}, "Files"), done), gridControls, status, legend(), clickHint, scroller);
+  files.replaceChildren(gridControls, status, legend(), clickHint, scroller);
   app.replaceChildren(
     ...[about, shade, files],
     ...(isStorms ? [stormPlace] : isCompare ? [compareBar] : isStamps ? [memberBar] : []),
@@ -330,8 +340,9 @@ let used = null;
 const MOST_DAYS = 7;
 
 /** Tell which files are used, in the banner and in the grid. */
-function useFiles(text, next) {
+function useFiles(text, next, shape = /** @type {Parameters<typeof setIcon>[0]} */ ("none")) {
   used = next;
+  setIcon(shape);
   usedText.textContent = text;
   gridNeeded();
 }
@@ -351,13 +362,17 @@ function useRuns(runs) {
   const times = hours.length === 1 ? `F${pad(hours[0])}` : `F${pad(hours[0])} to F${pad(hours[hours.length - 1])}`;
   const span = Math.round((Date.parse(last.slice(0, 10)) - Date.parse(first.slice(0, 10))) / 864e5) + 1;
   const hidden = span > MOST_DAYS ? `; the grid shows the last ${MOST_DAYS} days` : "";
-  useFiles(`${which} · ${times} · ${count(total, "file")}${hidden}`, {
+  const valids = new Set(runs.flatMap(([run, list]) => list.map((step) => validTime(run, step).getTime())));
+  const shape = total === 1 ? "one" : names.length === 1 ? "run" : hours.length === 1 ? "lead" : valids.size === 1 ? "valid" : "all";
+  const text = `${which} · ${times} · ${count(total, "file")}${hidden}`;
+  const next = {
     has: (run, step) => Boolean(steps.get(run)?.has(step)),
     // More clicks on a box compare it with other runs, so some of those before are there too.
     ...(series.picked && used
       ? { date: used.date, days: used.days }
       : { date: last.slice(0, 10), days: Math.min(MOST_DAYS, canPick() ? Math.max(3, span) : span) }),
-  });
+  };
+  useFiles(text, next, shape);
 }
 
 const oneFile = ({ run, step }) => {
@@ -368,7 +383,7 @@ const oneFile = ({ run, step }) => {
 /** Tell about the one file of a map or a skew-T. */
 function useOne(one) {
   const has = (run, step) => run === one.run && step === one.step;
-  useFiles(oneFile(one), { has, one, date: one.run.slice(0, 10), days: 1 });
+  useFiles(oneFile(one), { has, one, date: one.run.slice(0, 10), days: 1 }, "one");
 }
 
 /**
@@ -405,7 +420,9 @@ function tellUsed() {
   tellClicks();
   const file = shownNow();
   const list = framesOf();
-  if (!file || state.stage === "one" || !list.length) {
+  const isOne = state.stage === "one" || !list.length;
+  setIcon(!file ? "none" : isOne ? "one" : state.stage);
+  if (!file || isOne) {
     usedText.textContent = file ? oneFile(file) : "No file is chosen yet.";
     return;
   }
@@ -453,7 +470,6 @@ function markUsed() {
   for (const [run, { elements }] of state.rows) {
     for (const [step, box] of elements) {
       box.classList.toggle("chosen", Boolean(used?.has(run, step)));
-      box.classList.remove("same-time");
     }
   }
   fillLegend();
@@ -607,7 +623,7 @@ function openMenu() {
 /** Show only what the grid has in its legend. */
 function fillLegend() {
   tellClicks();
-  for (const name of ["unknown", "chosen", "now", "same-time"]) {
+  for (const name of ["unknown", "chosen", "now", "valid-now"]) {
     key.querySelector(`.${name}`).parentElement.hidden = !scroller.querySelector(`td.${name}`);
   }
   key.querySelector(".gone").parentElement.hidden = !scroller.querySelector("td.missing.chosen");
@@ -627,7 +643,7 @@ function legend() {
     item("available chosen", "Used here", true),
     item("available chosen now", "On the map now", true),
     item("missing chosen gone", "Used here, but not available", true),
-    item("same-time", "Same valid time", true),
+    item("valid-now", "Closest to now", true),
   ));
 }
 
@@ -812,6 +828,7 @@ async function refresh() {
     return;
   }
   used = null;
+  setIcon("none");
   usedText.textContent = "Looking for the files…";
   state.rows = new Map();
   scroller.replaceChildren();
@@ -887,7 +904,7 @@ async function loadGrid() {
 }
 
 function finish() {
-  fillLegend();
+  markNow();
   seeUsed();
   const cells = [...state.rows.values()].flatMap((row) => Object.values(row.cells ?? {}));
   const found = cells.filter((cell) => cell === "available").length;
@@ -965,7 +982,7 @@ function fillRow({ run, cells, where, local }) {
     if (!cell) continue;
     const isLocal = local.includes(Number(step));
     // A box can be selected while the others are still being checked.
-    const marks = ["chosen", "now", "same-time"].filter((mark) => cell.classList.contains(mark));
+    const marks = ["chosen", "now", "valid-now"].filter((mark) => cell.classList.contains(mark));
     cell.className = ["cell", name, ...(isLocal ? ["local"] : []), ...marks].join(" ");
     const words = { available: "available", missing: "not available", unknown: "could not check" };
     const text = `${words[name]}${where[step] ? ` at ${where[step]}` : ""}`;
@@ -996,20 +1013,40 @@ function correctRow(run, steps) {
   for (const step of steps) cells[step] = "available";
   const where = Object.fromEntries(steps.map((step) => [step, at]));
   fillRow({ run, cells, where, local: isLocal ? steps : [] });
+  markNow();
 }
 
-/** Highlight the selected box, and outline the ones with the same valid time. */
+/** Hours that a forecast can be from now to be outlined; models have one at least every 6 hours. */
+const NEAR = 3;
+
+/** Outline the boxes whose valid time is the closest to now, if the grid has the present. */
+function markNow() {
+  const boxes = [...state.rows].flatMap(([run, { elements }]) =>
+    [...elements].filter(([, box]) => box.classList.contains("cell")).map(([step, box]) => ({ box, valid: validTime(run, step).getTime() })),
+  );
+  const now = Date.now();
+  const away = (time) => Math.abs(time - now);
+  // Halfway between two of them, it is the one that has happened.
+  const nearest = boxes.reduce((best, { valid }) => (away(valid) < away(best) || (away(valid) === away(best) && valid < best) ? valid : best), Infinity);
+  const isNear = away(nearest) <= NEAR * 36e5;
+  for (const { box, valid } of boxes) box.classList.toggle("valid-now", isNear && valid === nearest);
+  if (isNear) {
+    const time = new Date(nearest);
+    key.querySelector(".valid-now").nextSibling.textContent = `Closest to now: ${utc(time).slice(11)} UTC; ${fromNow(time)}`;
+  }
+  fillLegend();
+}
+// The time goes on while the grid is open.
+setInterval(() => files.hidden || !files.isConnected || markNow(), 60_000);
+
+/** Highlight the selected box, and the others that are used with it. */
 function markCells(chosen) {
-  const { run, step } = chosen.dataset;
-  const valid = validTime(run, Number(step)).getTime();
   const isOne = !hasGrid || state.stage === "one";
   const all = new Set(isOne ? [] : framesOf().map((item) => `${item.run}|${item.step}`));
   for (const [name, { elements }] of state.rows) {
-    const same = (valid - validTime(name, 0).getTime()) / 36e5;
     for (const [hours, cell] of elements) {
       cell.classList.toggle("chosen", cell === chosen || all.has(`${name}|${hours}`));
       cell.classList.toggle("now", !isOne && cell === chosen);
-      cell.classList.toggle("same-time", isOne && hours === same && cell !== chosen);
     }
   }
   fillLegend();
@@ -1747,7 +1784,7 @@ function command(name, text, primary = false) {
 /** The banner has nothing to choose while Herbie does not run. */
 function emptyBanner() {
   form.replaceChildren();
-  usedBar.hidden = true;
+  fold.hidden = true;
   tools.replaceChildren();
 }
 

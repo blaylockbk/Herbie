@@ -8,7 +8,7 @@ First version.
   Ensemble Time Series, Time Series, Skew-T, Cross-Section, Wildfires, Hurricanes & Typhoons and Bulk Download. They share the model, the date and the points.
 - Grid of the available runs and lead times for each model and provider
 - Calendar to go to any date of the archive
-- The files that are used in orange, and an outline around those with the same valid time
+- The files that are used in orange, and an outline around those that are valid closest to now
 - Downloads of files and single variables
 - Bulk download of a range of dates, with the Python code or the command for it
 - Figures and an interactive map, with color maps from Herbie Paint, Crameri, cmocean and cmweather
@@ -81,5 +81,5 @@ First version.
 - A line above the grid that says what the next click on the same box does
 - Banner at the top of every app with the model and its options. The menu of models has a search
   box and pins
-- **Files** in the banner says which files an app uses, and opens the grid with them in orange, on top of the page
+- A field in the banner says which files an app uses, and its icon shows whether they are one file, a run, a lead time or a valid time. A click on it opens the grid with them in orange, on top of the page
 - Warning with a link to the installation page if uv is missing

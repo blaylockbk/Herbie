@@ -127,9 +127,10 @@ before(async () => {
 });
 after(() => browser?.close());
 
-/** Open the page of an app, or the side bar. What goes wrong in it is added to `problems`. */
-async function open(app) {
+/** Open the page of an app, or the side bar, at a time. What goes wrong in it is added to `problems`. */
+async function open(app, now = "") {
   const page = await browser.newPage();
+  if (now) await page.clock.setFixedTime(now);
   page.setDefaultTimeout(10_000);
   const problems = [];
   const sent = [];
@@ -228,8 +229,58 @@ test("the files are on top of the page until they are closed", async () => {
   assert(await files.isVisible());
   await page.locator(".files-shade").click({ position: { x: 3, y: 3 } });
   assert(!(await files.isVisible()));
+  // All of the field opens and closes them, also the text about the file.
+  const field = page.getByRole("button", { name: `Run ${RUN} UTC` });
+  await field.getByText("Choose Files").waitFor();
+  await page.locator(".used-text").click();
+  assert(await files.isVisible());
+  await field.getByText("Done").click();
+  assert(!(await files.isVisible()));
   assert.deepEqual(problems, []);
   await page.close();
+});
+
+test("the icon in the banner looks like the files in the grid", async () => {
+  /** The shapes at first, and after each click on the same box. */
+  const shapes = async (id) => {
+    const { page, problems } = await open(APPS.find((app) => app.id === id));
+    const icon = page.locator(".grid-icon");
+    const shape = () => icon.getAttribute("data-shape");
+    if (id === "series") {
+      await page.locator(".used-text", { hasText: "Run" }).waitFor();
+      await page.locator(".fold").click();
+    }
+    const box = page.locator(`td.available[data-run="${RUN}"]`).first();
+    await box.waitFor();
+    const all = [await shape()];
+    for (let i = 0; i < 4; i++) {
+      await box.click();
+      await page.waitForTimeout(400);
+      all.push(await shape());
+    }
+    assert.deepEqual(problems, []);
+    await page.close();
+    return all;
+  };
+  const [explore, series] = await Promise.all([shapes("explore"), shapes("series")]);
+  assert.deepEqual(explore, ["none", "one", "run", "valid", "lead"]);
+  assert.deepEqual([series[0], series[1]], ["run", "run"]);
+});
+
+test("the boxes that are valid closest to now have an outline", async () => {
+  const outlined = async (now) => {
+    const { page, problems } = await open(APPS.find(({ id }) => id === "explore"), now);
+    await page.locator(".files .status", { hasText: "available" }).waitFor();
+    if (now.includes("T04")) await page.getByText("Closest to now: 06:00 UTC; 2 hours from now").waitFor();
+    const boxes = await page.locator("td.valid-now").evaluateAll((all) => all.map(({ dataset }) => `${dataset.run} ${dataset.step}`));
+    assert.deepEqual(problems, []);
+    await page.close();
+    return boxes;
+  };
+  const [midnight, morning] = [[`${RUN} 0`, `${BEFORE} 6`], [`${RUN} 6`]];
+  // At 3:00, both are as far away, and midnight has happened.
+  const [early, halfway, later, old] = await Promise.all(["01:00", "03:00", "04:00", "23:00"].map((time) => outlined(`2026-12-20T${time}Z`)));
+  assert.deepEqual([early, halfway, later, old], [midnight, midnight, morning, []]);
 });
 
 test("a click in the grid does not scroll the page", async () => {

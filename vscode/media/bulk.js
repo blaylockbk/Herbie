@@ -566,11 +566,13 @@ function showBulk(place) {
     const days = Math.min(7, span);
     const dates = first === last ? last : `${first} to ${last}`;
     const more = span > days ? `; the grid shows the last ${days} days` : "";
-    useFiles(files ? `${count(runs, "run")}, ${dates} · ${count(files, "file")}${more}` : "No files are chosen.", {
+    const text = files ? `${count(runs, "run")}, ${dates} · ${count(files, "file")}${more}` : "No files are chosen.";
+    const next = {
       has: (run, step) =>
         run.slice(0, 10) >= first && run.slice(0, 10) <= last && (!some || some.has(run.slice(11))) && hours.has(step),
       ...{ date: last, days },
-    });
+    };
+    useFiles(text, next, !files ? "none" : files === 1 ? "one" : runs === 1 ? "run" : hours.size === 1 ? "lead" : "all");
   }
 
   /** Count the files again; false if something else was chosen in the meantime. */

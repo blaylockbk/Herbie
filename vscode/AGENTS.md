@@ -137,7 +137,9 @@ belong in `DEVELOPING.md`.
 - The banner of every app has the model, its options and the files that are used. An app that
   does not choose its file in the grid tells the banner with `useRuns`, `useOne` or `useFiles`.
 - The grid is on top of the page, and opens by itself only if a file must be chosen first. It stays
-  open after a click, because more clicks on a box choose more files.
+  open after a click, because more clicks on a box choose more files. The field `fold` in the
+  banner opens and closes it. It is the only thing there in the color of a main button.
+- In the grid, a color says what a box is used for, and the outline only means "closest to now".
 - Every map has the same controls in the same order: a `toolbar` that begins with `layerMenu` and
   `colorMenu` of `media/preview.js`, the title, the map, the movie, and the colors. Put something
   new for maps into these, not into one app. What only one app has goes last in its menu.
