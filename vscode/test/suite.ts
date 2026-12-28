@@ -9,7 +9,7 @@ import type { Field, FileChoice, Model } from "../src/protocol";
 import { indexUri } from "../src/indexes";
 import type { Pins } from "../src/pins";
 import type { Places } from "../src/places";
-import { commandLine, downloadArguments, findUvx, herbieSource } from "../src/uvx";
+import { commandLine, downloadArguments, findUvx, herbieSource, shellLine } from "../src/uvx";
 
 export async function run() {
   const extension = vscode.extensions.getExtension("brian-blaylock.herbie-data");
@@ -56,6 +56,21 @@ export async function run() {
     commandLine(downloadArguments(file, "")),
     `download -m HRRR -d "${day} 00:00" -f 1 --product=sfc -p aws`,
   );
+
+  // Every shell must read the words as they are, whatever a server has written into an index.
+  const risky = [["uvx", ":TMP:|:a'b $(x) `y`:"]];
+  assert.equal(shellLine(risky, "/bin/bash"), "uvx ':TMP:|:a'\\''b $(x) `y`:'");
+  assert.equal(shellLine(risky, "C:\\Windows\\powershell.exe"), "uvx ':TMP:|:a''b $(x) `y`:'");
+  assert.equal(shellLine([["C:\\a b\\uvx.exe", "x"], ["uvx"]], "pwsh"), "& 'C:\\a b\\uvx.exe' x; uvx");
+  assert.equal(shellLine([["uvx", "a|b"], ["uvx"]], "C:\\Windows\\cmd.exe"), 'uvx "a|b" & uvx');
+  // A click runs it in a terminal, which stays open for the next one.
+  const terminals = () => vscode.window.terminals.filter(({ name }) => name === "Herbie").length;
+  herbie.runInTerminal([["--help"]]);
+  herbie.runInTerminal([["--help"]]);
+  await until("a terminal", () => terminals() > 0);
+  assert.equal(terminals(), 1);
+  assert.throws(() => shellLine([["uvx", 'a"&calc']], "cmd.exe"), /cannot run in the terminal/);
+  assert.throws(() => shellLine([["uvx", "a\nb"]], "/bin/bash"), /cannot run in the terminal/);
 
   // Without uv, there is a warning, and only one.
   const config = vscode.workspace.getConfiguration("herbie");
@@ -122,6 +137,8 @@ export async function run() {
   const { fields } = await herbie.ask<{ fields: (Field & { name: string })[] }>("inventory", file);
   const index = await vscode.workspace.openTextDocument(indexUri(file, "test.idx"));
   assert.match(index.getText(), /^1:0:d=\d{10}:.*:TMP:2 m above ground:/ms);
+  const { rows } = await herbie.ask<{ rows: { variable: string; start: number; size: number }[] }>("indexTable", file);
+  assert(rows.some(({ variable, start, size }) => variable === "TMP" && start > 0 && size > 0));
   const field = fields.find((item) => item.variable === "TMP" && item.level.startsWith("2 m"));
   assert(field);
   const speed = fields.find((item) => item.variable === "Wind speed" && item.level.startsWith("10 m"));
@@ -221,6 +238,7 @@ export async function run() {
     openEnsemble: "grid",
     openPlume: "begin",
     openSeries: "begin",
+    openHeat: "begin",
     openSounding: "begin",
     openSection: "begin",
     openFires: "fires",
@@ -244,7 +262,7 @@ export async function run() {
       const model = ["openEnsemble", "openPlume"].includes(command) ? "GEFS" : "GFS";
       assert(["fires", "stormYears"].includes(method) || question?.model === model, `${command} has the model ${question?.model}`);
     }
-    const titles = ["Explore & Map", "Compare Models", "Ensemble Maps", "Ensemble Time Series", "Time Series", "Skew-T", "Cross-Section", "Wildfires", "Hurricanes & Typhoons", "Bulk Download"];
+    const titles = ["Explore & Map", "Compare Models", "Ensemble Maps", "Ensemble Time Series", "Time Series", "Gridded Point Forecast", "Skew-T", "Cross-Section", "Wildfires", "Hurricanes & Typhoons", "Bulk Download"];
     assert.deepEqual(tabs(), titles);
     await vscode.commands.executeCommand("herbie.open");
     assert.deepEqual(tabs(), titles, "an open application is shown again");

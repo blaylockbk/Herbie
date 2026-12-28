@@ -2,7 +2,7 @@ import * as vscode from "vscode";
 import { APPS } from "./apps";
 import { Herbie } from "./herbie";
 import { Indexes } from "./indexes";
-import { type FileMenu, type ImageMenu, Panel, UNITS } from "./panel";
+import { type FieldMenu, type FileMenu, type ImageMenu, Panel, UNITS } from "./panel";
 import { Pins } from "./pins";
 import { Places } from "./places";
 import { Sidebar } from "./sidebar";
@@ -68,12 +68,18 @@ export function activate(context: vscode.ExtensionContext) {
     // From the menu of an image, which says which one it is.
     viewPython: (image?: ImageMenu) => Panel.python(image, false),
     copyPython: (image?: ImageMenu) => Panel.python(image, true),
+    downloadData: (image?: ImageMenu) => Panel.data(image),
+    saveFigure: (image?: ImageMenu) => Panel.save(image),
     // What is under the mouse, on a map or a plot.
     copyValue: (image?: ImageMenu) => copy(image?.value),
     copyPlace: (image?: ImageMenu) => copy(image?.place),
     // From the menu of a box in the grid.
     openIndex: (box?: FileMenu) => Panel.fileOf(box, "openIndex"),
+    indexTable: (box?: FileMenu) => Panel.fileOf(box, "indexTable"),
     downloadFile: (box?: FileMenu) => Panel.fileOf(box, "download"),
+    // From the menu of a variable.
+    downloadField: (item?: FieldMenu) => Panel.fieldOf(item, "download"),
+    copyField: (item?: FieldMenu) => Panel.fieldOf(item, "copyCommand"),
     walkthrough: async () => {
       // VS Code only ticks a step if its condition becomes true while it knows the walkthrough.
       await isReady(false);
@@ -87,9 +93,9 @@ export function activate(context: vscode.ExtensionContext) {
       ),
   };
 
-  const indexes = new Indexes(herbie);
-  Panel.indexes = indexes;
   const media = vscode.Uri.joinPath(context.extensionUri, "media");
+  const indexes = new Indexes(herbie, media);
+  Panel.indexes = indexes;
   const sidebar = new Sidebar(media, herbie, appPins, context.globalState);
   // The first step of the walkthrough is done when Herbie runs.
   herbie.onDidStart(() => void isReady(true));

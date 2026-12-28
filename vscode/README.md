@@ -26,6 +26,7 @@ choose the run, the variable, the area and the colors, and get to the data behin
 - **Compare models.** Put up to six models side by side, for the same variable and the same time.
 - **Follow a point.** Time series of one run or of many runs, with a map that follows the
   pointer, and skew-T diagrams. Search for a city, and save the places that you look at often.
+- **Compare models at a point.** A table with a row for each model and a column for each time, colored like the maps.
 - **Cut through the air.** Cross-sections between two cities, with a map that shows the line.
 - **Look at ensembles.** See the mean, the spread and each member on maps, or all members as lines at your points.
 - **Watch wildfires.** Choose from the active fires in the United States or those of past years, see their
@@ -35,9 +36,10 @@ choose the run, the variable, the area and the colors, and get to the data behin
   that time, and compare them with the best track on the map.
 - **Add layers.** City names, US county lines, wind barbs of any level, contours of sea level
   pressure and 500 mb height, labels of highs and lows, and a shade where it is night.
-- **Make figures.** Save a map for a paper or a presentation as PNG, PDF or SVG.
+- **Make figures.** Save a map for a paper or a presentation as PNG, PDF or SVG, or a movie as GIF or MP4.
 - **Get the Python code.** Right-click a map, a time series or a skew-T to see the code that makes the same image, and go on from there.
 - **Use your units.** °C or °F, m/s, knots or mph, mm or inches.
+- **Get the data of a picture.** Download only the fields that a map, a movie or a plot is made of, as separate files or as one GRIB file, or copy the command for it.
 - **Download.** Get one variable or the whole file, or copy the `herbie` command that does it.
 - **Download in bulk.** Choose a range of dates, the times, lead times and variables, and
   download them all, or copy the Python code or the command that does it.
@@ -66,8 +68,8 @@ Code, or set the path of `uvx` in the setting `herbie.uvxPath`.
 2. Choose a model next to the Herbie logo.
 3. Click a blue box in the grid, and then **Done**. The map shows the temperature, or what you looked at
    last. **Choose Files** at the top opens the grid again.
-4. Double-click another variable in the list, such as **Wind**, or click it and then
-   **Show on Map**. After that, each box you click shows the same variable.
+4. Click the name of the variable above the map to choose another one, such as the wind, or a specialized
+   plot. After that, each box you click shows the same variable.
 5. Click **Choose Files**, click the same box again and then **Done**, and press **▶** to play the whole run. The line above the grid says what
    the next click does.
 
@@ -75,7 +77,7 @@ Code, or set the path of `uvx` in the setting `herbie.uvxPath`.
 
 ### The apps
 
-The side bar has ten apps:
+The side bar has eleven apps:
 
 | App                   | What it is for                                                |
 | --------------------- | ------------------------------------------------------------- |
@@ -84,6 +86,7 @@ The side bar has ten apps:
 | Ensemble Maps         | See the mean, the spread and the members of an ensemble        |
 | Ensemble Time Series  | Plot all members of an ensemble at your points                |
 | Time Series           | Plot forecasts at your points, from one or more runs          |
+| Gridded Point Forecast | See in a table of colors how up to ten models differ at a point |
 | Skew-T                | Draw a sounding at a point                                    |
 | Cross-Section         | See the air between two places, from the ground up            |
 | Wildfires             | Choose fires of now or of past years, and plot the forecasts  |
@@ -133,6 +136,8 @@ while you choose, and **Done** at the same place, Escape or a click beside it cl
 - **Skew-T** uses one file. Click another box to use that one.
 - **Cross-Section** uses one file, or many for a movie; click the same box again.
 - **Ensemble Time Series** uses one run with its lead times.
+- **Gridded Point Forecast** uses one run with its lead times. Click the same box again for every run with
+  the same valid time, or with the same lead time.
 - **Time Series** and **Wildfires** use many: one run with its lead times, several runs, or
   every run with a forecast for the same time. Click a box to begin with its run, and
   again to compare every run for the same valid time, or with the same lead time.
@@ -153,7 +158,7 @@ through four choices. The line above the grid says which one it is now, and what
 
 For the last three, **▶** below the map plays them as a movie. You can pause it, change the speed, and
 turn off **Loop**. Below it is a box for each file, with its lead time and hour. A gray box is
-not loaded yet, and turns blue when its map is ready. Move the pointer over the boxes or press the ← and → keys to go through them yourself. While the movie plays, click a box
+not loaded yet, one with a turning circle is loading now, and it turns blue when its map is ready. Move the pointer over the boxes or press the ← and → keys to go through them yourself. While the movie plays, click a box
 to stop there. The file on the map is red in the grid. The first time
 takes longer, because each file is downloaded; the movie of a long run can be more than 100 MB.
 If a file is not available, or does not have the variable, the map is empty for that time and says
@@ -161,9 +166,10 @@ If a file is not available, or does not have the variable, the map is empty for 
 
 **Right-click a map, a time series or a cross-section** to copy the value under the mouse, or its latitude and longitude.
 
-**Right-click a blue box** to download the whole file, or to open its index file as text. The index is the
+**Right-click a blue box** to download the whole file, or to look at its index. **View Index Table** opens a tab
+with a table to search and sort, with the name, level, place and size of each field. **View Raw Index** opens the index file as text. The index is the
 list of what is in the file. If a server has none, Herbie shows a list that it reads from the file itself.
-**Open Index File** next to the name of the file does the same.
+**View Index Table** is also next to the name of the file.
 
 Smoke, AQM, Dust and NDFD have all lead times of a run in one file. The grid has a box for each of them, so maps, movies and
 time series work as for other models. **Download Whole File** gets all hours at once. The hours of NDFD change from run to
@@ -207,7 +213,7 @@ Each spot has the closest value of the model; nothing is averaged. If a model co
 one, the rest of its map is empty, so choose the model with the smaller area as the main one.
 
 The layers, colors and units are the same for all models. The maps move and zoom together, and pointing at one shows the value of every model at that place. The movie and the
-figures work as in **Explore & Map**. Under **Figure**, each model has its own **Save Figure…** button.
+figures work as in **Explore & Map**. With **Python Figure**, each model has its own **Save Figure…** button.
 
 **Difference from …**, above the maps, shows how much each of the other models differs from the main one,
 which stays as it is:
@@ -270,7 +276,7 @@ Point at a line to see which member it is, the mean and the spread. The map show
    are chosen. Shift and a click choose several at once.
 3. Choose variables, or **Whole files**. The page says how many files that is, and about how
    large they are.
-4. Click **Download**, or **Show Code** to copy the Python code or the command.
+4. Click **Download**, or **Show Code** to copy the Python code or the command. **Run in Terminal** runs the command.
 
 The page lists the files that are being downloaded, each with its progress, and those that are
 ready, with their folder. Errors are in red. Above the lists are the speed and the time that is left.
@@ -288,7 +294,7 @@ crossed out if that server has none. Escape closes the panel.
 ### Specialized plots
 
 These are derived from several variables, and many show where values cross thresholds that forecasters
-use. Choose one under **Specialized plots**, next to the variables, and click **Show on Map**. The list
+use. They are in the same menu as the variables, with a blue tint, and **Specialized Plots** in that menu shows only them. The list
 only has the plots that the file has the variables for, so it is longer for some models, such as HRRR
 and GFS, than for others.
 
@@ -304,7 +310,7 @@ and GFS, than for others.
 | Moisture and sea | Moist air, integrated vapor transport (IVT) for atmospheric rivers, moisture transport, marine wind categories    |
 | Wind and solar   | Wind turbine output, wind power density, wind turbine problems, solar panel output, wind and solar together       |
 
-You can change the thresholds for red flag conditions, severe storm ingredients and turbines. The
+You can change the thresholds for red flag conditions, severe storm ingredients and turbines, next to the menu. The
 criteria for a red flag warning differ between offices of the National Weather Service.
 
 Some have a choice of pressure levels, such as frontogenesis at 925, 850 and 700 mb. Those that
@@ -316,20 +322,26 @@ for a flight.
 
 ### Maps
 
-Double-click a variable in the list, or click it and then **Show on Map**. **Layers** has
+The menu **Variable** has all variables of the file and the specialized plots. Search in it, and click one
+to show it. Right-click one to download only that variable, or to copy the command that does so. **Layers** has
 everything that can be on top of the map, and **Colors & Units** has the units, other color maps and
 the range of values. Every map of the extension has these two menus at the same place above it, and
 your layers are kept for the next time.
 
-- **Interactive Map** zooms with the mouse wheel, moves by dragging, and shows the value
-  under the pointer. **Figure of an Area**, or dragging with Shift, makes a figure of a box.
+- The map zooms with the mouse wheel, moves by dragging, and shows the value under the pointer.
   The arrows in its corner go to other files of the grid: ◀ ▶ to another lead time, ▲ to
   a newer run and ▼ to an older one. ↖ and ↘ also change the run, but keep the valid time,
   to see how the forecast for that time has changed. The view and the range of the colors stay the same,
   so that you can compare the maps.
   A gray checkerboard means that the area is outside of the model.
-- **Figure** is made for papers and presentations. Drag a box on it to zoom in; it
-  then shows only that area. **Save Figure…** writes a PNG with 300 dpi, a PDF or an SVG.
+- **Save Figure…** saves what the map shows for a paper or a presentation: a PNG, a PDF
+  or an SVG. It has the same area, colors and layers. A message then offers to open it.
+  If the map is part of a movie, you can also save **all images** as files in a new folder, or one **GIF** or **MP4**, and choose
+  its speed. Times without data are left out. The first MP4 also downloads the program that writes it (ffmpeg, about 40 MB).
+  The setting `herbie.movieFrameRate` has the speed that is chosen at first.
+- To see the figure before you save it, change from **Interactive Map** to **Python Figure** in the corner
+  below the map. Drag a box on the figure to show only that part, and **Whole Map** to show all of it.
+  Dragging with Shift on the map makes a figure of a box too.
 
 Both use the projection of the model. The colors come from
 [Herbie Paint](https://herbie.readthedocs.io/en/stable/user_guide/tutorial/paint.html)
@@ -338,7 +350,7 @@ speed, relative humidity, cloud cover, precipitation, snow, ice, probabilities, 
 reflectivity, PM2.5, ozone, terrain, land use and soil type. They mean the same value on
 every map. All other variables use the
 [scientific color maps](https://www.fabiocrameri.ch/colourmaps/) of Fabio Crameri, which
-fit the values in the area.
+fit the values of the whole map.
 
 The list of color maps starts with others that suit the variable. They come
 from Crameri, [cmocean](https://matplotlib.org/cmocean/) and Matplotlib, whose colors
@@ -390,6 +402,15 @@ first lines name the packages it needs, and uv installs them. This needs Herbie 
 as the places of labels differ a little, and labels of highs and lows and wildfire outlines are not in the code.
 Cross-sections do not have this yet.
 
+**Download Data…** gets only the fields that the picture is made of: the variable, the contours, the wind
+barbs and the other run or model of a difference. Click the button, or right-click a map, a time series, a skew-T or a
+cross-section. For a movie, choose all its files or only the one that is shown. **Separate files** go to your
+download folder, one for each file they come from. **One GRIB file** joins everything, in the order of time.
+**Run in Terminal** does the same with the `herbie` command in the terminal of VS Code, and **Copy Command** copies it. If the files need different fields, or are of one valid time, one
+command cannot join them; then use **Download**, or **View Python** for a script.
+City names, borders and wildfire outlines are not weather model data, so they are not in it. In **Compare Models**, the maps of the other
+models have the time that is shown, not the whole movie. Models with all lead times in one file, such as Smoke, can only be downloaded as whole files.
+
 **Night** shades where the sun is down at the valid time of the map, and moves with the movie. The
 line is where the sun rises or sets, and the shade gets darker until the end of civil twilight. *Opacity*
 changes how dark it is.
@@ -409,8 +430,7 @@ of the same run if the chosen one does not have them. The contours of pressure a
 so that mountains and storms do not make them unreadable. A few models, such as the NBM,
 have no such fields.
 
-A map shows the forecast, or the **change since the run before** if you choose that under
-*Show*. That is the newest older run with a forecast for the same time: for the HRRR, the run
+**Change Since Previous Run** shows how much the forecast has changed. The previous run is the newest older run with a forecast for the same time: for the HRRR, the run
 one hour before, or six hours before for long lead times. A total since the start of a run
 cannot be compared, so choose the total of the last hours for that.
 
@@ -437,7 +457,7 @@ and **Colors & Units** are the same menus as in **Explore & Map**. The button wi
 first view back after you have moved the map.
 
 **Save Figure** keeps the plots of the open tab, and **Save Values** the numbers of all points
-(CSV).
+(CSV). To save the map beside the plots, or its movie, right-click it and choose **Save Figure…**.
 
 **Add Variables** has all variables and the specialized plots, the pinned ones first. Click as many as
 you like, and click one again to remove it.
@@ -448,6 +468,26 @@ will be. Fewer lead times (`0-48/3`) or more hours between the runs make it fast
 A skew-T shows temperature, dew point, wind, the path of a parcel, a hodograph and the usual
 indices, computed with [MetPy](https://unidata.github.io/MetPy/). For the HRRR, that is about
 60 MB with a level every 50 hPa.
+
+### Gridded point forecast
+
+![A table of the temperature and the wind in Salt Lake City from four models](https://raw.githubusercontent.com/blaylockbk/Herbie/main/vscode/images/point-forecast.jpg)
+
+**Gridded Point Forecast** shows how models differ at your points. Each variable has a table with a row for each model and a
+column for each time, and the default colors of the maps with their legend.
+
+1. The model at the top is the first row, and its files make the columns. **+ Add Model** adds a row, up to ten in all. Your pinned models come first.
+2. Search for a point, and choose the variables with **Add Variables**. Each point has its own tab.
+3. Choose a run and its lead times. Or click **Choose Files**: more clicks on the same box choose every run with the same valid
+   time, to see how the forecast has changed, or with the same lead time.
+4. Click **Get Forecasts**. A gray box is not loaded yet, and one with a turning circle is loading now. A striped box has no
+   forecast. If you add a model or a variable later, only what is missing is downloaded.
+
+All boxes of a column are for the same valid time. Models that do not start at that hour use the last run before it, or the newest one if you
+choose that under **Times of the other models**. Point at a box to see its run and lead time. A star marks a value for a slightly different
+time, for other hours, or with another definition.
+
+At first, the newest run that is complete is used. **Save Values** saves the tables (CSV).
 
 ### Cross-sections
 
@@ -460,7 +500,7 @@ indices, computed with [MetPy](https://unidata.github.io/MetPy/). For the HRRR, 
 The section follows the shortest way between the two places, with the ground in brown. Point at it to
 see a value, and where that place is on the map beside it. The map can show any variable or
 specialized plot, with the same **Layers** and **Colors & Units** as the other maps. **Save Figure…**
-saves the section together with the map.
+saves the section together with the map, or its movie.
 
 For a movie, click the same box of the grid again: the whole run, then every run with the same valid
 time, then every run with the same lead time. Press play below the section; the map plays with it, and
@@ -528,6 +568,7 @@ provisional. This is not a source of warnings; do not use it for decisions about
 | Setting                | Meaning                                                                  |
 | ---------------------- | ------------------------------------------------------------------------ |
 | `herbie.saveDirectory` | Folder for downloads. Default: Herbie's own setting, `~/herbie-data`     |
+| `herbie.movieFrameRate` | Images per second of a saved GIF or MP4. Default: 2 |
 | `herbie.path`          | Where Herbie is installed. Default: the newest release, with `uvx`       |
 | `herbie.uvxPath`       | Path of `uvx`, if it is not found by itself                              |
 

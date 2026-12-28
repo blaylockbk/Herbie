@@ -9,6 +9,7 @@ with an ``event`` reports progress. Everything else is printed to stderr.
 
 from __future__ import annotations
 
+import base64
 import contextlib
 import functools
 import html
@@ -20,6 +21,7 @@ import json
 import math
 import os
 import re
+import shutil
 import sys
 import tempfile
 import threading
@@ -557,6 +559,29 @@ def index_text(p: dict) -> dict:
             for field, start in zip(field_rows(rows), starts, strict=True)
         ]
     return {"name": f"{name or p['model']}.txt", "text": "\n".join([about, *lines, ""])}
+
+
+def index_table(p: dict) -> dict:
+    """Return what the index of a file says, with the names of the variables."""
+    if p.get("member") is not None:
+        p, _ = member_file(p)
+    model = one_file(p)
+    rows = model.inventory()
+    _keep_scan(p, model)
+    source, place = model._index or ("", "")
+    size = len(rows)
+    starts = rows["start_byte"].to_list() if "start_byte" in rows.columns else []
+    return {
+        "name": re.split(r"[/\\]", place.rstrip("/\\"))[-1],
+        "place": place,
+        "made": source in ("", "headers"),
+        "rows": [
+            {**field, "start": start}
+            for field, start in zip(
+                field_rows(rows), starts or [None] * size, strict=True
+            )
+        ],
+    }
 
 
 def lead_of(p: dict) -> float:
@@ -1338,7 +1363,11 @@ def figure(p: dict) -> dict:
         run = datetime.strptime(p["run"], "%Y-%m-%d %H:%M")
         night = maps.Night(run + timedelta(hours=lead_of(p)), chosen["opacity"])
     area = p.get("area")
-    box = area["box"] if area and area["key"] == one.key else None
+    # The map beside a time series has no key.
+    box = area["box"] if area and area.get("key", one.key) == one.key else None
+    if shown := p.get("limits"):
+        # Those of the interactive map, which are for all of it and not for this part.
+        look = maps.replace(look, limits=tuple(shown))
     with _drawing:
         if "token" in p and p["token"] != _figures[p.get("panel", "")]:
             raise ValueError("A newer figure was asked for.")
@@ -1354,7 +1383,6 @@ def figure(p: dict) -> dict:
             fires=burnt,
             cities=names,
             night=night,
-            like=p.get("like"),
             cmap=p.get("cmap"),
             vmin=p.get("vmin"),
             vmax=p.get("vmax"),
@@ -1479,11 +1507,6 @@ def code_of(p: dict) -> str:
     if shown := p.get("limits"):
         # Those of the interactive map, which are for all of it and not for this part.
         look = maps.replace(look, limits=tuple(shown))
-    if (like := p.get("like")) and like["units"] == one.units:
-        cmap = p.get("cmap") or like["cmap"]
-        if like["limits"]:
-            vmin = like["limits"][0] if vmin is None else vmin
-            vmax = like["limits"][1] if vmax is None else vmax
     norm = maps.normalize(part.values, look, cmap, one.units, vmin, vmax)
     combine, other = "", None
     if p.get("minus"):
@@ -1940,6 +1963,10 @@ def runs_of(p: dict, last: datetime, most: timedelta) -> list[tuple]:
     ]
 
 
+class NotThereError(ValueError):
+    """No file fits now, but one may come later."""
+
+
 def match(p: dict) -> dict:
     """
     Find the forecast of a model that fits the one of another model.
@@ -2027,7 +2054,7 @@ def match(p: dict) -> dict:
             break
     if lacks:
         raise ValueError(f"{name} does not have this variable for this time.")
-    raise ValueError(
+    raise NotThereError(
         f"No run of {name} from {last:%Y-%m-%d %H:%M} UTC or before is available for "
         f"{valid:%Y-%m-%d %H:%M} UTC."
     )
@@ -2082,6 +2109,11 @@ def at_points(p: dict, field: dict) -> dict:
         "units": one.units,
         "kind": look.kind,
         "choices": maps.UNITS.get(look.kind, {}),
+        "cmap": look.cmap,
+        "limits": look.limits,
+        "centered": look.centered,
+        "hideBelow": look.hide_below,
+        "least": maps.least(look.cmap),
         "wind": wind,
     }
 
@@ -2091,6 +2123,9 @@ def lead_times(p: dict, run: datetime, chosen: list[int] | None) -> list[int]:
     if p["model"] in PACKED and not chosen:
         find_leads(p, [run])
     steps = chosen or steps_of(p, run)
+    if p.get("known") and chosen and (there := steps_of(p, run)):
+        # A range such as 0-48/3 is for runs of any length.
+        steps = [step for step in chosen if step in there] or chosen
     if not steps:
         raise ValueError(
             "The lead times of this model are not known in advance. "
@@ -2156,7 +2191,8 @@ def begin(p: dict) -> dict:
     Return a run with its lead times and fields, to choose from.
 
     That is the run that is asked for, or the newest one that has files, of a day if
-    there is one.
+    there is one. With *whole*, it is the newest one that has the last of these lead
+    times, because a run comes bit by bit.
     """
     from herbie.v2._errors import HerbieError
 
@@ -2176,6 +2212,7 @@ def begin(p: dict) -> dict:
     model = make(p, day, chosen[0] if chosen else 0)
     hours = [(hour, minute) for hour in model.cycles for minute in minutes_of(model)]
     problem: Exception | None = None
+    partial: dict | None = None
     # A chosen day is not silently replaced by another one.
     runs = [
         run
@@ -2203,7 +2240,7 @@ def begin(p: dict) -> dict:
             except HerbieError as error:
                 problem = error
                 continue
-            return (
+            result = (
                 known
                 | choice
                 | {
@@ -2211,6 +2248,18 @@ def begin(p: dict) -> dict:
                     "times": [f"{h:02d}:{m:02d}" for h, m in hours],
                 }
             )
+            if asked or "whole" not in p or p["model"] in PACKED:
+                return result
+            wished = parse_steps(p["whole"]) if p["whole"] else steps
+            last_step = max((s for s in steps if s in wished), default=step)
+            try:
+                inventory(p | choice | {"step": last_step, "provider": provider})
+            except HerbieError:
+                partial = partial or result
+                continue
+            return result
+        if partial:
+            return partial
     raise problem or ValueError(f"{p['model']} has no run at that time.")
 
 
@@ -2286,6 +2335,389 @@ def bulk_files(p: dict) -> dict:
         "known": sorted(known),
         "files": files,
     }
+
+
+# ---------------------------------------------------------------------------
+# The data of an image
+# ---------------------------------------------------------------------------
+
+
+def parts_of(p: dict, field: dict) -> Iterator[tuple[dict, dict]]:
+    """Yield the file and the fields in it that a field is made of."""
+    import ensemble
+
+    from herbie.v2._errors import HerbieError
+
+    member = p.get("member")
+    if member in ensemble.STATISTICS:
+        if found := official(p, field):
+            yield found
+            return
+        there = False
+        for number in ensemble_of(p).members:
+            # The mean leaves out members that are missing.
+            with contextlib.suppress(HerbieError, ValueError):
+                yield from parts_of(p | {"member": number}, field)
+                there = True
+        if not there:
+            raise ValueError("No member has this variable.")
+        return
+    if member is not None:
+        p, field = member_field(p, field)
+    if "derived" not in field:
+        yield p, field
+        return
+    for part in field["parts"]:
+        yield from parts_of(p, part)
+
+
+def same_in(p: dict, field: dict) -> dict:
+    """Return a field in the file of another time."""
+    known = inventory(p)
+    found = same_field(known["fields"] + known["specials"], field)
+    if found is None:
+        raise ValueError(f"{field['variable']} is not in this file.")
+    return found
+
+
+def map_parts(p: dict) -> Iterator[tuple[dict, dict]]:
+    """Yield the files and fields of a map with its layers."""
+    field = p["field"]
+    yield from parts_of(p, field)
+    if p.get("minus"):
+        yield from parts_of(p["minus"], p["minus"]["field"])
+    elif p.get("change"):
+        yield from parts_of(*run_before(p, field))
+    for kind in p.get("overlays", []):
+        if kind != "fires":
+            yield from parts_of(*find_overlay(p, kind, field))
+    if wind := p.get("barbs"):
+        for name in "uv":
+            yield from parts_of(p, wind[name])
+
+
+def image_parts(p: dict) -> list[tuple[dict, dict]]:
+    """Return the files and fields of an image."""
+    plot = p.get("plot")
+    if plot == "sounding":
+        (choice, fields), lower = profile_fields(p)
+        ground = [(lower[0], part) for part in lower[1].values()] if lower else []
+        return [*((choice, part) for part in fields), *ground]
+    if plot == "section":
+        known = levels_of(p)
+        rows = section_fields(p, known).values()
+        found = [(known["choice"], part) for row in rows for part in row.values()]
+        return [*found, *([known["ground"]] if known["ground"] else [])]
+    return list(map_parts(p))
+
+
+def times_of(p: dict) -> list[dict]:
+    """
+    Return a request for each file time of an image, or of its movie.
+
+    ``frames`` are the runs and lead times of a movie. Those of a time series are in
+    ``files``, and it has a request for each member.
+    """
+    if p.get("plot") == "series":
+        members = p.get("members") or [None]
+        return [
+            p | {"run": run, "step": step} | ({} if m is None else {"member": m})
+            for run, steps in p["files"].items()
+            for step in steps
+            for m in members
+        ]
+    if not p.get("frames"):
+        return [p]
+    return [p | {"run": run, "step": step} for run, step in p["frames"]]
+
+
+def parts_at(p: dict, first: dict) -> list[tuple[dict, dict]]:
+    """Return the files and fields for one time of a movie that shows *first*."""
+    if p.get("plot") == "series":
+        known = inventory(p)
+        every = known["fields"] + known["specials"]
+        found = [same_field(every, field) for field in p["fields"]]
+        return [item for f in found if f for item in parts_of(p, f)]
+    if p.get("plot"):
+        return image_parts(p)
+    return image_parts(map_at(p, first))
+
+
+def map_at(p: dict, first: dict) -> dict:
+    """Return the request for one time of a movie of maps that shows *first*."""
+    if (p["run"], p["step"]) == (first["run"], first["step"]):
+        return p
+    more: dict = {"field": same_in(p, p["field"])}
+    if wind := p.get("barbs"):
+        levels = inventory(p)["winds"]
+        found = next((w for w in levels if w["level"] == wind["level"]), None)
+        more["barbs"] = wind | found if found else None
+    return p | more
+
+
+def searches_in(file: dict, parts: list[dict]) -> list[str]:
+    """Return searches that find these fields of a file, and no others if possible."""
+    import bulk
+    import polars as pl
+
+    from herbie.v2._inventory import search_text
+
+    column = parts[0]["column"]
+    rows = one_file(file).inventory()
+    rows = rows.with_columns(search_text(rows).alias("text"))
+    values = {part["value"] for part in parts}
+    own = rows.filter(pl.col(column).is_in(list(values)))
+    found: dict[str, None] = {}
+    for short, text in zip(bulk.patterns(own), own["text"], strict=True):
+        # The short one is good for all lead times.
+        others = rows.filter(pl.col("text").str.contains(short))[column]
+        found[short if set(others) <= values else bulk.escape(text)] = None
+    return list(found)
+
+
+_wanted = Kept(8)
+
+
+def data_of(p: dict) -> tuple[list[tuple[dict, Any]], int, int | None]:
+    """
+    Return the files of an image or a movie, and what is needed of each.
+
+    Also returns how many times were left out, as they have no data, and the size.
+    """
+    import gather
+
+    from herbie.v2._errors import HerbieError
+
+    if p["model"] in PACKED:
+        raise ValueError(
+            "The files of this model have all lead times together. "
+            "Download the whole file with a right click in the grid."
+        )
+
+    def look(one: dict) -> list[tuple[dict, dict]] | Exception:
+        try:
+            return parts_at(one, p)
+        except (HerbieError, ValueError) as error:
+            return error
+
+    def need(item: tuple[dict, dict[Any, dict]]) -> tuple[dict, Any]:
+        file, parts = item
+        options = {
+            name: value
+            for name, value in (file.get("options") or {}).items()
+            if value is not None and value != ""
+        }
+        if file.get("provider") and file["provider"] != "any":
+            options["priority"] = [file["provider"]]
+        return file, gather.Need(
+            *(file["model"], file["run"], file["step"], options),
+            tuple(sorted({f"{f['variable']} {f['level']}" for f in parts.values()})),
+            searches_in(file, list(parts.values())),
+        )
+
+    times = times_of(p)
+    if not times:
+        raise ValueError("There are no values yet, so there is nothing to download.")
+    if len(times) > MOST_FILES:
+        raise ValueError(f"Those are more than {MOST_FILES:,} files. Choose fewer.")
+    files: dict[str, tuple[dict, dict[Any, dict]]] = {}
+    problems = []
+    with ThreadPoolExecutor(8) as pool:
+        for found in pool.map(look, times):
+            if isinstance(found, Exception):
+                problems.append(found)
+                continue
+            for file, part in found:
+                files.setdefault(_file_key(file), (file, {}))[1][part["value"]] = part
+        if not files:
+            raise problems[0] if problems else ValueError("There is no data.")
+        needs = list(pool.map(need, files.values()))
+    sizes = [part.get("size") for _, parts in files.values() for part in parts.values()]
+    return needs, len(problems), sum(sizes) if all(sizes) else None
+
+
+def wanted_data(p: dict) -> tuple[list[tuple[dict, Any]], int, int | None]:
+    """Return the same as `data_of`. The download needs it again after the plan."""
+    names = {k: v for k, v in p.items() if k not in ("page", "token", "target")}
+    return _wanted.get(json.dumps(names, sort_keys=True), lambda: data_of(p))
+
+
+def data_plan(p: dict) -> dict:
+    """Say what an image or a movie is made of, and how to download only that."""
+    import gather
+    import tidy
+
+    files, left, size = wanted_data(p)
+    needs = [need for _, need in files]
+    found = gather.groups(needs)
+    runs = sorted({need.run for need in needs})
+    steps = sorted({need.step for need in needs})
+
+    def ends(items: list, write: Callable[[Any], str]) -> str:
+        return "-".join(dict.fromkeys(write(item) for item in (items[0], items[-1])))
+
+    models = "_".join(dict.fromkeys(need.model for need in needs))
+    name = "_".join(
+        [
+            *(models, ends(runs, lambda run: re.sub(r"\D", "", run)[:10])),
+            *(ends(steps, lambda step: f"F{step:03d}"), p.get("plot") or "map"),
+        ]
+    )
+    combine = f"{name}.grib2"
+    folder = {"save_dir": p["saveDir"]} if p.get("saveDir") else {}
+    return {
+        "files": len(files),
+        "fields": list(dict.fromkeys(f for need in needs for f in need.fields)),
+        "size": size,
+        "left": left,
+        "name": combine,
+        "separate": {
+            "words": gather.commands(found, folder),
+            "python": tidy.tidy(gather.python_code(found, folder)),
+        },
+        "joined": {
+            # The folder is only for files that are not joined.
+            "words": gather.commands(found, {}, combine),
+            "python": tidy.tidy(gather.python_code(found, {}, combine)),
+        },
+    }
+
+
+def fetch(p: dict, tell: Callable[[dict], None], wanted: Callable[[], bool]) -> dict:
+    """
+    Download the fields of an image or a movie.
+
+    With ``target``, they are joined into this file. It is only made if all are there.
+    """
+    from herbie.v2._errors import HerbieError
+
+    files, _, _ = wanted_data(p)
+    target = Path(p["target"]) if p.get("target") else None
+
+    def get(item: tuple[dict, Any], folder: str | None) -> Path | Exception | None:
+        if not wanted():
+            return None
+        file, need = item
+        choice = file | ({"saveDir": folder} if folder else {})
+        search = "|".join(need.searches)
+        try:
+            return one_file(choice).download(search, max_workers=3, verbose=False)
+        except (HerbieError, ValueError) as error:
+            return error
+
+    def get_all(folder: str | None) -> list[Path]:
+        paths, problems = [], []
+        with ThreadPoolExecutor(4) as pool:
+            for found in pool.map(lambda item: get(item, folder), files):
+                if isinstance(found, Exception):
+                    problems.append(found)
+                elif found:
+                    paths.append(found)
+                tell({"done": len(paths) + len(problems), "total": len(files)})
+        if problems and (target or not paths):
+            raise problems[0]
+        return paths
+
+    if target is None:
+        paths = get_all(None)
+        path = str(paths[0]) if paths else ""
+        return {"saved": len(paths), "total": len(files), "path": path}
+    with tempfile.TemporaryDirectory(prefix="herbie-") as folder:
+        paths = get_all(folder)
+        if len(paths) < len(files):
+            return {"saved": 0, "total": len(files), "path": ""}  # It was stopped.
+        part = target.with_name(f"{target.name}.part")
+        try:
+            # GRIB messages stand on their own, so files can be joined end to end.
+            with part.open("wb") as whole:
+                for path in paths:
+                    whole.write(path.read_bytes())
+            part.replace(target)
+        finally:
+            part.unlink(missing_ok=True)
+    return {"saved": len(files), "total": len(files), "path": str(target)}
+
+
+MOST_IMAGES = 500
+
+
+def movie(p: dict, tell: Callable[[dict], None], wanted: Callable[[], bool]) -> dict:
+    """
+    Save all images of a movie: as files in a new folder, or as one GIF or MP4.
+
+    *params* are those of the image that the page shows, and *frames* has the run, the
+    lead time and the name of each one. Times without data are left out.
+    """
+    import movie as movies
+
+    from herbie.v2._errors import HerbieError
+
+    first, frames, kind = p["params"], p["frames"], p["format"]
+    isolated = kind not in ("gif", "mp4")
+    if len(frames) > MOST_IMAGES:
+        raise ValueError(f"Those are more than {MOST_IMAGES} images. Choose fewer.")
+    counts = {"done": 0, "total": len(frames)}
+    if kind == "mp4":
+        # Before all the work, as this may fail.
+        tell(counts | {"note": "Looking for ffmpeg, which writes the video…"})
+        movies.encoder()
+    how = {
+        "format": kind if isolated else "png",
+        "dpi": p["dpi"] if isolated else 150,
+    }
+
+    def draw(folder: Path, number: int) -> Any:
+        """Return the image of one time, or the problem, or None after a stop."""
+        if not wanted():
+            return None
+        run, step, name = frames[number]
+        one = first | {"run": run, "step": step}
+        try:
+            if p["method"] == "section":
+                made = cross_section(one | how, lambda _: None, wanted)
+            else:
+                made = figure(map_at(one, first) | how)
+        except (HerbieError, ValueError) as error:
+            return error
+        if "image" not in made:
+            return None
+        # A name from the page must not lead to another folder.
+        safe = re.sub(r"[^\w.()-]+", "-", name)
+        path = folder / f"{safe if isolated else number}.{how['format']}"
+        path.write_bytes(base64.b64decode(made["image"]))
+        return path if isolated else movies.shot(path, made["frame"])
+
+    with tempfile.TemporaryDirectory(prefix="herbie-") as temporary:
+        folder = Path(temporary)
+        made: list[Any] = [None] * len(frames)
+        # The drawing is one by one, but the next data can come at the same time.
+        with ThreadPoolExecutor(3) as pool:
+            jobs = {pool.submit(draw, folder, i): i for i in range(len(frames))}
+            for job in as_completed(jobs):
+                made[jobs[job]] = job.result()
+                counts["done"] += 1
+                if wanted():
+                    tell(counts)
+        if not wanted():
+            return {"saved": 0, "left": 0, "path": ""}
+        problems = [one for one in made if isinstance(one, Exception)]
+        good = [one for one in made if one and not isinstance(one, Exception)]
+        if not good:
+            raise problems[0] if problems else ValueError("There is no data.")
+        target = Path(p["target"])
+        if isolated:
+            name = re.sub(r"[^\w.()-]+", "-", p["name"])
+            target = movies.free(target / name)
+            target.mkdir(parents=True)
+            for path in good:
+                shutil.move(path, target / path.name)
+        else:
+            tell(counts | {"note": "Writing the file…"})
+            whole = folder / f"movie.{kind}"
+            write = movies.write_mp4 if kind == "mp4" else movies.write_gif
+            write(good, p["fps"], whole)
+            shutil.move(whole, target)
+    return {"saved": len(good), "left": len(problems), "path": str(target)}
 
 
 def bulk_plan(p: dict) -> dict:
@@ -2493,10 +2925,13 @@ class Jobs:
         self._kinds: dict[str, Callable[[], Any]] = {
             "grid": Grid,
             "series": lambda: Job(series),
+            "heat": lambda: Job(heat),
             "members": lambda: Job(members),
             "sounding": lambda: Job(sounding),
             "bulk": lambda: Job(bulk),
             "section": lambda: Job(cross_section),
+            "fetch": lambda: Job(fetch),
+            "movie": lambda: Job(movie),
         }
         self._made: dict[tuple[str, str], Any] = {}
 
@@ -2646,6 +3081,64 @@ def members(p: dict, tell: Callable[[dict], None], wanted: Callable[[], bool]) -
 
 
 MOST_OF_MEMBERS = 6000
+
+
+def heat(p: dict, tell: Callable[[dict], None], wanted: Callable[[], bool]) -> dict:
+    """
+    Get fields at some points from the files of several models, for a table.
+
+    The first of *models* is the one that the others are compared with. Each of *cells*
+    has the number of its model, the run and the lead time of the first model, and the
+    numbers of its fields. It is told when a cell begins, and when it is there.
+    """
+    from herbie.v2._errors import DataNotFoundError
+
+    cells = p["cells"]
+    if len(cells) > MOST_FILES:
+        raise ValueError(f"Those are more than {MOST_FILES:,} files. Choose fewer.")
+    first = p["models"][0]
+
+    def one(cell: dict, field: dict) -> dict:
+        """Read a field for a cell, or say why that is not possible."""
+        at = {"run": cell["run"], "step": cell["step"]}
+        try:
+            if cell["model"] == 0:
+                file, note = {**first, **at}, ""
+                known = inventory(file)
+                found = same_field(known["fields"] + known["specials"], field)
+                if found is None:
+                    # Such as the rain at the start of a run.
+                    return {"error": "The file does not have this variable."}
+            else:
+                other = p["models"][cell["model"]]
+                main = {"model": first["model"], "field": field, **at}
+                rule = {"runs": p.get("runs"), "closest": p.get("closest")}
+                answer = match({**other, **rule, "main": main})
+                file, found, note = answer["file"], answer["field"], answer["note"]
+            values = at_points({**file, "points": p["points"]}, found)
+            where = {"run": file["run"], "step": file["step"]}
+            return {**values, "file": where, "note": note}
+        except DataNotFoundError:
+            return {"error": "This file is not available (yet).", "again": True}
+        # One file that is damaged must not end all.
+        except Exception as error:  # noqa: BLE001
+            # What a model does not have, it will not have later either.
+            lacks = type(error) is ValueError
+            return {"error": str(error) or type(error).__name__, "again": not lacks}
+
+    def read(number: int) -> None:
+        if not wanted():
+            return
+        tell({"cell": number})
+        cell = cells[number]
+        fields = [one(cell, p["fields"][k]) for k in cell["fields"]]
+        if wanted():
+            tell({"cell": number, "fields": fields})
+
+    with ThreadPoolExecutor(12) as pool:
+        for job in [pool.submit(read, number) for number in range(len(cells))]:
+            job.result()
+    return {"stopped": not wanted()}
 
 
 def moment(p: dict) -> dict:
@@ -3088,7 +3581,8 @@ def cross_section(
     below = None
     if chosen := p.get("map"):
         # The map is in a file that is saved; the page has its own.
-        asked = p | {"field": chosen["field"], "around": chosen["around"]}
+        field = same_in(p, chosen["field"])  # The page may have it from another time.
+        asked = p | {"field": field, "around": chosen["around"]}
         one, look, name = map_of(asked)
         below = one, look, name.split("\n")[0].split("  ", 1)[-1]
     with _drawing:
@@ -3239,6 +3733,7 @@ def main() -> None:
         "check": check,
         "inventory": inventory,
         "indexText": index_text,
+        "indexTable": index_table,
         "figure": figure,
         "python": python,
         "values": values,
@@ -3255,6 +3750,7 @@ def main() -> None:
         "begin": begin,
         "bulkFields": bulk_fields,
         "bulkPlan": bulk_plan,
+        "dataPlan": data_plan,
         "plan": plan,
         "moment": moment,
         "seriesFigure": series_figure,

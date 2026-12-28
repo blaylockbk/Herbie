@@ -1,7 +1,7 @@
 // @ts-check
 /* global el, ask, state, series, group, labeled, select, options, remember, pad, look, utc, validTime, pretty, vscode, useOne */
 /* global runPicker, leadTime, momentMap, placeSearch, samePlace, spot, usual, COMMON, COLORS, colorMenu, colorMapsOf */
-/* global moviePlayer, useMovieKeys, useRuns, isMissing, framesOf, sameFile */
+/* global saveButton, moviePlayer, useMovieKeys, useRuns, isMissing, framesOf, sameFile */
 /* global numberOf, fieldMenu, megabytes, searchBox:writable, pointsChanged:writable */
 // The air between two places, with a map that shows where the line is.
 "use strict";
@@ -47,7 +47,8 @@ function sectionView(place, begin) {
   const hint = el("span", { className: "dim" });
   const draw = el("button", { className: "primary", onclick: () => load() }, "Draw Cross-Section");
   const stop = el("button", { hidden: true, onclick: () => (player.pause(), ask("stop", { what: "section" })) }, "Stop");
-  const save = el("button", { hidden: true, title: "The figure has the map with the line too", onclick: () => saveIt() }, "Save Figure…");
+  const save = saveButton("cross-section", "Save the cross-section with the map of its line, or all images of the movie as files, a GIF or an MP4.");
+  save.hidden = true;
 
   // --- One time, or many for a movie ---
   const { picked } = series;
@@ -293,6 +294,7 @@ function sectionView(place, begin) {
     while (waiting.size && place.contains(draw)) {
       const item = [...waiting.values()].reduce((best, one) => (far(one) < far(best) ? one : best));
       running = item;
+      player.update();
       const look = lookKey();
       const request = params(item.at);
       const same = steady.key === look ? steady.is : null;
@@ -312,6 +314,7 @@ function sectionView(place, begin) {
     }
     running = null;
     drop();
+    player.update();
   }
 
   function tellRead({ done, total, read, size }) {
@@ -352,6 +355,10 @@ function sectionView(place, begin) {
 
   // --- The figure and the map ---
   const picture = el("div", { className: "section-figure" });
+  const there = () => frames.filter((frame) => !isMissing(frame));
+  imageMenu(picture, "cross-section", () => ({ ...params(), plot: "section" }), { method: "section", name: named, params: () => savedAs() }, there, "data");
+  const data = dataButton("cross-section");
+  data.hidden = true;
   const side = el("div", { className: "side" });
   /** @type {any} */ let map = null;
   let mapLine = "";
@@ -362,6 +369,8 @@ function sectionView(place, begin) {
     byRun: () => Boolean(picked) && picked?.kind !== "run",
     isMissing: (frame) => isMissing(frame) || failed.has(keyOf(frame)),
     isReady: (frame) => drawnSections.has(keyOf(frame)),
+    // The others wait for this one.
+    isLoading: (frame) => running?.key === keyOf(frame),
     load: async (frame) => {
       await Promise.all([get(frame), map?.load(onMap(frame))]);
     },
@@ -382,7 +391,7 @@ function sectionView(place, begin) {
   async function show(drawn) {
     const { result } = (drawnSection = drawn);
     if (!view.isConnected) output.replaceChildren(view);
-    save.hidden = false;
+    save.hidden = data.hidden = false;
     palette.fillUnits(result);
     colorMapsOf().then((maps) => palette.fillColors(maps, result.cmap, result.suggested));
     picture.replaceChildren(sectionFigure(result, (at) => map?.point(at)));
@@ -404,21 +413,20 @@ function sectionView(place, begin) {
         note: "The red line is the cross-section. Point at the figure to see the place here.",
       });
     }
+    map.goThrough(there);
     map(onMap(now));
   }
 
-  function saveIt() {
+  /** What a saved figure shows: the section, and the map with its line. */
+  function savedAs() {
     const { request } = drawnSection;
     const { distance, ...middle } = middleOf(request.from, request.to);
+    return { ...request, map: { field: series.mapField, around: { ...middle, reach: Math.max(80, 0.62 * distance) } } };
+  }
+  function named(times) {
+    const { request } = drawnSection;
     const names = [request.from, request.to].map(({ name }) => name.replace(/\W+/g, "-")).join("_to_");
-    vscode.postMessage({
-      ...{ type: "saveFigure", method: "section" },
-      params: {
-        ...request,
-        map: { field: series.mapField, around: { ...middle, reach: Math.max(80, 0.62 * distance) } },
-      },
-      name: `${state.model}_${request.run.replace(/\D/g, "").slice(0, 10)}_F${pad(request.step)}_section_${names}`,
-    });
+    return `${state.model}_${times}_section_${names}`;
   }
 
   fillEnds();
@@ -439,7 +447,7 @@ function sectionView(place, begin) {
       ),
       about,
     ),
-    el("div", { className: "buttons" }, draw, stop, save, hint),
+    el("div", { className: "buttons" }, draw, stop, save, data, hint),
     status,
     output,
   );

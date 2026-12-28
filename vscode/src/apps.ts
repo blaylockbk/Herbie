@@ -31,6 +31,12 @@ export const APPS = [
     about: "Forecasts at your points, from one or more runs",
   },
   {
+    id: "heat",
+    command: "openHeat",
+    title: "Gridded Point Forecast",
+    about: "A table of colors for up to 10 models at a point",
+  },
+  {
     id: "sounding",
     command: "openSounding",
     title: "Skew-T",

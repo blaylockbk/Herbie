@@ -40,17 +40,15 @@ const ROWS_AT_ONCE = 120;
  *   choose: (item: PickItem) => void,
  *   pin: (key: string, pinned: boolean) => void,
  *   nothing: string,
- *   twice?: (item: PickItem) => void,
- *   typed?: (text: string) => void,
- * }} on groups gives those that fit a text, by their titles; twice is for a double click and Enter
+ *   context?: (item: PickItem) => any,
+ * }} on groups gives those that fit a text, by their titles; context is for the menu of a right click
  */
-function pickList({ label, placeholder, groups, isPinned, isCurrent, choose, pin, nothing, twice, typed }) {
+function pickList({ label, placeholder, groups, isPinned, isCurrent, choose, pin, nothing, context }) {
   /** Titles and items that have no row yet. */
   /** @type {(string | PickItem)[]} */ let rest = [];
   const input = el("input", {
     ...{ type: "search", placeholder, spellcheck: false, ariaLabel: label },
     oninput: () => {
-      typed?.(input.value);
       fill();
       list.scrollTop = 0;
     },
@@ -71,18 +69,13 @@ function pickList({ label, placeholder, groups, isPinned, isCurrent, choose, pin
       el("strong", {}, ...markWords(item.name, input.value)),
       item.words ? el("span", { className: "dim" }, ...markWords(item.words, input.value)) : "",
     );
-    if (twice) {
-      main.addEventListener("dblclick", () => twice(item));
-      main.addEventListener("keydown", (event) => {
-        if (event.key !== "Enter") return;
-        event.preventDefault();
-        twice(item);
-      });
-    }
     if (isCurrent(item)) main.setAttribute("aria-current", "true");
     // What is no variable, such as "none", has no key and no pin.
     const line = el("li", {}, ...(item.key ? [pinButton(item.short ?? item.name, pinned, () => pin(item.key, !pinned))] : []), main);
     line.dataset.key = item.key;
+    line.classList.toggle("derived", Boolean(item.value?.special));
+    const menu = context?.(item);
+    if (menu) line.dataset.vscodeContext = JSON.stringify(menu);
     return line;
   }
 
@@ -110,19 +103,6 @@ function pickList({ label, placeholder, groups, isPinned, isCurrent, choose, pin
     }
   }
 
-  /** Mark another item, without making the rows again. */
-  function markCurrent(item) {
-    for (const button of rows()) button.removeAttribute("aria-current");
-    if (item) list.querySelector(`li[data-key="${CSS.escape(item.key)}"] .model`)?.setAttribute("aria-current", "true");
-  }
-
-  /** Scroll to the item that is chosen; only the list moves, not the page. */
-  function see() {
-    while (rest.length && !list.querySelector("[aria-current]")) more();
-    const now = /** @type {HTMLElement | null} */ (list.querySelector("[aria-current]"));
-    if (now) list.scrollTop += now.getBoundingClientRect().top - list.getBoundingClientRect().top - list.clientHeight / 3;
-  }
-
   function onkeydown(event) {
     if (event.key === "Enter" && event.target === input) rows()[0]?.click();
     else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
@@ -136,14 +116,14 @@ function pickList({ label, placeholder, groups, isPinned, isCurrent, choose, pin
   }
   input.addEventListener("keydown", onkeydown);
   list.addEventListener("keydown", onkeydown);
-  return { input, list, fill, see, markCurrent };
+  return { input, list, fill };
 }
 
 /**
  * A button that opens such a list.
- * @param {any} on as for pickList; with `stays`, the list stays open to choose more
+ * @param {any} on as for pickList; with `stays`, the list stays open to choose more, and `above` and `below` are around it
  */
-function pickMenu({ choose, stays = false, dialog, ...on }) {
+function pickMenu({ choose, stays = false, dialog, above = "", below = "", ...on }) {
   const name = el("strong");
   const button = el("button", { className: "model-button", onclick: () => (menu.hidden ? open() : close(true)) }, name, el("span", { className: "arrow" }, "▾"));
   button.setAttribute("aria-haspopup", "dialog");
@@ -154,7 +134,7 @@ function pickMenu({ choose, stays = false, dialog, ...on }) {
       choose(item);
     },
   });
-  const menu = el("div", { className: "model-menu", role: "dialog", ariaLabel: dialog, hidden: true }, inner.input, inner.list);
+  const menu = el("div", { className: "model-menu", role: "dialog", ariaLabel: dialog, hidden: true }, inner.input, above, inner.list, below);
   const element = el("div", { className: "model-picker" }, button, menu);
 
   /** Show the text on the button, and what has changed in the list. */

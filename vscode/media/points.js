@@ -1,9 +1,10 @@
 // @ts-check
 /* global HerbieMap, bytes, ask, el, group, labeled, select, vscode, state, look, pad, model, options, remember, today */
-/* global fieldItems, fieldMenu, sectionView */
+/* global fieldItems, fieldMenu, sectionView, heatView, isHeat */
 /* global framesOf, sameFile, tellClicks, useRuns, useOne, useFiles, pointView */
 /* global dataTable, link */
 /* global isPlume, allMembers, memberLines, memberLegend, memberView, togetherText */
+/* global saveButton, dataButton, imageMenu, pythonButton */
 /* global zoomButtons, OVERLAYS, LAYERS, COLORS, layerMenu, colorMenu, numberOf, placeSearch */
 /* global openApp, isFires, datePicker, firstDay, lastDay, setDate, validTime, utc, fromNow, period, inUnits, paintMap, scaleParts, pretty, short, colorMaps */
 // Time series and soundings at points.
@@ -47,6 +48,8 @@ const series = {
    */
   /** @type {null | { kind: "run" | "valid" | "lead", files: [string, number[]][] }} */ picked: null,
   token: 0,
+  /** The run that is on its way because its box was clicked, or empty. */
+  coming: "",
 };
 
 const spot = ({ name, lat, lon }) => `${name || "Point"} (${lat.toFixed(2)}, ${lon.toFixed(2)})`;
@@ -329,9 +332,17 @@ async function loadStart(run = "") {
   const file = { model: state.model, options: options(), provider: state.provider, run, ...ofMean() };
   // Without a run, it is the newest one, or that of the day which the user chose.
   if (!run && state.picked) Object.assign(file, { day: state.date });
-  const start = await ask("begin", file);
+  if (isHeat) Object.assign(file, { whole: state.series.steps });
+  const asked = (series.coming = state.anchor?.run === run ? run : "");
+  let start;
+  try {
+    start = await ask("begin", file);
+  } finally {
+    if (mine === series.token) series.coming = "";
+  }
   if (mine !== series.token) return null;
-  series.picked = null;
+  // The same box may have been clicked again in the meantime, for other files.
+  if (!asked) series.picked = null;
   series.start = { ...start, key: placeKey() };
   series.run = start.run;
   if (!start.steps.includes(series.step)) series.step = start.step;
@@ -371,7 +382,7 @@ function runPicker(changed) {
  * @param {HTMLElement} place
  */
 async function showPoints(place) {
-  const show = { sounding: soundingView, section: sectionView }[state.view] ?? seriesView;
+  const show = { sounding: soundingView, section: sectionView, heat: heatView }[state.view] ?? seriesView;
   const open = () => place.isConnected;
   const begin = async (run) => {
     place.replaceChildren(el("p", { className: "status busy" }, "Looking for the run…"));
@@ -411,17 +422,22 @@ async function showPoints(place) {
 /** Use the box of the grid that was clicked: its run, and also its lead time if there is only one. */
 function pickRun(run, step) {
   const isOne = ["sounding", "section"].includes(state.view);
-  if (state.view === "bulk" || (!isOne && state.series.mode !== "run")) return;
+  if (state.view === "bulk") return;
   const here = { run, step };
+  // A box is a run, also if a range of valid times was chosen before.
+  const isNew = !isOne && state.series.mode !== "run";
+  if (isNew) state.series.mode = "run";
   pointView.style.minHeight = `${pointView.offsetHeight}px`; // So that the page does not move.
-  if (canPick() && state.anchor && sameFile(state.anchor, here) && series.start) {
+  if (!isNew && canPick() && state.anchor && sameFile(state.anchor, here) && (series.coming === run || series.start?.key === placeKey())) {
     // The next of `pickKinds`, and after the last one the first again.
     const kind = nextPick();
     series.picked = kind === pickKinds()[0] ? null : { kind, files: pickedFiles(kind) };
-    showPoints(pointView);
+    if (series.coming === run) tellClicks(); // It is shown as soon as the run is there.
+    else showPoints(pointView);
     return;
   }
   state.anchor = here;
+  series.picked = null;
   if (isOne) {
     series.step = step;
     state.sounding.now = true;
@@ -434,7 +450,7 @@ function pickRun(run, step) {
 }
 
 /** Whether more clicks on a box choose other files, as they do for a movie. */
-const canPick = () => ["series", "section"].includes(state.view) || isFires;
+const canPick = () => ["series", "section", "heat"].includes(state.view) || isFires;
 
 /** What the clicks choose, in this order. A cross-section is of one file, or it is a movie. */
 const pickKinds = () => /** @type {("one" | "run" | "valid" | "lead")[]} */ (state.view === "section" ? ["one", "run", "valid", "lead"] : ["run", "valid", "lead"]);
@@ -456,6 +472,57 @@ function nextPick() {
 
 const placeKey = () => JSON.stringify([state.model, options(), state.provider, state.date]);
 
+/** The variables that are chosen, as chips, and a menu to add others. `changed` is called with each fill. */
+function fieldChooser(fields, every, changed) {
+  // The same variables as before, if this model has them.
+  const keys = new Set(every.map(sameKey));
+  series.fields = series.fields.filter((field) => keys.has(sameKey(field)));
+  if (!series.fields.length) {
+    // For fires, it is humidity and wind that matter most.
+    const first = isFires ? USUAL.slice(1) : USUAL.slice(0, 1);
+    series.fields.push(...first.map((item) => usual(item, every)).filter(Boolean));
+  }
+  const chips = el("div", { className: "chips" });
+  const items = Object.values(fieldItems(fields, every.filter((field) => field.special))).flat();
+  const indexOf = (field) => series.fields.findIndex((other) => sameKey(other) === sameKey(field));
+  const picker = fieldMenu({
+    ...{ items: () => items, dialog: "Choose variables", stays: true },
+    isCurrent: ({ value }) => indexOf(value) >= 0,
+    choose: ({ value }) => {
+      const at = indexOf(value);
+      if (at < 0) series.fields.push(value);
+      else series.fields.splice(at, 1);
+      fillFields();
+    },
+  });
+  picker.fill("Add Variables", "Search, choose and pin variables; click one again to remove it");
+  function fillChips() {
+    chips.replaceChildren(
+      ...series.fields.map((field) =>
+        el(
+          "span",
+          { className: "chip" },
+          fieldName(field),
+          el("button", {
+            title: `Remove ${fieldName(field)}`,
+            onclick: () => {
+              series.fields.splice(series.fields.indexOf(field), 1);
+              fillFields();
+            },
+          }, "✕"),
+        ),
+      ),
+    );
+    picker.refill();
+  }
+  function fillFields() {
+    fillChips();
+    changed();
+  }
+  fillChips();
+  return { element: el("div", { className: "chosen-fields" }, picker.element, chips), fill: fillFields };
+}
+
 // --- Time series ------------------------------------------------------------
 
 function seriesView(place, begin) {
@@ -463,13 +530,7 @@ function seriesView(place, begin) {
   const every = [...fields, ...specials.filter((item) => !item.categories && !item.spatial)];
   // The same variables as before, if this model has them.
   const keys = new Set(every.map(sameKey));
-  series.fields = series.fields.filter((field) => keys.has(sameKey(field)));
   if (series.mapField && !keys.has(sameKey(series.mapField))) series.mapField = null;
-  if (!series.fields.length) {
-    // For fires, it is humidity and wind that matter most.
-    const first = isFires ? USUAL.slice(1) : USUAL.slice(0, 1);
-    series.fields.push(...first.map((item) => usual(item, every)).filter(Boolean));
-  }
   const plan = state.series;
   if (isPlume) Object.assign(plan, { mode: "run", runs: 1 }); // One run has enough lines.
   const again = () => (remember(), tellPlan());
@@ -547,42 +608,11 @@ function seriesView(place, begin) {
   }
   fillTimes();
 
-  // --- Variables ---
-  const chips = el("div", { className: "chips" });
-  const items = Object.values(fieldItems(fields, every.filter((field) => field.special))).flat();
-  const indexOf = (field) => series.fields.findIndex((other) => sameKey(other) === sameKey(field));
-  const picker = fieldMenu({
-    ...{ items: () => items, dialog: "Choose variables", stays: true },
-    isCurrent: ({ value }) => indexOf(value) >= 0,
-    choose: ({ value }) => {
-      const at = indexOf(value);
-      if (at < 0) series.fields.push(value);
-      else series.fields.splice(at, 1);
-      fillFields();
-    },
-  });
-  picker.fill("Add Variables", "Search, choose and pin variables; click one again to remove it");
-  function fillFields() {
-    chips.replaceChildren(
-      ...series.fields.map((field) =>
-        el(
-          "span",
-          { className: "chip" },
-          fieldName(field),
-          el("button", {
-            title: `Remove ${fieldName(field)}`,
-            onclick: () => {
-              series.fields.splice(series.fields.indexOf(field), 1);
-              fillFields();
-            },
-          }, "✕"),
-        ),
-      ),
-    );
-    picker.refill();
+  const chooser = fieldChooser(fields, every, () => {
     draw.disabled = !series.fields.length || !state.points.length;
     tellPlan();
-  }
+  });
+  const fillFields = chooser.fill;
   // --- Start and stop ---
   const job = isPlume ? "members" : "series";
   const planned = el("span", { className: "dim" });
@@ -683,7 +713,7 @@ function seriesView(place, begin) {
       "section",
       {},
       el("h3", {}, "Variables"),
-      el("div", { className: "chosen-fields" }, picker.element, chips),
+      chooser.element,
     ),
     el("div", { className: "buttons" }, draw, stop, planned),
     status,
@@ -726,17 +756,19 @@ function summary(results, total, stopped) {
 function seriesPlots(output, request, results) {
   const charts = el("div", { className: "charts" });
   const side = el("div", { className: "side" });
+  const frames = () =>
+    [...results.values()]
+      .filter((item) => request.picked || item.run === active?.run)
+      // Those without data are shown as such, so that the movie leaves nothing out.
+      .map(({ run, step, missing }) => ({ run, step, missing: missing === "file" }))
+      .sort((a, b) => (a.run === b.run ? a.step - b.step : a.run < b.run ? -1 : 1));
   const player = moviePlayer({
-    frames: () =>
-      [...results.values()]
-        .filter((item) => request.picked || item.run === active?.run)
-        // Those without data are shown as such, so that the movie leaves nothing out.
-        .map(({ run, step, missing }) => ({ run, step, missing: missing === "file" }))
-        .sort((a, b) => (a.run === b.run ? a.step - b.step : a.run < b.run ? -1 : 1)),
+    frames,
     byRun: () => Boolean(request.picked),
     now: () => active,
     isMissing: ({ run, step }) => [...results.values()].some((item) => item.run === run && item.step === step && item.missing === "file"),
     isReady: (frame) => Boolean(active) && follow.has({ ...active, ...frame }),
+    isLoading: (frame) => Boolean(active) && follow.isLoading({ ...active, ...frame }),
     load: (frame) => follow.load({ ...active, ...frame }),
     show: (frame) => {
       hold(false);
@@ -744,6 +776,7 @@ function seriesPlots(output, request, results) {
     },
   });
   const follow = momentMap(side, request, player.element, () => unitsNew());
+  follow.goThrough(() => frames().filter((frame) => !frame.missing));
   const save = () => {
     const what = request.fields.map((field) => field.variable.replace(/\W+/g, "-")).join("_").slice(0, 60);
     return `${request.model}_${isPlume ? "ensemble" : "series"}_${what}`;
@@ -762,18 +795,13 @@ function seriesPlots(output, request, results) {
       ...{ units: all.map(({ units }) => units), dots: all.map(({ dots }) => dots) },
       ...{ barbs: state.series.lineBarbs !== false, view: state.series.members ?? "both" },
     };
-  });
+  }, { method: "seriesFigure", name: save, params: () => ({ title, axis, plots: plots() }) });
   const buttons = el(
     "div",
     { className: "buttons" },
-    el("button", {
-      onclick: () =>
-        vscode.postMessage({
-          ...{ type: "saveFigure", method: "seriesFigure", name: save() },
-          params: { title, axis, plots: plots() },
-        }),
-    }, "Save Figure…"),
+    saveButton("time series", "Save these plots. To save the map beside them, or its movie, click it with the right mouse button."),
     pythonButton("time series"),
+    dataButton("time series"),
     el("button", {
       onclick: () => vscode.postMessage({ type: "saveText", name: `${save()}.csv`, text: table() }),
     }, "Save Values…"),
@@ -1257,12 +1285,13 @@ document.addEventListener("keydown", (event) => {
  *   show: (frame: any) => Promise<void> | undefined,
  *   isMissing: (frame: any) => boolean,
  *   isReady: (frame: any) => boolean,
+ *   isLoading: (frame: any) => boolean,
  *   byRun?: () => boolean,
  *   paused?: () => void,
- * }} movie isReady tells whether a file is loaded; the element gets the event "loaded" when that
- *   changes. byRun tells whether the files are runs for one valid time or lead time
+ * }} movie isReady tells whether a file is loaded, and isLoading whether it is on its way; the
+ *   element gets the event "loaded" when that changes. byRun tells whether the files are runs for one valid time or lead time
  */
-function moviePlayer({ frames, now, load, show, isMissing, isReady, byRun = () => false, paused = () => {} }) {
+function moviePlayer({ frames, now, load, show, isMissing, isReady, isLoading, byRun = () => false, paused = () => {} }) {
   let playing = false;
   let plays = 0;
   const sleep = (time) => new Promise((resolve) => setTimeout(resolve, time));
@@ -1382,12 +1411,15 @@ function moviePlayer({ frames, now, load, show, isMissing, isReady, byRun = () =
       const box = /** @type {HTMLElement} */ (child);
       box.classList.toggle("now", i === at);
       const missing = isMissing(list[i]);
-      const waiting = i !== at && !missing && !isReady(list[i]);
+      const isHere = missing || isReady(list[i]);
+      const loading = !isHere && isLoading(list[i]);
+      const waiting = i !== at && !isHere;
       box.classList.toggle("missing", missing);
       box.classList.toggle("waiting", waiting);
+      box.classList.toggle("loading", loading);
       box.setAttribute("aria-pressed", String(i === at));
       box.tabIndex = i === Math.max(0, at) ? 0 : -1;
-      box.title = about(list[i]) + (waiting ? " · Not loaded yet" : "");
+      box.title = about(list[i]) + (loading ? " · Loading…" : waiting ? " · Not loaded yet" : "");
       box.setAttribute("aria-label", box.title);
     });
     // Long runs have more rows than there is space for. Only the boxes move, not the page.
@@ -1514,6 +1546,8 @@ function momentMap(place, request, player, unitsNew, section) {
     map?.setCityStyle(layers.cityDensity, layers.cityOpacity / 100);
     map?.setNight(layers.night, layers.nightOpacity / 100);
   };
+  /** The times that the map can go through. */
+  let moments = () => /** @type {any[]} */ ([]);
   imageMenu(stage, "side map", () => {
     if (!map || !shownFile || map.blank) throw new Error("The map is not there yet.");
     const { vmin, vmax, cmap } = map.data;
@@ -1528,7 +1562,10 @@ function momentMap(place, request, player, unitsNew, section) {
       night: layers.night ? { opacity: nightOpacity / 100 } : null,
       barbs: shownFile.wind && { ...shownFile.wind, density, opacity: opacity / 100 },
     };
-  });
+  }, {
+    method: "figure",
+    name: (times) => [request.model, ...(shownFile.member === undefined ? [] : [shownFile.member]), times, shownFile.field.variable.replace(/\W+/g, "-"), "map"].join("_"),
+  }, () => moments());
   const menu = layerMenu(layers, { changed, styled: styleLayers, released: keep });
   const tint = { ...COLORS };
   const palette = colorMenu(tint, { restyled: () => repaint(), unitChanged: unitsNew });
@@ -1571,6 +1608,12 @@ function momentMap(place, request, player, unitsNew, section) {
     return Boolean(answer) && layersOf(answer).every(({ name }) => cache.has(`${name} ${key}`));
   }
 
+  /** Whether a part of a map is on its way. */
+  function isLoading(item) {
+    const key = keyFor(wanted(item));
+    return [...coming.keys()].some((at) => at.endsWith(key));
+  }
+
   /** Ask for a part of a map, unless it is here or on its way. */
   async function get(at, method, params) {
     if (cache.has(at)) return cache.get(at);
@@ -1579,7 +1622,11 @@ function momentMap(place, request, player, unitsNew, section) {
         cache.set(at, data);
         tellPlayer();
       });
-      coming.set(at, made.finally(() => coming.delete(at)));
+      coming.set(at, made.finally(() => {
+        coming.delete(at);
+        tellPlayer();
+      }));
+      tellPlayer();
     }
     await coming.get(at);
     return cache.get(at);
@@ -1750,7 +1797,7 @@ function momentMap(place, request, player, unitsNew, section) {
     map.marker = at === null ? null : map.line[at];
     map.draw();
   }
-  return Object.assign(follow, { load, has, repaint, point });
+  return Object.assign(follow, { load, has, isLoading, repaint, point, goThrough: (list) => (moments = list) });
 }
 
 // --- Skew-T ------------------------------------------------------------------
@@ -1790,22 +1837,18 @@ function soundingView(place, begin) {
     ...{ model: state.model, options: options(), provider: state.provider, run, step: series.step },
     ...{ points: [state.points[wish.point]], every: wish.every },
   });
-  const save = el("button", {
-    hidden: true,
-    onclick: () => {
-      const time = run.replace(/\D/g, "").slice(0, 10);
-      const name = state.points[wish.point].name.replace(/\W+/g, "-");
-      vscode.postMessage({
-        ...{ type: "saveFigure", method: "sounding", params: params() },
-        name: `${state.model}_${time}_F${pad(series.step)}_skewt_${name}`,
-      });
-    },
-  }, "Save Figure…");
+  const save = saveButton("skew-T", "Save this diagram as PNG, PDF or SVG.");
+  save.hidden = true;
   const python = pythonButton("skew-T");
-  python.hidden = true;
+  const data = dataButton("skew-T");
+  python.hidden = data.hidden = true;
   /** What the diagram on the page was made with. */
   /** @type {any} */ let made = null;
-  imageMenu(output, "skew-T", () => ({ ...made, plot: "sounding" }));
+  imageMenu(output, "skew-T", () => ({ ...made, plot: "sounding" }), {
+    method: "sounding",
+    name: (times) => `${made.model}_${times}_skewt_${made.points[0].name.replace(/\W+/g, "-")}`,
+    params: () => made,
+  });
   const draw = el("button", { className: "primary", onclick: () => load() }, "Draw Skew-T");
   const hint = el("span", { className: "dim" });
 
@@ -1830,7 +1873,7 @@ function soundingView(place, begin) {
       if (!wanted() || result.stopped) return;
       status.className = "status";
       status.textContent = "";
-      save.hidden = python.hidden = false;
+      save.hidden = python.hidden = data.hidden = false;
       made = asked;
       const image = el("img", { src: `data:image/png;base64,${result.image}`, alt: `Skew-T: ${result.title}` });
       output.replaceChildren(el("div", { className: "figure" }, image));
@@ -1864,7 +1907,7 @@ function soundingView(place, begin) {
     // Another point replaces the diagram that is there.
     if (drawn && next && !samePlace(drawn, next)) load();
   };
-  place.replaceChildren(pointList(pointsNew), el("h3", {}, "Time"), points, el("div", { className: "buttons" }, draw, hint, save, python), status, output);
+  place.replaceChildren(pointList(pointsNew), el("h3", {}, "Time"), points, el("div", { className: "buttons" }, draw, hint, save, python, data), status, output);
   useOne({ run, step: series.step });
   if (wish.now) {
     wish.now = false;

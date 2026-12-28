@@ -46,7 +46,12 @@ function values() {
 }
 
 const colors = Buffer.from(Array.from({ length: 256 }, (_, i) => [i, 60, 255 - i]).flat()).toString("base64");
-const variables = { fields: [field], winds: [], specials: [] };
+/** A specialized plot, with a threshold. */
+const plot = {
+  ...{ special: "hot", variable: "Hot places", level: "", time: "6 hour fcst", extra: "", units: "", size: 1000 },
+  ...{ group: "Test", about: "Where it is hot.", limits: { wind: 25 } },
+};
+const variables = { fields: [field], winds: [], specials: [plot] };
 const ANSWERS = {
   grid: { stopped: false },
   inventory: variables,
@@ -56,6 +61,12 @@ const ANSWERS = {
   colorMaps: { kinds: { Test: { test: colors } }, paints: {} },
   begin: { ...variables, run: RUN, step: 0, steps: [0, 6], times: ["00:00"] },
   plan: { files: 2, runs: [RUN], steps: [[RUN, [0, 6]]] },
+  dataPlan: {
+    ...{ files: 2, fields: ["TMP 2 m above ground"], size: 2000, left: 0, name: "GFS_map.grib2" },
+    separate: { words: [["download"]], python: "separate", command: "herbie download" },
+    joined: { words: null, python: "joined", command: "" },
+  },
+  heat: { stopped: false },
   sectionPlan: {
     ...{ barbs: false, fields: 1, levels: 1, size: 1000, shade: "t", lines: "" },
     choices: [{ key: "t", variable: "Temperature", about: "", group: "Test", lines: true }],
@@ -80,13 +91,28 @@ const ANSWERS = {
   },
   bulkPlan: { files: 1, runs: 1, steps: [0], times: ["00:00"], chosen: [0], words: ["download"], python: "", command: "" },
 };
+/** One white pixel instead of a figure. */
+const PIXEL = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAAAAAA6fptVAAAACklEQVR4nGP4DwABAQEAG7buVgAAAABJRU5ErkJggg==";
+ANSWERS.figure = { image: PIXEL, title: "GFS  Temperature\nTest", frame: [0.1, 0.9, 0.1, 0.9], box: [-180, 180, -90, 90], whole: false };
 ANSWERS.moment = { ...values(), field: variables.fields?.[0] ?? {}, wind: null, winds: [], place: null, way: null };
 ANSWERS.section = {
   ...{ image: "", title: "Test", units: "K", kind: "", cmap: "test", choices: [], suggested: [], frame: [0.1, 0.9, 0.1, 0.9] },
   ...{ lat: [40, 41, 42], lon: [-110, -109, -108], distance: [0, 50, 100], pressures: [900, 800], values: [[1, 2], [3, 4]] },
   steady: { limits: [0, 1], bottom: 1000, crop: [0, 0, 1, 1] },
 };
+/** What a table shows: a value, or why there is none. */
+const read = (value, note = "") => ({
+  ...{ values: [value], units: "K", kind: "", choices: {}, cmap: "test", limits: [0, 10], centered: false, hideBelow: null, least: {} },
+  ...{ file: { run: RUN, step: 0 }, note },
+});
 const EVENTS = {
+  heat: [
+    ...[0, 1, 2, 3].map((cell) => ({ cell })),
+    { cell: 0, fields: [read(0)] },
+    { cell: 1, fields: [read(10, "Another hour.")] },
+    { cell: 2, fields: [{ error: "This file is not available (yet).", again: true }] },
+    { cell: 3, fields: [{ error: "It has no such variable.", again: false }] },
+  ],
   grid: [
     { provider: "aws", providers: ["aws"], runs: [RUN, BEFORE], steps: [0, 6], stepsUnknown: false, thinned: false },
     { run: RUN, cells: { 0: "available", 6: "available" }, where: {}, local: [] },
@@ -118,7 +144,7 @@ async function load() {
   });
   return import(`data:text/javascript;base64,${Buffer.from(outputFiles[0].contents).toString("base64")}`);
 }
-const { APPS, METHODS, appPage, sidebarPage } = await load();
+const { APPS, METHODS, appPage, indexPage, sidebarPage } = await load();
 
 let browser;
 before(async () => {
@@ -128,7 +154,7 @@ before(async () => {
 after(() => browser?.close());
 
 /** Open the page of an app, or the side bar, at a time. What goes wrong in it is added to `problems`. */
-async function open(app, now = "") {
+async function open(app, now = "", other = sidebarPage) {
   const page = await browser.newPage();
   if (now) await page.clock.setFixedTime(now);
   page.setDefaultTimeout(10_000);
@@ -138,7 +164,7 @@ async function open(app, now = "") {
   page.on("console", (message) => message.type() === "error" && problems.push(message.text()));
 
   const webview = { cspSource: ORIGIN, asWebviewUri: (uri) => uri };
-  const html = app ? appPage(webview, `${ORIGIN}/media`, app) : sidebarPage(webview, `${ORIGIN}/media`);
+  const html = app ? appPage(webview, `${ORIGIN}/media`, app) : other(webview, `${ORIGIN}/media`);
   const types = { ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".png": "image/png" };
   await page.route("**/*", (route) => {
     const { pathname } = new URL(route.request().url());
@@ -179,7 +205,7 @@ async function open(app, now = "") {
 const READY = {
   ...{ explore: "td.available", compare: "td.available", ensemble: "td.available" },
   ...{ plume: "text=Draw Time Series", series: "text=Draw Time Series", sounding: "text=Draw Skew-T" },
-  ...{ section: "text=Draw Cross-Section", fires: ".fires tbody tr", storms: ".storms tbody tr", bulk: ".bulk-list input" },
+  ...{ section: "text=Draw Cross-Section", heat: ".heat td.waiting", fires: ".fires tbody tr", storms: ".storms tbody tr", bulk: ".bulk-list input" },
 };
 
 for (const app of APPS) {
@@ -303,6 +329,39 @@ test("a click in the grid does not scroll the page", async () => {
   await page.close();
 });
 
+test("one menu has the variables and the specialized plots", async () => {
+  const { page, problems, post, sent } = await open(APPS.find(({ id }) => id === "explore"));
+  await page.locator("td.available").first().click();
+  await page.getByRole("button", { name: "Done" }).click();
+  const button = page.locator(".shown .model-button");
+  const rows = page.locator(".shown .model-list li");
+  await button.filter({ hasText: "Temperature, 2 m above ground" }).click();
+  assert.equal(await rows.count(), 2);
+  await page.getByRole("radio", { name: "Specialized Plots (1)" }).check();
+  assert.equal(await rows.count(), 1);
+  // The menu of a right click is made by VS Code, which sends this back.
+  const { webviewSection, app, key, at } = JSON.parse((await rows.first().getAttribute("data-vscode-context")) ?? "{}");
+  assert.deepEqual([webviewSection, app], ["field", "explore"]);
+  await post({ type: "fieldOf", key, at, then: "download" });
+  // One click shows it, and a new threshold too.
+  const drawn = () => sent.filter(({ method, params }) => method === "values" && params.field.special === "hot").map(({ params }) => params.field.limits.wind);
+  const until = async (count) => {
+    for (let i = 0; i < 100 && drawn().length < count; i++) await page.waitForTimeout(50);
+  };
+  await rows.first().locator(".model").click();
+  assert(!(await rows.first().isVisible()));
+  await button.filter({ hasText: "Hot places" }).waitFor();
+  await until(1);
+  const limit = page.getByLabel("Wind at least");
+  await limit.fill("40");
+  await limit.press("Tab");
+  await until(2);
+  assert.deepEqual(drawn(), [25, 40]);
+  assert.deepEqual(sent.filter(({ type }) => type === "download").map((message) => message.field.special), ["hot"]);
+  assert.deepEqual(problems, []);
+  await page.close();
+});
+
 test("the menu of a box in the grid knows its file", async () => {
   const { page, problems, post, sent } = await open(APPS.find(({ id }) => id === "explore"));
   const box = page.locator("td.available").nth(1);
@@ -313,6 +372,24 @@ test("the menu of a box in the grid knows its file", async () => {
   await page.waitForTimeout(300);
   const files = sent.filter(({ type }) => ["openIndex", "download"].includes(type));
   assert.deepEqual(files.map(({ type, file }) => [type, file.model, file.run, file.step]), [["openIndex", "GFS", RUN, 6], ["download", "GFS", RUN, 6]]);
+  assert.deepEqual(problems, []);
+  await page.close();
+});
+
+test("the table of an index can be searched and sorted", async () => {
+  const { page, problems, post, sent } = await open(null, "", indexPage);
+  const row = (value, variable, size) => ({ ...field, value, variable, size, start: value * 1000 });
+  const index = { title: "GFS", name: "a.idx", place: "https://herbie.test/a.idx", made: false, rows: [row(1, "TMP", 10), row(2, "UGRD", 5000)] };
+  await post({ type: "index", index });
+  const cells = page.locator("tbody td:nth-child(2)");
+  await cells.first().waitFor();
+  await page.getByRole("button", { name: "Size" }).click();
+  assert.deepEqual(await cells.allTextContents(), ["UGRD", "TMP"]);
+  await page.getByRole("searchbox").fill("tmp 2 m");
+  assert.deepEqual(await cells.allTextContents(), ["TMP"]);
+  await page.getByRole("button", { name: "View Raw Index" }).click();
+  await page.waitForTimeout(100);
+  assert(sent.some(({ type }) => type === "raw"));
   assert.deepEqual(problems, []);
   await page.close();
 });
@@ -356,6 +433,104 @@ test("more clicks on a box choose other files for a time series", async () => {
     ["lead", [[RUN, [0]], [BEFORE, [0]]]],
     [undefined, undefined],
   ]);
+  assert.deepEqual(problems, []);
+  await page.close();
+});
+
+test("a click in the grid of Wildfires works after a range of times, and while a run loads", async () => {
+  const { page, problems, sent } = await open(APPS.find(({ id }) => id === "fires"));
+  await page.evaluate("state.series.mode = 'valid'");
+  await page.locator(".fold").click();
+  const box = page.locator(`td.available[data-run="${BEFORE}"]`).nth(1);
+  // The second click comes before the first one has an answer.
+  await box.evaluate((cell) => (cell.click(), cell.click()));
+  await page.waitForTimeout(400);
+  const last = sent.filter(({ method }) => method === "plan").at(-1).params;
+  assert.deepEqual([last.mode, last.picked, last.files], ["run", "valid", [[RUN, [0]], [BEFORE, [6]]]]);
+  assert.equal(await page.locator("td.available").count(), 4); // The grid is still the same.
+  assert.deepEqual(problems, []);
+  await page.close();
+});
+
+test("the data of a movie can be downloaded", async () => {
+  const { page, problems, sent } = await open(APPS.find(({ id }) => id === "explore"));
+  const box = page.locator("td.available").first();
+  await box.click();
+  await page.locator("canvas[role=img]").waitFor();
+  await box.click(); // The whole run, of two files.
+  await page.getByRole("button", { name: "Done" }).click();
+  await page.getByRole("button", { name: "Download Data…" }).click();
+  const dialog = page.getByRole("dialog", { name: "Download Data" });
+  await dialog.locator("pre").waitFor();
+  assert.equal(await dialog.locator("pre").innerText(), "herbie download");
+  assert.equal(await dialog.getByRole("button", { name: "Run in Terminal" }).isDisabled(), false);
+  await dialog.getByText("One GRIB file").click();
+  assert.equal(await dialog.getByRole("button", { name: "Run in Terminal" }).isDisabled(), true);
+  assert.equal(await dialog.getByRole("button", { name: "Copy Command" }).isDisabled(), true);
+  await dialog.getByRole("button", { name: "Download" }).click();
+  await dialog.waitFor({ state: "detached" });
+  const { params, joined } = sent.find(({ type }) => type === "fetch");
+  assert.equal(joined, true);
+  assert.deepEqual(params.frames, [[RUN, 0], [RUN, 6]]);
+  assert.deepEqual(problems, []);
+  await page.close();
+});
+
+test("a movie can be saved", async () => {
+  const { page, problems, sent } = await open(APPS.find(({ id }) => id === "explore"));
+  const box = page.locator("td.available").first();
+  await box.click();
+  await page.locator("canvas[role=img]").waitFor();
+  await box.click(); // The whole run, of two files.
+  await page.getByRole("button", { name: "Done" }).click();
+  await page.evaluate("saveChoice.fps = 4"); // The setting of the user.
+  const dialog = page.getByRole("dialog", { name: "Save Figure" });
+  const save = async (/** @type {string} */ what) => {
+    await page.getByRole("button", { name: "Save Figure…" }).click();
+    await dialog.getByText(what, { exact: true }).click();
+    if (what === "MP4") assert.equal(await dialog.getByLabel("Speed").locator("option:checked").innerText(), "4 images per second");
+    await dialog.getByRole("button", { name: "Save…" }).click();
+    await dialog.waitFor({ state: "detached" });
+  };
+  await save("MP4");
+  await save("All 2 images");
+  await save("Only this one");
+  await page.waitForTimeout(100);
+  const [video, files] = sent.filter(({ type }) => type === "saveMovie");
+  assert.deepEqual([video.format, video.fps, files.format], ["mp4", 4, "png"]);
+  assert.deepEqual(video.frames.map(([run, step]) => [run, step]), [[RUN, 0], [RUN, 6]]);
+  assert.notEqual(video.frames[0][2], video.frames[1][2]);
+  const one = sent.find(({ type }) => type === "saveFigure");
+  assert.deepEqual([one.method, one.format, one.dpi], ["figure", "png", 300]);
+  assert.deepEqual(problems, []);
+  await page.close();
+});
+
+test("the table of models at a point has colors, and circles while it loads", async () => {
+  const { page, problems, sent } = await open(APPS.find(({ id }) => id === "heat"));
+  await page.locator(".heat td.waiting").first().waitFor();
+  assert.equal(await page.locator(".heat tbody tr").count(), 1); // There is no other model yet.
+  await page.evaluate("modelsChanged(['GEFS'])");
+  await page.evaluate(() => {
+    const look = () => document.querySelector(".heat td.loading") && Object.assign(window, { sawLoading: true });
+    new MutationObserver(look).observe(document.body, { subtree: true, attributes: true, childList: true });
+  });
+  // All answers come at once here, so show each of them.
+  await page.evaluate("window.addEventListener('message', () => heat.show())");
+  await page.getByRole("button", { name: "Get Forecasts" }).click();
+  await page.locator(".heat td.none").nth(1).waitFor();
+  const boxes = await page.locator(".heat td").evaluateAll((all) => all.map((/** @type {any} */ td) => [td.className, td.innerText.trim(), td.style.background]));
+  assert.deepEqual(boxes.map(([name]) => name), ["dark", "none", "dark", "none"]);
+  assert.deepEqual([boxes[0][1], boxes[2][1]], ["0.0", "10.0*"]);
+  assert.notEqual(boxes[0][2], boxes[2][2]);
+  assert.equal(await page.evaluate("window.sawLoading"), true);
+  // Only the file that may come later is asked for again.
+  EVENTS.heat = [];
+  await page.getByRole("button", { name: "Get What Is Missing" }).click();
+  await page.waitForTimeout(200);
+  const asked = sent.filter(({ method }) => method === "heat").map(({ params }) => params);
+  assert.deepEqual(asked.map(({ cells }) => cells.length), [4, 1]);
+  assert.deepEqual(asked[0].models.map(({ model: name }) => name), ["GFS", "GEFS"]);
   assert.deepEqual(problems, []);
   await page.close();
 });
@@ -409,8 +584,13 @@ test("the boxes of a movie are gray until their maps are loaded", async () => {
   await page.locator(".frames button").nth(1).waitFor();
   assert.equal(await page.locator(".frames .waiting").count(), 1);
   await page.getByRole("button", { name: "Done" }).click();
+  await page.evaluate(() => {
+    const look = () => document.querySelector(".frames .loading") && Object.assign(window, { sawLoading: true });
+    new MutationObserver(look).observe(document.body, { subtree: true, attributes: true, childList: true });
+  });
   await page.getByRole("button", { name: "Play" }).click();
-  await page.waitForFunction(() => !document.querySelector(".frames .waiting")).catch((error) => problems.push(error.message));
+  await page.waitForFunction(() => !document.querySelector(".frames .waiting, .frames .loading")).catch((error) => problems.push(error.message));
+  assert.equal(await page.evaluate("window.sawLoading"), true);
   assert.deepEqual(problems, []);
   await page.close();
 });
@@ -434,6 +614,46 @@ test("a map has a menu for its Python code", async () => {
   assert.deepEqual(asked().map(({ copy, wrong }) => [copy, wrong]), [[true, ""], [false, ""]]);
   assert.equal(asked()[0].params.field.variable, "TMP");
   assert.equal(asked()[0].params.limits.length, 2);
+  assert.deepEqual(problems, []);
+  await page.close();
+});
+
+test("the figure shows the same part of the earth as the map", async () => {
+  const { page, problems, sent } = await open(APPS.find(({ id }) => id === "explore"));
+  await page.locator("td.available").first().click();
+  await page.getByRole("button", { name: "Done" }).click();
+  const map = page.locator("canvas[role=img]");
+  await map.waitFor();
+  const [asInMap, asFigure] = ["Interactive Map", "Python Figure"].map((name) => page.getByRole("radio", { name }));
+  assert(await asInMap.isChecked());
+  // It can be saved without a look at the figure.
+  await page.getByTitle("Zoom in").click();
+  const until = async (find) => {
+    for (let i = 0; i < 100 && !find(); i++) await page.waitForTimeout(50);
+    return find();
+  };
+  await page.getByRole("button", { name: "Save Figure…" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Save…" }).click();
+  const { params: saved } = await until(() => sent.find(({ type }) => type === "saveFigure"));
+  const [x0, x1] = saved.area.box;
+  assert(x1 - x0 < 360, "The figure has the part that the map shows.");
+  assert.deepEqual(saved.limits, [0, 30]);
+
+  await asFigure.check();
+  const image = page.locator(".figure img");
+  await image.waitFor();
+  assert(!(await map.isVisible()));
+  // A message that saves a figure has a method too.
+  const figures = () => sent.filter(({ type, method }) => type !== "saveFigure" && method === "figure");
+  const { params: drawn } = figures()[0];
+  assert.deepEqual([drawn.area, drawn.limits, drawn.cmap], [saved.area, saved.limits, saved.cmap]);
+  await page.getByRole("button", { name: "Whole Map" }).click();
+  await until(() => figures().length > 1);
+  assert.deepEqual(figures()[1].params.area.box, [-180, 180, -90, 90]);
+
+  await asInMap.check();
+  await map.waitFor();
+  assert.equal(await image.count(), 0);
   assert.deepEqual(problems, []);
   await page.close();
 });

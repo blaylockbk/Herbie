@@ -12,7 +12,7 @@ type Message =
   | { type: "ready" }
   | { type: "ask"; id: number; method: string; params: object }
   | { type: "download" | "copyCommand"; file: FileChoice; field?: Field }
-  | { type: "copy" | "open"; text: string }
+  | { type: "copy" | "open" | "terminal"; text: string }
   | { type: "bulk"; params: object; files: number; size: number | null }
   | { type: "stopBulk" }
   | { type: "command"; name: string }
@@ -22,10 +22,25 @@ type Message =
   | { type: "pinFields"; names: string[] }
   | { type: "savePlace" | "forgetPlace"; place: Point }
   | { type: "units"; units: Record<string, string> }
-  | { type: "saveFigure"; params: object; name: string; method?: string }
-  | { type: "openIndex"; file: FileChoice }
+  | { type: "saveFigure"; params: object; name: string; method: string; format: string; dpi: number }
+  | ({ type: "saveMovie" } & Movie)
+  | { type: "openIndex" | "indexTable"; file: FileChoice }
   | { type: "python"; params: object; copy: boolean; wrong: string }
+  | { type: "showCode"; text: string }
+  | { type: "fetch"; params: object; joined: boolean; name: string; files: number; size: number | null }
   | { type: "saveText"; text: string; name: string };
+
+/** The images of a movie, as files or as one GIF or MP4. */
+interface Movie {
+  method: string;
+  params: object;
+  format: string;
+  dpi: number;
+  fps: number;
+  name: string;
+  /** Run, lead time and name of each. */
+  frames: [string, number, string][];
+}
 
 /** What the page tells VS Code about an image, for the menu of a right click. */
 export interface ImageMenu {
@@ -37,6 +52,13 @@ export interface ImageMenu {
 }
 
 /** What the page tells VS Code about a box of the grid. */
+export interface FieldMenu {
+  app: App["id"];
+  /** The name of the item for its pin, and its place in the list. */
+  key: string;
+  at: number;
+}
+
 export interface FileMenu {
   app: AppId;
   run: string;
@@ -52,6 +74,15 @@ interface BulkResult {
 
 /** What draws a figure that can be saved. */
 const FIGURES = new Set(["figure", "seriesFigure", "sounding", "section"]);
+/** Images per second of a movie that is saved. The settings can hold anything. */
+function frameRate(): number {
+  const rate = Number(vscode.workspace.getConfiguration("herbie").get("movieFrameRate"));
+  return rate > 0 ? Math.min(30, Math.max(0.5, rate)) : 2;
+}
+
+/** Formats of an image, and of a movie. */
+const IMAGES: Record<string, string> = { png: "PNG image", pdf: "PDF document", svg: "SVG drawing" };
+const MOVIES: Record<string, string> = { gif: "GIF movie", mp4: "MP4 video" };
 const COMMANDS = new Set(["chooseSaveDirectory", "choosePath", "useReleased", "installUv", "restart", "showLog"]);
 
 /** Key of the units that the user has chosen, which are kept between sessions. */
@@ -80,6 +111,8 @@ export class Panel {
 
   private readonly disposables: vscode.Disposable[] = [];
   private loads = 0;
+  /** The commands that the page has shown, with their words. Only these can run in the terminal. */
+  private readonly commands = new Map<string, string[][]>();
   /** What the page begins with; it goes there with the first list of models. */
   private start?: Start;
   /** What this page shows of the things that the applications have in common. */
@@ -113,11 +146,32 @@ export class Panel {
     }
   }
 
+  /** Let the user download what an image is made of. */
+  static data(menu: ImageMenu | undefined) {
+    if (menu) {
+      Panel.open.get(menu.app)?.post({ type: "data", image: menu.image });
+    }
+  }
+
+  /** Let the user save an image, or the movie that it belongs to. */
+  static save(menu: ImageMenu | undefined) {
+    if (menu) {
+      Panel.open.get(menu.app)?.post({ type: "save", image: menu.image });
+    }
+  }
+
+  /** Ask the page which variable of its menu that is. It answers with the message `then`. */
+  static fieldOf(menu: FieldMenu | undefined, then: "download" | "copyCommand") {
+    if (menu) {
+      Panel.open.get(menu.app)?.post({ type: "fieldOf", key: menu.key, at: menu.at, then });
+    }
+  }
+
   /** Shows the index of a file in the editor. */
   static indexes: Indexes;
 
   /** Ask the page which file a box of its grid is. It answers with the message `then`. */
-  static fileOf(menu: FileMenu | undefined, then: "openIndex" | "download") {
+  static fileOf(menu: FileMenu | undefined, then: "openIndex" | "indexTable" | "download") {
     if (menu) {
       Panel.open.get(menu.app)?.post({ type: "fileOf", run: menu.run, step: menu.step, then });
     }
@@ -161,6 +215,9 @@ export class Panel {
       vscode.workspace.onDidChangeConfiguration((event) => {
         if (event.affectsConfiguration("herbie.saveDirectory")) {
           this.post({ type: "saveDir", path: herbie.saveDir });
+        }
+        if (event.affectsConfiguration("herbie.movieFrameRate")) {
+          this.post({ type: "frameRate", rate: frameRate() });
         }
       }),
       pins.onDidChange(() => this.post({ type: "pinned", names: pins.names })),
@@ -216,7 +273,7 @@ export class Panel {
       const models = await this.herbie.models();
       if (load === this.loads) {
         this.post({
-          ...{ type: "models", models, saveDir: this.herbie.saveDir },
+          ...{ type: "models", models, saveDir: this.herbie.saveDir, frameRate: frameRate() },
           ...{ apps: APPS, start: this.start, own: this.memory.get(own(this.app.id), {}) },
           ...{ units: this.memory.get(UNITS, {}), pinnedFields: this.fieldPins.chosen },
           places: this.places.all,
@@ -230,6 +287,15 @@ export class Panel {
         this.post({ type: "failed", reason, message: text(error) });
       }
     }
+  }
+
+  /** Return commands as text, a line for each, and remember them for the terminal. */
+  private commandOf(commands: string[][] | null): string {
+    const lines = commands?.map((words) => this.herbie.commandText(words)).join("\n") ?? "";
+    if (commands && lines) {
+      this.commands.set(lines, commands);
+    }
+    return lines;
   }
 
   private async receive(message: Message) {
@@ -248,7 +314,13 @@ export class Panel {
           );
           if (method === "bulkPlan") {
             const plan = result as { words: string[] | null; command?: string };
-            plan.command = plan.words ? this.herbie.commandText(plan.words) : "";
+            plan.command = this.commandOf(plan.words && [plan.words]);
+          }
+          if (method === "dataPlan") {
+            const { separate, joined } = result as DataPlan;
+            for (const part of [separate, joined]) {
+              part.command = this.commandOf(part.words);
+            }
           }
           this.post({ type: "answer", id, result });
         } catch (error) {
@@ -319,6 +391,17 @@ export class Panel {
         await vscode.env.clipboard.writeText(message.text);
         vscode.window.setStatusBarMessage("Copied", 2000);
         return;
+      case "terminal": {
+        const commands = this.commands.get(message.text);
+        if (commands) {
+          try {
+            this.herbie.runInTerminal(commands);
+          } catch (error) {
+            void vscode.window.showErrorMessage(`Herbie: ${text(error)}`);
+          }
+        }
+        return;
+      }
       case "open":
         if (/^https?:\/\//.test(message.text)) {
           await vscode.env.openExternal(vscode.Uri.parse(message.text, true));
@@ -331,12 +414,18 @@ export class Panel {
         return;
       case "openIndex":
         return Panel.indexes.show(message.file);
+      case "indexTable":
+        return Panel.indexes.showTable(message.file);
       case "python":
         if (message.wrong) {
           void vscode.window.showErrorMessage(`Herbie: ${message.wrong}`);
           return;
         }
         return this.python(message.params, message.copy);
+      case "showCode":
+        return this.showCode(message.text);
+      case "fetch":
+        return this.fetch(message.params, message.joined, message.name, message.files, message.size);
       case "saveText": {
         const target = await vscode.window.showSaveDialog({
           defaultUri: this.placeFor(message.name),
@@ -348,19 +437,22 @@ export class Panel {
         return;
       }
       case "saveFigure": {
-        const method = message.method ?? "figure";
-        if (!FIGURES.has(method)) {
+        const { method, format, name, params, dpi } = message;
+        const kind = IMAGES[format];
+        if (!FIGURES.has(method) || !kind) {
           return;
         }
         const target = await vscode.window.showSaveDialog({
-          defaultUri: this.placeFor(`${message.name}.png`),
-          filters: { "PNG image": ["png"], "PDF document": ["pdf"], "SVG drawing": ["svg"] },
+          defaultUri: this.placeFor(`${name}.${format}`),
+          filters: { [kind]: [format] },
         });
         if (target) {
-          await this.saveFigure(target, method, message.params);
+          await this.saveFigure(target, method, params, format, dpi);
         }
         return;
       }
+      case "saveMovie":
+        return this.saveMovie(message);
     }
   }
 
@@ -381,16 +473,104 @@ export class Panel {
         vscode.window.setStatusBarMessage("Python code copied", 2000);
         return;
       }
-      const document = await vscode.workspace.openTextDocument({ language: "python", content: code });
-      await vscode.window.showTextDocument(document, { viewColumn: vscode.ViewColumn.Beside, preview: false });
+      await this.showCode(code);
     } catch (error) {
       void vscode.window.showErrorMessage(`Herbie: ${text(error)}`);
     }
   }
 
-  /** Draw a figure again, sharp enough to print, in the format of the file name. */
-  private async saveFigure(target: vscode.Uri, method: string, params: object) {
-    const format = /\.(png|pdf|svg)$/i.exec(target.path)?.[1]?.toLowerCase() ?? "png";
+  /** Open Python code in a new editor tab. */
+  private async showCode(content: string) {
+    const document = await vscode.workspace.openTextDocument({ language: "python", content });
+    await vscode.window.showTextDocument(document, { viewColumn: vscode.ViewColumn.Beside, preview: false });
+  }
+
+  /** Download the fields of an image or a movie, each file alone or all joined into one. */
+  private async fetch(params: object, joined: boolean, name: string, files: number, size: number | null) {
+    const target = joined
+      ? await vscode.window.showSaveDialog({ defaultUri: this.placeFor(name), filters: { "GRIB2 file": ["grib2"] } })
+      : undefined;
+    if (joined && !target) {
+      return;
+    }
+    // Each download is a job of its own, so that a new one does not stop it.
+    const page = `fetch ${++fetches}`;
+    const much = size === null ? "" : `, about ${Math.max(1, Math.round(size / 1e6)).toLocaleString()} MB`;
+    try {
+      const { saved, total, path } = await vscode.window.withProgress(
+        { location: vscode.ProgressLocation.Notification, title: "Herbie: downloading data", cancellable: true },
+        (progress, token) => {
+          progress.report({ message: `${files.toLocaleString()} ${files === 1 ? "file" : "files"}${much}` });
+          token.onCancellationRequested(() => void this.herbie.ask("stop", { what: "fetch", page }).catch(() => undefined));
+          let before = 0;
+          return this.herbie.ask<FetchResult>("fetch", { ...params, page, target: target?.fsPath }, (event) => {
+            const { done, total } = event as { done: number; total: number };
+            progress.report({ message: `${done} of ${total} files`, increment: (100 * (done - before)) / total });
+            before = done;
+          });
+        },
+      );
+      if (!path) {
+        return; // It was stopped.
+      }
+      const said = joined
+        ? `Herbie: ${path.split(/[\\/]/).pop()} is saved.`
+        : `Herbie: ${saved.toLocaleString()} of ${total.toLocaleString()} files are downloaded.`;
+      if (await vscode.window.showInformationMessage(said, "Show in Folder")) {
+        await vscode.commands.executeCommand("revealFileInOS", vscode.Uri.file(path));
+      }
+    } catch (error) {
+      void vscode.window.showErrorMessage(`Herbie: ${text(error)}`);
+    }
+  }
+
+  /** Draw all images of a movie, and save them in a new folder or as one file. */
+  private async saveMovie({ method, params, format, dpi, fps, name, frames }: Movie) {
+    const isFiles = format in IMAGES;
+    const kind = MOVIES[format];
+    if (!FIGURES.has(method) || !(isFiles || kind)) {
+      return;
+    }
+    const target = kind
+      ? await vscode.window.showSaveDialog({ defaultUri: this.placeFor(`${name}.${format}`), filters: { [kind]: [format] } })
+      : (
+          await vscode.window.showOpenDialog({
+            title: "Choose where the new folder with the images goes",
+            openLabel: "Save Here",
+            defaultUri: this.placeFor(""),
+            ...{ canSelectFiles: false, canSelectFolders: true },
+          })
+        )?.[0];
+    if (!target) {
+      return;
+    }
+    // Each movie is a job of its own, so that a new one does not stop it.
+    const page = `movie ${++fetches}`;
+    try {
+      const { saved, left, path } = await vscode.window.withProgress(
+        { location: vscode.ProgressLocation.Notification, title: isFiles ? "Herbie: saving the images" : "Herbie: making the movie", cancellable: true },
+        (progress, token) => {
+          token.onCancellationRequested(() => void this.herbie.ask("stop", { what: "movie", page }).catch(() => undefined));
+          let before = 0;
+          const wish = { method, params, format, dpi, fps, name, frames, page, target: target.fsPath };
+          return this.herbie.ask<{ saved: number; left: number; path: string }>("movie", wish, (event) => {
+            const { done, total, note } = event as { done: number; total: number; note?: string };
+            progress.report({ message: note ?? `${done} of ${total} images`, increment: (100 * (done - before)) / total });
+            before = done;
+          });
+        },
+      );
+      if (path) {
+        const missing = left ? ` ${left.toLocaleString()} without data ${left === 1 ? "is" : "are"} left out.` : "";
+        await this.offer(vscode.Uri.file(path), isFiles ? "" : format, isFiles ? `${saved.toLocaleString()} images are saved.${missing}` : `${missing}`);
+      }
+    } catch (error) {
+      void vscode.window.showErrorMessage(`Herbie: ${text(error)}`);
+    }
+  }
+
+  /** Draw a figure again, in the format and as sharp as the user wants it. */
+  private async saveFigure(target: vscode.Uri, method: string, params: object, format: string, dpi: number) {
     try {
       await vscode.window.withProgress(
         { location: vscode.ProgressLocation.Notification, title: "Herbie: saving the figure" },
@@ -398,13 +578,30 @@ export class Panel {
           const { image } = await this.herbie.ask<{ image: string }>(method, {
             ...params,
             format,
-            dpi: 300,
+            dpi,
           });
           await vscode.workspace.fs.writeFile(target, Buffer.from(image, "base64"));
         },
       );
+      void this.offer(target, format);
     } catch (error) {
       vscode.window.showErrorMessage(`Herbie: ${text(error)}`);
+    }
+  }
+
+  /** Say where the figure is, and open it if the user wants to see it. */
+  private async offer(target: vscode.Uri, format: string, said = "") {
+    const [open, folder] = ["Open", "Show in Folder"];
+    const name = target.path.split("/").pop();
+    // Without a format, it is a folder.
+    const words = format ? `${name} is saved.${said}` : said;
+    const answer = await vscode.window.showInformationMessage(`Herbie: ${words}`, ...(format ? [open, folder] : [folder]));
+    if (answer === folder) {
+      await vscode.commands.executeCommand("revealFileInOS", target);
+    } else if (answer === open && ["png", "gif", "mp4"].includes(format)) {
+      await vscode.commands.executeCommand("vscode.open", target, vscode.ViewColumn.Beside);
+    } else if (answer === open) {
+      await vscode.env.openExternal(target); // VS Code shows only the text of an SVG, and no PDF.
     }
   }
 
@@ -494,6 +691,22 @@ export class Panel {
     }
   }
 }
+
+/** How the data of an image can be downloaded: the words of each command, and its text. */
+interface DataPlan {
+  separate: { words: string[][] | null; command?: string };
+  joined: { words: string[][] | null; command?: string };
+}
+
+/** What was downloaded, and where the first file is; empty if the user has stopped it. */
+interface FetchResult {
+  saved: number;
+  total: number;
+  path: string;
+}
+
+/** How many downloads of the data of images there were. */
+let fetches = 0;
 
 /** Whether files are being downloaded in bulk; also if the page was closed meanwhile. */
 let bulkRuns = false;

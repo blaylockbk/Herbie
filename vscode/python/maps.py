@@ -2363,24 +2363,13 @@ def figure(
     fires: list[dict] | None = None,
     cities: Cities | None = None,
     night: Night | None = None,
-    like: dict[str, Any] | None = None,
     cmap: str | None = None,
     vmin: float | None = None,
     vmax: float | None = None,
     file_format: str = "png",
     dpi: int = 170,
 ) -> dict[str, Any]:
-    """
-    Return a finished figure, and where the map is in it.
-
-    *like* is what this returned for another model. With the same units, this one gets
-    the same colors, so that the two can be compared.
-    """
-    if like and like["units"] == one.units:
-        cmap = cmap or like["cmap"]
-        if like["limits"]:
-            vmin = like["limits"][0] if vmin is None else vmin
-            vmax = like["limits"][1] if vmax is None else vmax
+    """Return a finished figure, and where the map is in it."""
     if box:
         x0, x1 = (float(np.clip(x, *one.box[:2])) for x in sorted(box[:2]))
         y0, y1 = (float(np.clip(y, *one.box[2:])) for y in sorted(box[2:]))

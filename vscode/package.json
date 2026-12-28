@@ -90,7 +90,7 @@
           {
             "id": "map",
             "title": "Look at the map",
-            "description": "Scroll to zoom and drag to move. **Layers** adds wind barbs, city names, pressure and more. Click **Choose Files** and then the same box again to play the whole run. **Figure** makes a picture for a paper or a talk.\n[Open Explore & Map](command:herbie.open)",
+            "description": "Scroll to zoom and drag to move. **Layers** adds wind barbs, city names, pressure and more. Click **Choose Files** and then the same box again to play the whole run. **Save Figure…** makes a picture of what you see, for a paper or a talk.\n[Open Explore & Map](command:herbie.open)",
             "media": {
               "image": "media/walkthrough/map.webp",
               "altText": "A map of the wind with the Layers menu"
@@ -102,14 +102,15 @@
           {
             "id": "compare",
             "title": "Compare forecasts",
-            "description": "See up to six models side by side, or all members of an ensemble.\n[Compare Models](command:herbie.openCompare)\n[Ensemble Maps](command:herbie.openEnsemble)",
+            "description": "See up to six models side by side, or all members of an ensemble.\n[Compare Models](command:herbie.openCompare)\n[Ensemble Maps](command:herbie.openEnsemble)\n[Gridded Point Forecast](command:herbie.openHeat)",
             "media": {
               "image": "media/walkthrough/compare.webp",
               "altText": "The same forecast from several models side by side"
             },
             "completionEvents": [
               "onCommand:herbie.openCompare",
-              "onCommand:herbie.openEnsemble"
+              "onCommand:herbie.openEnsemble",
+              "onCommand:herbie.openHeat"
             ]
           },
           {
@@ -143,7 +144,7 @@
           {
             "id": "downloads",
             "title": "Download data",
-            "description": "Download a file or only one variable from the map, or many dates at once. You also get the command and the Python code for it.\n[Bulk Download](command:herbie.openBulk)\n[Choose Download Folder](command:herbie.chooseSaveDirectory)",
+            "description": "Download a file, or right-click a variable in its menu to download only that one, or many dates at once. You also get the command and the Python code for it.\n[Bulk Download](command:herbie.openBulk)\n[Choose Download Folder](command:herbie.chooseSaveDirectory)",
             "media": {
               "image": "media/walkthrough/bulk.webp",
               "altText": "Bulk Download with a range of dates and variables"
@@ -162,6 +163,7 @@
       { "command": "herbie.openEnsemble", "title": "Open Ensemble Maps", "category": "Herbie" },
       { "command": "herbie.openPlume", "title": "Open Ensemble Time Series", "category": "Herbie" },
       { "command": "herbie.openSeries", "title": "Open Time Series", "category": "Herbie" },
+      { "command": "herbie.openHeat", "title": "Open Gridded Point Forecast", "category": "Herbie" },
       { "command": "herbie.openSounding", "title": "Open Skew-T", "category": "Herbie" },
       { "command": "herbie.openSection", "title": "Open Cross-Section", "category": "Herbie" },
       { "command": "herbie.openFires", "title": "Open Wildfires", "category": "Herbie" },
@@ -174,10 +176,15 @@
       { "command": "herbie.showLog", "title": "Show Log", "category": "Herbie" },
       { "command": "herbie.viewPython", "title": "View Python Code", "category": "Herbie" },
       { "command": "herbie.copyPython", "title": "Copy Python Code", "category": "Herbie" },
+      { "command": "herbie.downloadData", "title": "Download Data…", "category": "Herbie" },
+      { "command": "herbie.saveFigure", "title": "Save Figure…", "category": "Herbie" },
       { "command": "herbie.copyValue", "title": "Copy Value", "category": "Herbie" },
       { "command": "herbie.copyPlace", "title": "Copy Latitude, Longitude", "category": "Herbie" },
-      { "command": "herbie.openIndex", "title": "Open Index File", "category": "Herbie" },
+      { "command": "herbie.indexTable", "title": "View Index Table", "category": "Herbie" },
+      { "command": "herbie.openIndex", "title": "View Raw Index", "category": "Herbie" },
       { "command": "herbie.downloadFile", "title": "Download Whole File", "category": "Herbie" },
+      { "command": "herbie.downloadField", "title": "Download Variable", "category": "Herbie" },
+      { "command": "herbie.copyField", "title": "Copy Download Command", "category": "Herbie" },
       { "command": "herbie.walkthrough", "title": "Get Started", "category": "Herbie" },
       { "command": "herbie.openGitHub", "title": "Herbie on GitHub", "category": "Herbie" },
       { "command": "herbie.acknowledgments", "title": "Acknowledgments", "category": "Herbie" }
@@ -188,16 +195,26 @@
         { "command": "herbie.copyPlace", "when": "webviewId == 'herbie' && place", "group": "0_copy@2" },
         { "command": "herbie.viewPython", "when": "webviewId == 'herbie' && webviewSection == 'image'", "group": "1_python@1" },
         { "command": "herbie.copyPython", "when": "webviewId == 'herbie' && webviewSection == 'image'", "group": "1_python@2" },
-        { "command": "herbie.openIndex", "when": "webviewId == 'herbie' && webviewSection == 'file'", "group": "1_file@1" },
-        { "command": "herbie.downloadFile", "when": "webviewId == 'herbie' && webviewSection == 'file' && canDownload", "group": "1_file@2" }
+        { "command": "herbie.downloadData", "when": "webviewId == 'herbie' && (webviewSection == 'image' || webviewSection == 'data')", "group": "2_data@2" },
+        { "command": "herbie.saveFigure", "when": "webviewId == 'herbie' && (webviewSection == 'image' || webviewSection == 'data')", "group": "2_data@1" },
+        { "command": "herbie.indexTable", "when": "webviewId == 'herbie' && webviewSection == 'file'", "group": "1_file@1" },
+        { "command": "herbie.openIndex", "when": "webviewId == 'herbie' && webviewSection == 'file'", "group": "1_file@2" },
+        { "command": "herbie.downloadFile", "when": "webviewId == 'herbie' && webviewSection == 'file' && canDownload", "group": "2_download@1" },
+        { "command": "herbie.downloadField", "when": "webviewId == 'herbie' && webviewSection == 'field'", "group": "1_field@1" },
+        { "command": "herbie.copyField", "when": "webviewId == 'herbie' && webviewSection == 'field'", "group": "1_field@2" }
       ],
       "commandPalette": [
         { "command": "herbie.viewPython", "when": "false" },
         { "command": "herbie.copyPython", "when": "false" },
+        { "command": "herbie.downloadData", "when": "false" },
+        { "command": "herbie.saveFigure", "when": "false" },
         { "command": "herbie.openIndex", "when": "false" },
+        { "command": "herbie.indexTable", "when": "false" },
         { "command": "herbie.copyValue", "when": "false" },
         { "command": "herbie.copyPlace", "when": "false" },
-        { "command": "herbie.downloadFile", "when": "false" }
+        { "command": "herbie.downloadFile", "when": "false" },
+        { "command": "herbie.downloadField", "when": "false" },
+        { "command": "herbie.copyField", "when": "false" }
       ],
       "view/title": [
         { "command": "herbie.chooseSaveDirectory", "when": "view == herbie.models", "group": "navigation@1" },
@@ -217,6 +234,13 @@
           "type": "string",
           "default": "",
           "markdownDescription": "Folder for downloaded files. Empty uses Herbie's own setting, which is `~/herbie-data` unless you changed it in `herbie.toml`."
+        },
+        "herbie.movieFrameRate": {
+          "type": "number",
+          "default": 2,
+          "minimum": 0.5,
+          "maximum": 30,
+          "description": "Images per second of the movies that Save Figure makes, as a GIF or an MP4. You can also change it there for one movie."
         },
         "herbie.path": {
           "type": "string",

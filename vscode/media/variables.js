@@ -1,5 +1,5 @@
 // @ts-check
-/* global state, vscode, pickMenu, COMMON, usual, fieldName, sameKey, search, pad */
+/* global el, state, vscode, pickMenu, COMMON, usual, fieldName, sameKey, search, pad */
 // Variables and specialized plots that the user can pin. All applications share the pins.
 "use strict";
 
@@ -103,6 +103,7 @@ const PIN_LIST = {
   nothing: "No variable has these words. Try fewer, such as temperature.",
 };
 
+let menus = 0;
 /**
  * A button that opens the list of variables.
  * @param {{
@@ -113,14 +114,40 @@ const PIN_LIST = {
  *   isCurrent: (item: any) => boolean,
  *   stays?: boolean,
  *   above?: any,
- * }} on above is an item before all others, which cannot be pinned
+ *   context?: (item: any) => any,
+ *   foot?: string,
+ * }} on above is an item before all others, which cannot be pinned; foot is a hint below the list
  */
-function fieldMenu({ items, title = "All variables", above = null, ...on }) {
+function fieldMenu({ items, title = "All variables", above = null, foot = "", ...on }) {
   const count = items().length; // Zero if they come later.
+  const isPlot = (value) => Boolean(value?.special);
+  const plots = items().filter(({ value }) => isPlot(value)).length;
+  let kind = "all";
+  const group = `kinds-${++menus}`;
+  /** One list has both what is in the file and what is made of it, and this shows only one of them. */
+  const choice = (name, text) => {
+    const input = el("input", { type: "radio", name: group, checked: name === kind });
+    input.addEventListener("change", () => {
+      kind = name;
+      menu.refill();
+    });
+    return el("label", { className: name }, input, el("span", {}, text));
+  };
+  const kinds = plots && plots < count
+    ? el("div", { className: "kinds", role: "radiogroup", ariaLabel: "Show in the list" },
+        choice("all", "All"),
+        choice("file", `In the File (${(count - plots).toLocaleString()})`),
+        choice("special", `Specialized Plots (${plots})`))
+    : null;
   const menu = pickMenu({
     ...PIN_LIST,
     placeholder: count ? `Search ${count.toLocaleString()} variables, such as temperature 2 m` : "Search, such as humidity",
-    groups: (text) => [["", above && !text.trim() ? [above] : []], ...fieldGroups(items(), text, title)],
+    groups: (text) => {
+      const wanted = items().filter(({ value }) => kind === "all" || (kind === "special") === isPlot(value));
+      const groups = fieldGroups(wanted, text, kinds ? "In the file" : title);
+      return [["", above && !text.trim() ? [above] : []], ...groups];
+    },
+    ...{ above: kinds ?? "", below: foot && el("p", { className: "dim foot" }, foot) },
     ...on,
   });
   onPins(menu.element, menu.refill);

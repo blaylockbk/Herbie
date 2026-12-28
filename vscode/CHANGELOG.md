@@ -5,13 +5,14 @@
 First version.
 
 - Ten apps in the side bar, each in its own tab: Explore & Map, Compare Models, Ensemble Maps,
-  Ensemble Time Series, Time Series, Skew-T, Cross-Section, Wildfires, Hurricanes & Typhoons and Bulk Download. They share the model, the date and the points.
+  Ensemble Time Series, Time Series, Gridded Point Forecast, Skew-T, Cross-Section, Wildfires, Hurricanes & Typhoons and Bulk Download. They share the model, the date and the points.
 - Grid of the available runs and lead times for each model and provider
 - Calendar to go to any date of the archive
 - The files that are used in orange, and an outline around those that are valid closest to now
-- Downloads of files and single variables
+- One menu to search, pin and choose variables and specialized plots
+- Downloads of files and single variables, also with a right click
 - Bulk download of a range of dates, with the Python code or the command for it
-- Figures and an interactive map, with color maps from Herbie Paint, Crameri, cmocean and cmweather
+- An interactive map, and with one click a figure of the same view for a paper or a talk, with color maps from Herbie Paint, Crameri, cmocean and cmweather
 - US county lines on the maps, with coasts and borders that fit them
 - Checkerboard around the interactive map where the model has no data
 - Choice of units, such as °C or °F
@@ -21,7 +22,7 @@ First version.
 - Specialized plots for fronts, upper air and storms, such as frontogenesis, temperature advection,
   vorticity, divergence, the jet stream, equivalent potential temperature and the K index
 - Pins for variables and specialized plots, which are at the top of the lists in every app
-- Change since the run before, for every variable
+- Change since the previous run, for every variable
 - Time series at points, of one run or as time-lagged ensembles, with a map that follows
 - Saved places, such as your home or a ski resort, for time series and skew-T diagrams
 - Skew-T diagrams with a hodograph and indices
@@ -50,19 +51,26 @@ First version.
 - Movies of a whole run, of every run with the same valid time, or of the same lead time of every run,
   such as all analyses of some days: click a box of the grid again. Times without a file say so on
   the map
-- Menu of a right click on a box of the grid, to download the whole file or open its index file as text
+- Menu of a right click on a box of the grid, to download the whole file, and to view its index as text or as a table to search and sort
 - Index files in **Sources & Info**, crossed out where a server has none
 - A box for each hour of Smoke, AQM, Dust and NDFD, which have all lead times in one file
 - Bulk downloads list the files that are downloading, downloaded or failed, with their progress and the time that is left
 - A button to change the storm
 - Menu of a right click on a map, a time series or a cross-section, to copy the value or the latitude and longitude under the mouse
+- **Gridded Point Forecast**: a table of colors with up to 10 models as rows and times as columns, for a run, one valid time or one lead
+  time. A box has a turning circle while it is loading, and says which run it is from
 - Integrated vapor transport (IVT), which shows atmospheric rivers
-- More clicks on a box of the grid compare the runs in Time Series, for one valid time or one lead time
+- More clicks on a box of the grid compare the runs in Time Series and Wildfires, for one valid time or one lead time
 - Movies of cross-sections: a whole run, one valid time or one lead time
 - Satellite colors of MetPy for simulated infrared and water vapor images
 - The Python code is formatted and checked with Ruff
+- **Save Figure…** for one image as PNG, PDF or SVG, or for a whole movie as separate images, a GIF or an MP4. The setting
+  `herbie.movieFrameRate` has the usual speed
+- **Download Data…** for a map, a movie, a time series, a skew-T or a cross-section: only its fields, as separate files or
+  joined into one GRIB file, with the command and the Python code for it
+- **Run in Terminal** runs the `herbie` command of a download in the terminal of VS Code
 - A box for each file of a movie, to go through them with the pointer or the arrow keys. It is
-  gray until its map is loaded
+  gray until its map is loaded, with a turning circle while it is loading
 - Names of cities on the maps, with more of them as you zoom in, and a choice of density and opacity
 - Search for a city by name to add it as a point or save it
 - One **Layers** menu for everything on top of a map, and one for **Colors & Units**, the same in

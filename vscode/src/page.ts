@@ -30,8 +30,8 @@ ${scripts.join("\n")}
 /** The scripts of the applications, in the order in which they need each other. */
 const SCRIPTS = [
   ...["el.js", "calendar.js", "picklist.js", "table.js", "models.js", "variables.js"],
-  ...["cities.js", "map.js", "preview.js", "panels.js", "compare.js", "ensemble.js"],
-  ...["points.js", "section.js", "bulk.js", "storms.js", "main.js"],
+  ...["cities.js", "map.js", "data.js", "save.js", "preview.js", "panels.js", "compare.js", "ensemble.js"],
+  ...["points.js", "section.js", "heat.js", "bulk.js", "storms.js", "main.js"],
 ];
 
 /** The page of one application. */
@@ -48,6 +48,14 @@ export const appPage = (webview: vscode.Webview, media: vscode.Uri, app: App) =>
   </div>
 </header>
 <main id="app" data-app="${app.id}"></main>`,
+  });
+
+/** The table of what is in a file. */
+export const indexPage = (webview: vscode.Webview, media: vscode.Uri) =>
+  page(webview, media, {
+    style: "style.css",
+    scripts: ["el.js", "table.js", "index.js"],
+    body: () => `<main id="app" class="index-table"><p class="status busy">Reading the index…</p></main>`,
   });
 
 /** The list of applications in the side bar. */

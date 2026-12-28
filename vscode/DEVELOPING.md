@@ -6,7 +6,7 @@ The rules for building, testing, versions and the README are in [AGENTS.md](AGEN
 | ------------------ | ------------------------------------------------------------------------ |
 | `src/`             | The extension: side bar, page, downloads                                 |
 | `src/apps.ts`      | The list of apps, and what they share                                    |
-| `src/indexes.ts`   | Shows index files in the editor                                          |
+| `src/indexes.ts`   | Shows index files as text in the editor, and as a table                  |
 | `src/places.ts`    | The places that the user has saved                                       |
 | `src/page.ts`      | The HTML of the pages: their scripts and the content security policy     |
 | `media/sidebar.js` | The list of apps                                                         |
@@ -14,17 +14,23 @@ The rules for building, testing, versions and the README are in [AGENTS.md](AGEN
 | `media/picklist.js` | A list to search, choose and pin, and a button that opens it            |
 | `media/variables.js` | Variables and specialized plots in such lists, and their pins          |
 | `media/section.js` | The page of cross-sections                                               |
+| `media/heat.js`    | Gridded Point Forecast: a table with a row for each model                |
 | `media/models.js`  | The menu of models in the banner, with its search box and pins           |
 | `media/cities.js`  | The search box for places                                                |
 | `media/preview.js` | The preview of a variable: controls, figure, contours                    |
+| `media/save.js`    | The box that saves an image, or its movie as files, a GIF or an MP4      |
+| `media/data.js`    | The box that downloads the data of an image or a movie                   |
 | `media/panels.js`  | Up to four previews side by side: tabs, views that move together, time   |
 | `media/compare.js` | Compare Models: the other models, which follow the first one             |
 | `media/ensemble.js` | The ensemble apps: which members are shown, and their lines and range    |
 | `media/map.js`     | The interactive map                                                      |
-| `media/table.js`   | A table to search and sort, for fires and storms                         |
+| `media/table.js`   | A table to search and sort, for fires, storms and indexes                |
+| `media/index.js`   | The page with the table of an index                                      |
 | `media/storms.js`  | The storms, their days and their tracks                                  |
 | `python/server.py` | Answers questions about Herbie; started once with `uvx` and kept running |
 | `python/script.py` | Writes the Python code that makes the same image as a map                |
+| `python/movie.py`  | Writes GIF and MP4 files                                                 |
+| `python/gather.py` | The code and the commands that download the data of an image             |
 | `python/script_points.py` | The same for time series, ensembles and skew-T diagrams               |
 | `python/metadata.py` | The first lines of these scripts, from which `uv run` installs packages  |
 | `python/sun.py`    | Where it is day and night, for figures; `media/map.js` does it for maps  |

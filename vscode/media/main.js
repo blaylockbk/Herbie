@@ -1,8 +1,8 @@
 // @ts-check
 /* global LAYERS, look, datePicker, moveDay, showBulk, bulkTold, count, fieldName, usual, COMMON, pointsChanged, samePlace, usePlaces */
 /* global panels, active:writable, chooser:writable, openPanels, panelTabs, startPanel, continuePanel, fieldIn, loseFields */
-/* global canPick, nextPick, pickKinds */
-/* global modelMenu, pickList, PIN_LIST, fieldItems, fieldGroups, pinnedOf, onPins, usePins */
+/* global canPick, nextPick, pickKinds, askSave, saveChoice */
+/* global modelMenu, fieldMenu, fieldItems, usePins */
 /* global useModels, fillCompareBar, compareBar, rivalMenus, startRivals */
 /* global ensemblesOf, useMembers, fillMemberBar, memberBar */
 /* global showStorms, stormPlace, fillStrip, whyNoFiles, stormOption, stormAt, describeStorm */
@@ -31,7 +31,7 @@ function ask(method, params, onEvent) {
 // --- State -----------------------------------------------------------------
 
 const state = {
-  /** @type {"explore" | "compare" | "ensemble" | "plume" | "series" | "sounding" | "section" | "fires" | "storms" | "bulk"} */
+  /** @type {"explore" | "compare" | "ensemble" | "plume" | "series" | "sounding" | "section" | "heat" | "fires" | "storms" | "bulk"} */
   view: /** @type {any} */ (app.dataset.app),
   /** @type {{ id: string, title: string }[]} */ apps: [],
   /** @type {any[]} */ models: [],
@@ -75,16 +75,14 @@ const state = {
   /** The field last chosen, to choose the same one in the next file. */
   /** @type {any} */ field: null,
   /** The specialized plot last chosen, and the thresholds that the user has changed. */
-  special: "",
   /** @type {Record<string, any>} */ limits: {},
-  filter: "",
   /** For Wildfires, these are its fires; the other applications share theirs. */
   /** @type {{ name: string, lat: number, lon: number }[]} */ points: [],
   series: { mode: "run", runs: 1, every: 1, steps: "", start: "", end: "", reach: 200, lineBarbs: true,
     speed: 1, loop: true, layers: LAYERS },
   /** The other models of Compare Models, which of their runs to use, and whether another time will do. */
   /** For Ensemble Maps, it has the members, and whether to show the spread. */
-  /** @type {{ models: null | string[], runs: string, closest: boolean, difference: boolean, members: null | number[], spread: boolean }} */
+  /** @type {{ models: null | string[], runs: string, closest: boolean, difference: boolean, members: null | number[], spread: boolean, skip?: number }} */
   compare: { models: null, runs: "same", closest: true, difference: false, members: null, spread: true },
   sounding: { point: 0, every: 50, now: false },
   /** @type {any} */ section: { from: null, to: null, shade: "speed", lines: "theta", barbs: true, freezing: true, top: 200, every: 50, skip: 1 },
@@ -96,6 +94,8 @@ const isCompare = state.view === "compare";
 /** Whether the application shows the grid of runs, and maps below it. */
 /** Ensemble Maps, and Ensemble Time Series. */
 const isStamps = state.view === "ensemble";
+/** Gridded Point Forecast. */
+const isHeat = state.view === "heat";
 const isPlume = state.view === "plume";
 const isEnsemble = isStamps || isPlume;
 /** Whether the other panels show the variable of the first one, of another model or member. */
@@ -112,6 +112,7 @@ if (isFires) state.series.layers = { ...LAYERS, overlays: ["fires"] };
 if (isEnsemble) state.model = "GEFS";
 // All lead times of all members would be thousands of files.
 if (isPlume) state.series.steps = "0-120/6";
+if (isHeat) state.series.steps = "0-48/3";
 
 /** What the applications have in common. */
 const shared = () => ({
@@ -129,12 +130,12 @@ const remember = () =>
     // Most other models have no members, so the next application keeps its own.
     shared: isEnsemble ? { ...shared(), model: undefined } : shared(),
     own: {
-      ...{ days: state.days, field: state.field, special: state.special, limits: state.limits, layers: state.layers },
+      ...{ days: state.days, field: state.field, limits: state.limits, layers: state.layers },
       // The valid times are for today, so they start anew.
       series: { ...state.series, start: "", end: "" },
       ...(isFires ? { points: state.points, fireYear: state.fireYear } : {}),
       ...(state.view === "section" ? { section: state.section } : {}),
-      ...(hasRivals ? { compare: state.compare } : {}),
+      ...(hasRivals || isHeat ? { compare: state.compare } : {}),
       ...(isEnsemble ? { model: state.model } : {}),
       ...(isStorms
         ? {
@@ -312,11 +313,11 @@ function build() {
   heading.textContent = state.apps.find((item) => item.id === state.view)?.title ?? "";
   tools.replaceChildren(openMenu(), infoButton());
   // It explains why these take a while.
-  const slow = ["series", "plume", "sounding", "section", "fires"].includes(state.view);
+  const slow = ["series", "plume", "sounding", "section", "heat", "fires"].includes(state.view);
   files.replaceChildren(gridControls, status, legend(), clickHint, scroller);
   app.replaceChildren(
     ...[about, shade, files],
-    ...(isStorms ? [stormPlace] : isCompare ? [compareBar] : isStamps ? [memberBar] : []),
+    ...(isStorms ? [stormPlace] : isCompare || isHeat ? [compareBar] : isStamps ? [memberBar] : []),
     ...[hasGrid ? detail : pointView, ...(slow ? [notes] : []), drawer],
   );
   buildForm();
@@ -347,6 +348,9 @@ function useFiles(text, next, shape = /** @type {Parameters<typeof setIcon>[0]} 
   gridNeeded();
 }
 
+/** Whether a click chose runs that are in the grid. It must not move away from the mouse then. */
+const inGrid = (names) => Boolean(state.anchor) && canPick() && names.every((name) => state.rows.has(name));
+
 /** The files of a list of runs, each with its lead times. */
 function useRuns(runs) {
   const steps = new Map(runs.map(([run, hours]) => [run, new Set(hours)]));
@@ -368,7 +372,7 @@ function useRuns(runs) {
   const next = {
     has: (run, step) => Boolean(steps.get(run)?.has(step)),
     // More clicks on a box compare it with other runs, so some of those before are there too.
-    ...(series.picked && used
+    ...(used && (series.picked || inGrid(names))
       ? { date: used.date, days: used.days }
       : { date: last.slice(0, 10), days: Math.min(MOST_DAYS, canPick() ? Math.max(3, span) : span) }),
   };
@@ -383,7 +387,8 @@ const oneFile = ({ run, step }) => {
 /** Tell about the one file of a map or a skew-T. */
 function useOne(one) {
   const has = (run, step) => run === one.run && step === one.step;
-  useFiles(oneFile(one), { has, one, date: one.run.slice(0, 10), days: 1 }, "one");
+  const days = used && inGrid([one.run]) ? { date: used.date, days: used.days } : { date: one.run.slice(0, 10), days: 1 };
+  useFiles(oneFile(one), { has, one, ...days }, "one");
 }
 
 /**
@@ -716,7 +721,7 @@ function buildForm() {
   modelBox.fill();
   form.replaceChildren(el("div", {}, el("span", {}, "Model"), modelBox.element));
 
-  if (isCompare) {
+  if (isCompare || isHeat) {
     useModels();
     fillCompareBar();
   }
@@ -806,7 +811,7 @@ function fillProviders(names) {
 
 function choose(name) {
   // If it was one of the others, the two change places.
-  if (isCompare) state.compare.models = (state.compare.models ?? []).map((other) => (other === name ? state.model : other));
+  if (isCompare || isHeat) state.compare.models = (state.compare.models ?? []).map((other) => (other === name ? state.model : other));
   state.model = name;
   loseFields();
   state.provider = isStorms ? "any" : "";
@@ -1251,14 +1256,14 @@ async function showDetail(file, cell, ready = null) {
     );
   };
   tellTime();
-  const openIndex = () => vscode.postMessage({ type: "openIndex", file: chosen.file });
-  const about = "Open the list of what is in this file, as it is on the server. A right click on its box does the same.";
+  const viewIndex = () => vscode.postMessage({ type: "indexTable", file: chosen.file });
+  const about = "A table of what is in this file, to search and sort. A right click on its box also has the raw index.";
   const heading = el(
     "div",
     { className: "heading" },
     title,
-    el("button", { disabled: !available, onclick: openIndex, title: about }, "Open Index File"),
-    isStamps ? "" : el("button", { disabled: !available, onclick: download }, "Download Whole File"),
+    el("button", { disabled: !available, onclick: viewIndex, title: about }, "View Index Table"),
+    isStamps ? "" : el("button", { disabled: !available, onclick: download, title: "To download only one variable, right-click it in the menu of variables" }, "Download Whole File"),
   );
   if (ready && map.parentElement === detail) {
     // The map stays on the page, so that its buttons keep the keyboard and the pointer.
@@ -1541,89 +1546,25 @@ const LIMITS = {
   output: ["Output at least", "%"],
 };
 
-/**
- * Let the user choose one of the specialized plots, which are derived from several variables.
- * @param {any[]} items from fieldItems
- * @param {any} ready the one that the map shows already
- * @param {(field: any) => void} draw
- * @param {(type: string, field: any) => void} post
- */
-function chooseSpecial(items, ready, draw, post) {
-  let picked =
-    items.find(({ value }) => value === ready) ??
-    items.find(({ value }) => value.special === state.special) ??
-    pinnedOf(items)[0] ??
-    items[0];
-  const limits = el("span", { className: "limits" });
-  const about = el("p", { className: "dim" });
-  const chosen = () => {
-    const item = picked.value;
-    return { ...item, limits: { ...item.limits, ...state.limits[item.special] } };
-  };
-  const picker = pickList({
-    ...PIN_LIST,
-    label: "Search the specialized plots",
-    placeholder: `Search ${items.length} plots, such as frontogenesis`,
-    groups: (text) => fieldGroups(items, text, ""),
-    isCurrent: (item) => item === picked,
-    choose: (item) => {
-      picked = item;
-      picker.markCurrent(item);
-      describe();
-    },
-    twice: () => act(draw)(),
+/** Inputs for the thresholds of a specialized plot. A change is used at once. */
+function limitInputs(plot, changed) {
+  const own = () => ({ ...plot.limits, ...state.limits[plot.special] });
+  return Object.keys(plot.limits ?? {}).map((name) => {
+    const [text, units] = LIMITS[name];
+    const input = el("input", {
+      ...{ type: "number", min: "0", value: String(own()[name]) },
+      onchange: () => {
+        const mine = (state.limits[plot.special] ??= {});
+        const wanted = input.valueAsNumber;
+        if (wanted >= 0) mine[name] = wanted;
+        else delete mine[name]; // Back to the usual one.
+        input.value = String(own()[name]);
+        remember();
+        changed();
+      },
+    });
+    return el("label", {}, `${text} `, input, ` ${units}`);
   });
-  onPins(picker.list, picker.fill);
-  function describe() {
-    const item = chosen();
-    about.textContent = item.about;
-    limits.replaceChildren(
-      ...Object.entries(item.limits).map(([name, value]) => {
-        const [text, units] = LIMITS[name];
-        const input = el("input", {
-          type: "number",
-          min: "0",
-          value: String(value),
-          onchange: () => {
-            const own = (state.limits[item.special] ??= {});
-            const wanted = input.valueAsNumber;
-            if (wanted >= 0) own[name] = wanted;
-            else delete own[name]; // Back to the usual one.
-            input.value = String(chosen().limits[name]);
-            remember();
-          },
-        });
-        return el("label", {}, `${text} `, input, ` ${units}`);
-      }),
-    );
-  }
-  const act = (what) => () => {
-    const item = chosen();
-    state.special = item.special;
-    remember();
-    what(item);
-  };
-  describe();
-  picker.fill();
-  const element = el(
-    "section",
-    { className: "specials" },
-    el("h3", {}, "Specialized plots"),
-    picker.input,
-    picker.list,
-    about,
-    limits,
-    el(
-      "div",
-      { className: "buttons" },
-      el("button", { className: "primary", onclick: act(draw) }, "Show on Map"),
-      el("button", { hidden: isStamps, onclick: act((item) => post("download", item)), title: "Download the variables that this plot is made of" }, "Download Variables"),
-    ),
-  );
-  return {
-    element,
-    see: picker.see,
-  };
 }
 
 /** Find the fields that have all words, those with exactly these words first. */
@@ -1640,7 +1581,7 @@ function search(fields, text, textOf) {
 }
 
 /**
- * Show the lists of variables for the panel whose tab is open.
+ * Show the menu of variables for the panel whose tab is open.
  * @param {HTMLElement} place
  * @param {HTMLElement} map the place of the panels
  * @param {any} lists
@@ -1657,37 +1598,44 @@ function showFields(place, map, { list, specials }, chosenFile, current, ready =
     const same = other.includes(field) ? field : sameField(other, field);
     return same && (field.special ? { ...same, limits: field.limits } : same);
   };
-  const items = fieldItems(list, specials);
-  const itemOf = (field) => items.plain.find(({ value }) => value === field);
-  const last = list.find((field) => field.variable === state.field?.variable && field.level === state.field.level);
-  let picked = itemOf(ready && !ready.special ? ready : last) ?? pinnedOf(items.plain)[0] ?? items.plain[0];
-  const picker = pickList({
-    ...PIN_LIST,
-    placeholder: `Search ${list.length.toLocaleString()} variables, such as temperature 2 m`,
-    groups: (text) => fieldGroups(items.plain, text, "All variables"),
+  const items = Object.values(fieldItems(list, specials)).flat();
+  const itemOf = (field) => items.find(({ value }) => value === field) ?? null;
+  const last = items.find(({ value }) => ["variable", "level", "special"].every((key) => value[key] === state.field?.[key]));
+  let picked = itemOf(ready);
+  /** A plot with the thresholds of the user. */
+  const complete = ({ value }) => (value.special ? { ...value, limits: { ...value.limits, ...state.limits[value.special] } } : value);
+
+  /** What a right click on an item can do. An ensemble has many files, so there it is nothing. */
+  const context = (item) =>
+    isStamps ? null : { webviewSection: "field", app: state.view, key: item.key, at: items.indexOf(item), preventDefaultContextMenuItems: true };
+  const menu = fieldMenu({
+    ...{ items: () => items, dialog: "Choose what the map shows", context },
+    foot: isStamps ? "" : "Right-click a variable to download only that one.",
     isCurrent: (item) => item === picked,
     choose: (item) => choose(item),
-    twice: () => draw(),
-    typed: (text) => (state.filter = text),
   });
-  picker.input.value = state.filter;
-  const choose = (item) => {
-    picked = item;
-    picker.markCurrent(item);
-  };
-  const chosen = () => picked?.value;
-  const keep = () => {
-    const { variable, level } = chosen();
-    state.field = { variable, level };
-    remember();
-  };
-  function draw() {
-    if (!chosen()) return;
-    keep();
-    show(chosen());
+  const about = el("p", { className: "dim" });
+  const limits = el("div", { className: "limits" });
+  function tell() {
+    const text = picked ? [picked.name, picked.words].filter(Boolean).join(", ") : "Choose a Variable";
+    menu.fill(text, "What the map shows. Click to choose another variable or a specialized plot");
+    if (picked && !isStamps) menu.button.dataset.vscodeContext = JSON.stringify(context(picked));
+    const plot = picked?.value.special ? picked.value : null;
+    about.textContent = plot?.about ?? "";
+    about.hidden = !plot;
+    limits.replaceChildren(...(plot ? limitInputs(plot, draw) : []));
   }
-  async function show(wanted, scroll = true) {
-    const field = now(wanted) ?? wanted;
+  /** Show another variable on the map, and remember it for the next time. */
+  function choose(item) {
+    picked = item;
+    const { variable, level, special } = item.value;
+    state.field = { variable, level, special };
+    remember();
+    tell();
+    draw();
+  }
+  function draw() {
+    const wanted = complete(/** @type {any} */ (picked));
     if (chosenFile.at) {
       // The map had no data, so it goes back to the last file that was read.
       chosenFile.at = null;
@@ -1697,65 +1645,38 @@ function showFields(place, map, { list, specials }, chosenFile, current, ready =
       if (cell) mark(cell);
       tellUsed();
     }
-    const shown = startPanel(active, chosenFile, field);
+    startPanel(active, chosenFile, now(wanted) ?? wanted);
     fillTabs();
-    if (scroll) map.scrollIntoView({ block: "nearest" });
-    if ((await shown) && scroll) map.scrollIntoView({ block: "nearest" });
   }
 
-  const send = (type, field) => vscode.postMessage({ type, file: chosenFile.file, field: now(field) ?? field });
-  const post = (type) => {
-    keep();
-    send(type, chosen());
-  };
-  const preview = el("button", { className: "primary", onclick: draw }, "Show on Map");
-  const download = el("button", { onclick: () => post("download") }, "Download Variable");
-  const copy = el("button", { onclick: () => post("copyCommand") }, "Copy Command");
-  for (const button of [preview, download, copy]) button.disabled = !picked;
-  // These are for one file, and an ensemble has many.
-  download.hidden = copy.hidden = isStamps;
   const common = COMMON.map((item) => [item.text, usual(item, list)]).filter(([, field]) => field);
-  /** Show a variable that the user did not choose in the list. The page stays where it is. */
-  const showCommon = (field) => {
-    // Also in the list, so that the buttons below it are for the same one.
-    state.filter = picker.input.value = "";
-    picked = itemOf(field);
-    keep();
-    picker.fill();
-    picker.see();
-    show(field, false);
-  };
-  const special = items.special.length ? chooseSpecial(items.special, ready?.special ? ready : null, show, send) : null;
-  onPins(picker.list, picker.fill);
   const tabs = el("div", { className: "panels-of", hidden: hasRivals });
   const fillTabs = () => hasRivals || tabs.replaceChildren(panelTabs());
   place.replaceChildren(
     tabs,
-    el(
-      "section",
-      {},
-      el("h3", {}, "Variables in the file"),
-      picker.input,
-      picker.list,
-      el("div", { className: "buttons" }, preview, download, copy),
-    ),
-    ...(special ? [special.element] : []),
+    el("div", { className: "shown" }, el("span", { className: "dim" }, "Variable"), menu.element, limits),
+    about,
   );
-  picker.fill();
-  picker.see();
-  special?.see();
+  tell();
   /** A common variable that no other panel shows. */
   const unused = () => common.find(([text]) => !panels.some((panel) => panel !== active && panel.name === text)) ?? common[0];
   /** Make this again, for the panel whose tab is open now. */
   const again = () => {
-    state.filter = "";
     const lists = { list: chosenFile.list, specials: chosenFile.specials };
     showFields(place, map, lists, chosenFile, current, fieldIn(active, lists), false);
   };
   chooser = {
     again,
     add() {
-      showCommon(unused()?.[1] ?? list[0]);
+      const item = itemOf(unused()?.[1]) ?? items[0];
+      if (item) choose(item);
+    },
+    /** What the user has chosen in the menu of a right click. */
+    act(type, { key, at }) {
+      const item = items[at]?.key === key ? items[at] : items.find((other) => other.key === key);
+      if (!item) return;
+      const wanted = complete(item);
+      vscode.postMessage({ type, file: chosenFile.file, field: now(wanted) ?? wanted });
     },
   };
   if (first) openPanels(map);
@@ -1768,8 +1689,8 @@ function showFields(place, map, { list, specials }, chosenFile, current, ready =
     // The first box shows the variable of the last time at once, or a common one.
     // For a storm, the wind tells more than the temperature.
     const windy = state.view === "storms" && common.find(([text]) => text === "Wind");
-    const start = last ?? (windy || unused())?.[1];
-    if (start) showCommon(start);
+    const start = last ?? itemOf((windy || unused())?.[1]);
+    if (start) choose(start);
   }
   fillTabs();
 }
@@ -1859,7 +1780,11 @@ window.addEventListener("message", ({ data }) => {
     case "failed":
       showFailed(data);
       break;
+    case "frameRate":
+      saveChoice.fps = data.rate;
+      break;
     case "models":
+      saveChoice.fps = data.frameRate ?? saveChoice.fps;
       state.models = isEnsemble ? ensemblesOf(data.models) : data.models;
       state.apps = data.apps;
       if (!model()) state.model = isEnsemble ? "GEFS" : state.models[0].name;
@@ -1909,8 +1834,17 @@ window.addEventListener("message", ({ data }) => {
     case "python":
       askPython(data.image, data.copy);
       break;
+    case "data":
+      askData(data.image);
+      break;
+    case "save":
+      askSave(data.image);
+      break;
     case "fileOf":
       vscode.postMessage({ type: data.then, file: fileOf(data.run, data.step) });
+      break;
+    case "fieldOf":
+      chooser?.act(data.then, data);
       break;
     case "pinnedFields":
       usePins(data.names);

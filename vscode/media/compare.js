@@ -1,13 +1,13 @@
 // @ts-check
 /* global state, isCompare, el, ask, panels, board, leader, newPanel, putOnPage, arrange, look, showPreview, guide, modelMenu, remember, vscode */
-/* global isStamps, memberGuide */
+/* global isHeat, heat, isStamps, memberGuide */
 /* global optionControls, optionsOf, labeled, group, PIN_LIST */
 // Compare Models: the first panel has the model of the banner, and each other one shows the same variable of
 // another model at the same valid time. The layers, the colors and the area are the same for all of them.
 "use strict";
 
 /** Models beside each other, with the one of the banner. */
-const MOST_MODELS = 6;
+const mostModels = () => (isHeat ? 10 : 6);
 /** Models to begin with, if the user has not chosen any. */
 const FIRST_MODELS = ["GFS", "HRRR", "IFS", "RAP", "NBM", "GDPS"];
 
@@ -21,10 +21,11 @@ const compareBar = el("section", { className: "compare" });
 /** The panels have what is in `state.compare`. */
 function useModels() {
   const known = (name) => state.models.some((item) => item.name === name);
-  state.compare.models ??= [FIRST_MODELS.find((name) => name !== state.model && known(name))].filter(Boolean);
+  state.compare.models ??= FIRST_MODELS.filter((name) => name !== state.model && known(name)).slice(0, isHeat ? 3 : 1);
   state.compare.models = [...new Set(/** @type {string[]} */ (state.compare.models))]
     .filter((name) => known(name) && name !== state.model)
-    .slice(0, MOST_MODELS - 1);
+    .slice(0, mostModels() - 1);
+  if (isHeat) return;
   for (const panel of rivals()) if (!state.compare.models.includes(panel.rival)) dropRival(panel);
   for (const name of state.compare.models) {
     if (!rivals().some((panel) => panel.rival === name)) panels.push(Object.assign(newPanel(look), { rival: name, name }));
@@ -47,6 +48,7 @@ function modelsChanged(names) {
   const before = new Set(rivals());
   useModels();
   fillCompareBar();
+  if (isHeat) heat.changed();
   if (!board.grid.isConnected) return;
   for (const panel of rivals()) {
     if (before.has(panel)) board.grid.append(panel.cell); // In the new order.
@@ -59,8 +61,9 @@ function modelsChanged(names) {
 
 /** Read the forecasts of the other models again, for another rule or product. */
 function startRivals(only = rivals()) {
+  if (isHeat) return heat.changed();
   const time = leader().view?.goal();
-  if (time) for (const panel of only) startRival(panel, time);
+  if (time) for (const panel of /** @type {any[]} */ (only)) startRival(panel, time);
 }
 
 function fillCompareBar() {
@@ -101,7 +104,7 @@ function fillCompareBar() {
       close,
     );
   });
-  if (models.length < MOST_MODELS - 1) {
+  if (models.length < mostModels() - 1) {
     cards.push(el("div", { className: "add-model" }, menu("", (name) => modelsChanged([...models, name]), "+ Add Model")));
   }
   const rules = [
@@ -128,8 +131,8 @@ function fillCompareBar() {
   compareBar.replaceChildren(
     group(`Compare ${state.model} with`, ...cards),
     group(
-      "Times",
-      labeled("Run of the other models", runs, "The maps always show the same valid time"),
+      isHeat ? "Times of the other models" : "Times",
+      labeled("Run of the other models", runs, `The ${isHeat ? "boxes of a column" : "maps"} always have the same valid time`),
       el(
         "label",
         { className: "check", title: "If a model has no forecast for this time, show the one closest to it, at most 3 hours away" },
@@ -168,8 +171,6 @@ function rivalGuide(panel) {
 /** Show the forecast of another model for a time of the first one, given by its run and lead time. */
 async function startRival(panel, time) {
   const mine = (panel.mine = {});
-  /** @type {(value?: any) => void} */ let begin = () => {};
-  panel.begun = new Promise((resolve) => (begin = resolve));
   const lead = leader();
   Object.assign(panel, { view: null, at: time, note: "", guide: isStamps ? memberGuide(panel) : rivalGuide(panel) });
   const open = () => panel.mine === mine && panel.cell.isConnected;
@@ -182,13 +183,11 @@ async function startRival(panel, time) {
     next = await panel.guide.load(time);
   } catch (error) {
     if (open()) tell("status", error.message);
-    begin();
     return;
   }
-  if (!open()) return begin();
+  if (!open()) return;
   Object.assign(panel, { field: next.field, note: next.note });
   const shown = showPreview(panel, next.file, next.field, next.winds, panel.guide, open);
-  begin();
   arrange();
   // The first one may have gone on in the meantime.
   const goal = lead.view?.goal();

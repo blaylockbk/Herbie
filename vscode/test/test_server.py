@@ -263,6 +263,10 @@ def test_index_as_text(web, monkeypatch):
     first, second = made["text"].splitlines()
     assert first.startswith("# This file has no index.")
     assert second == "1:0:d=2026122612:TMP:surface:6 hour fcst:"
+    table = server.index_table(p)
+    assert (table["made"], table["name"]) == (True, "a.grib2")
+    ((row,),) = [table["rows"]]
+    assert (row["value"], row["start"], row["variable"]) == (1, 0, "TMP")
 
 
 def test_a_file_with_all_lead_times_is_like_one_for_each(monkeypatch):

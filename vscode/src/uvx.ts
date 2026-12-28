@@ -1,6 +1,6 @@
 import { accessSync, constants, existsSync, statSync } from "node:fs";
 import { homedir } from "node:os";
-import { delimiter, dirname, isAbsolute, join, resolve } from "node:path";
+import { basename, delimiter, dirname, isAbsolute, join, resolve } from "node:path";
 import type { Field, FileChoice } from "./protocol";
 
 /** What runs if the user has not chosen a package. Set by esbuild.mjs. */
@@ -133,6 +133,35 @@ export function downloadArguments(file: FileChoice, saveDir: string, field?: Fie
     words.push("--where", `${field.column}=${[field.value].flat().join(",")}`);
   }
   return words;
+}
+
+/**
+ * Write commands as one line for the shell of a terminal, so that it reads every word as it is. The
+ * words can come from the index of a file on a server, so they must never become a command.
+ */
+export function shellLine(commands: string[][], shell: string): string {
+  const name = basename(shell.replaceAll("\\", "/")).toLowerCase().replace(/\.exe$/, "");
+  const windows = name === "cmd";
+  const power = name === "powershell" || name === "pwsh";
+  const quote = (word: string) => {
+    // cmd reads these also between quotes, and a new line would end the command.
+    if (/[\0-\x1f\x7f]/.test(word) || (windows && /["%!]/.test(word))) {
+      throw new Error("This command cannot run in the terminal. Use Download or View Python.");
+    }
+    if (/^[\w.:=+/-]+$/.test(word) || ((windows || power) && /^[\w.:=+/\\-]+$/.test(word))) {
+      return word;
+    }
+    if (windows) {
+      return `"${word}"`;
+    }
+    // PowerShell also takes curly quotes for the end of the text.
+    return `'${power ? word.replace(/['\u2018-\u201b]/g, "$&$&") : word.replaceAll("'", "'\\''")}'`;
+  };
+  const lines = commands.map((words) => {
+    const line = words.map(quote).join(" ");
+    return power && line.startsWith("'") ? `& ${line}` : line;
+  });
+  return lines.join(windows ? " & " : "; ");
 }
 
 /** Write a command so that it can be pasted in a terminal. */

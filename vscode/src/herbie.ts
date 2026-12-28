@@ -1,7 +1,8 @@
 import { type ChildProcess, spawn } from "node:child_process";
+import { existsSync } from "node:fs";
 import { readdir, rm, stat } from "node:fs/promises";
 import { homedir } from "node:os";
-import { basename, dirname, join } from "node:path";
+import { basename, delimiter, dirname, join } from "node:path";
 import { createInterface } from "node:readline";
 import * as vscode from "vscode";
 import type { Field, FileChoice, Model } from "./protocol";
@@ -14,6 +15,7 @@ import {
   findUvx,
   herbieSource,
   serverArguments,
+  shellLine,
   type Source,
 } from "./uvx";
 
@@ -51,6 +53,8 @@ export class Herbie implements vscode.Disposable {
   /** What happens while Herbie starts. */
   readonly onProgress = this.progress.event;
   private defaultSaveDir = "";
+  /** The terminal for downloads, and the shell that its commands are quoted for. */
+  private terminal?: { window: vscode.Terminal; shell: string };
 
   constructor(
     private readonly folder: vscode.Uri,
@@ -184,6 +188,26 @@ export class Herbie implements vscode.Disposable {
     const source = this.source();
     const program = "python" in source ? source.python : "uvx";
     return commandLine([program, ...commandArguments(source), ...words]);
+  }
+
+  /** Run commands, given by the arguments of `herbie`, in the terminal of the user. */
+  runInTerminal(commands: string[][]) {
+    const source = this.source();
+    const path = this.program(source);
+    // The terminal may not find uvx if its folder is not in PATH.
+    const known = (process.env.PATH ?? "").split(delimiter).includes(dirname(path));
+    const program = known && !("python" in source) ? "uvx" : path;
+    const shell = vscode.env.shell;
+    const line = shellLine(
+      commands.map((words) => [program, ...commandArguments(source), ...words]),
+      shell,
+    );
+    const cwd = this.chosenSaveDir && existsSync(this.chosenSaveDir) ? this.chosenSaveDir : undefined;
+    if (!this.terminal || this.terminal.window.exitStatus !== undefined || this.terminal.shell !== shell) {
+      this.terminal = { window: vscode.window.createTerminal({ name: "Herbie", cwd }), shell };
+    }
+    this.terminal.window.show();
+    this.terminal.window.sendText(line);
   }
 
   downloadText(file: FileChoice, field?: Field): string {

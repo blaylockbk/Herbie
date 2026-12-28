@@ -86,7 +86,6 @@ class HerbieMap {
     this.showsNight = false;
     this.nightOpacity = 0.3;
     /** @type {any} */ this.night = null; // Its picture and the line around it, for one time.
-    this.selecting = false;
     /** @type {string[] | null} */ this.names = null; // Of categories.
     /** @type {null | (null | number[])[]} */ this.line = null; // That of a cross-section.
     /** @type {number[] | null} */ this.marker = null; // A place to mark.
@@ -517,9 +516,12 @@ class HerbieMap {
   /** The part of the data that is visible now. */
   view() {
     const [x0, x1, y0, y1] = this.data.box;
+    if (this.zoom === undefined) return this.first ?? this.data.box; // It has no size yet.
     const [left, top] = this.place(0, 0);
     const [right, bottom] = this.place(this.canvas.clientWidth, this.canvas.clientHeight);
-    return [Math.max(x0, left), Math.min(x1, right), Math.max(y0, bottom), Math.min(y1, top)];
+    // Less than a pixel from the edge of the data, it is the edge.
+    const inside = (value, edge, sign) => ((value - edge) * sign < 1 / this.zoom ? edge : value);
+    return [inside(left, x0, 1), inside(right, x1, -1), inside(bottom, y0, 1), inside(top, y1, -1)];
   }
 
   /** Place on the map of a point on the screen. */
@@ -1097,15 +1099,10 @@ class HerbieMap {
 
   // --- Mouse and keyboard ---------------------------------------------------
 
-  setSelecting(on) {
-    this.selecting = on;
-    this.canvas.classList.toggle("selecting", on);
-  }
-
   /** Tell the next place that is clicked, instead of moving the map. */
   setPicking(action) {
     this.onPoint = action;
-    this.canvas.classList.toggle("selecting", Boolean(action) || this.selecting);
+    this.canvas.classList.toggle("selecting", Boolean(action));
   }
 
   listen() {
@@ -1130,7 +1127,7 @@ class HerbieMap {
         return;
       }
       canvas.setPointerCapture(event.pointerId);
-      held = { x: event.offsetX, y: event.offsetY, box: this.selecting || event.shiftKey };
+      held = { x: event.offsetX, y: event.offsetY, box: event.shiftKey };
     });
     canvas.addEventListener("pointermove", (event) => {
       const { offsetX: x, offsetY: y } = event;

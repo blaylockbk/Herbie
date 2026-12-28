@@ -211,7 +211,7 @@ def remarks(
         size = abs(minutes)
         text = f"{size / 60:g} h" if size >= 60 else f"{size} min"
         when = "later" if minutes > 0 else "earlier"
-        told.append(f"This is {text} {when} than the map of {names[0]}.")
+        told.append(f"This is for {text} {when} than the one of {names[0]}.")
     mine, theirs = hours
     if mine and theirs and mine != theirs:
         spans = [f"{a:%m-%d %H:%M} to {b:%m-%d %H:%M}" for a, b in (theirs, mine)]

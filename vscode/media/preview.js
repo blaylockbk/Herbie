@@ -1,9 +1,10 @@
 // @ts-check
 /* global HerbieMap, WIDE, bytes, ask, el, labeled, vscode, keepLayers, moviePlayer, utc, state, pad, addPoint, openApp */
 /* global isStorms, trackLegend, placeTrack, trackBox, stormAt, describeStorm, validTime */
+/* global dataButton, saveButton */
 /* global hasRivals, isStamps, rivals, alsoRivals, sameScale, leader, ontoFirst, sharedLimits, differenceButton */
-/* global panels, leads, follow, prepareFollowers, followersHave, arrange, moveOthers, pointOthers, joinOthers, syncButton, setArea, changeUnitsOfOthers */
-// The preview of one field: a finished figure, or an interactive map.
+/* global panels, leads, follow, prepareFollowers, followersHave, followersLoad, arrange, moveOthers, pointOthers, joinOthers, syncButton, setArea, changeUnitsOfOthers */
+// The preview of one field: an interactive map, and the finished figure that Python makes of it.
 "use strict";
 
 const OVERLAYS = {
@@ -43,7 +44,8 @@ const LAYERS = {
 
 /** What the user chose. It stays for the next field and the next file. */
 const look = {
-  tab: "map",
+  /** What the panels show: the interactive "map", or the "figure" that Python makes of it. */
+  kind: "map",
   ...LAYERS,
   overlays: new Set(),
   /** Whether to show the best track, in Hurricanes & Typhoons. */
@@ -111,14 +113,27 @@ function inUnits(original) {
   };
 }
 
-/** How to ask for the Python code of each image on the page, by its name. */
-/** @type {Map<string, () => any>} */ const codeOf = new Map();
+/**
+ * How an image is saved: the method that draws it, its file name with the times in it, and what to
+ * draw if that is not the same as for the Python code.
+ * @typedef {{ method: string, name: (times: string) => string, params?: () => any }} Drawn
+ */
 
-/** Give an element the menu of an image, which VS Code shows after a right click. */
-function imageMenu(element, image, params) {
-  codeOf.set(image, params);
+/**
+ * How to ask for the Python code and the data of each image on the page, by its name. `frames`
+ * are the files of the movie that it belongs to, and `figure` says how to save it.
+ * @type {Map<string, { params: () => any, frames: () => { run: string, step: number }[], figure?: Drawn }>}
+ */
+const codeOf = new Map();
+
+/**
+ * Give an element the menu of an image, which VS Code shows after a right click. The menu of
+ * the section "data" has no Python code for the image.
+ */
+function imageMenu(element, image, params, /** @type {Drawn} */ figure, frames = () => /** @type {any[]} */ ([]), webviewSection = "image") {
+  codeOf.set(image, { params, frames, figure });
   const { app } = /** @type {HTMLElement} */ (document.getElementById("app")).dataset;
-  element.dataset.vscodeContext = JSON.stringify({ webviewSection: "image", app, image, preventDefaultContextMenuItems: true });
+  element.dataset.vscodeContext = JSON.stringify({ webviewSection, app, image, preventDefaultContextMenuItems: true });
 }
 
 /** Show or copy the Python code that makes an image. */
@@ -126,7 +141,7 @@ async function askPython(image, copy) {
   let params = {};
   let wrong = "";
   try {
-    params = (await codeOf.get(image)?.()) ?? {};
+    params = (await codeOf.get(image)?.params()) ?? {};
   } catch (error) {
     wrong = error.message;
   }
@@ -485,7 +500,6 @@ async function showPreview(panel, file, field, winds, guide, current) {
     cities: look.cities ? { density: look.cityDensity, opacity: look.cityOpacity / 100 } : null,
     night: look.night ? { opacity: look.nightOpacity / 100 } : null,
     track: isStorms && look.track ? storm() : null,
-    area: look.area,
     cmap: colorsOf().cmap || colorsOf().reverse ? colorName() : null,
     vmin: numberOf(colorsOf().vmin),
     vmax: numberOf(colorsOf().vmax),
@@ -503,35 +517,34 @@ async function showPreview(panel, file, field, winds, guide, current) {
 
   // --- Controls ---
 
-  const contents = [["Forecast", false], ["Change since the run before", true]];
-  const contentMenu = el("select", {
-    title: "The change since the newest older run that has a forecast for the same time",
-    onchange: () => {
-      look.change = contents[contentMenu.selectedIndex][1];
-      // Other colors suit a change, and other limits.
-      palette.reset();
+  const changeButton = el("button", {
+    title: "Show how much the forecast has changed since the previous run that has one for the same time",
+    onclick: () => {
+      useChange(!look.change);
       player.pause();
       restart();
       alsoRivals(panel, (view) => view.restart());
     },
-  }, ...contents.map(([text]) => el("option", {}, text)));
-  contentMenu.selectedIndex = look.change ? 1 : 0;
+  }, "Change Since Previous Run");
+  function useChange(on) {
+    look.change = on;
+    changeButton.setAttribute("aria-pressed", String(on));
+    palette.reset(); // Other colors suit a change, and other limits.
+  }
+  changeButton.setAttribute("aria-pressed", String(Boolean(look.change)));
   /** Show the forecast or its change, whichever is chosen now. */
   function restart() {
     frames.clear();
     first = "";
     empty.clear();
     failed.clear();
-    if (look.tab === "map") drawMap();
-    else draw();
+    go();
   }
   /** Show the other models as differences from this one, or as they are. */
   function differ() {
     // The change since another run stays out of it, or nobody could tell what is subtracted.
     if (look.change) {
-      look.change = false;
-      contentMenu.selectedIndex = 0;
-      palette.reset();
+      useChange(false);
       restart();
     }
     showContents();
@@ -540,7 +553,7 @@ async function showPreview(panel, file, field, winds, guide, current) {
   }
   const difference = hasRivals && !panel.rival ? differenceButton(differ) : null;
   const showContents = () => {
-    contentMenu.hidden = Boolean(field.categories) || Boolean(difference && state.compare.difference);
+    changeButton.hidden = Boolean(field.categories) || Boolean(difference && state.compare.difference);
     if (difference) difference.hidden = Boolean(field.categories);
   };
   const palette = colorMenu(look, {
@@ -554,14 +567,14 @@ async function showPreview(panel, file, field, winds, guide, current) {
     },
   });
   const showNewUnits = () => {
-    if (look.tab === "map") {
+    if (map) {
       showUnits();
       shown = map.data;
       palette.fillUnits(shown);
     }
     restyle();
   };
-  const figured = () => look.tab === "figure";
+  const figured = () => look.kind === "figure";
   const layers = layerMenu(look, {
     changed: (kind) => {
       keepLayers(look);
@@ -570,27 +583,25 @@ async function showPreview(panel, file, field, winds, guide, current) {
     },
     // The interactive map follows at once; a figure takes too long for that.
     styled: () => {
-      if (figured()) return;
       styleLayers();
       alsoRivals(panel, (view) => view.styleLayers());
     },
     released: () => {
       keepLayers(look);
-      if (!figured()) return;
       draw();
-      alsoRivals(panel, (view) => view.go());
+      alsoRivals(panel, (view) => view.draw());
     },
   }, isStorms);
   /** A layer was turned on or off. */
   function relayer(kind) {
-    if (figured()) draw();
-    else if (!map) return; // It is there once the map is.
-    else if (kind === "counties") showCounties();
+    if (!map) return; // It is there once the map is.
+    if (kind === "counties") showCounties();
     else if (kind === "cities") showCities();
     else if (kind === "night") styleLayers();
     else if (kind === "track") showTrack();
     else if (kind === "barbs") showBarbs();
     else overlay(kind);
+    draw();
     tellPlayer(); // The other files of the movie need the new layer too.
   }
   const styleLayers = () => {
@@ -600,17 +611,6 @@ async function showPreview(panel, file, field, winds, guide, current) {
   };
   const fillBarbs = () => layers.fillBarbs(winds, height);
   fillBarbs();
-  const select = el(
-    "button",
-    {
-      title: "Click this, then draw a box on the map. Holding Shift while you drag does the same.",
-      onclick: () => {
-        map?.setSelecting(!map.selecting);
-        select.setAttribute("aria-pressed", String(Boolean(map?.selecting)));
-      },
-    },
-    "Figure of an Area",
-  );
   const pointed = el("span", { className: "pointed" });
   const point = el(
     "button",
@@ -641,33 +641,28 @@ async function showPreview(panel, file, field, winds, guide, current) {
       isStamps ? "" : el("button", { onclick: () => openApp("sounding", { at, point: place }) }, "Skew-T"),
     );
   }
-  const useView = el("button", { onclick: () => useArea(map.view()) }, "Figure of This View");
-  const whole = el("button", { onclick: () => setArea(panel, null) }, "Whole Map");
-  const save = el(
-    "button",
-    {
-      onclick: () => {
-        const time = file.run.replace(/\D/g, "").slice(0, 10);
-        const what = field.variable.replace(/\W+/g, "-");
-        const name = `${file.model}${file.member === undefined ? "" : `_${file.member}`}_${time}_F${pad(file.step)}_${what}`;
-        vscode.postMessage({ type: "saveFigure", params: { ...chosen(), ...extra }, name });
-      },
-    },
-    "Save Figure…",
-  );
-  imageMenu(stage, `panel ${panel.id}`, async () => {
-    if (blank) throw new Error("There is no data for this time, so there is no code.");
-    if (look.tab !== "map") return { ...chosen(), ...extra };
-    const { vmin, vmax, cmap } = map.data;
+  const whole = el("button", { hidden: true, onclick: () => showWhole(panel) }, "Whole Map");
+  const save = saveButton(`panel ${panel.id}`, panel.rival || !hasRivals ? undefined : "Save the first map, or all images of its movie as files, a GIF or an MP4.");
+  /** The name of a file with the figure. */
+  const named = (times) =>
+    [file.model, ...(file.member === undefined ? [] : [file.member]), times, field.variable.replace(/\W+/g, "-")].join("_");
+  /** What Python needs to make the same picture as the map: its part of the earth, and its colors. */
+  async function pictured() {
+    if (!map) throw new Error("The map is not there yet. Wait a moment, and try again.");
+    if (blank) throw new Error("There is no data for this time, so there is no figure.");
+    const { key, vmin, vmax, cmap } = map.data;
     return {
       ...{ ...chosen(), ...(await content(asked)) },
-      ...{ cmap: colorsOf().cmap || colorsOf().reverse ? colorName() : cmap, limits: [vmin, vmax], area: { box: map.view() } },
+      ...{ cmap: colorsOf().cmap || colorsOf().reverse ? colorName() : cmap, limits: [vmin, vmax] },
+      area: figured() && look.area?.key === key ? look.area : { key, box: map.view() },
     };
-  });
+  }
+  // The files of another model are at other times, so it has no movie of its own here.
+  const others = () => (panel.rival ? [] : guide.frames().filter((frame) => !guide.isMissing(frame)));
+  imageMenu(stage, `panel ${panel.id}`, pictured, { method: "figure", name: named }, others);
   const python = pythonButton(`panel ${panel.id}`);
-  contentMenu.ariaLabel = "What to show of the variable";
   showContents();
-  panel.toolbar.replaceChildren(layers.element, palette.element, contentMenu, difference ?? "", point, useView, select, whole, save, python, pointed);
+  panel.toolbar.replaceChildren(layers.element, palette.element, changeButton, difference ?? "", point, pointed, el("div", { className: "finish" }, whole, save, python, dataButton(`panel ${panel.id}`)));
   /** What differs from the first model, such as another time. */
   const remark = el("p", { className: "remark" }, panel.note);
   // The controls above are those of the first model, so the figures of the others have their own button.
@@ -704,87 +699,101 @@ async function showPreview(panel, file, field, winds, guide, current) {
     if (wanted()) busy("");
   }
 
-  /** Show the map or the figure, whichever tab is open. */
-  function go() {
-    const { tab } = look;
-    select.hidden = point.hidden = pointed.hidden = useView.hidden = tab !== "map";
-    save.hidden = tab !== "figure";
-    whole.hidden = tab === "map" || !look.area;
-    if (saveThis) saveThis.hidden = tab !== "figure";
+  /** Show the map, and the figure of it if that is wanted. */
+  async function go() {
+    showKind();
     player.pause();
-    return tab === "map" ? drawMap() : draw();
+    const done = drawMap();
+    draw();
+    await done;
+  }
+
+  /** Show the controls and the picture for the map or for the figure. */
+  function showKind() {
+    point.hidden = pointed.hidden = figured();
+    if (figured()) {
+      map?.setPicking(null);
+      point.setAttribute("aria-pressed", "false");
+    } else {
+      whole.hidden = true;
+      stage.classList.remove("figured");
+      figure.replaceChildren();
+    }
+    if (saveThis) saveThis.hidden = !figured();
+  }
+
+  /** The user has changed between the map and the figure, which show the same part of the earth. */
+  function kindChanged() {
+    showKind();
+    player.pause();
+    if (!figured() && map && look.area?.key === map.data.key) map.show(look.area.box);
+    player.update();
+    draw();
   }
 
   function restyle() {
-    if (look.tab === "figure") draw();
-    else if (map) {
-      if (panel.rival) showUnits(); // The first model may have other colors now.
-      paint();
-    }
+    if (!map) return;
+    if (panel.rival) showUnits(); // The first model may have other colors now.
+    paint();
+    draw();
   }
 
   function useArea(box) {
     setArea(panel, { key: map.data.key, box });
   }
 
-  /** The last figure, whose area and colors the other models take. */
-  /** @type {(figure: any) => void} */ let figureBegins = () => {};
-  /** @type {Promise<any>} */ let drawn = new Promise((resolve) => (figureBegins = resolve));
+  /** Its place on the page. The map stays behind it, and is what the figure is made of. */
+  const figure = el("div", { className: "figure-view" });
+  let sketches = 0;
+  /** Draw the figure of what the map shows now, if it is wanted. */
   async function draw() {
-    const done = drawNow();
-    drawn = done.then(() => (shown?.image ? shown : null));
-    figureBegins(drawn);
-    await done;
-  }
-
-  /** What makes the figure of another model like that of the first one. */
-  async function likeFirst() {
-    if (!panel.rival) return content(asked);
-    const first = await leader().view?.drawn();
-    const area = first && { key: first.key, box: first.box };
-    let like = mode() === "spread" ? null : first;
-    if (mode() === "minus") {
-      // All differences have the colors of the first one of them.
-      await Promise.all(rivals().map((other) => other.begun));
-      const lead = rivals().find(({ view, member }) => view && member !== "spread")?.view;
-      like = lead && lead !== panel.view ? await lead.drawn() : null;
-    }
-    const colors = like && { like: { units: like.units, cmap: like.cmap, limits: like.limits } };
-    return first ? { onto: area, area, ...colors, ...(await content(asked)) } : content(asked);
-  }
-
-  /** What the figure was made with, to save the same one. */
-  /** @type {any} */ let extra = {};
-  function drawNow() {
-    return work("Drawing the figure…", async (wanted) => {
-      if (blank) {
-        stage.replaceChildren();
-        throw new Error(`There is no data for F${pad(blank.step)} of the run ${blank.run} UTC. Click another box of the grid.`);
+    const mine = ++sketches;
+    const wanted = () => mine === sketches && current() && figured();
+    if (!figured()) return tellDrawing(panel, false);
+    tellDrawing(panel, true);
+    figure.classList.add("old");
+    try {
+      // Often, several things change at once.
+      await new Promise((resolve) => setTimeout(resolve, 80));
+      await mapping;
+      if (!wanted()) return;
+      if (!map || blank) {
+        // The map says why there is nothing.
+        stage.classList.remove("figured");
+        return;
       }
-      extra = await likeFirst();
+      const result = await ask("figure", await pictured());
       if (!wanted()) return;
-      const [kinds, result] = await Promise.all([
-        colorMapsOf(),
-        ask("figure", { ...chosen(), ...extra }),
-      ]);
-      if (!wanted()) return;
-      shown = result;
-      palette.fillColors(kinds, result.cmap, shown.suggested);
-      palette.fillUnits(shown);
-      whole.hidden = result.whole;
-      const image = el("img", {
+      const image = /** @type {HTMLImageElement} */ (el("img", {
         src: `data:image/png;base64,${result.image}`,
         alt: result.title.replace("\n", ", "),
         draggable: false,
-      });
+      }));
+      await image.decode(); // It has its height then.
+      if (!wanted()) return;
+      whole.hidden = result.whole;
       const frame = el("div", { className: "figure" }, image);
-      frame.append(...boxOnImage(result));
-      stage.replaceChildren(frame, el("p", { className: "dim" }, "Drag a box on the map to zoom in."));
-    });
+      frame.append(...boxOnImage(result, map.data.key));
+      keepSwitch(() => {
+        figure.replaceChildren(frame, el("div", { className: "under" }, el("p", { className: "dim" }, "Drag a box on the figure to show only that part.")));
+        stage.classList.add("figured");
+        arrange();
+      });
+    } catch (error) {
+      if (!wanted()) return;
+      problem.textContent = error.message;
+      stage.classList.remove("figured"); // The map is still right.
+      arrange();
+    } finally {
+      if (mine === sketches) {
+        figure.classList.remove("old");
+        tellDrawing(panel, false);
+      }
+    }
   }
 
   /** Let the user draw a box on the figure. */
-  function boxOnImage({ frame: [left, right, top, bottom], box }) {
+  function boxOnImage({ frame: [left, right, top, bottom], box }, key) {
     const area = el("div", { className: "area" });
     Object.assign(area.style, {
       left: `${left * 100}%`,
@@ -827,7 +836,7 @@ async function showPreview(panel, file, field, winds, guide, current) {
       if (x1 - x0 < 0.015 || y1 - y0 < 0.015) return;
       const [width, height] = [box[1] - box[0], box[3] - box[2]];
       setArea(panel, {
-        key: shown.key,
+        key,
         box: [box[0] + x0 * width, box[0] + x1 * width, box[3] - y1 * height, box[3] - y0 * height],
       });
     });
@@ -850,9 +859,8 @@ async function showPreview(panel, file, field, winds, guide, current) {
   function showMap() {
     if (map && map.change !== mode()) return drawOther();
     if (map) {
-      stage.replaceChildren(mapView);
       player.update();
-      showUnits(); // They may have been changed for the figure.
+      showUnits();
       shown = map.data;
       palette.fillUnits(shown);
       busy("");
@@ -877,17 +885,20 @@ async function showPreview(panel, file, field, winds, guide, current) {
       shown = map.data;
       palette.fillColors(kinds, data.cmap, shown.suggested);
       palette.fillUnits(shown);
-      map.onMove = () => moveOthers(panel);
+      map.onMove = () => {
+        moveOthers(panel);
+        for (const { look: choice } of together(panel)) choice.area = null; // The figure follows the map again.
+      };
       map.onHover = (place) => pointOthers(panel, place);
       const buttons = zoomButtons(map);
       buttons.append(syncButton(panel));
       map.element.append(buttons, compass());
       fitShape();
       caption.textContent = data.title;
-      mapView = el("div", {}, caption, map.element, storms, fireNote, parts.scale, parts.legend);
-      stage.replaceChildren(mapView);
+      mapView = el("div", {}, caption, map.element, storms, fireNote, el("div", { className: "under" }, el("div", { className: "colors" }, parts.scale, parts.legend)));
+      mapView.className = "map-view";
+      stage.replaceChildren(mapView, figure);
       arrange(); // This puts the movie below the map, or below all of them.
-      if (look.area?.key === data.key) map.show(look.area.box);
       joined = joinOthers(panel);
       await paint();
       alsoRivals(panel, (view) => view.restyle()); // They can have its colors now.
@@ -920,7 +931,7 @@ async function showPreview(panel, file, field, winds, guide, current) {
 
   /** The other differences may need a wider range now, so that all have the same colors. */
   function shareLimits() {
-    if (mode() !== "minus" || look.tab !== "map") return;
+    if (mode() !== "minus") return;
     for (const { view } of rivals()) if (view && view !== panel.view) view.restyle();
   }
 
@@ -970,6 +981,7 @@ async function showPreview(panel, file, field, winds, guide, current) {
         else if (!look.area) {
           map.startAt(box, joined);
           if (!joined) moveOthers(panel);
+          draw();
         }
       }
       if (!look.track) return;
@@ -1133,6 +1145,8 @@ async function showPreview(panel, file, field, winds, guide, current) {
     let entry = frames.get(key);
     if (!entry) {
       const made = (entry = { answer: load(), size: 0, done: false });
+      frames.set(key, made);
+      tellPlayer(); // Its box shows that it is on its way.
       made.answer.then(
         (found) => {
           Object.assign(made, { size: found?.size ?? 0, done: true });
@@ -1140,7 +1154,10 @@ async function showPreview(panel, file, field, winds, guide, current) {
           forgetOld();
           tellPlayer();
         },
-        () => frames.delete(key),
+        () => {
+          frames.delete(key);
+          tellPlayer();
+        },
       );
     }
     // The last one that was used is at the end.
@@ -1154,6 +1171,7 @@ async function showPreview(panel, file, field, winds, guide, current) {
     const key = fileKey(time);
     return guide.isMissing(time) || empty.has(key) || failed.has(key) || Boolean(frames.get(frameKey(time))?.done);
   };
+  const isLoading = (time) => frames.get(frameKey(time))?.done === false;
   /** The boxes of the movie show what all panels have loaded. */
   const tellPlayer = () => leader().view?.player.update();
 
@@ -1278,6 +1296,7 @@ async function showPreview(panel, file, field, winds, guide, current) {
     remark.textContent = "";
     if (leads(panel)) guide.showBlank(blank);
     player.update();
+    draw();
   }
 
   /** Make the list of variables fit the map, once the movie or the slider rests. */
@@ -1293,12 +1312,13 @@ async function showPreview(panel, file, field, winds, guide, current) {
 
   const player = moviePlayer({
     // The files that are chosen in the grid.
-    frames: () => (map && look.tab === "map" && leads(panel) ? guide.frames() : []),
+    frames: () => (map && !figured() && leads(panel) ? guide.frames() : []),
     now: () => blank ?? { run: file.run, step: file.step },
     load: prepare,
     show: visit,
     isMissing: (item) => guide.isMissing(item) || empty.has(fileKey(item)) || failed.has(fileKey(item)),
     isReady: (item) => has(item) && followersHave(item),
+    isLoading: (item) => isLoading(item) || followersLoad(item),
     // For one valid time or lead time, it is the run that changes.
     byRun: () => ["valid", "lead"].includes(guide.stage()),
     paused: settle,
@@ -1316,10 +1336,11 @@ async function showPreview(panel, file, field, winds, guide, current) {
   };
   let loading = true;
   panel.view = {
-    ...{ go, visit, prepare, has, player, movie, restart, restyle, relayer, styleLayers: () => styleLayers() },
-    drawn: () => drawn,
+    ...{ kindChanged, draw, visit, prepare, has, isLoading, player, movie, restart, restyle, relayer, styleLayers: () => styleLayers() },
     mapped: () => mapping,
     map: () => map,
+    /** Where the switch between the map and the figure goes: below the one that is shown. */
+    under: () => stage.querySelector(stage.classList.contains("figured") ? ".figure-view .under" : ".map-view .under"),
     goal: () => goal,
     /** The file and the field for a time, to subtract them from those of another model. */
     source: async (time) => {
@@ -1369,10 +1390,6 @@ async function showPreview(panel, file, field, winds, guide, current) {
     player.update();
     fillBarbs();
     caption.textContent = data.title;
-    if (look.tab !== "map") {
-      draw();
-      return;
-    }
     showUnits();
     shown = map.data;
     if (moved) {
@@ -1384,6 +1401,7 @@ async function showPreview(panel, file, field, winds, guide, current) {
     paint();
     for (const kind of Object.keys(OVERLAYS)) overlay(kind);
     showBarbs();
+    draw();
   }
 
   const caption = el("p", { className: "title" });

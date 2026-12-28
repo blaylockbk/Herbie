@@ -21,10 +21,10 @@
  *   words: (item: any) => string,
  *   choice: { filter?: string, sort?: string, down?: boolean },
  *   lead?: (item: any) => Node,
- * }} options `choice` keeps what the user has typed and clicked; `lead` makes a first cell, such as a check box
+ *   most?: number,
+ * }} options `choice` keeps what the user has typed and clicked; `lead` makes a first cell, such as a check box; `most` is how many rows there can be
  */
-function dataTable({ items, columns, what, by, words, choice, lead }) {
-  const MOST = 200;
+function dataTable({ items, columns, what, by, words, choice, lead, most = 200 }) {
   const filter = el("input", {
     type: "search",
     placeholder: `Filter ${items.length.toLocaleString()} ${what} by ${by}`,
@@ -71,12 +71,12 @@ function dataTable({ items, columns, what, by, words, choice, lead }) {
       else cell.removeAttribute("aria-sort");
     }
     body.replaceChildren(
-      ...found.slice(0, MOST).map((item) =>
+      ...found.slice(0, most).map((item) =>
         el("tr", {}, ...(lead ? [el("td", {}, lead(item))] : []), ...columns.map(({ cell }) => el("td", {}, ...[cell(item)].flat()))),
       ),
     );
     if (!found.length) body.append(el("tr", {}, el("td", { colSpan: columns.length + (lead ? 1 : 0) }, `No ${what} fit.`)));
-    count.textContent = found.length > MOST ? `The first ${MOST} of ${found.length.toLocaleString()}. Type to find others, or sort them.` : "";
+    count.textContent = found.length > most ? `The first ${most.toLocaleString()} of ${found.length.toLocaleString()}. Type to find others, or sort them.` : "";
     count.hidden = !count.textContent;
   }
   fill();

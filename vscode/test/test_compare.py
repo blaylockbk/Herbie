@@ -242,20 +242,6 @@ def test_same_projection_stays_as_it_is():
     assert one.onto(maps.PLATE, (0, 10, 0, 10)) is one
 
 
-def test_figure_takes_the_colors_of_another():
-    """With the same units, a color means the same in both figures."""
-    cold = maps.Layer(np.ma.array(np.linspace(0, 1, 600).reshape(20, 30)), *GRID, "x")
-    warm = maps.Layer(cold.values * 50, *GRID, "x")
-    first = maps.figure(cold, maps.Style(), "One", dpi=40)
-    assert first["limits"][1] <= 1.1
-    assert maps.figure(warm, maps.Style(), "Two", dpi=40)["limits"] != first["limits"]
-    like = maps.figure(warm, maps.Style(), "Two", dpi=40, like=first)
-    assert like["limits"] == pytest.approx(first["limits"])
-    other = maps.Layer(warm.values, *GRID, "y")
-    result = maps.figure(other, maps.Style(), "Two", dpi=40, like=first)
-    assert result["limits"] != pytest.approx(first["limits"])
-
-
 TMP = field("TMP", "2 m above ground", name="Temperature", units="K")
 
 

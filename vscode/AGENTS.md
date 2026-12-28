@@ -140,9 +140,17 @@ belong in `DEVELOPING.md`.
   open after a click, because more clicks on a box choose more files. The field `fold` in the
   banner opens and closes it. It is the only thing there in the color of a main button.
 - In the grid, a color says what a box is used for, and the outline only means "closest to now".
+- Every app chooses variables and specialized plots with `fieldMenu`, in one list. One click is enough: do not add
+  a second list or a button to confirm it. What is about one item, such as its download, is in its right-click menu.
 - Every map has the same controls in the same order: a `toolbar` that begins with `layerMenu` and
   `colorMenu` of `media/preview.js`, the title, the map, the movie, and the colors. Put something
   new for maps into these, not into one app. What only one app has goes last in its menu.
+- The interactive map is the only source of a figure. `pictured` in `media/preview.js` tells Python its area,
+  colors and layers, for **Python Figure**, **Save Figure…** and **View Python** alike. Do not give a figure
+  choices of its own, except for the part that the user has cut out (`look.area`).
+- Every image is registered with `imageMenu`, with what Python needs for it and the files of its movie. **Download Data…** uses the
+  same (`media/data.js`), and so does **Save Figure…** (`media/save.js`), which also needs the method that draws the image, and its name. A new layer that comes from a GRIB file must also be in `map_parts` in `python/server.py`.
+- A movie tells `moviePlayer` which files are loaded (`isReady`) and which are on their way (`isLoading`).
 - Each panel is one call of `showPreview` with its own `look`. Only the first panel has the movie and
   the arrows and tells the page about its file (`leads`); the others follow it. Use `panel.look`
   in a preview, not the global `look`, which has the units and the open tab for all of them.
@@ -150,6 +158,8 @@ belong in `DEVELOPING.md`.
   have no controls. They are drawn on its projection (`onto` in a request), so they wait for its map.
   Their times are those of the first model, and `panel.guide` finds their own files. What the user
   changes for the first one must also reach them, with `alsoRivals`.
+- In Gridded Point Forecast, the files of the first model make the columns, and `heat` in `python/server.py` finds the others with
+  `match`, as in Compare Models. Its colors are those of `maps.prepare`, so do not choose others there.
 - For a difference between models, a request has the file of the first one in `minus`. `maps.difference` reads
   the other one at the cells of the first one, so do not subtract what `onto` returns.
 - In the ensemble apps, a request has `member`: a number, `mean` or `spread`. Only `member_file` and
@@ -174,12 +184,18 @@ belong in `DEVELOPING.md`.
 ### Python helper
 
 - It talks to the extension in lines of JSON. Send messages only with `send`.
+- The page never says what to run in the terminal: it names a command that `commandOf` in `src/panel.ts` has made, and `shellLine` quotes
+  its words for the shell of the user.
 - A new dependency goes into `PACKAGES` in `src/uvx.ts`, `needed` in `python/server.py`, the
   README, and the test commands here, in `DEVELOPING.md` and in `tests-vscode.yml`. Each makes the first start slower, so avoid them, and import
   large ones only where they are needed.
 - Use Polars, not pandas, and the v2 interface of Herbie (`herbie.v2`).
 - Requests run in several threads. ecCodes, Cartopy and Matplotlib need the `_drawing` lock.
 - Do not load many whole grids at once. Read points with `points.Picker`.
+
+- `python/movie.py` draws a movie with the same functions as a figure. All images of a GIF share one palette, in which the few pixels of a
+  color bar count as much as the map; without that, the bar gets wrong colors. ffmpeg comes with `uv` from `imageio-ffmpeg`, only when someone saves an MP4, so
+  it is not in `PACKAGES`.
 
 ### Data
 

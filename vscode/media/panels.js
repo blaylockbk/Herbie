@@ -25,17 +25,16 @@ const MOST_PANELS = 4;
  *   at: any,
  *   guide: any,
  *   note: string,
- *   begun: any,
  * }} Panel lost is the field from before the model was changed, and view what showPreview gives. In
  *   Compare Models, rival is another model, at the time of the first one that is shown, guide finds
- *   its files; in Ensemble Maps, it is the name of a member. The note says what differs, and begun is done once it has a view or a problem; see media/compare.js.
+ *   its files; in Ensemble Maps, it is the name of a member. The note says what differs; see media/compare.js.
  */
 
 /** @returns {Panel} */
 const newPanel = (choice) => ({
   id: crypto.randomUUID(), // A new figure takes the place of an older one with the same.
   ...{ look: choice, field: null, lost: null, name: "", synced: true, view: null, mine: null },
-  ...{ rival: "", member: null, at: null, guide: null, note: "", begun: null },
+  ...{ rival: "", member: null, at: null, guide: null, note: "" },
   ...{ cell: el("div", { className: "panel" }), toolbar: el("div") },
 });
 
@@ -45,13 +44,17 @@ const newPanel = (choice) => ({
 /** What the page has around the panels now. */
 const board = {
   /** @type {any} */ place: null,
-  tabs: el("div"),
   grid: el("div"),
   movie: el("div"),
+  /** Below the maps, for the switch between the maps and the figures if there are several. */
+  foot: el("div"),
+  switch: kindSwitch(),
+  /** The panels whose figure is being drawn. */
+  drawing: new Set(),
 };
 
 /** Makes the list of variables again, for another panel; `add` also shows a first variable there. */
-/** @type {null | { again: () => void, add: () => void }} */ let chooser = null;
+/** @type {null | { again: () => void, add: () => void, act: (type: string, item: any) => void }} */ let chooser = null;
 
 /** The choices for a new panel: the layers of another one, and automatic colors. */
 function lookLike(other) {
@@ -60,7 +63,7 @@ function lookLike(other) {
     ...{ overlays: new Set(other.overlays), area: other.area, ...COLORS, change: false, variable: "" },
   };
   // These are the same for all panels.
-  return Object.defineProperties(own, { units: { get: () => look.units }, tab: { get: () => look.tab } });
+  return Object.defineProperties(own, { units: { get: () => look.units }, kind: { get: () => look.kind } });
 }
 
 // Without the first model, there is nothing to compare the others with.
@@ -87,16 +90,12 @@ function loseFields() {
 /** Make the places for the maps of another box of the grid. */
 function openPanels(place) {
   board.place = place;
-  board.tabs = el("div", { className: "tabs", role: "tablist", hidden: true });
-  for (const [name, text] of [["map", "Interactive Map"], ["figure", "Figure"]]) {
-    const tab = el("button", { role: "tab", onclick: () => setTab(name) }, text);
-    tab.dataset.tab = name;
-    board.tabs.append(tab);
-  }
   board.grid = el("div");
   board.movie = el("div");
+  board.foot = el("div", { className: "under" }, el("span"));
+  board.drawing.clear();
   for (const panel of panels) Object.assign(panel, { view: null, mine: null });
-  place.replaceChildren(board.tabs, board.grid, board.movie);
+  place.replaceChildren(board.grid, board.movie, board.foot);
   for (const panel of panels) putOnPage(panel);
   arrange();
 }
@@ -116,10 +115,7 @@ function arrange() {
   const first = leader();
   const many = panels.length > 1;
   board.grid.className = `panels of-${panels.length}${hasRivals ? " models" : ""}${panels.length > 6 ? " many" : ""}`;
-  board.tabs.hidden = !first.view;
-  for (const tab of /** @type {any} */ (board.tabs.children)) {
-    tab.setAttribute("aria-selected", String(tab.dataset.tab === look.tab));
-  }
+  putSwitch(many ? null : first.view?.under());
   panels.forEach((panel, i) => {
     panel.toolbar.hidden = panel !== active;
     panel.cell.classList.toggle("active", many && panel === active);
@@ -146,11 +142,53 @@ function arrange() {
   view.player.update();
 }
 
+/** Two choices in a corner below the maps: the map to work with, or how it looks as a figure. */
+function kindSwitch() {
+  const choice = (kind, text, title) => {
+    const input = el("input", { type: "radio", name: "kind", value: kind, checked: look.kind === kind, onchange: () => setKind(kind) });
+    return el("label", { title }, input, el("span", {}, text));
+  };
+  return el(
+    "div",
+    { className: "kinds", role: "radiogroup", ariaLabel: "Show as" },
+    choice("map", "Interactive Map", "Zoom, move, play, and read the values"),
+    choice("figure", "Python Figure", "How the map looks in Python with Matplotlib, which is also how it is saved"),
+  );
+}
+
+/** Put the switch below the map or the figure of the only panel, or below all of them. */
+function putSwitch(place) {
+  const home = place ?? board.foot;
+  board.switch.hidden = !leader().view;
+  if (board.switch.parentElement !== home) home.append(board.switch);
+}
+
+/** Change the picture, but if the user has just used the switch, not where that is on the screen. */
+function keepSwitch(change) {
+  const used = board.switch.contains(document.activeElement);
+  const before = board.switch.getBoundingClientRect().top;
+  change();
+  if (!used) return;
+  // It has moved to another place on the page.
+  /** @type {HTMLElement} */ (board.switch.querySelector("input:checked")).focus({ preventScroll: true });
+  window.scrollBy(0, board.switch.getBoundingClientRect().top - before);
+}
+
 /** Show the maps or the figures of all panels. */
-function setTab(name) {
-  look.tab = name;
-  arrange();
-  for (const panel of panels) panel.view?.go();
+function setKind(kind) {
+  look.kind = kind;
+  for (const input of board.switch.querySelectorAll("input")) input.checked = input.value === kind;
+  keepSwitch(() => {
+    for (const panel of panels) panel.view?.kindChanged();
+    arrange();
+  });
+}
+
+/** A figure takes a few seconds, so the switch says that it is on its way. */
+function tellDrawing(panel, isBusy) {
+  if (isBusy) board.drawing.add(panel);
+  else board.drawing.delete(panel);
+  board.switch.classList.toggle("busy", board.drawing.size > 0);
 }
 
 /** The tabs above the list of variables: one for each panel, and one to add another. */
@@ -232,6 +270,7 @@ function removePanel(panel) {
   panel.view?.player.pause();
   panels.splice(at, 1);
   panel.mine = null;
+  tellDrawing(panel, false);
   panel.cell.remove();
   panel.toolbar.remove();
   if (panel === active) active = panels[Math.min(at, panels.length - 1)];
@@ -292,6 +331,8 @@ const prepareFollowers = (time) => Promise.all(followers().map((panel) => panel.
 
 /** Whether those that have a map also have the one of this time. */
 const followersHave = (time) => followers().every(({ view }) => !view?.map() || view.has(time));
+/** Whether another panel is still loading its map for a time. */
+const followersLoad = (time) => followers().some(({ view }) => view?.map() && view.isLoading(time));
 
 /** Bring the other panels to the time of the first one. */
 function follow(time) {
@@ -365,11 +406,20 @@ function syncButton(panel) {
   return button;
 }
 
-/** Make figures of an area, or of the whole map if it is null. */
+/** Make figures of an area that the user has drawn. */
 function setArea(panel, area) {
   for (const { look: choice } of together(panel)) choice.area = area;
-  if (look.tab !== "figure") setTab("figure");
-  else for (const { view } of together(panel)) view?.go();
+  if (look.kind !== "figure") setKind("figure");
+  else for (const { view } of together(panel)) view?.draw();
+}
+
+/** Show all of the map, in the figure and on the map. */
+function showWhole(panel) {
+  for (const { look: choice, view } of together(panel)) {
+    choice.area = null;
+    view?.map()?.reset();
+    view?.draw();
+  }
 }
 
 /** The user has chosen another unit for a kind of quantity. */

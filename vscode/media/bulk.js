@@ -467,7 +467,15 @@ function showBulk(place) {
         : el("p", {}, "These are too many runs for one command. Use the Python code."),
     );
     if (text) {
-      code.append(el("button", { onclick: () => vscode.postMessage({ type: "copy", text }) }, "Copy Code"));
+      const run = () => vscode.postMessage({ type: "terminal", text });
+      code.append(
+        el(
+          "div",
+          { className: "buttons" },
+          bulk.code === "command" ? el("button", { onclick: run }, "Run in Terminal") : null,
+          el("button", { onclick: () => vscode.postMessage({ type: "copy", text }) }, "Copy Code"),
+        ),
+      );
     }
   };
 

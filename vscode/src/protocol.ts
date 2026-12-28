@@ -44,9 +44,9 @@ export interface Field {
 
 /** What the page may ask of Herbie. */
 export const METHODS = new Set([
-  ...["grid", "describe", "check", "inventory", "indexText"],
-  ...["figure", "python", "values", "base", "counties", "cities", "land", "contours", "barbs", "windLevel", "colorMaps", "match"],
+  ...["grid", "describe", "check", "inventory", "indexText", "indexTable"],
+  ...["figure", "python", "dataPlan", "values", "base", "counties", "cities", "land", "contours", "barbs", "windLevel", "colorMaps", "match"],
   ...["bulkPlan", "bulkFields"],
-  ...["begin", "plan", "series", "members", "moment", "sounding", "sectionPlan", "section", "fires", "stop", "findPlaces"],
+  ...["begin", "plan", "series", "heat", "members", "moment", "sounding", "sectionPlan", "section", "fires", "stop", "findPlaces"],
   ...["stormYears", "storms", "storm", "track"],
 ]);
