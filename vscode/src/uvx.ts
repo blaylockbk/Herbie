@@ -46,6 +46,12 @@ export type Source =
 /** The Python packages that python/server.py needs besides Herbie. */
 const PACKAGES = ["matplotlib", "cartopy", "cmcrameri", "cmocean", "cmweather", "metpy", "ruff"];
 
+/**
+ * Windows blocks the new NumPy 2.6.0 on some computers (an Application Control policy), and then nothing starts.
+ * The same limit is in python/metadata.py. Remove both when a later release works.
+ */
+const LIMITS = ["numpy<2.6"];
+
 /** Return where Herbie comes from: the released version if `setting` is empty. */
 export function herbieSource(setting: string): Source {
   const spec = setting.trim() || DEFAULT_PACKAGE;
@@ -72,11 +78,11 @@ export function herbieSource(setting: string): Source {
 }
 
 /**
- * Arguments of uvx that name the package. An editable install always has the current files of a
+ * Arguments of uvx that name the package, and versions to avoid. An editable install always has the current files of a
  * copy of the repository; with `--from`, uv may use an old build, even with `--refresh-package`.
  */
 function packageArguments({ spec, local }: { spec: string; local: boolean }): string[] {
-  return [local ? "--with-editable" : "--from", spec];
+  return [local ? "--with-editable" : "--from", spec, ...LIMITS.flatMap((limit) => ["--with", limit])];
 }
 
 /** Arguments of uvx, or of Python in an environment, that start the helper. */

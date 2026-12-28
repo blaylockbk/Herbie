@@ -9,7 +9,7 @@ import type { Field, FileChoice, Model } from "../src/protocol";
 import { indexUri } from "../src/indexes";
 import type { Pins } from "../src/pins";
 import type { Places } from "../src/places";
-import { commandLine, downloadArguments, findUvx, herbieSource, shellLine } from "../src/uvx";
+import { commandArguments, commandLine, downloadArguments, findUvx, herbieSource, shellLine } from "../src/uvx";
 
 export async function run() {
   const extension = vscode.extensions.getExtension("brian-blaylock.herbie-data");
@@ -56,6 +56,11 @@ export async function run() {
     commandLine(downloadArguments(file, "")),
     `download -m HRRR -d "${day} 00:00" -f 1 --product=sfc -p aws`,
   );
+
+  // Windows blocks NumPy 2.6.0 on some computers.
+  const command = commandArguments({ spec: "herbie-data[v2]", local: false });
+  assert.deepEqual(command, ["--from", "herbie-data[v2]", "--with", "numpy<2.6", "herbie"]);
+  assert.match(shellLine([command], "pwsh"), / 'numpy<2\.6' /);
 
   // Every shell must read the words as they are, whatever a server has written into an index.
   const risky = [["uvx", ":TMP:|:a'b $(x) `y`:"]];

@@ -37,7 +37,7 @@ uvx ruff check python test
 uvx ruff format --check python test
 uvx --with-editable "..[v2]" \
   --with pytest --with matplotlib --with cartopy --with cmcrameri --with cmocean \
-  --with cmweather --with metpy --with ruff pytest -c test/pytest.ini test
+  --with cmweather --with metpy --with ruff --with "numpy<2.6" pytest -c test/pytest.ini test
 npm run test:pages      # opens every app in Chrome or Edge, without the network
 npm test                # opens a separate VS Code window and uses real data
 ```
@@ -189,6 +189,8 @@ belong in `DEVELOPING.md`.
 - A new dependency goes into `PACKAGES` in `src/uvx.ts`, `needed` in `python/server.py`, the
   README, and the test commands here, in `DEVELOPING.md` and in `tests-vscode.yml`. Each makes the first start slower, so avoid them, and import
   large ones only where they are needed.
+- NumPy stays below 2.6 for now, as Windows blocks 2.6.0 on some computers. The limit is `LIMITS` in `src/uvx.ts`
+  and `python/metadata.py`, and in the test commands. Remove it when a later release works.
 - Use Polars, not pandas, and the v2 interface of Herbie (`herbie.v2`).
 - Requests run in several threads. ecCodes, Cartopy and Matplotlib need the `_drawing` lock.
 - Do not load many whole grids at once. Read points with `points.Picker`.

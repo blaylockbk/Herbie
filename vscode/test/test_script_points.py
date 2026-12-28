@@ -107,7 +107,11 @@ def test_metadata(monkeypatch, version, about, least):
     first, *lines, last = metadata.inline(["matplotlib"])
     assert (first, last) == ("# /// script", "# ///")
     known = tomllib.loads("\n".join(re.sub("^# ?", "", line) for line in lines))
-    assert known["dependencies"] == [f"herbie-data[v2]>={least}", "matplotlib"]
+    assert known["dependencies"] == [
+        f"herbie-data[v2]>={least}",
+        "matplotlib",
+        "numpy<2.6",
+    ]
     assert ("tool" in known) == bool(about)
     if about:
         assert known["tool"]["uv"]["sources"]["herbie-data"]["path"].endswith("a b")

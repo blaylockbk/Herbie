@@ -16,6 +16,9 @@ from urllib.request import url2pathname
 FIRST = "2026.12.0"
 """The first release of Herbie with everything that the scripts use."""
 
+LIMITS = ("numpy<2.6",)
+"""Versions to avoid. See ``LIMITS`` in ``src/uvx.ts``."""
+
 
 def inline(packages: Iterable[str] = ()) -> list[str]:
     """
@@ -31,7 +34,7 @@ def inline(packages: Iterable[str] = ()) -> list[str]:
         '# requires-python = ">=3.11"',
         "# dependencies = [",
         f'#     "herbie-data[v2]>={herbie.version if release else FIRST}",',
-        *(f'#     "{name}",' for name in packages),
+        *(f'#     "{name}",' for name in (*packages, *LIMITS)),
         "# ]",
     ]
     about = json.loads(herbie.read_text("direct_url.json") or "{}")
