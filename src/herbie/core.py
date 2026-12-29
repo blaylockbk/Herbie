@@ -13,8 +13,8 @@ import json
 import logging
 import os
 import subprocess
-import tempfile
 import urllib.request
+import uuid
 import warnings
 from datetime import datetime, timedelta
 from io import StringIO
@@ -1313,12 +1313,9 @@ class Herbie:
         # file left at outFile would be skipped as "Already have local copy"
         # on the next call, and the missing data would go unnoticed. The
         # name is unique per call so two downloads of the same file never
-        # share (or remove) each other's temporary file.
-        fd, part = tempfile.mkstemp(
-            dir=outFile.parent, prefix=f"{outFile.name}.", suffix=".part"
-        )
-        os.close(fd)
-        partFile = Path(part)
+        # share (or remove) each other's temporary file. (Not made with
+        # tempfile: only the owner could read those, and so the download.)
+        partFile = outFile.with_name(f"{outFile.name}.{uuid.uuid4().hex[:8]}.part")
         full_file = search in [None, ":"] or self.idx is None
 
         try:
@@ -1336,7 +1333,7 @@ class Herbie:
                 partFile.replace(outFile)
             else:
                 # Nothing matched the search, so nothing was written.
-                partFile.unlink()
+                partFile.unlink(missing_ok=True)
         except BaseException:
             # Remove the incomplete file so the next call starts fresh. A
             # failed cleanup must not hide the original error.

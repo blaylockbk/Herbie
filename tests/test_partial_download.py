@@ -88,6 +88,18 @@ def test_retry_after_failed_full_download_downloads_again(tmp_path):
     assert not list(tmp_path.rglob("*.part"))
 
 
+def test_others_can_read_a_download_like_any_new_file(tmp_path):
+    """The temporary file does not make the download private to its owner."""
+    H = _herbie(tmp_path)
+    normal = tmp_path / "normal"
+    normal.touch()
+
+    with patch("herbie.core.requests.get", return_value=_good_full_response()):
+        outFile = H.download()
+
+    assert outFile.stat().st_mode == normal.stat().st_mode
+
+
 def test_failed_subset_download_leaves_no_file(tmp_path):
     """A subset download that fails on a later group leaves no file behind."""
     H = _herbie(tmp_path)
