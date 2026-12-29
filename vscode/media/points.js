@@ -432,10 +432,7 @@ function pickRun(run, step) {
   pointView.style.minHeight = `${pointView.offsetHeight}px`; // So that the page does not move.
   if (!isNew && canPick() && state.anchor && sameFile(state.anchor, here) && (series.coming === run || series.start?.key === placeKey())) {
     // The next of `pickKinds`, and after the last one the first again.
-    const kind = nextPick();
-    series.picked = kind === pickKinds()[0] ? null : { kind, files: pickedFiles(kind) };
-    if (series.coming === run) tellClicks(); // It is shown as soon as the run is there.
-    else showPoints(pointView);
+    pickKind(nextPick());
     return;
   }
   state.anchor = here;
@@ -449,6 +446,16 @@ function pickRun(run, step) {
   series.wanted = run;
   if (series.start) series.start.key = ""; // The view is made again, also for the same run.
   showPoints(pointView);
+}
+
+/** Choose the files that go with the box, by a click on it or with a button above the grid. */
+function pickKind(kind) {
+  if (!state.anchor) return;
+  pointView.style.minHeight = `${pointView.offsetHeight}px`;
+  series.picked = kind === pickKinds()[0] ? null : { kind, files: pickedFiles(kind) };
+  // Otherwise, it is shown as soon as the run is there.
+  if (series.coming !== state.anchor.run) showPoints(pointView);
+  tellClicks();
 }
 
 /** Whether more clicks on a box choose other files, as they do for a movie. */

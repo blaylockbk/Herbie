@@ -145,6 +145,10 @@ input, select { font: inherit; box-sizing: border-box; padding: 3px 5px; color: 
 .files-top .controls:empty { display: none; }
 .files-told { flex: 1 1 320px; min-width: 0; }
 .files-told > p { margin: 5px 0; }
+.files-told > .stages { flex-wrap: wrap; width: fit-content; margin: 6px 0; }
+.stages label:has(:disabled) { opacity: 0.45; pointer-events: none; }
+/* Two lines, so that the grid does not move while its boxes are clicked. */
+.files-told > .hint { min-height: 2.8em; margin: 0; font-style: normal; }
 .scroller table.large { --cell: 24px; }
 .scroller table.large td { height: 17px; }
 .scroller table.roomy td { height: 24px; }
@@ -396,7 +400,7 @@ fieldset .chips { align-items: center; min-height: 26px; margin: 0; max-width: 6
 .legend.lines i { width: 18px; height: 3px; }
 .pointed:empty { display: none; }
 .notes { max-width: 760px; margin-top: 28px; padding-top: 10px; border-top: 1px solid var(--vscode-panel-border, #8884); }
-.notes summary { width: fit-content; cursor: pointer; color: var(--vscode-descriptionForeground); }
+.notes summary { width: fit-content; margin-bottom: 8px; cursor: pointer; color: var(--vscode-descriptionForeground); }
 .notes p { margin: 0 0 8px; line-height: 1.45; }
 
 .field { position: relative; display: flex; flex-direction: column; gap: 3px; }

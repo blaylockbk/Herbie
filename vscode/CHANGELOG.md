@@ -88,7 +88,9 @@ First version.
 - Side bar with the apps, which can be pinned. The one you are in is highlighted, and those that are
   open have a dot
 - Walkthrough for new users, and **Explore & Map** opens the first time
-- A line above the grid that says what the next click on the same box does
+- A note at the bottom of every app about GRIB files, and how Zarr can make apps like this faster
+- Buttons above the grid for a single file, the same run, the same valid time or the same lead time, and a line
+  that says what is selected
 - One button at the top of every app says which model, product and files it uses. Its panel has the models with a search box and
   pins, the options of the chosen one with the meaning of each value, and the grid. Its icon shows whether they are one file, a run, a lead time or a valid time
 - Warning with a link to the installation page if uv is missing

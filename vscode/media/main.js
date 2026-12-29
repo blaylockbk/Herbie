@@ -1,7 +1,7 @@
 // @ts-check
 /* global LAYERS, look, datePicker, moveDay, showBulk, bulkTold, count, fieldName, usual, COMMON, pointsChanged, samePlace, usePlaces */
 /* global panels, active:writable, chooser:writable, openPanels, panelTabs, startPanel, continuePanel, fieldIn, loseFields */
-/* global canPick, nextPick, pickKinds, askSave, saveChoice */
+/* global canPick, nextPick, pickedFiles, pickKind, pickKinds, askSave, saveChoice */
 /* global modelList, fieldMenu, fieldItems, usePins */
 /* global useModels, fillCompareBar, compareBar, rivalMenus, startRivals */
 /* global ensemblesOf, useMembers, fillMemberBar, memberBar */
@@ -315,15 +315,14 @@ function build() {
   setDrawer(false);
   heading.textContent = state.apps.find((item) => item.id === state.view)?.title ?? "";
   tools.replaceChildren(infoButton());
-  // It explains why these take a while.
-  const slow = ["series", "plume", "sounding", "section", "heat", "fires"].includes(state.view);
-  const told = el("div", { className: "files-told" }, status, clickHint);
+  slowNote.hidden = !isSlow();
+  const told = el("div", { className: "files-told" }, status, stageBar, clickHint);
   const right = el("div", { className: "of-files" }, el("div", { className: "files-top" }, gridControls, told), scroller, legend());
   files.replaceChildren(el("div", { className: "of-model" }, modelBox.element, form), right);
   app.replaceChildren(
     ...[about, shade, files],
     ...(isStorms ? [stormPlace] : isCompare || isHeat ? [compareBar] : isStamps ? [memberBar] : []),
-    ...[hasGrid ? detail : pointView, ...(slow ? [notes] : []), drawer],
+    ...[hasGrid ? detail : pointView, notes, drawer],
   );
   buildForm();
   if (state.view === "bulk") showBulk(pointView);
@@ -489,77 +488,128 @@ function markUsed() {
   fillLegend();
 }
 
-/** Says above the grid what the next click does, so that nobody has to know it. */
-const clickHint = el("p", { className: "hint", role: "status" });
-
-/** What a box that is clicked again and again chooses, in this order. */
+/** What a box and more clicks on it choose, in this order. Each one is also a button above the grid. */
 const STAGES = /** @type {const} */ ({
-  one: "only this file",
-  run: "the whole run",
-  valid: "every run with the same valid time",
-  lead: "every run with the same lead time",
+  one: ["Single file", "Only the file of the box"],
+  run: ["Same run", "Every lead time of the run"],
+  valid: ["Same valid time", "Every run with a forecast for the same time"],
+  lead: ["Same lead time", "The same lead time of every run"],
 });
+/** @typedef {keyof typeof STAGES} Stage */
+
+/** Says what is selected now, and how to change it. */
+const clickHint = el("p", { className: "hint", role: "status" });
+const stageButtons = Object.entries(STAGES).map(([stage, [name, title]]) => {
+  const input = el("input", { type: "radio", name: "stage", onchange: () => (hasGrid ? setStage : pickKind)(/** @type {Stage} */ (stage)) });
+  const text = el("span", {}, name);
+  return { stage: /** @type {Stage} */ (stage), input, text, label: el("label", { title }, input, text) };
+});
+const stageBar = el("div", { className: "kinds stages", role: "radiogroup", ariaLabel: "Files to use" }, ...stageButtons.map(({ label }) => label));
+
+/** Models with one lead time have the hours of the day side by side; the same lead time is then all there is. */
+const isTimes = () => Boolean(scroller.querySelector("table.large"));
+const stageName = (stage) => (stage === "lead" && isTimes() ? "All times" : STAGES[stage][0]);
 
 /** What the next click on the same box chooses, without what has no other files. */
 function nextStage() {
-  const stages = /** @type {(keyof typeof STAGES)[]} */ (Object.keys(STAGES));
+  const stages = /** @type {Stage[]} */ (Object.keys(STAGES));
   let next = stages.indexOf(state.stage);
   do next = (next + 1) % stages.length;
   while (next && framesOf(stages[next]).length < 2);
   return stages[next];
 }
 
+/** Choose the files that go with the box, by a click on it or with a button. */
+function setStage(stage) {
+  if (!state.anchor || !state.chosen) return;
+  state.stage = stage;
+  const now = state.rows.get(shownNow().run)?.elements.get(shownNow().step) ?? state.rows.get(state.anchor.run)?.elements.get(state.anchor.step);
+  if (now) mark(now);
+  tellUsed();
+  guide.movie?.choose(state.anchor);
+}
+
+/** The files of a stage in words, such as "every lead time of run 2026-12-28 12:00 UTC". */
+function wordsOfStage(stage) {
+  const { run, step } = state.anchor;
+  if (stage === "one") return `one file, F${pad(step)} of run ${run} UTC`;
+  if (stage === "run") return `every lead time of run ${run} UTC`;
+  if (stage === "valid") return `every run with a forecast for ${utc(validTime(run, step))} UTC`;
+  return isTimes() ? "every time in the grid" : `F${pad(step)} of every run`;
+}
+
+/** Show above the grid what is selected, which other files there are, and what a click does. */
 function tellClicks() {
-  if (!hasGrid) {
-    const one = ["sounding", "section"].includes(state.view);
-    const some = /\/(\d+)/.exec(state.series.steps)?.[1];
-    clickHint.textContent =
-      state.view === "bulk"
-        ? ""
-        : `Click a blue box to use ${one ? "that file" : "its run"}.` +
-          (canPick() && state.anchor && (one || state.series.mode === "run")
-            ? ` Now: ${STAGES[series.picked?.kind ?? pickKinds()[0]]}. Click the same box again for ${STAGES[nextPick()]}.`
-            : "") +
-          (isPlume && some ? ` Orange boxes are used: every ${some} hours, because each one is downloaded for all members. Change that under Lead times on the page.` : "");
+  const kinds = /** @type {Stage[]} */ (hasGrid ? Object.keys(STAGES) : canPick() ? pickKinds() : []);
+  const many = (stage) => (hasGrid ? framesOf(stage) : pickedFiles(stage)).length;
+  const isChosen = Boolean(state.anchor && (hasGrid ? state.chosen : used));
+  // A range of valid times is chosen on the page.
+  const isRange = !hasGrid && state.view !== "section" && state.series.mode !== "run";
+  const now = hasGrid ? (isChosen ? state.stage : null) : isRange || !used ? null : (series.picked?.kind ?? kinds[0]);
+  stageBar.hidden = !kinds.length;
+  for (const { stage, input, text, label } of stageButtons) {
+    label.hidden = !kinds.includes(stage);
+    text.textContent = stageName(stage);
+    input.checked = stage === now;
+    input.disabled = stage !== now && (!isChosen || isRange || (stage !== kinds[0] && many(stage) < 2));
+  }
+  if (state.view === "bulk") {
+    clickHint.textContent = "";
     return;
   }
-  if (!state.anchor || !state.chosen) {
-    clickHint.replaceChildren("Click a blue box to use that file. Click it again for more files. ");
-    const near = nearestFile();
+  const some = /\/(\d+)/.exec(state.series.steps)?.[1];
+  const plume =
+    isPlume && some ? ` Orange boxes are used: every ${some} hours, because each one is downloaded for all members. Change that under Lead times on the page.` : "";
+  if (!isChosen || isRange || !now) {
+    const one = hasGrid || ["sounding", "section"].includes(state.view);
+    clickHint.replaceChildren(`Click a blue box to use ${one ? "that file" : "its run"}.${kinds.length ? " Then choose more files with the buttons." : ""}${plume} `);
+    const near = hasGrid && nearestFile();
     if (near) clickHint.append(link("Use the file closest to now", () => pick(near)));
     return;
   }
-  const next = nextStage();
-  if (next === state.stage) {
-    clickHint.textContent = "Now: only this file. Click another box to use that one.";
-    return;
-  }
-  const files = (stage) => count(framesOf(stage).length, model().packed ? "forecast" : "file");
-  const now = state.stage === "one" ? STAGES.one : `${STAGES[state.stage]} (${files(state.stage)})`;
-  const then = next === "one" ? STAGES.one : `${STAGES[next]} (${files(next)})`;
-  clickHint.replaceChildren(`Now: ${now}. Click the same box again for `, el("strong", {}, then), ".");
+  // A time series can use fewer lead times than the run has.
+  const files = now === "one" || (!hasGrid && now === "run") ? "" : ` (${count(many(now), model().packed ? "forecast" : "file")})`;
+  const next = hasGrid ? nextStage() : nextPick();
+  clickHint.replaceChildren(
+    ...["Selected: ", el("strong", {}, wordsOfStage(now) + files), ". "],
+    next === now ? "Click another box to use that one." : `Click the same box again for “${stageName(next)}”.`,
+  );
 }
 
-/** Background for those who want it; it is closed at first, and stays as the user leaves it. */
+/** Why these applications take a while, which the notes explain. */
+const isSlow = () => ["series", "plume", "sounding", "section", "heat", "fires"].includes(state.view);
+const slowNote = el(
+  "p",
+  {},
+  "This application feels it most. For example, a skew-T of the HRRR downloads about 84 fields, " +
+    "or 60 MB, to use one number of each.",
+);
+/** Background for those who want it, at the bottom of every application. It is closed at first, and stays as the user leaves it. */
 const notes = el(
   "details",
   { className: "notes" },
-  el("summary", {}, "Notes"),
-  el("h3", {}, "Why time series, skew-T diagrams and cross-sections take a while"),
+  el("summary", {}, "About this extension, GRIB and Zarr"),
   el(
     "p",
     {},
-    "Weather models are mostly shared as GRIB files. In those, each variable at each level is one " +
-      "piece for the whole map, and it can only be downloaded as a whole. That works well for maps, " +
-      "but not for a single point: a skew-T of the HRRR downloads about 84 fields, or 60 MB, to use " +
-      "one number of each.",
+    "This extension is a proof of concept. It shows how Herbie can find weather model data and make " +
+      "maps and plots like these.",
   ),
   el(
     "p",
     {},
-    "This shows the need for datasets in formats such as Zarr. They store the map in small chunks, " +
-      "so that a time series or a sounding only reads the chunks around its point. That makes this " +
-      "kind of work much easier and faster than with raw GRIB files.",
+    "NOAA and other weather centers share most of their model data as GRIB files, and large archives " +
+      "of them exist. Herbie is a great tool to use that data today. But GRIB is cumbersome if you want " +
+      "to slice the data in your own way: each variable at each level is one piece for the whole map, " +
+      "and it can only be downloaded as a whole.",
+  ),
+  slowNote,
+  el(
+    "p",
+    {},
+    "The future is in datasets in formats such as Zarr. They store the data in small chunks, so that a " +
+      "map of a small area, a time series or a sounding only reads the chunks it needs. That will make " +
+      "applications like this one much faster and more efficient.",
   ),
 );
 
@@ -1287,11 +1337,7 @@ function pick(cell) {
   const isReady = guide.movie || detail.querySelector(".status.busy");
   if (state.anchor && sameFile(state.anchor, here) && state.chosen && isReady) {
     // One file, its run, its valid time, its lead time, and one file again; without those that have no others.
-    state.stage = nextStage();
-    const now = state.rows.get(shownNow().run)?.elements.get(shownNow().step);
-    mark(now ?? cell);
-    tellUsed();
-    guide.movie?.choose(here);
+    setStage(nextStage());
     return;
   }
   Object.assign(state, { anchor: here, stage: "one" });

@@ -402,6 +402,24 @@ test("a click in the grid does not scroll the page", async () => {
   await page.close();
 });
 
+test("buttons say which files are selected, and choose others", async () => {
+  const { page, problems } = await open(APPS.find(({ id }) => id === "explore"));
+  const button = (name) => page.locator(".stages").getByRole("radio", { name });
+  assert(await button("Same run").isDisabled());
+  assert.equal(await page.locator(".notes").count(), 1);
+  const box = page.locator("td.available").first();
+  await box.click();
+  await page.locator("canvas[role=img]").waitFor({ state: "attached" });
+  assert(await button("Single file").isChecked());
+  await box.click();
+  assert(await button("Same run").isChecked());
+  assert.match(await page.locator(".files-told .hint strong").textContent(), /^every lead time of run /);
+  await button("Same lead time").check();
+  assert.match(await page.locator(".files-told .hint strong").textContent(), /of every run/);
+  assert.deepEqual(problems, []);
+  await page.close();
+});
+
 test("one menu has the variables and the specialized plots", async () => {
   const { page, problems, post, sent } = await open(APPS.find(({ id }) => id === "explore"));
   await page.locator("td.available").first().click();

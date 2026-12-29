@@ -74,8 +74,7 @@ Code, or set the path of `uvx` in the setting `herbie.uvxPath`.
    last. **Choose Data** at the top opens the grid again.
 4. Click the name of the variable above the map to choose another one, such as the wind, or a specialized
    plot. After that, each box you click shows the same variable.
-5. Click **Choose Data**, click the same box again and then **Done**, and press **▶** to play the whole run. The line above the grid says what
-   the next click does.
+5. Click **Choose Data**, then **Same run** above the grid and **Done**, and press **▶** to play the whole run.
 
 **Herbie: Get Started**, also in the **…** menu of the side bar, opens a walkthrough of the extension.
 
@@ -154,7 +153,7 @@ Orange stripes mean that a file is needed but not available. For more than seven
 the grid shows the last seven.
 
 In **Explore & Map**, **Compare Models**, **Ensemble Maps** and **Hurricanes & Typhoons**, clicks on the same box go
-through four choices. The line above the grid says which one it is now, and what the next click does:
+through four choices. The buttons above the grid show which one it is, and choose one directly:
 
 1. That one file.
 2. All lead times of its run.
@@ -513,7 +512,7 @@ see a value, and where that place is on the map beside it. The map can show any 
 specialized plot, with the same **Layers** and **Colors & Units** as the other maps. **Save Figure…**
 saves the section together with the map, or its movie.
 
-For a movie, click the same box of the grid again: the whole run, then every run with the same valid
+For a movie, click the same box of the grid again, or use the buttons above it: the whole run, then every run with the same valid
 time, then every run with the same lead time. Press play below the section; the map plays with it, and
 the colors stay the same. Each file is downloaded when the movie needs it, so choose fewer under
 **Choose Data** if that is slow.
@@ -573,6 +572,20 @@ The best tracks are extra data from
 They are only downloaded if you use this app: about 3 MB for each year you choose, which is then
 kept on your computer. The archive is updated a few times a week, and tracks of recent storms are
 provisional. This is not a source of warnings; do not use it for decisions about safety.
+
+## GRIB now, Zarr in the future
+
+This extension is a proof of concept: it shows how Herbie can find weather model data and make maps and
+plots like these.
+
+NOAA and other weather centers share most of their model data as GRIB files, and large archives of them
+exist. Herbie is a great tool to use that data today. But GRIB is cumbersome if you want to slice the data
+in your own way: each variable at each level is one piece for the whole map, and it can only be downloaded
+as a whole. A skew-T of the HRRR downloads about 60 MB to use one number of each field.
+
+The future is in datasets in formats such as [Zarr](https://zarr.dev/). They store the data in small chunks,
+so that a map of a small area, a time series or a sounding only reads the chunks it needs. That will make
+applications like this one much faster. The same note is at the bottom of every app.
 
 ## Settings
 
