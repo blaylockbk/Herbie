@@ -91,7 +91,7 @@ def HerbieLatest(
 
 
 def HerbieWait(
-    run=pd.Timestamp("now", tz="utc").floor('1h').replace(tzinfo=None),
+    run=None,
     model=config["default"].get("model"),
     priority=["aws", "nomads"],
     wait_for="5min",
@@ -132,6 +132,10 @@ def HerbieWait(
     """
     if isinstance(check_interval, str):
         check_interval = pd.Timedelta(check_interval).total_seconds()
+
+    if run is None:
+        # Evaluated per call; a default argument would be frozen at import.
+        run = pd.Timestamp("now", tz="utc").floor("1h").replace(tzinfo=None)
 
     timer = pd.Timestamp("now")
 
