@@ -64,6 +64,7 @@ extensions = [
     "autodocsumm",
     "sphinx_markdown_tables",
     "myst_parser",
+    "notfound.extension",  # Lets 404.rst find its images and styles at any address
     "sphinxcontrib.mermaid",
 ]
 
@@ -181,8 +182,8 @@ html_context = {
 html_static_path = ["_static", "../images"]
 html_css_files = ["css/brian_style.css"]
 
-# Copied to the top folder of the website. Read the Docs shows the llms.txt of the
-# default version at https://herbie.readthedocs.io/llms.txt
+# Copied to the top folder of the website: /en/latest/llms.txt. Read the Docs also
+# shows the one of the default version at https://herbie.readthedocs.io/llms.txt
 html_extra_path = ["llms.txt"]
 html_js_files = []
 todo_include_todos = True

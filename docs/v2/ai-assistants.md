@@ -1,6 +1,6 @@
 # AI Assistants
 
-Language models have seen a lot of code for Herbie v1, and little for v2. Without help they often mix the two, or invent names of products. The file [`llms.txt`](https://herbie.readthedocs.io/llms.txt) tells them what they need to know:
+Language models have seen a lot of code for Herbie v1, and little for v2. Without help they often mix the two, or invent names of products. The file [`llms.txt`](https://herbie.readthedocs.io/en/latest/llms.txt) tells them what they need to know:
 
 - when to use v1 and when v2
 - how to write v2 code
@@ -14,7 +14,7 @@ It is plain text, in the [format](https://llmstxt.org/) that many websites use f
 Give your assistant the address, together with your task:
 
 ```text
-Read https://herbie.readthedocs.io/llms.txt first.
+Read https://herbie.readthedocs.io/en/latest/llms.txt first.
 Then convert this script from Herbie v1 to v2.
 ```
 
@@ -24,7 +24,7 @@ If you use a coding agent in a project, write the address in the file with its i
 
 ```text
 This project uses Herbie v2 for weather data. Before you write code that uses
-herbie, read https://herbie.readthedocs.io/llms.txt
+herbie, read https://herbie.readthedocs.io/en/latest/llms.txt
 ```
 
 ```{tip}
