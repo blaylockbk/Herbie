@@ -59,6 +59,7 @@ const ANSWERS = {
   windLevel: { level: "" },
   values: values(),
   base: { coast: [], borders: [], states: [] },
+  contours: { label: "", color: "#000", dashed: false, width: 1, lines: [], of: "2026-01-02 18:00 UTC F000" },
   colorMaps: { kinds: { Test: { test: colors } }, paints: {} },
   begin: { ...variables, run: RUN, step: 0, steps: [0, 6], times: ["00:00"] },
   plan: { files: 2, runs: [RUN], steps: [[RUN, [0, 6]]] },
@@ -179,6 +180,8 @@ async function open(app, now = "", other = sidebarPage, changed = {}) {
   const post = (...messages) => page.evaluate((all) => all.forEach((one) => window.postMessage(one, "*")), messages).catch(() => {});
   await page.exposeFunction("toExtension", (message) => {
     const { type, id, method } = message;
+    const error = type === "ask" && changed.errors?.[method]?.(message.params);
+    if (error) return post({ type: "answer", id, error });
     sent.push(message);
     if (type === "ask") {
       if (!METHODS.has(method)) problems.push(`"${method}" is not in METHODS`);
@@ -714,6 +717,60 @@ test("a map has a menu for its Python code", async () => {
   assert.deepEqual(asked().map(({ copy, wrong }) => [copy, wrong]), [[true, ""], [false, ""]]);
   assert.equal(asked()[0].params.field.variable, "TMP");
   assert.equal(asked()[0].params.limits.length, 2);
+  assert.deepEqual(problems, []);
+  await page.close();
+});
+
+test("a map can show the analysis, or how much the forecast differs from it", async () => {
+  const { page, problems, sent } = await open(APPS.find(({ id }) => id === "explore"));
+  await page.locator("td.available").first().click();
+  await page.locator("canvas[role=img]").waitFor();
+  await page.getByRole("button", { name: "Done" }).click();
+  const list = page.getByLabel("Forecast, analysis or difference");
+  assert.equal(await list.inputValue(), "Forecast");
+  const asked = () => sent.filter(({ method }) => method === "values").map(({ params }) => params.show);
+  assert.ok(asked().every((show) => show === ""), "a map begins with the forecast");
+  for (const [name, show] of [["Analysis", "analysis"], ["Difference from analysis", "error"], ["Change since previous run", "change"]]) {
+    await list.selectOption(name);
+    for (let i = 0; i < 50 && !asked().includes(show); i++) await page.waitForTimeout(50);
+    assert.ok(asked().includes(show), name);
+  }
+  assert.deepEqual(problems, []);
+  await page.close();
+});
+
+test("a difference has the contours of both runs", async () => {
+  const { page, problems, sent } = await open(APPS.find(({ id }) => id === "explore"));
+  await page.locator("td.available").first().click();
+  await page.locator("canvas[role=img]").waitFor();
+  await page.getByRole("button", { name: "Done" }).click();
+  await page.locator(".toolbar button", { hasText: "Layers" }).click();
+  await page.getByLabel("Sea level pressure", { exact: true }).check();
+  await page.keyboard.press("Escape");
+  const list = page.getByLabel("Forecast, analysis or difference");
+  await list.selectOption("Difference from analysis");
+  const note = page.getByText("The faint dashed contours are those of the run 2026-01-02 18:00 UTC F000.");
+  await note.waitFor();
+  const behind = sent.filter(({ method, params }) => method === "contours" && params.behind);
+  assert.ok(behind.length && behind.every(({ params }) => params.show === "error" && params.kind === "mslp"));
+  await list.selectOption("Forecast");
+  await note.waitFor({ state: "detached" });
+  await page.waitForFunction(() => !document.querySelector(".panel .status.busy"));
+  assert.deepEqual(problems, []);
+  await page.close();
+});
+
+test("without an analysis, the map does not show the forecast instead", async () => {
+  const answers = { values: ANSWERS.values };
+  const { page, problems } = await open(APPS.find(({ id }) => id === "explore"), "", sidebarPage, { answers, errors: { values: ({ show }) => (show === "analysis" ? "It is to come." : "") } });
+  await page.locator("td.available").first().click();
+  await page.locator("canvas[role=img]").waitFor();
+  await page.getByRole("button", { name: "Done" }).click();
+  const list = page.getByLabel("Forecast, analysis or difference");
+  await list.selectOption("Analysis");
+  await page.getByLabel("Interactive map without data. It is to come.").waitFor();
+  await list.selectOption("Forecast");
+  await page.getByLabel("Interactive map without data").waitFor({ state: "detached" });
   assert.deepEqual(problems, []);
   await page.close();
 });

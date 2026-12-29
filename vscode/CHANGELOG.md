@@ -22,6 +22,8 @@ First version.
 - Specialized plots for fronts, upper air and storms, such as frontogenesis, temperature advection,
   vorticity, divergence, the jet stream, equivalent potential temperature and the K index
 - Pins for variables and specialized plots, which are at the top of the lists in every app
+- The analysis for the time of a forecast, for every variable, or how much the forecast differs from it
+- Faint contours and wind barbs of the other run on the map of a difference
 - Change since the previous run, for every variable
 - Time series at points, of one run or as time-lagged ensembles, with a map that follows
 - Saved places, such as your home or a ski resort, for time series and skew-T diagrams

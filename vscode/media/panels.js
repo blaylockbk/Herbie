@@ -60,7 +60,7 @@ const board = {
 function lookLike(other) {
   const own = {
     ...Object.fromEntries([...Object.keys(LAYERS), "track"].map((name) => [name, other[name]])),
-    ...{ overlays: new Set(other.overlays), area: other.area, ...COLORS, change: false, variable: "" },
+    ...{ overlays: new Set(other.overlays), area: other.area, ...COLORS, show: "", variable: "" },
   };
   // These are the same for all panels.
   return Object.defineProperties(own, { units: { get: () => look.units }, kind: { get: () => look.kind } });

@@ -210,6 +210,11 @@ belong in `DEVELOPING.md`.
 
 - Do not trust the order of points, the units or the names in GRIB files. Use the functions
   in `maps.py` for the scan order, the units and the direction of the wind.
+- A map begins with the forecast. What it can show instead, such as the analysis, is in the list `SHOWN`
+  in `media/preview.js`, and Python gets it as `show`. The title must say which other run is used, and
+  without one the map is empty, not the forecast.
+- A new kind of contours that changes with time also belongs in `FAINT`, in `media/preview.js` and in
+  `python/server.py`, so that a difference has those of the other run too.
 - Changes and differences have no offset: 10 °C is a difference of 18 °F, not of 50 °F.
 - Do not compare totals that count from the start of different runs.
 - `least` in `cities.py` and `leastPeople` in `media/map.js` must agree too, and so must `sun.py` and

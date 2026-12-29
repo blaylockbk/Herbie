@@ -74,9 +74,13 @@ class Picture:
     other: Source | None = None
     """What is subtracted."""
     combine: str = ""
-    """Empty, or `spread`, `change` or `minus`."""
+    """Empty, or `spread`, `minus`, `change`, or `error` for that of a forecast."""
     contours: dict[str, Source] = field(default_factory=dict)
     barbs: tuple[Source, dict] | None = None
+    behind: str = ""
+    """The other run of a difference. Its layers are faint."""
+    faint_contours: dict[str, Source] = field(default_factory=dict)
+    faint_barbs: tuple[Source, dict] | None = None
     counties: bool = False
     cities: list[tuple[str, float, float]] = field(default_factory=list)
     city_opacity: float = 1
@@ -730,10 +734,13 @@ class Script:
                 "values = own - values",
             )
         else:
+            one, two = (
+                ("new", "before") if p.combine == "change" else ("forecast", "analysis")
+            )
             self.field(p.main, "H", converted)
-            self.add("new = values", "")
-            self.field(other, "before", base)
-            self.add("", "values = new - values")
+            self.add(f"{one} = values", "")
+            self.field(other, two, base)
+            self.add("", f"values = {one} - values")
         if p.map.units == "°" and "direction" in p.main.field["variable"].lower():
             self.add("values = (values + 180) % 360 - 180  # From 350° to 10° is 20°.")
         if factor != 1:
@@ -834,6 +841,10 @@ class Script:
                 )
         if p.night is not None:
             self.night(p.night)
+        for kind, source in p.faint_contours.items():
+            self.contour(kind, source, faint=True)
+        if p.faint_barbs:
+            self.wind(*p.faint_barbs, faint=True)
         for kind, source in p.contours.items():
             self.contour(kind, source)
         if p.barbs:
@@ -878,7 +889,7 @@ class Script:
         ]
         self.add(call("ax.add_feature", [call("Nightshade", arguments)]))
 
-    def contour(self, kind: str, source: Source) -> None:
+    def contour(self, kind: str, source: Source, faint: bool = False) -> None:
         """Draw contour lines of a field."""
         p, layer = self.picture, source.layer
         look = maps.CONTOURS[kind]
@@ -896,8 +907,10 @@ class Script:
             if look.fine
             else max(20 if cell < 13 else 0, 0.6 * cell, wide / 400)
         )
+        what = f", from the run {p.behind}" if faint else ""
         self.add(
-            "", f"# {look.label} in {look.units}, without details too small to read"
+            "",
+            f"# {look.label} in {look.units}{what}, without details too small to read",
         )
         saved = self.lines
         self.lines = []
@@ -921,15 +934,22 @@ class Script:
             "lines",
             f"levels=np.arange({number(levels[0])}, {number(levels[-1] + every / 2)}, {number(every)})",
             f'colors="{look.color}"',
-            f"linewidths={0.4 if look.fine else 0.8}",
-            f'linestyles="{"--" if look.dashed else "-"}"',
+            f"linewidths={0.6 if faint else 0.4 if look.fine else 0.8}",
+            "linestyles=[(0, (3, 3))]"
+            if faint
+            else f'linestyles="{"--" if look.dashed else "-"}"',
         ]
+        if faint:
+            arguments.append(f"alpha={maps.FAINT_LINES}")
         if layer.key != p.map.key:
             arguments.append(f"transform={crs}")
+        if faint:
+            self.add(call("ax.contour", arguments))
+            return
         self.add(f"drawn = {call('ax.contour', arguments)}")
         self.add('ax.clabel(drawn, fmt="%g", fontsize=7)')
 
-    def wind(self, source: Source, chosen: dict) -> None:
+    def wind(self, source: Source, chosen: dict, faint: bool = False) -> None:
         """Draw wind barbs in knots."""
         p, layer = self.picture, source.layer
         to_grid = layer.attrs.get("GRIB_uvRelativeToGrid") == 1
@@ -939,7 +959,8 @@ class Script:
         apart = spacing * (p.box[1] - p.box[0]) * maps.kilometers(p.map.crs) / width
         n = max(1, round(apart / (layer.cell * maps.kilometers(layer.crs))))
         self.copy("centers")
-        self.add("", f"# Wind barbs in knots, {chosen['level']}")
+        what = f", from the run {p.behind}" if faint else ""
+        self.add("", f"# Wind barbs in knots, {chosen['level']}{what}")
         for name, part in zip("uv", source.parts, strict=True):
             plain = {k: v for k, v in source.field.items() if k != "derived"}
             one = replace(source, field=plain, parts=[part])
@@ -976,17 +997,20 @@ class Script:
                     "sin, cos = np.sin(turn), np.cos(turn)",
                     "u, v = u * cos + v * sin, v * cos - u * sin",
                 )
-        self.imports.add("from matplotlib.patheffects import withStroke")
+        opacity = chosen["opacity"] * (maps.FAINT_BARBS if faint else 1)
+        edge = '    path_effects=[withStroke(linewidth=1.3, foreground="white")],'
+        if not faint:
+            self.imports.add("from matplotlib.patheffects import withStroke")
         self.add(
             "ax.barbs(",
             "    *(x, y, u, v),",
             f"    length={number(min(5.5, 3.2 + spacing * 7))},",
             "    linewidth=0.5,",
-            f"    alpha={number(chosen['opacity'])},",
+            f"    alpha={number(opacity)},",
             "    flip_barb=lat < 0,",
             '    sizes={"emptybarb": 0.08},',
-            '    path_effects=[withStroke(linewidth=1.3, foreground="white")],',
-            "    zorder=4,",
+            *([] if faint else [edge]),
+            f"    zorder={3.9 if faint else 4},",
             ")",
         )
 

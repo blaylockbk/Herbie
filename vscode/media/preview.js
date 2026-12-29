@@ -3,7 +3,7 @@
 /* global isStorms, trackLegend, placeTrack, trackBox, stormAt, describeStorm, validTime */
 /* global dataButton, saveButton */
 /* global hasRivals, isStamps, rivals, alsoRivals, sameScale, leader, ontoFirst, sharedLimits, differenceButton */
-/* global optionsOf, fieldKey */
+/* global optionsOf, fieldKey, select, isTimes */
 /* global panels, leads, follow, prepareFollowers, followersHave, followersLoad, arrange, moveOthers, pointOthers, joinOthers, syncButton, setArea, changeUnitsOfOthers */
 // The preview of one field: an interactive map, and the finished figure that Python makes of it.
 "use strict";
@@ -15,6 +15,9 @@ const OVERLAYS = {
   terrain: "Terrain height",
   fires: "Wildfire outlines",
 };
+
+/** The contours that a difference also has of the other run. The terrain never changes. */
+const FAINT = new Set(["mslp", "z500"]);
 
 /** What to know about a layer before it is turned on. */
 const LAYER_HINTS = {
@@ -62,11 +65,21 @@ const look = {
   ...{ cmap: "", reverse: false, vmin: "", vmax: "" },
   /** The unit for each kind of quantity, such as "°F" for "temperature". */
   units: /** @type {Record<string, string>} */ ({}),
-  /** Whether to show the change since the run before instead of the forecast. */
-  change: false,
+  /** Empty for the forecast, or what to show instead of it: a key of `SHOWN`. */
+  show: "",
   /** Colors belong to a variable, so another one starts with its own. */
   variable: "",
 };
+
+/** What a map can show of a variable: its name in the list, the explanation, and what the user waits for. */
+/** @type {Record<string, [string, string, string]>} */ const SHOWN = {
+  "": ["Forecast", "The values of the file", "Getting the values…"],
+  analysis: ["Analysis", "What the model had as the state of the weather at the valid time, from the run that began then", "Looking for the analysis…"],
+  change: ["Change since previous run", "How much the forecast has changed since the previous run that has one for the same time", "Comparing with the run before…"],
+  error: ["Difference from analysis", "How much higher or lower the forecast was than the analysis for the same time", "Comparing with the analysis…"],
+};
+/** The forecast and the analysis have the same kind of values, and the others are differences. */
+const isPlain = (/** @type {string | null} */ show) => show === "" || show === "analysis";
 
 /** @type {Promise<{ kinds: Record<string, Record<string, string>>, paints: Record<string, any> }> | undefined} */
 let colorMaps;
@@ -474,8 +487,11 @@ async function showPreview(panel, file, field, winds, guide, current) {
   const { look } = panel;
   const variable = `${field.variable} ${field.units}`;
   if (!panel.rival && look.variable !== variable) {
-    Object.assign(look, { variable, change: false, ...COLORS });
+    Object.assign(look, { variable, show: "", ...COLORS });
   }
+  // Where each file is an analysis, there is nothing to compare it with.
+  const isAnalysis = isTimes();
+  if (!panel.rival && isAnalysis && ["analysis", "error"].includes(look.show)) look.show = "";
   let request = { ...file, field };
   const problem = el("p", { className: "error" });
   const status = el("p", { className: "status" });
@@ -488,15 +504,26 @@ async function showPreview(panel, file, field, winds, guide, current) {
     status.className = text ? "status busy" : "status";
     status.textContent = text;
   };
-  /** What is shown of the variable: the forecast, the spread of an ensemble, its change, or the difference from the first model. */
-  const mode = () => (panel.member === "spread" ? "spread" : panel.rival && state.compare.difference && !field.categories ? "minus" : look.change ? "change" : "");
+  /** What is shown of the variable: a key of `SHOWN`, the "spread" of an ensemble, or "minus" for the difference from the first model. */
+  const mode = () => (panel.member === "spread" ? "spread" : panel.rival && state.compare.difference && !field.categories ? "minus" : look.show);
   /** The time of the first model for which `request` is. */
   let asked = panel.rival ? panel.at : { run: file.run, step: file.step };
   /** What to ask for besides the file and the field, for a time of the first model. */
   async function content(time) {
     if (mode() === "spread") return {};
-    return mode() === "minus" ? { minus: await leader().view.source(time) } : { change: look.change };
+    return mode() === "minus" ? { minus: await leader().view.source(time) } : { show: look.show };
   }
+  /** Whether the layers of the other run are shown too, but faint. */
+  const isDifference = () => ["change", "error"].includes(mode());
+  /**
+   * What to ask for a layer: an analysis has those of its own file, and `behind` a difference
+   * are those of the other run.
+   */
+  const layered = (from, behind = false) => ({
+    ...from,
+    ...(mode() === "analysis" ? { show: "analysis" } : {}),
+    ...(behind ? { show: look.show, behind } : {}),
+  });
   // The user chooses the colors of the first model, which mean nothing for a difference.
   const isApart = () => ["minus", "spread"].includes(mode());
   const colorsOf = () => (isApart() ? { ...look, cmap: "", reverse: false, vmin: "", vmax: "" } : look);
@@ -525,33 +552,36 @@ async function showPreview(panel, file, field, winds, guide, current) {
 
   // --- Controls ---
 
-  const changeButton = el("button", {
-    title: "Show how much the forecast has changed since the previous run that has one for the same time",
-    onclick: () => {
-      useChange(!look.change);
-      player.pause();
-      restart();
-      alsoRivals(panel, (view) => view.restart());
-    },
-  }, "Change Since Previous Run");
-  function useChange(on) {
-    look.change = on;
-    changeButton.setAttribute("aria-pressed", String(on));
-    palette.reset(); // Other colors suit a change, and other limits.
+  const shows = Object.keys(SHOWN).filter((show) => !isAnalysis || !["analysis", "error"].includes(show));
+  const showList = select(shows.map((show) => [SHOWN[show][0], show, SHOWN[show][1]]), look.show, (at) => {
+    useShow(shows[at]);
+    player.pause();
+    restart();
+    alsoRivals(panel, (view) => view.restart());
+  });
+  showList.setAttribute("aria-label", "Forecast, analysis or difference");
+  function useShow(show) {
+    // Other colors suit a difference, and other limits.
+    if (isPlain(show) !== isPlain(look.show) || !isPlain(show)) palette.reset();
+    look.show = show;
+    showList.value = SHOWN[show][0];
+    showList.title = SHOWN[show][1];
   }
-  changeButton.setAttribute("aria-pressed", String(Boolean(look.change)));
-  /** Show the forecast or its change, whichever is chosen now. */
+  showList.title = SHOWN[look.show][1];
+  /** Show what is chosen now. */
   function restart() {
     first = "";
     empty.clear();
     failed.clear();
-    go();
+    // There may be something for this time now, such as the forecast where there was no analysis.
+    if (map && blank) visit(blank);
+    else go();
   }
   /** Show the other models as differences from this one, or as they are. */
   function differ() {
-    // The change since another run stays out of it, or nobody could tell what is subtracted.
-    if (look.change) {
-      useChange(false);
+    // Another run or the analysis stays out of it, or nobody could tell what is subtracted.
+    if (look.show) {
+      useShow("");
       restart();
     }
     showContents();
@@ -560,7 +590,7 @@ async function showPreview(panel, file, field, winds, guide, current) {
   }
   const difference = hasRivals && !panel.rival ? differenceButton(differ) : null;
   const showContents = () => {
-    changeButton.hidden = Boolean(field.categories) || Boolean(difference && state.compare.difference);
+    showList.hidden = Boolean(field.categories) || Boolean(difference && state.compare.difference);
     if (difference) difference.hidden = Boolean(field.categories);
   };
   const palette = colorMenu(look, {
@@ -652,11 +682,11 @@ async function showPreview(panel, file, field, winds, guide, current) {
   const save = saveButton(`panel ${panel.id}`, panel.rival || !hasRivals ? undefined : "Save the first map, or all images of its movie as files, a GIF or an MP4.");
   /** The name of a file with the figure. */
   const named = (times) =>
-    [file.model, ...(file.member === undefined ? [] : [file.member]), times, field.variable.replace(/\W+/g, "-")].join("_");
+    [file.model, ...(file.member === undefined ? [] : [file.member]), ...(look.show ? [look.show] : []), times, field.variable.replace(/\W+/g, "-")].join("_");
   /** What Python needs to make the same picture as the map: its part of the earth, and its colors. */
   async function pictured() {
     if (!map) throw new Error("The map is not there yet. Wait a moment, and try again.");
-    if (blank) throw new Error("There is no data for this time, so there is no figure.");
+    if (blank || map.change === null) throw new Error("There is no data for this time, so there is no figure.");
     const { key, vmin, vmax, cmap } = map.data;
     return {
       ...{ ...chosen(), ...(await content(asked)) },
@@ -669,7 +699,7 @@ async function showPreview(panel, file, field, winds, guide, current) {
   imageMenu(stage, `panel ${panel.id}`, pictured, { method: "figure", name: named }, others);
   const python = pythonButton(`panel ${panel.id}`);
   showContents();
-  panel.toolbar.replaceChildren(layers.element, palette.element, changeButton, difference ?? "", point, pointed, el("div", { className: "finish" }, whole, save, python, dataButton(`panel ${panel.id}`)));
+  panel.toolbar.replaceChildren(layers.element, palette.element, showList, difference ?? "", point, pointed, el("div", { className: "finish" }, whole, save, python, dataButton(`panel ${panel.id}`)));
   /** What differs from the first model, such as another time. */
   const remark = el("p", { className: "remark" }, panel.note);
   // The controls above are those of the first model, so the figures of the others have their own button.
@@ -873,7 +903,7 @@ async function showPreview(panel, file, field, winds, guide, current) {
       busy("");
       problem.textContent = "";
       paint();
-      return Promise.all([...Object.keys(OVERLAYS).map(overlay), showBarbs(), showCounties(), showCities(), showTrack()]);
+      return Promise.all([...Object.keys(OVERLAYS).map((kind) => overlay(kind)), showBarbs(), showCounties(), showCities(), showTrack()]);
     }
     return work("Getting the values…", async (wanted) => {
       request = { ...request, ...(await ontoFirst(panel)) };
@@ -902,7 +932,7 @@ async function showPreview(panel, file, field, winds, guide, current) {
       map.element.append(buttons, compass());
       fitShape();
       caption.textContent = data.title;
-      mapView = el("div", {}, caption, map.element, storms, fireNote, el("div", { className: "under" }, el("div", { className: "colors" }, parts.scale, parts.legend)));
+      mapView = el("div", {}, caption, map.element, storms, fireNote, faintNote, el("div", { className: "under" }, el("div", { className: "colors" }, parts.scale, parts.legend)));
       mapView.className = "map-view";
       stage.replaceChildren(mapView, figure);
       arrange(); // This puts the movie below the map, or below all of them.
@@ -917,15 +947,34 @@ async function showPreview(panel, file, field, winds, guide, current) {
     });
   }
 
-  /** Show the change instead of the forecast on the same map, or the other way round. */
+  /** Show something else of the same file on the same map, such as the change instead of the forecast. */
   function drawOther() {
     const change = mode();
-    const text = { minus: `Comparing with ${isStamps ? "the mean" : state.model}…`, spread: "Getting the values…", change: "Comparing with the run before…", "": "Getting the values…" }[change];
+    const text = change === "minus" ? `Comparing with ${isStamps ? "the mean" : state.model}…` : SHOWN[change === "spread" ? "" : change][2];
     return work(text, async (wanted) => {
-      const [colorMaps, data] = await Promise.all([colorMapsOf(), ask("values", { ...request, ...(await content(asked)) })]);
+      let colorMaps, data;
+      try {
+        [colorMaps, data] = await Promise.all([colorMapsOf(), ask("values", { ...request, ...(await content(asked)) })]);
+      } catch (error) {
+        if (!wanted()) return;
+        // The forecast must not stay there as if it were the analysis.
+        map.change = null;
+        if (!blank) {
+          map.setBlank(error.message);
+          const valid = utc(validTime(file.run, field.lead ?? file.step));
+          caption.textContent = `${file.model}  ${showList.value}\nRun ${file.run} UTC   F${pad(file.step)}   Valid ${valid} UTC   No data`;
+        }
+        return;
+      }
       if (!wanted()) return;
+      if (isPlain(change) && isPlain(map.change) && data.units === map.original.units) {
+        // With the same colors, the forecast and the analysis can be compared.
+        const { cmap, vmin, vmax, hideBelow, suggested } = map.original;
+        Object.assign(data, { cmap, vmin, vmax, hideBelow, suggested });
+      }
       map.original = data;
       map.change = change;
+      loaded = new Map(); // The layers can be from another file now.
       const reason = map.blank;
       map.setData(data);
       if (blank) map.setBlank(reason);
@@ -962,6 +1011,8 @@ async function showPreview(panel, file, field, winds, guide, current) {
   const storms = trackLegend();
   /** From when the outlines of wildfires are. */
   const fireNote = el("p", { className: "dim" });
+  /** From which run the faint layers are. */
+  const faintNote = el("p", { className: "dim" });
   /** The places of the best track, for the map with this key. */
   let placed = { key: "", points: /** @type {any[]} */ ([]) };
 
@@ -1134,12 +1185,16 @@ async function showPreview(panel, file, field, winds, guide, current) {
       const same = wanted.special && !next.field ? { ...found, limits: wanted.limits } : found;
       const request = { ...next.file, field: same, ...(await ontoFirst(panel)) };
       const parts = new Map();
-      for (const kind of look.overlays) parts.set(kind, ask("contours", { ...request, kind }));
+      for (const kind of look.overlays) {
+        parts.set(kind, ask("contours", { ...layered(request), kind }));
+        if (isDifference() && FAINT.has(kind)) parts.set(`${kind} behind`, ask("contours", { ...layered(request, true), kind }));
+      }
       const u = barbs && guide.sameField(next.winds.map((item) => item.u), barbs.u);
       const level = next.winds.find((item) => item.u === u)?.level ?? "";
       if (level) {
         const chosen = next.winds.find((item) => item.level === level);
-        parts.set(`wind ${level}`, ask("barbs", { ...request, barbs: chosen }));
+        parts.set(`wind ${level}`, ask("barbs", { ...layered(request), barbs: chosen }));
+        if (isDifference()) parts.set(`wind ${level} behind`, ask("barbs", { ...layered(request, true), barbs: chosen }));
       }
       // What goes wrong with these is shown after the map is there.
       const [data, others] = await Promise.all([ask("values", { ...request, ...(await content({ run, step })) }), Promise.allSettled(parts.values())]);
@@ -1424,8 +1479,11 @@ async function showPreview(panel, file, field, winds, guide, current) {
     loaded = new Map(next.parts);
     const { original } = map;
     const { cmap, vmin, vmax, hideBelow, suggested } = original;
-    // With the same colors, the maps can be compared.
-    const data = { ...next.data, cmap, vmin, vmax, hideBelow, suggested };
+    // With the same colors, the maps can be compared. The map before may have shown something else.
+    const isSame = map.change === mode();
+    const data = isSame ? { ...next.data, cmap, vmin, vmax, hideBelow, suggested } : next.data;
+    if (!isSame) colorMapsOf().then((kinds) => palette.fillColors(kinds, data.cmap, data.suggested));
+    map.change = mode();
     map.original = data;
     map.valid = validTime(file.run, field.lead ?? file.step);
     const moved = map.setData(data);
@@ -1467,55 +1525,87 @@ async function showPreview(panel, file, field, winds, guide, current) {
   }
 
   let loaded = new Map();
-  /** Show or hide contours; they are only made when somebody asks for them. */
-  async function overlay(kind) {
+  /** How many layers of a file are on their way. */
+  /** @type {WeakMap<object, number>} */ const waits = new WeakMap();
+  function wait(mine, text) {
+    waits.set(mine, (waits.get(mine) ?? 0) + 1);
+    busy(text);
+  }
+  function arrived(mine) {
+    const left = (waits.get(mine) ?? 1) - 1;
+    waits.set(mine, left);
+    if (!left && mine === loaded && current()) busy("");
+  }
+
+  /** Say what the faint layers are, if there are some. */
+  function tellFaint() {
+    const contours = [...FAINT].map((kind) => map.contours.get(`${kind} behind`)).filter(Boolean);
+    const words = [contours.length && "dashed contours", map.faintWind && "wind barbs"].filter(Boolean).join(" and ");
+    faintNote.textContent = words && `The faint ${words} are those of the run ${(contours[0] ?? map.faintWind).of}.`;
+  }
+
+  /** Show or hide contours, and those `behind` a difference; they are only made when somebody asks for them. */
+  async function overlay(kind, behind = false) {
+    if (!behind && FAINT.has(kind)) overlay(kind, true);
     if (kind === "fires") fireNote.textContent = "";
-    if (!look.overlays.has(kind)) {
-      map.setContours(kind, null);
+    const name = behind ? `${kind} behind` : kind;
+    const put = (contours) => {
+      map.setContours(name, contours && { ...contours, faint: behind });
+      tellFaint();
+    };
+    if (!look.overlays.has(kind) || (behind && !isDifference())) {
+      put(null);
       return;
     }
     const mine = loaded; // Another file has others.
-    if (!mine.has(kind)) mine.set(kind, ask("contours", { ...request, kind }));
-    busy(`Getting ${OVERLAYS[kind].toLowerCase()}…`);
+    if (!mine.has(name)) mine.set(name, ask("contours", { ...layered(request, behind), kind }));
+    wait(mine, `Getting ${OVERLAYS[kind].toLowerCase()}…`);
     try {
-      const contours = await mine.get(kind);
+      const contours = await mine.get(name);
       if (mine !== loaded) return;
       if (look.overlays.has(kind)) {
-        map.setContours(kind, contours);
+        put(contours);
         if (kind === "fires") fireNote.textContent = contours.note;
       }
     } catch (error) {
-      mine.delete(kind);
+      mine.delete(name);
       if (mine !== loaded) return;
-      map.setContours(kind, null);
+      put(null);
       if (current()) problem.textContent = error.message;
+    } finally {
+      arrived(mine);
     }
-    if (current()) busy("");
   }
 
-  /** Show or hide wind barbs on the interactive map. */
-  async function showBarbs() {
+  /** Show or hide wind barbs on the interactive map, and those `behind` a difference. */
+  async function showBarbs(behind = false) {
+    if (!behind) showBarbs(true);
     const chosen = wind();
     styleLayers();
-    if (!chosen) {
-      map.setBarbs(null);
+    const put = (data) => {
+      map.setBarbs(data, behind);
+      tellFaint();
+    };
+    if (!chosen || (behind && !isDifference())) {
+      put(null);
       return;
     }
-    const key = `wind ${chosen.level}`;
+    const key = `wind ${chosen.level}${behind ? " behind" : ""}`;
     const mine = loaded;
-    if (!mine.has(key)) mine.set(key, ask("barbs", { ...request, barbs: chosen }));
-    busy("Getting the wind…");
+    if (!mine.has(key)) mine.set(key, ask("barbs", { ...layered(request, behind), barbs: chosen }));
+    wait(mine, "Getting the wind…");
     try {
       const data = await mine.get(key);
       if (mine !== loaded) return;
-      if (wind() === chosen) map.setBarbs(data);
+      if (wind() === chosen) put(data);
     } catch (error) {
       mine.delete(key);
       if (mine !== loaded) return;
-      map.setBarbs(null);
+      put(null);
       if (current()) problem.textContent = error.message;
+    } finally {
+      arrived(mine);
     }
-    if (current()) busy("");
   }
 
   if (winds.length) {

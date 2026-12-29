@@ -193,8 +193,9 @@ def test_combined(run):
     source, start = run
     new, old = source(":TMP:2 m:", step=6), source(":TMP:2 m:", step=2)
     look = maps.Style("vik", kind="temperature", difference=True)
-    known = start(new, units="°F", other=old, combine="change", look=look)
-    assert known["values"].mean() == pytest.approx(4 * 1.8)
+    for combine in ("change", "error"):
+        known = start(new, units="°F", other=old, combine=combine, look=look)
+        assert known["values"].mean() == pytest.approx(4 * 1.8)
 
     mean = source(":TMP:2 m:", members=(0, 1, 2))
     assert start(mean)["values"][0, 0] == pytest.approx(270 + 1 - 273.15)

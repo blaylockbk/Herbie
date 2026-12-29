@@ -76,6 +76,8 @@ class HerbieMap {
     /** @type {null | { land: Path2D, lakes: Path2D }} */ this.ground = null;
     this.contours = new Map();
     /** @type {any} */ this.wind = null;
+    /** The wind of the other run of a difference. */
+    /** @type {any} */ this.faintWind = null;
     /** @type {null | { points: any[], now: any, label: string }} */ this.track = null;
     /** @type {null | { name: string, x: number, y: number, people: number, width: number }[]} */ this.cities = null;
     this.cityDensity = 3;
@@ -143,6 +145,7 @@ class HerbieMap {
       this.ground = null;
       this.contours.clear();
       this.wind = null;
+      this.faintWind = null;
       this.track = null;
       this.first = null;
       this.reset();
@@ -335,7 +338,7 @@ class HerbieMap {
     this.draw();
   }
 
-  /** Show contours, or remove them if there are none. */
+  /** Show contours, or remove them if there are none. Those with `faint` are of the other run of a difference. */
   setContours(kind, contours) {
     if (contours) {
       const lines = contours.lines.map(({ level, points, dashed }) => ({
@@ -361,9 +364,9 @@ class HerbieMap {
     this.draw();
   }
 
-  /** Show wind barbs, or remove them if there is no wind. */
-  setBarbs(wind) {
-    this.wind = wind && {
+  /** Show wind barbs, or remove them if there is no wind. The faint ones are of the other run of a difference. */
+  setBarbs(wind, faint = false) {
+    this[faint ? "faintWind" : "wind"] = wind && {
       ...wind,
       u: new Int16Array(bytes(wind.u).buffer),
       v: new Int16Array(bytes(wind.v).buffer),
@@ -640,8 +643,12 @@ class HerbieMap {
       }
       context.restore();
     }
-    for (const { lines, color, dashed, width: line, halo } of this.blank ? [] : this.contours.values()) {
-      const dash = [5 / zoom, 3 / zoom];
+    const contours = this.blank ? [] : [...this.contours.values()];
+    // The faint ones are below the others.
+    contours.sort((a, b) => Number(Boolean(b.faint)) - Number(Boolean(a.faint)));
+    for (const { lines, color, dashed, width: line, halo, faint } of contours) {
+      const dash = faint ? [3 / zoom, 3 / zoom] : [5 / zoom, 3 / zoom];
+      context.globalAlpha = faint ? 0.55 : 1;
       if (halo) {
         // On dark colors, the line alone would not be seen.
         context.setLineDash([]);
@@ -652,13 +659,14 @@ class HerbieMap {
       context.strokeStyle = color;
       context.lineWidth = line / zoom;
       for (const { path, dashed: mine } of lines) {
-        context.setLineDash(dashed || mine ? dash : []);
+        context.setLineDash(dashed || mine || faint ? dash : []);
         context.stroke(path);
       }
     }
     context.restore();
     if (!this.blank) {
-      if (this.wind) this.paintBarbs(context);
+      if (this.faintWind) this.paintBarbs(context, this.faintWind, true);
+      if (this.wind) this.paintBarbs(context, this.wind);
       this.paintLabels(context);
       if (this.track) this.paintTrack(context);
     }
@@ -723,9 +731,9 @@ class HerbieMap {
   }
 
   /** Draw wind barbs, as many as there is space for. */
-  paintBarbs(context) {
+  paintBarbs(context, wind, faint = false) {
     const { clientWidth: width, clientHeight: height } = this.canvas;
-    const { box, rows, columns, u, v } = this.wind;
+    const { box, rows, columns, u, v } = wind;
     const cell = (box[1] - box[0]) / columns;
     const wanted = BARB_SPACING[this.density - 1];
     // The distance only changes in steps, and the places are the same wherever the
@@ -752,11 +760,13 @@ class HerbieMap {
       }
     }
     context.save();
-    context.globalAlpha = this.opacity;
+    context.globalAlpha = this.opacity * (faint ? 0.4 : 1);
     context.lineJoin = context.lineCap = "round";
-    context.strokeStyle = "#fff";
-    context.lineWidth = 2.8;
-    context.stroke(path);
+    if (!faint) {
+      context.strokeStyle = "#fff";
+      context.lineWidth = 2.8;
+      context.stroke(path);
+    }
     context.strokeStyle = context.fillStyle = "#000";
     context.lineWidth = 1.1;
     context.stroke(path);
@@ -979,7 +989,8 @@ class HerbieMap {
     context.strokeStyle = "#ffffffd0";
     const taken = this.paintCenters(context);
     if (this.cities) this.paintCities(context, taken);
-    for (const { lines, color } of this.contours.values()) {
+    for (const { lines, color, faint } of this.contours.values()) {
+      if (faint) continue; // The numbers would hide those of the others.
       context.fillStyle = color;
       for (const { level, points } of lines) {
         // One label on each line, near the middle of the part that is visible.

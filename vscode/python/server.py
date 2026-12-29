@@ -1386,6 +1386,94 @@ def covers(field: dict, run: datetime) -> tuple[datetime, datetime] | None:
     return first, first + timedelta(hours=found[1])
 
 
+def runs_back(p: dict, last: datetime, days: int) -> Iterator[datetime]:
+    """Yield the runs of a model until *last*, the newest first."""
+    model = make(p, p["run"], p["step"])
+    for back in range(days):
+        day = (last - timedelta(days=back)).replace(hour=0, minute=0)
+        runs = [
+            day + timedelta(hours=hour, minutes=minute)
+            for hour in model.cycles
+            for minute in minutes_of(model)
+        ]
+        yield from (run for run in sorted(runs, reverse=True) if run <= last)
+
+
+def analysis_of(p: dict, field: dict) -> tuple[dict, dict]:
+    """
+    Return the file and the field of the analysis for the time of a forecast.
+
+    Without a run at that hour, or if a field is not in the first file of a run, as a
+    total, it is that of the shortest forecast. That can be the forecast itself.
+    """
+    from herbie.v2._errors import DataNotFoundError
+
+    run = datetime.strptime(p["run"], "%Y-%m-%d %H:%M")
+    valid = run + timedelta(hours=lead_of(p))
+    now = datetime.now(UTC).replace(tzinfo=None)
+    when = f"{valid:%Y-%m-%d %H:%M} UTC"
+    if valid > now:
+        raise ValueError(
+            f"There is no analysis for {when} yet, because that time is still to come."
+        )
+    minutes = re.match(r"(\d+) min", field["time"])
+    if minutes and int(minutes[1]) % 60:
+        raise ValueError("There is an analysis for full hours only.")
+    wanted = covers(field, run)
+    # A total must begin after the start of the run.
+    last = wanted[0] if wanted else valid
+    tries = 0
+    for newer in runs_back(p, last, (last - run).days + 2):
+        hours = (valid - newer).total_seconds() / 3600
+        if newer < run or tries == MOST_TRIES:
+            break
+        steps = steps_of(p, newer)
+        if hours != int(hours) or (steps and int(hours) not in steps):
+            continue
+        tries += 1
+        choice = p | {"run": f"{newer:%Y-%m-%d %H:%M}", "step": int(hours)}
+        try:
+            try:
+                known = inventory(choice)
+            except DataNotFoundError:
+                if p.get("provider") in (None, "", "any"):
+                    raise
+                # The provider of the forecast may get the files later than others.
+                choice["provider"] = "any"
+                known = inventory(choice)
+        except DataNotFoundError:
+            if now - valid < timedelta(hours=12):
+                # An older run would be shown until the page is opened again.
+                raise ValueError(f"The analysis for {when} is not there yet.") from None
+            continue
+        fields = known["fields"] + known["specials"]
+        if wanted:
+            fields = [f for f in fields if covers(f, newer) == wanted]
+        if "lead" in field:
+            fields = [f for f in fields if f.get("lead", hours) == hours]
+        if found := same_field(fields, field):
+            return choice, found
+    raise ValueError(f"There is no analysis of this field for {when}.")
+
+
+def at_analysis(p: dict) -> dict:
+    """
+    Return the request for the analysis instead of the forecast, if that is wanted.
+
+    With ``behind``, it is the one for the layers of the other run of a difference.
+    """
+    if p.get("behind"):
+        return other_side(p)
+    if p.get("show") != "analysis":
+        return p
+    choice, field = analysis_of(p, p["field"])
+    # It is only looked for once.
+    more = {"show": "found", "field": field}
+    if wind := p.get("barbs"):
+        more["barbs"] = wind_in(choice, wind)
+    return choice | more
+
+
 def run_before(p: dict, field: dict) -> tuple[dict, dict]:
     """
     Return the file and the field of the forecast before this one.
@@ -1396,37 +1484,29 @@ def run_before(p: dict, field: dict) -> tuple[dict, dict]:
     from herbie.v2._errors import HerbieError
 
     run = datetime.strptime(p["run"], "%Y-%m-%d %H:%M")
-    model = make(p, run, p["step"])
-    other_hours = False
-    for back in range(3):
-        day = (run - timedelta(days=back)).replace(hour=0, minute=0)
-        runs = [
-            day + timedelta(hours=hour, minutes=minute)
-            for hour in model.cycles
-            for minute in minutes_of(model)
-        ]
-        for older in sorted(runs, reverse=True):
-            hours = (run - older).total_seconds() / 3600 + p["step"]
-            if older >= run or hours != int(hours):
-                continue
-            steps = steps_of(p, older)
-            if steps and int(hours) not in steps:
-                continue
-            choice = p | {"run": f"{older:%Y-%m-%d %H:%M}", "step": int(hours)}
-            try:
-                known = inventory(choice)
-            except HerbieError:
-                continue  # It is missing, or it does not go that far.
-            fields = known["fields"] + known["specials"]
-            wanted = covers(field, run)
-            if wanted:
-                same = [f for f in fields if covers(f, older) == wanted]
-                other_hours = other_hours or not same
-                fields = same
-            if found := same_field(fields, field):
-                return choice, found
-        if other_hours:
+    other_hours: datetime | None = None
+    for older in runs_back(p, run, 3):
+        if other_hours and older.date() < other_hours.date():
             break
+        hours = (run - older).total_seconds() / 3600 + p["step"]
+        if older >= run or hours != int(hours):
+            continue
+        steps = steps_of(p, older)
+        if steps and int(hours) not in steps:
+            continue
+        choice = p | {"run": f"{older:%Y-%m-%d %H:%M}", "step": int(hours)}
+        try:
+            known = inventory(choice)
+        except HerbieError:
+            continue  # It is missing, or it does not go that far.
+        fields = known["fields"] + known["specials"]
+        wanted = covers(field, run)
+        if wanted:
+            same = [f for f in fields if covers(f, older) == wanted]
+            other_hours = other_hours or (None if same else older)
+            fields = same
+        if found := same_field(fields, field):
+            return choice, found
     if other_hours:
         raise ValueError(
             "The run before has no value for the same hours, because this one counts "
@@ -1436,23 +1516,88 @@ def run_before(p: dict, field: dict) -> tuple[dict, dict]:
     raise ValueError("There is no older run with a forecast for this time.")
 
 
+def compared(p: dict) -> tuple[dict, dict]:
+    """Return the file and the field that are subtracted from a forecast."""
+    if p["show"] == "change":
+        return run_before(p, p["field"])
+    choice, field = analysis_of(p, p["field"])
+    if choice["step"] and (choice["run"], choice["step"]) == (p["run"], p["step"]):
+        raise ValueError(
+            "The model has no analysis for this time, and this is its shortest "
+            "forecast, so there is nothing to compare it with."
+        )
+    return choice, field
+
+
+FAINT = ("mslp", "z500")
+"""The contours that a difference also has of the other run. The terrain never changes."""
+
+
+def other_side(p: dict) -> dict:
+    """Return the request for the layers of what is subtracted from a forecast."""
+    choice, field = compared(p)
+    wind = p.get("barbs")
+    return choice | {
+        "field": field,
+        "show": "",
+        "behind": False,
+        "barbs": wind_in(choice, wind) if wind else None,
+        "overlays": [kind for kind in p.get("overlays", []) if kind in FAINT],
+    }
+
+
+def faint_layers(p: dict) -> tuple[dict, dict[str, tuple[dict, dict]]] | None:
+    """
+    Return the request for the other run of a difference, and where its contours are.
+
+    It has no layers that are missing there, as the map is still right without them.
+    """
+    if p.get("show") not in ("change", "error"):
+        return None
+    if not p.get("barbs") and not set(FAINT) & set(p.get("overlays", [])):
+        return None
+    other = other_side(p)
+    found = {}
+    for kind in other["overlays"]:
+        with contextlib.suppress(ValueError):
+            found[kind] = find_overlay(other, kind, other["field"])
+    return other, found
+
+
+def named_run(p: dict) -> str:
+    """Return the run and the lead time of a request."""
+    return f"{p['run']} UTC F{p['step']:03d}"
+
+
+def named_analysis(p: dict) -> str:
+    """Return what the file of `analysis_of` has."""
+    return "shortest forecast" if lead_of(p) else "analysis"
+
+
 def changed(p: dict) -> tuple[Any, Any, str]:
-    """Return the change since the run before, its style and the older run."""
+    """
+    Return the change since the run before, or the difference from the analysis.
+
+    Also returns its style, and the title with a place for the name of the field.
+    """
     import maps
 
     field = p["field"]
     if field.get("categories"):
         raise ValueError("These are categories, so there is no change to show.")
-    older, before = run_before(p, field)
+    other, before = compared(p)
     with ThreadPoolExecutor(2) as pool:
-        new, old = pool.map(_layers.get, (p, older), (field, before))
+        new, old = pool.map(_layers.get, (p, other), (field, before))
     if new.attrs.get("GRIB_stepType") == "accum" and not period(field["time"]):
         raise ValueError(
             "This field is the total since the start of each run, so two runs "
             "cannot be compared."
         )
     one, look = maps.change(new, old, field, p.get("units"))
-    return one, look, f"{older['run']} UTC F{older['step']:03d}"
+    run = named_run(other)
+    if p["show"] == "change":
+        return one, look, f"Change of {{}}, since the run {run}"
+    return one, look, f"Difference in {{}}, from the {named_analysis(other)} {run}"
 
 
 def minus(p: dict) -> tuple[Any, Any]:
@@ -1498,16 +1643,19 @@ def map_of(p: dict) -> tuple[Any, Any, str]:
     import maps
     import special
 
+    p = at_analysis(p)
     field = p["field"]
-    since = ""
+    words = "{}"
     model = name_of(p)
     if p.get("minus"):
         one, look = minus(p)
         model = f"{model} minus {name_of(p['minus'])}"
-    elif p.get("change"):
-        one, look, since = changed(p)
+    elif p.get("show") in ("change", "error"):
+        one, look, words = changed(p)
     else:
         whole = _layers.get(p, field)
+        if p.get("show"):
+            words = f"{named_analysis(p).capitalize()} of {{}}"
         style = maps.spread if p.get("member") == "spread" else maps.prepare
         one, look = style(whole, field, p.get("units"))
         if whole.attrs.get("members", 0) < whole.attrs.get("of", 0):
@@ -1523,8 +1671,7 @@ def map_of(p: dict) -> tuple[Any, Any, str]:
     if "special" in field:
         label = special.title(field)
     label = ", ".join(filter(None, [label, field["level"]]))
-    if since:
-        label = f"Change of {label}, since the run {since}"
+    label = words.replace("{}", label)
     run = datetime.strptime(p["run"], "%Y-%m-%d %H:%M")
     valid = run + timedelta(hours=lead_of(p))
     title = (
@@ -1537,6 +1684,8 @@ def map_of(p: dict) -> tuple[Any, Any, str]:
 
 def wind_of(p: dict) -> tuple[Any, Any]:
     """Return both parts of the wind for the barbs in a request."""
+    if not p["barbs"]:
+        raise ValueError("The analysis has no wind at this level.")
     with ThreadPoolExecutor(2) as pool:
         u, v = pool.map(lambda k: _layers.get(p, p["barbs"][k]), "uv")
     return u, v
@@ -1550,6 +1699,7 @@ def figure(p: dict) -> dict:
     """Draw a finished figure of one field, or of a part of it."""
     import maps
 
+    p = at_analysis(p)
     one, look, title = map_of(p)
     overlays = {
         kind: _layers.get(*find_overlay(p, kind, p["field"]))
@@ -1561,6 +1711,16 @@ def figure(p: dict) -> dict:
         wind = maps.Barbs(
             *wind_of(p), chosen["level"], chosen["density"], chosen["opacity"]
         )
+    behind = None
+    if both := faint_layers(p):
+        other, found = both
+        blown = None
+        if chosen := other["barbs"]:
+            blown = maps.Barbs(
+                *wind_of(other), chosen["level"], chosen["density"], chosen["opacity"]
+            )
+        lines = {kind: _layers.get(*place) for kind, place in found.items()}
+        behind = maps.Behind(named_run(other), lines, blown)
     names = None
     if chosen := p.get("cities"):
         import cities
@@ -1592,6 +1752,7 @@ def figure(p: dict) -> dict:
             box=box,
             overlays=overlays,
             wind=wind,
+            behind=behind,
             track=track_of(p),
             counties=p.get("counties", False),
             fires=burnt,
@@ -1712,6 +1873,7 @@ def code_of(p: dict) -> str:
     import maps
     import script
 
+    p = at_analysis(p)
     one, look, title = map_of(p)
     area = p.get("area")
     box = tuple(area["box"]) if area else one.box
@@ -1725,8 +1887,8 @@ def code_of(p: dict) -> str:
     combine, other = "", None
     if p.get("minus"):
         combine, other = "minus", source_of(p["minus"], p["minus"]["field"])
-    elif p.get("change"):
-        combine, other = "change", source_of(*run_before(p, p["field"]))
+    elif p.get("show") in ("change", "error"):
+        combine, other = p["show"], source_of(*compared(p))
     elif p.get("member") == "spread":
         combine = "spread"
     run = datetime.strptime(p["run"], "%Y-%m-%d %H:%M")
@@ -1754,6 +1916,17 @@ def code_of(p: dict) -> str:
         picture.barbs = maps.replace(u, parts=[*u.parts, *v.parts]), chosen
         if u.layer.regridded and u.layer.attrs.get("GRIB_uvRelativeToGrid") == 1:
             raise ValueError("The wind barbs of this model cannot be drawn.")
+    if both := faint_layers(p):
+        run_of, found = both
+        for kind, place in found.items():
+            picture.faint_contours[kind] = source_of(*place)
+        if chosen := run_of["barbs"]:
+            u, v = (source_of(run_of, chosen[name]) for name in "uv")
+            picture.faint_barbs = (
+                maps.replace(u, parts=[*u.parts, *v.parts]),
+                chosen,
+            )
+        picture.behind = named_run(run_of)
     if chosen := p.get("cities"):
         import cities
 
@@ -2059,6 +2232,7 @@ def contours(p: dict) -> dict:
     """Return contour lines, highs and lows, or outlines for the interactive map."""
     import maps
 
+    p = at_analysis(p)
     one, _, _ = map_of(p)
     if p["kind"] == "fires":
         found, note = fire_outlines(p, one.crs, one.box)
@@ -2070,15 +2244,17 @@ def contours(p: dict) -> dict:
             "colors": maps.CENTER_COLORS,
             "centers": maps.pressure_centers(source, one.crs, one.box),
         }
-    return maps.contour_lines(p["kind"], source, one.crs, one.box)
+    lines = maps.contour_lines(p["kind"], source, one.crs, one.box)
+    return lines | {"of": named_run(p)}
 
 
 def barbs(p: dict) -> dict:
     """Return the wind for the interactive map."""
     import maps
 
+    p = at_analysis(p)
     one, _, _ = map_of(p)
-    return maps.barbs(*wind_of(p), one.crs, one.box)
+    return maps.barbs(*wind_of(p), one.crs, one.box) | {"of": named_run(p)}
 
 
 def color_maps(_: dict) -> dict:
@@ -2596,18 +2772,25 @@ def same_in(p: dict, field: dict) -> dict:
 
 def map_parts(p: dict) -> Iterator[tuple[dict, dict]]:
     """Yield the files and fields of a map with its layers."""
+    p = at_analysis(p)
     field = p["field"]
     yield from parts_of(p, field)
     if p.get("minus"):
         yield from parts_of(p["minus"], p["minus"]["field"])
-    elif p.get("change"):
-        yield from parts_of(*run_before(p, field))
+    elif p.get("show") in ("change", "error"):
+        yield from parts_of(*compared(p))
     for kind in p.get("overlays", []):
         if kind != "fires":
             yield from parts_of(*find_overlay(p, kind, field))
     if wind := p.get("barbs"):
         for name in "uv":
             yield from parts_of(p, wind[name])
+    if both := faint_layers(p):
+        other, found = both
+        for place in found.values():
+            yield from parts_of(*place)
+        for name in "uv" if other["barbs"] else "":
+            yield from parts_of(other, other["barbs"][name])
 
 
 def image_parts(p: dict) -> list[tuple[dict, dict]]:
@@ -2663,10 +2846,15 @@ def map_at(p: dict, first: dict) -> dict:
         return p
     more: dict = {"field": same_in(p, p["field"])}
     if wind := p.get("barbs"):
-        levels = inventory(p)["winds"]
-        found = next((w for w in levels if w["level"] == wind["level"]), None)
-        more["barbs"] = wind | found if found else None
+        more["barbs"] = wind_in(p, wind)
     return p | more
+
+
+def wind_in(p: dict, wind: dict) -> dict | None:
+    """Return the wind for the barbs in another file, or None if it is not there."""
+    levels = inventory(p)["winds"]
+    found = next((w for w in levels if w["level"] == wind["level"]), None)
+    return wind | found if found else None
 
 
 def searches_in(file: dict, parts: list[dict]) -> list[str]:

@@ -356,6 +356,120 @@ def test_run_before(monkeypatch):
         server.run_before(p, field("APCP", "0-6 hour acc fcst"))
 
 
+def test_analysis(monkeypatch):
+    """The run that began at the valid time, or the shortest forecast without one."""
+    from herbie.v2._errors import DataNotFoundError
+
+    absent, asked = set(), []
+
+    def inventory(p):
+        asked.append(p["run"])
+        if p["run"] in absent:
+            raise DataNotFoundError("Not there.")
+        step = p["step"]
+        fields = [field("TMP", f"{step} hour fcst" if step else "anl")]
+        if step:
+            fields.append(field("APCP", f"0-{step} hour acc fcst"))
+            fields.append(field("APCP", f"{step - 1}-{step} hour acc fcst"))
+        return {"fields": fields, "specials": [], "winds": []}
+
+    monkeypatch.setattr(server, "inventory", inventory)
+    p = HRRR | {"run": "2026-01-02 12:00", "step": 6}
+
+    def find(p, *about):
+        choice, found = server.analysis_of(p, field(*about))
+        return choice["run"], choice["step"], found["time"]
+
+    assert find(p, "TMP", "6 hour fcst") == ("2026-01-02 18:00", 0, "anl")
+    # The total of an hour is not in the first file of a run.
+    hour = ("2026-01-02 17:00", 1, "0-1 hour acc fcst")
+    assert find(p, "APCP", "5-6 hour acc fcst") == hour
+    # The total since the start is only in the run itself.
+    total = find(p, "APCP", "0-6 hour acc fcst")
+    assert total == ("2026-01-02 12:00", 6, "0-6 hour acc fcst")
+    # The GFS does not run each hour.
+    gfs = p | {"model": "GFS", "step": 9}
+    assert find(gfs, "TMP", "9 hour fcst") == ("2026-01-02 18:00", 3, "3 hour fcst")
+    absent.add("2026-01-02 18:00")
+    assert find(p, "TMP", "6 hour fcst")[:2] == ("2026-01-02 17:00", 1)
+
+    same = gfs | {"step": 3, "field": field("TMP", "3 hour fcst"), "show": "error"}
+    with pytest.raises(ValueError, match="nothing to compare"):
+        server.compared(same)
+    asked.clear()
+    with pytest.raises(ValueError, match="to come"):
+        find(p | {"run": "2126-01-02 12:00"}, "TMP", "6 hour fcst")
+    assert not asked, "no file is looked for"
+
+
+def test_analysis_that_is_late(monkeypatch):
+    """An older run does not take the place of an analysis that will be there soon."""
+    from datetime import UTC, datetime, timedelta
+
+    from herbie.v2._errors import DataNotFoundError
+
+    def inventory(p):
+        raise DataNotFoundError("Not there.")
+
+    monkeypatch.setattr(server, "inventory", inventory)
+    run = datetime.now(UTC) - timedelta(hours=3)
+    p = HRRR | {"run": f"{run:%Y-%m-%d %H}:00", "step": 2}
+    with pytest.raises(ValueError, match="not there yet"):
+        server.analysis_of(p, field("TMP", "2 hour fcst"))
+
+
+def test_titles_of_an_analysis(monkeypatch):
+    """The title tells which run is shown, or subtracted."""
+    about = field("TMP", "6 hour fcst", name="Temperature")
+    p = HRRR | {"run": "2026-01-02 12:00", "step": 6, "field": about}
+    newer = p | {"run": "2026-01-02 18:00", "step": 0}
+    monkeypatch.setattr(server, "analysis_of", lambda p, f: (newer, f))
+    values = {6: [290, 280, 285, 281], 0: [280, 280, 290, 280]}
+
+    class Layers:
+        def get(self, p, _):
+            return layer(values[p["step"]], "K")
+
+    monkeypatch.setattr(server, "_layers", Layers())
+    one, _, title = server.map_of(p | {"show": "analysis"})
+    assert one.values.max() == pytest.approx(290 - 273.15)
+    assert title.splitlines() == [
+        "HRRR  Analysis of Temperature, surface",
+        "Run 2026-01-02 18:00 UTC   F000   Valid 2026-01-02 18:00 UTC",
+    ]
+    one, look, title = server.map_of(p | {"show": "error"})
+    assert one.values.ravel().tolist() == pytest.approx([10, 0, -5, 1], abs=1e-3)
+    assert look.difference
+    assert title.splitlines()[0] == (
+        "HRRR  Difference in Temperature, surface, "
+        "from the analysis 2026-01-02 18:00 UTC F000"
+    )
+    assert "Run 2026-01-02 12:00 UTC   F006" in title
+
+
+def test_layers_of_the_other_run(monkeypatch):
+    """A difference also has the contours and the wind of what is subtracted."""
+    about = field("TMP", "6 hour fcst")
+    u, v = field("UGRD", value=2), field("VGRD", value=3)
+    wind = {"level": "10 m", "u": u, "v": v, "density": 3, "opacity": 0.8}
+    p = HRRR | {"run": "2026-01-02 12:00", "step": 6, "field": about, "barbs": wind}
+    p["overlays"] = ["mslp", "terrain", "fires"]
+    newer = p | {"run": "2026-01-02 18:00", "step": 0}
+    monkeypatch.setattr(server, "analysis_of", lambda p, f: (newer, f))
+    monkeypatch.setattr(server, "inventory", lambda p: {"winds": [wind]})
+    monkeypatch.setattr(
+        server, "find_overlay", lambda p, kind, _: (p, field(kind.upper()))
+    )
+
+    def parts(p):
+        return [(file["step"], f["variable"]) for file, f in server.map_parts(p)]
+
+    own = [(6, name) for name in ("MSLP", "TERRAIN", "UGRD", "VGRD")]
+    assert parts(p) == [(6, "TMP"), *own]
+    other = [(0, "MSLP"), (0, "UGRD"), (0, "VGRD")]
+    assert parts(p | {"show": "error"}) == [(6, "TMP"), (0, "TMP"), *own, *other]
+
+
 # --- Wind and solar power ----------------------------------------------------
 
 

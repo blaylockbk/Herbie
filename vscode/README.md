@@ -440,9 +440,24 @@ of the same run if the chosen one does not have them. The contours of pressure a
 so that mountains and storms do not make them unreadable. A few models, such as the NBM,
 have no such fields.
 
-**Change Since Previous Run** shows how much the forecast has changed. The previous run is the newest older run with a forecast for the same time: for the HRRR, the run
-one hour before, or six hours before for long lead times. A total since the start of a run
-cannot be compared, so choose the total of the last hours for that.
+A map begins with the forecast. The list next to **Colors & Units** has more to show for the same time:
+
+- **Analysis** is what the model had as the state of the weather then, from the run that began at that
+  time. It has the colors of the forecast, so you can go back and forth between them.
+- **Change since previous run** shows how much the forecast has changed. The previous run is the newest
+  older run with a forecast for the same time: for the HRRR, the run one hour before, or six hours
+  before for long lead times.
+- **Difference from analysis** shows how much higher or lower the forecast was than the analysis.
+
+The last two also show the layers of the other run, so that you see how the weather itself is different:
+its contours of pressure and height are faint and dashed, and its wind barbs are faint.
+
+![How much a forecast of the temperature differs from the analysis, with the pressure and the wind of both](https://raw.githubusercontent.com/blaylockbk/Herbie/main/vscode/images/analysis-difference.jpg)
+
+There is no analysis for a time that is still to come. If the model has no run at that hour, as the GFS
+at 03 UTC, or no such field at the start of a run, as rain, the shortest forecast takes its place. The
+title of the map always says which run it is. A total since the start of a run cannot be compared, so
+choose the total of the last hours for that.
 
 ### Time series and skew-T
 

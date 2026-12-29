@@ -2120,6 +2120,20 @@ class Barbs:
     opacity: float = 0.8
 
 
+@dataclass(frozen=True)
+class Behind:
+    """The layers of the other run of a difference, which are faint."""
+
+    run: str
+    contours: dict[str, Layer]
+    wind: Barbs | None = None
+
+
+FAINT_LINES = 0.55
+"""The opacity of the contours of the other run."""
+FAINT_BARBS = 0.4
+"""The opacity of its wind barbs, as a part of that of the others."""
+
 BARB_SPACING = (0.62, 0.46, 0.34, 0.27, 0.22)
 """Inches between wind barbs, for each density."""
 
@@ -2163,7 +2177,9 @@ def _draw_night(ax: Any, night: Night, part: Layer, box: Box) -> bool:
     return True
 
 
-def _draw_barbs(ax: Any, wind: Barbs, one: Layer, box: Box, width: float) -> None:
+def _draw_barbs(
+    ax: Any, wind: Barbs, one: Layer, box: Box, width: float, faint: bool = False
+) -> None:
     """Draw wind barbs, with the same distance on paper for every area."""
     spacing = BARB_SPACING[min(max(wind.density, 1), 5) - 1]
     # Not closer than the points of the model, which would repeat them.
@@ -2178,11 +2194,11 @@ def _draw_barbs(ax: Any, wind: Barbs, one: Layer, box: Box, width: float) -> Non
         length=min(5.5, 3.2 + spacing * 7),
         linewidth=0.5,
         color="#000000",
-        alpha=min(max(wind.opacity, 0.05), 1),
+        alpha=min(max(wind.opacity, 0.05), 1) * (FAINT_BARBS if faint else 1),
         flip_barb=lat[good] < 0,
         sizes={"emptybarb": 0.08},
-        zorder=4,
-        path_effects=[withStroke(linewidth=1.3, foreground="#ffffff")],
+        zorder=3.9 if faint else 4,
+        path_effects=[] if faint else [withStroke(linewidth=1.3, foreground="#ffffff")],
     )
 
 
@@ -2371,6 +2387,7 @@ def figure(
     box: Box | None = None,
     overlays: dict[str, Layer] | None = None,
     wind: Barbs | None = None,
+    behind: Behind | None = None,
     track: Track | None = None,
     counties: bool = False,
     fires: list[dict] | None = None,
@@ -2463,6 +2480,18 @@ def figure(
     notes = []
     if night and _draw_night(ax, night, part, box):
         notes.append("Shaded: night at the valid time")
+    for kind, source in (behind.contours if behind else {}).items():
+        # Without numbers, which would hide those of the other lines.
+        x, y, z, levels = contour_grid(kind, source, one.crs, box)
+        if len(levels):
+            ax.contour(
+                *(x, y, z),
+                levels,
+                colors=CONTOURS[kind].color,
+                linewidths=0.6,
+                linestyles=[(0, (3, 3))],
+                alpha=FAINT_LINES,
+            )
     for kind, source in (overlays or {}).items():
         if kind == "centers":
             # Those of the whole map, so that a part of it shows the same ones.
@@ -2498,6 +2527,14 @@ def figure(
     if wind:
         _draw_barbs(ax, wind, one, box, width)
         notes.append(f"Wind barbs: {wind.level}, full barb 10 kt")
+    if behind and behind.wind:
+        _draw_barbs(ax, behind.wind, one, box, width, faint=True)
+    if behind and (behind.contours or behind.wind):
+        what = [
+            *(["dashed contours"] if behind.contours else []),
+            *(["barbs"] if behind.wind else []),
+        ]
+        notes.append(f"Faint {' and '.join(what)}: run {behind.run}")
     if cities and _draw_cities(ax, cities, one, box, width):
         notes.append("City names: GeoNames (CC BY 4.0)")
     if fires and (note := _draw_fires(ax, fires, box)):
