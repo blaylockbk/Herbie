@@ -29,6 +29,8 @@ export async function run() {
     assert(isTrue(), `${what}; asked: ${JSON.stringify(asked)}; tabs: ${tabs().join(", ")}`);
   };
 
+  await vscode.commands.executeCommand("herbie.about");
+  await until("about", () => tabs().some((label) => /Preview.*ABOUT/.test(label)));
   await vscode.commands.executeCommand("herbie.acknowledgments");
   // The tab may come a moment after the command.
   await until("acknowledgments", () => tabs().some((label) => /Preview.*ACKNOWLEDGMENTS/.test(label)));

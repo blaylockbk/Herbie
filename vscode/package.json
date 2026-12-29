@@ -187,6 +187,7 @@
       { "command": "herbie.copyField", "title": "Copy Download Command", "category": "Herbie" },
       { "command": "herbie.walkthrough", "title": "Get Started", "category": "Herbie" },
       { "command": "herbie.openGitHub", "title": "Herbie on GitHub", "category": "Herbie" },
+      { "command": "herbie.about", "title": "About This Extension", "category": "Herbie" },
       { "command": "herbie.acknowledgments", "title": "Acknowledgments", "category": "Herbie" }
     ],
     "menus": {
@@ -224,7 +225,8 @@
         { "command": "herbie.showLog", "when": "view == herbie.models" },
         { "command": "herbie.walkthrough", "when": "view == herbie.models", "group": "z_about@1" },
         { "command": "herbie.openGitHub", "when": "view == herbie.models", "group": "z_about@2" },
-        { "command": "herbie.acknowledgments", "when": "view == herbie.models", "group": "z_about@3" }
+        { "command": "herbie.about", "when": "view == herbie.models", "group": "z_about@3" },
+        { "command": "herbie.acknowledgments", "when": "view == herbie.models", "group": "z_about@4" }
       ]
     },
     "configuration": {

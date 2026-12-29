@@ -88,7 +88,7 @@ First version.
 - Side bar with the apps, which can be pinned. The one you are in is highlighted, and those that are
   open have a dot
 - Walkthrough for new users, and **Explore & Map** opens the first time
-- A note at the bottom of every app about GRIB files, and how Zarr can make apps like this faster
+- **About This Extension** in the **…** menu of the side bar: why it was made, and about GRIB and Zarr
 - Buttons above the grid for a single file, the same run, the same valid time or the same lead time, and a line
   that says what is selected
 - One button at the top of every app says which model, product and files it uses. Its panel has the models with a search box and

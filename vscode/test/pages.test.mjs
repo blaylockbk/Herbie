@@ -406,7 +406,6 @@ test("buttons say which files are selected, and choose others", async () => {
   const { page, problems } = await open(APPS.find(({ id }) => id === "explore"));
   const button = (name) => page.locator(".stages").getByRole("radio", { name });
   assert(await button("Same run").isDisabled());
-  assert.equal(await page.locator(".notes").count(), 1);
   const box = page.locator("td.available").first();
   await box.click();
   await page.locator("canvas[role=img]").waitFor({ state: "attached" });

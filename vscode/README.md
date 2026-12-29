@@ -573,19 +573,13 @@ They are only downloaded if you use this app: about 3 MB for each year you choos
 kept on your computer. The archive is updated a few times a week, and tracks of recent storms are
 provisional. This is not a source of warnings; do not use it for decisions about safety.
 
-## GRIB now, Zarr in the future
+## About this extension
 
-This extension is a proof of concept: it shows how Herbie can find weather model data and make maps and
-plots like these.
-
-NOAA and other weather centers share most of their model data as GRIB files, and large archives of them
-exist. Herbie is a great tool to use that data today. But GRIB is cumbersome if you want to slice the data
-in your own way: each variable at each level is one piece for the whole map, and it can only be downloaded
-as a whole. A skew-T of the HRRR downloads about 60 MB to use one number of each field.
-
-The future is in datasets in formats such as [Zarr](https://zarr.dev/). They store the data in small chunks,
-so that a map of a small area, a time series or a sounding only reads the chunks it needs. That will make
-applications like this one much faster. The same note is at the bottom of every app.
+This extension is a proof of concept of what Herbie can do with GRIB2 files, the format in which most
+weather model data is shared and archived today. Formats such as Zarr will make applications like this
+one much faster. Read more in
+[About Herbie Data](https://github.com/blaylockbk/Herbie/blob/main/vscode/ABOUT.md), also in the **…**
+menu of the side bar.
 
 ## Settings
 

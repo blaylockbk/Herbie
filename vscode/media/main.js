@@ -315,14 +315,13 @@ function build() {
   setDrawer(false);
   heading.textContent = state.apps.find((item) => item.id === state.view)?.title ?? "";
   tools.replaceChildren(infoButton());
-  slowNote.hidden = !isSlow();
   const told = el("div", { className: "files-told" }, status, stageBar, clickHint);
   const right = el("div", { className: "of-files" }, el("div", { className: "files-top" }, gridControls, told), scroller, legend());
   files.replaceChildren(el("div", { className: "of-model" }, modelBox.element, form), right);
   app.replaceChildren(
     ...[about, shade, files],
     ...(isStorms ? [stormPlace] : isCompare || isHeat ? [compareBar] : isStamps ? [memberBar] : []),
-    ...[hasGrid ? detail : pointView, notes, drawer],
+    ...[hasGrid ? detail : pointView, drawer],
   );
   buildForm();
   if (state.view === "bulk") showBulk(pointView);
@@ -575,43 +574,6 @@ function tellClicks() {
     next === now ? "Click another box to use that one." : `Click the same box again for “${stageName(next)}”.`,
   );
 }
-
-/** Why these applications take a while, which the notes explain. */
-const isSlow = () => ["series", "plume", "sounding", "section", "heat", "fires"].includes(state.view);
-const slowNote = el(
-  "p",
-  {},
-  "This application feels it most. For example, a skew-T of the HRRR downloads about 84 fields, " +
-    "or 60 MB, to use one number of each.",
-);
-/** Background for those who want it, at the bottom of every application. It is closed at first, and stays as the user leaves it. */
-const notes = el(
-  "details",
-  { className: "notes" },
-  el("summary", {}, "About this extension, GRIB and Zarr"),
-  el(
-    "p",
-    {},
-    "This extension is a proof of concept. It shows how Herbie can find weather model data and make " +
-      "maps and plots like these.",
-  ),
-  el(
-    "p",
-    {},
-    "NOAA and other weather centers share most of their model data as GRIB files, and large archives " +
-      "of them exist. Herbie is a great tool to use that data today. But GRIB is cumbersome if you want " +
-      "to slice the data in your own way: each variable at each level is one piece for the whole map, " +
-      "and it can only be downloaded as a whole.",
-  ),
-  slowNote,
-  el(
-    "p",
-    {},
-    "The future is in datasets in formats such as Zarr. They store the data in small chunks, so that a " +
-      "map of a small area, a time series or a sounding only reads the chunks it needs. That will make " +
-      "applications like this one much faster and more efficient.",
-  ),
-);
 
 const pointView = el("section", { className: "points" });
 /** What the grid was made for. */

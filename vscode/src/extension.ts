@@ -11,6 +11,10 @@ import { herbieSource } from "./uvx";
 /** Where people learn how to install uv. */
 const INSTALL_UV = "https://docs.astral.sh/uv/getting-started/installation/";
 
+/** Show a text file of the extension. */
+const showPage = (context: vscode.ExtensionContext, name: string) =>
+  vscode.commands.executeCommand("markdown.showPreview", vscode.Uri.joinPath(context.extensionUri, name));
+
 export function activate(context: vscode.ExtensionContext) {
   const log = vscode.window.createOutputChannel("Herbie", { log: true });
   const herbie = new Herbie(context.extensionUri, log);
@@ -86,11 +90,8 @@ export function activate(context: vscode.ExtensionContext) {
       await vscode.commands.executeCommand("workbench.action.openWalkthrough", `${context.extension.id}#start`, false);
       await isReady(Boolean(herbie.version));
     },
-    acknowledgments: () =>
-      vscode.commands.executeCommand(
-        "markdown.showPreview",
-        vscode.Uri.joinPath(context.extensionUri, "ACKNOWLEDGMENTS.md"),
-      ),
+    about: () => showPage(context, "ABOUT.md"),
+    acknowledgments: () => showPage(context, "ACKNOWLEDGMENTS.md"),
   };
 
   const media = vscode.Uri.joinPath(context.extensionUri, "media");
