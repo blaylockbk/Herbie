@@ -3,6 +3,7 @@
 /* global isStorms, trackLegend, placeTrack, trackBox, stormAt, describeStorm, validTime */
 /* global dataButton, saveButton */
 /* global hasRivals, isStamps, rivals, alsoRivals, sameScale, leader, ontoFirst, sharedLimits, differenceButton */
+/* global optionsOf, fieldKey */
 /* global panels, leads, follow, prepareFollowers, followersHave, followersLoad, arrange, moveOthers, pointOthers, joinOthers, syncButton, setArea, changeUnitsOfOthers */
 // The preview of one field: an interactive map, and the finished figure that Python makes of it.
 "use strict";
@@ -24,6 +25,13 @@ const LAYER_HINTS = {
 
 /** How much memory the maps of a movie may take in all panels: about 100 of the HRRR, or 190 of the GFS. */
 const MOST_BYTES = 400e6;
+
+/**
+ * The maps that were loaded, by all that they show. They stay when the user chooses another file or
+ * variable, so that nothing is loaded again after coming back.
+ * @type {Map<string, { answer: Promise<any>, size: number, done: boolean, scope: string, time: { run: string, step: number } }>}
+ */
+const frames = new Map();
 
 /** What the layers of a map are at first. */
 const LAYERS = {
@@ -534,7 +542,6 @@ async function showPreview(panel, file, field, winds, guide, current) {
   changeButton.setAttribute("aria-pressed", String(Boolean(look.change)));
   /** Show the forecast or its change, whichever is chosen now. */
   function restart() {
-    frames.clear();
     first = "";
     empty.clear();
     failed.clear();
@@ -1045,7 +1052,6 @@ async function showPreview(panel, file, field, winds, guide, current) {
   const begun = panel.rival ? panel.at : { run: file.run, step: file.step };
   let goal = begun;
   let travels = 0;
-  /** @type {Map<string, { answer: Promise<any>, size: number, done: boolean }>} */ const frames = new Map();
   const now = el("span", { className: "now" });
   /** @type {{ button: any, right: number, down: number, words: string }[]} */ let arrows = [];
   /** @type {any} */ let arrowPad = null;
@@ -1105,7 +1111,15 @@ async function showPreview(panel, file, field, winds, guide, current) {
     }
   }
 
-  const frameKey = ({ run, step }) => JSON.stringify([run, step, mode(), look.barbs, [...look.overlays]]);
+  /** What is the same for all files of the movie of this panel. The provider is not, as all have the same files. */
+  const scope = JSON.stringify([
+    ...[file.model, file.options, file.member, panel.rival],
+    // The totals of 1 hour and since the start are different fields; see sameField.
+    ...fieldKey(panel.rival ? leader().field : wanted),
+    // The forecasts of another model depend on the first one, and on the runs that were there.
+    ...(panel.rival ? [state.model, optionsOf(state.model), state.compare.runs, state.compare.closest, state.token] : []),
+  ]);
+  const frameKey = ({ run, step }) => JSON.stringify([scope, run, step, mode(), look.barbs, [...look.overlays].sort()]);
 
   /** The layers with which the map before the movie was kept. */
   let first = "";
@@ -1144,7 +1158,7 @@ async function showPreview(panel, file, field, winds, guide, current) {
     }
     let entry = frames.get(key);
     if (!entry) {
-      const made = (entry = { answer: load(), size: 0, done: false });
+      const made = (entry = { answer: load(), size: 0, done: false, scope, time: { run, step } });
       frames.set(key, made);
       tellPlayer(); // Its box shows that it is on its way.
       made.answer.then(
@@ -1175,14 +1189,40 @@ async function showPreview(panel, file, field, winds, guide, current) {
   /** The boxes of the movie show what all panels have loaded. */
   const tellPlayer = () => leader().view?.player.update();
 
-  /** Keep as many maps as there is space for, to go back and forth and to repeat a movie. */
+  /**
+   * Keep as many maps as there is space for. The first to go are those of other movies, and then
+   * those that this movie shows last. One that is on its way always stays.
+   */
   function forgetOld() {
     let total = [...frames.values()].reduce((sum, { size }) => sum + size, 0);
-    for (const [key, { size }] of frames) {
-      if (total <= MOST_BYTES / panels.length || frames.size < 3) return;
+    if (total <= MOST_BYTES) return;
+    const { list, at } = moviePlace();
+    const scopes = panels.map(({ view }) => view?.scope);
+    const wait = ({ scope: other, time }) => {
+      const place = scopes.includes(other) ? list.findIndex(({ run, step }) => run === time.run && step === time.step) : -1;
+      return place < 0 ? Infinity : (place - at + list.length) % list.length;
+    };
+    const old = [...frames].filter(([, { done }]) => done).map(([key, entry]) => ({ key, size: entry.size, wait: wait(entry) }));
+    // Of equal ones, the one that was not used for the longest time is first.
+    old.sort((a, b) => (a.wait === b.wait ? 0 : b.wait - a.wait));
+    for (const { key, size, wait: turns } of old) {
+      if (total <= MOST_BYTES || turns < 2) return;
       frames.delete(key);
       total -= size;
     }
+  }
+  /** The files of the movie, and where it is now. */
+  function moviePlace() {
+    const list = leader().view?.files() ?? [];
+    const goal = leader().view?.goal();
+    return { list, at: Math.max(0, list.findIndex(({ run, step }) => run === goal?.run && step === goal?.step)) };
+  }
+  /** How many files of the movie have space, with the maps of all panels. */
+  function room() {
+    const scopes = panels.map(({ view }) => view?.scope);
+    const sizes = [...frames.values()].filter((entry) => entry.size && scopes.includes(entry.scope)).map(({ size }) => size);
+    const mean = sizes.reduce((sum, size) => sum + size, 0) / sizes.length || 4e6;
+    return Math.max(4, Math.floor((0.9 * MOST_BYTES) / (mean * panels.length)));
   }
 
   /** Go to the next file in a direction, and pass over those without the field. */
@@ -1322,6 +1362,8 @@ async function showPreview(panel, file, field, winds, guide, current) {
     // For one valid time or lead time, it is the run that changes.
     byRun: () => ["valid", "lead"].includes(guide.stage()),
     paused: settle,
+    // A map of an ensemble can need the files of all members, so these wait for the button.
+    ahead: isStamps ? undefined : { room, keyOf: frameKey, lanes: () => Math.max(1, Math.floor(4 / panels.length)) },
   });
 
   /** The user has chosen other files in the grid. */
@@ -1342,6 +1384,8 @@ async function showPreview(panel, file, field, winds, guide, current) {
     /** Where the switch between the map and the figure goes: below the one that is shown. */
     under: () => stage.querySelector(stage.classList.contains("figured") ? ".figure-view .under" : ".map-view .under"),
     goal: () => goal,
+    scope,
+    files: () => guide.frames(),
     /** The file and the field for a time, to subtract them from those of another model. */
     source: async (time) => {
       if (!blank && time.run === file.run && time.step === file.step) return request;
@@ -1374,7 +1418,8 @@ async function showPreview(panel, file, field, winds, guide, current) {
     ({ file, field, winds, request, asked } = next);
     blank = null;
     empty.delete(fileKey(file));
-    if (look.barbs !== "same" && !panel.rival) look.barbs = next.level;
+    // A file without this level must not turn the barbs off for all that come after it.
+    if (look.barbs !== "same" && !panel.rival && next.level) look.barbs = next.level;
     remark.textContent = next.note ?? "";
     loaded = new Map(next.parts);
     const { original } = map;

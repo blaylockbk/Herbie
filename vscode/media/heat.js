@@ -113,7 +113,7 @@ function heatView(place, begin) {
     const mine = ++plans;
     const files = series.picked?.files.filter((_, i) => i % skip() === 0);
     try {
-      const asked = { model: state.model, options: options(), provider: state.provider, ...plan, run, ...(files ? { files } : { known: true }) };
+      const asked = { model: state.model, options: options(), provider: state.provider, ...plan, run, ...(files ? { files } : {}) };
       const { steps } = await ask("plan", asked);
       if (mine !== plans || !place.contains(output)) return;
       useRuns(steps);

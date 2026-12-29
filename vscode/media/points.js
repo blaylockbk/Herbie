@@ -1,5 +1,5 @@
 // @ts-check
-/* global HerbieMap, bytes, ask, el, group, labeled, select, vscode, state, look, pad, model, options, remember, today */
+/* global icon, PIN, HerbieMap, bytes, ask, el, group, labeled, select, vscode, state, look, pad, model, options, remember, today */
 /* global fieldItems, fieldMenu, sectionView, heatView, isHeat */
 /* global framesOf, sameFile, tellClicks, useRuns, useOne, useFiles, pointView */
 /* global dataTable, link */
@@ -60,7 +60,9 @@ function fieldName(field) {
   const hours = time && (time.from === 0 ? "since the start" : `${short(time.length)} h`);
   const kinds = { acc: "total", ave: "average", max: "highest", min: "lowest" };
   const name = field.derived || !field.name ? field.variable : field.name;
-  return [name, field.level, time && `${kinds[time.kind] ?? time.kind} ${hours}`, field.extra]
+  // ECMWF calls every ordinary forecast "fc".
+  const extra = field.extra === "fc" ? "" : field.extra;
+  return [name, field.level, time && `${kinds[time.kind] ?? time.kind} ${hours}`, extra]
     .filter(Boolean)
     .join(", ");
 }
@@ -112,9 +114,9 @@ function star(point) {
   const name = point.name || "this point";
   const title = saved ? `Remove ${saved.name} from your saved places` : `Save ${name} for later`;
   const button = el("button", {
-    ...{ className: "star", title, ariaLabel: title },
+    ...{ className: "pin star", title, ariaLabel: title },
     onclick: () => vscode.postMessage({ type: saved ? "forgetPlace" : "savePlace", place: saved ?? point }),
-  }, saved ? "★" : "☆");
+  }, icon(PIN));
   button.setAttribute("aria-pressed", String(Boolean(saved)));
   return button;
 }
@@ -770,6 +772,8 @@ function seriesPlots(output, request, results) {
     isReady: (frame) => Boolean(active) && follow.has({ ...active, ...frame }),
     isLoading: (frame) => Boolean(active) && follow.isLoading({ ...active, ...frame }),
     load: (frame) => follow.load({ ...active, ...frame }),
+    // The plots have read the same files.
+    ahead: isPlume ? undefined : { room: () => follow.room(), lanes: () => 2, keyOf: (frame) => follow.keyOf({ ...active, ...frame }) },
     show: (frame) => {
       hold(false);
       return activate({ ...active, ...frame });
@@ -1288,10 +1292,12 @@ document.addEventListener("keydown", (event) => {
  *   isLoading: (frame: any) => boolean,
  *   byRun?: () => boolean,
  *   paused?: () => void,
- * }} movie isReady tells whether a file is loaded, and isLoading whether it is on its way; the
+ *   ahead?: { room: () => number, lanes: () => number, keyOf: (frame: any) => string },
+ * }} movie ahead loads all files without waiting for the button: as many as there is room for, some
+ *   at once in lanes. Each keyOf is tried once. isReady tells whether a file is loaded, and isLoading whether it is on its way; the
  *   element gets the event "loaded" when that changes. byRun tells whether the files are runs for one valid time or lead time
  */
-function moviePlayer({ frames, now, load, show, isMissing, isReady, isLoading, byRun = () => false, paused = () => {} }) {
+function moviePlayer({ frames, now, load, show, isMissing, isReady, isLoading, byRun = () => false, paused = () => {}, ahead }) {
   let playing = false;
   let plays = 0;
   const sleep = (time) => new Promise((resolve) => setTimeout(resolve, time));
@@ -1433,6 +1439,34 @@ function moviePlayer({ frames, now, load, show, isMissing, isReady, isLoading, b
     time.textContent = now() ? about(now()) : "";
     button.textContent = playing ? "❚❚" : "▶";
     button.title = button.ariaLabel = playing ? "Pause" : "Play";
+    if (ahead && !filling && list.length > 1) {
+      // Somebody who still clicks through the choices of the grid does not need all of them.
+      filling = true;
+      setTimeout(() => loadAhead().finally(() => (filling = false)), 500);
+    }
+  }
+
+  let filling = false;
+  /** What was loaded ahead, or could not be; playing or a click tries that again. */
+  const tried = new Set();
+  /** Load the files of the movie, those that come next first. */
+  async function loadAhead() {
+    const next = () => {
+      const list = element.isConnected ? frames() : [];
+      if (list.length < 2) return undefined;
+      const at = Math.max(0, place(list));
+      const near = list.map((_, i) => list[(at + i) % list.length]).slice(0, ahead.room());
+      return near.find((frame) => !isMissing(frame) && !isReady(frame) && !isLoading(frame) && !tried.has(ahead.keyOf(frame)));
+    };
+    const lane = async () => {
+      for (let frame = next(); frame; frame = next()) {
+        const key = ahead.keyOf(frame);
+        tried.add(key);
+        await load(frame);
+        if (isReady(frame)) tried.delete(key); // It may have to leave for others, and come back.
+      }
+    };
+    await Promise.all(Array.from({ length: ahead.lanes() }, lane));
   }
 
   function pause() {
@@ -1797,7 +1831,10 @@ function momentMap(place, request, player, unitsNew, section) {
     map.marker = at === null ? null : map.line[at];
     map.draw();
   }
-  return Object.assign(follow, { load, has, isLoading, repaint, point, goThrough: (list) => (moments = list) });
+  /** How many maps are kept, with their layers. */
+  const room = () => Math.floor(MOST_KEPT / (2 + layers.overlays.size));
+  const keyOf = (item) => keyFor(wanted(item)) + JSON.stringify([[...layers.overlays], layers.barbs]);
+  return Object.assign(follow, { room, keyOf, load, has, isLoading, repaint, point, goThrough: (list) => (moments = list) });
 }
 
 // --- Skew-T ------------------------------------------------------------------

@@ -400,7 +400,7 @@ function showBulk(place) {
       list.replaceChildren(
         ...found.map((field) => {
           const box = el("input", {
-            ...{ type: "checkbox", checked: bulk.fields.has(field.search) },
+            ...{ type: "checkbox", ariaLabel: about(field), checked: bulk.fields.has(field.search) },
             onchange: () => {
               if (box.checked) bulk.fields.set(field.search, field);
               else bulk.fields.delete(field.search);

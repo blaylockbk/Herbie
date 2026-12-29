@@ -94,7 +94,7 @@ def test_nothing_is_told_after_a_stop(files):
 def test_lead_times_that_the_run_has(files):
     """A range such as 0-48/3 is cut off for a short run."""
     p = {"model": "HRRR", "options": {}, "mode": "run", "run": "2026-01-02 13:00"}
-    short = server.plan(p | {"steps": "0-48/3", "known": True})["steps"]
+    short = server.plan(p | {"steps": "0-48/3"})["steps"]
     assert short == [("2026-01-02 13:00", [0, 3, 6, 9, 12, 15, 18])]
 
 

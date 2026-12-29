@@ -102,7 +102,8 @@ export function commandArguments(source: Source): string[] {
   if ("python" in source) {
     return ["-m", "herbie.cli"];
   }
-  return [...packageArguments(source), ...(source.local ? ["python", "-m", "herbie.cli"] : ["herbie"])];
+  // For uvx, `herbie` is a program of the package herbie-data, which is then the editable copy.
+  return [...(source.local ? ["--from", "herbie-data"] : []), ...packageArguments(source), "herbie"];
 }
 
 /** Variables for the program. Conda on Windows needs the folders that activating would add. */

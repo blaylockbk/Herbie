@@ -789,7 +789,7 @@ class HerbieModel(ABC):
         reasons = " ".join(self._reasons())
         if unsure:
             return SourceUnavailableError(
-                f"No {what} was found for {self!r}, but some servers could not be "
+                f"No {what} found for {self!r}, but some servers could not be "
                 "checked, so it may exist:\n" + "\n".join([*unsure, reasons]).rstrip()
             )
         return DataNotFoundError(

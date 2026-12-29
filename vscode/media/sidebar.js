@@ -6,6 +6,10 @@
 const vscode = /** @type {any} */ (globalThis).acquireVsCodeApi();
 const app = /** @type {HTMLElement} */ (document.getElementById("app"));
 
+const folder = /** @type {HTMLElement} */ (document.getElementById("folder"));
+const version = /** @type {HTMLElement} */ (document.getElementById("version"));
+folder.addEventListener("click", () => vscode.postMessage({ type: "command", name: "chooseSaveDirectory" }));
+
 /** @type {{ id: string, title: string, about: string }[]} */
 let apps = [];
 /** @type {string[]} */
@@ -111,6 +115,12 @@ window.addEventListener("message", ({ data }) => {
         const row = list.querySelector(`li[data-app="${item.id}"]`);
         if (row) mark(row, item);
       }
+      break;
+    case "about":
+      // Herbie has no version, and no folder of its own, before it has started.
+      version.textContent = [data.herbie && `Herbie ${data.herbie}`, `Extension ${data.extension}`].filter(Boolean).join(" · ");
+      folder.textContent = `Downloads: ${data.saveDir}`;
+      folder.hidden = !data.saveDir;
       break;
     case "starting":
       if (!isReady) tell(data.text || "Starting Herbie…");

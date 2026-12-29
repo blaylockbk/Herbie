@@ -104,8 +104,10 @@ function pickList({ label, placeholder, groups, isPinned, isCurrent, choose, pin
   }
 
   function onkeydown(event) {
-    if (event.key === "Enter" && event.target === input) rows()[0]?.click();
-    else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+    if (event.key === "Enter" && event.target === input) {
+      event.preventDefault(); // The button has the focus next, and this key would press it.
+      rows()[0]?.click();
+    } else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
       event.preventDefault();
       const all = rows();
       const now = all.indexOf(/** @type {any} */ (document.activeElement?.closest("li")?.querySelector(".model")));

@@ -96,7 +96,7 @@ export function activate(context: vscode.ExtensionContext) {
   const media = vscode.Uri.joinPath(context.extensionUri, "media");
   const indexes = new Indexes(herbie, media);
   Panel.indexes = indexes;
-  const sidebar = new Sidebar(media, herbie, appPins, context.globalState);
+  const sidebar = new Sidebar(media, herbie, appPins, context.globalState, context.extension.packageJSON.version);
   // The first step of the walkthrough is done when Herbie runs.
   herbie.onDidStart(() => void isReady(true));
   context.subscriptions.push(
@@ -107,6 +107,9 @@ export function activate(context: vscode.ExtensionContext) {
     vscode.workspace.onDidChangeConfiguration((event) => {
       if (event.affectsConfiguration("herbie.path") || event.affectsConfiguration("herbie.uvxPath")) {
         herbie.restart();
+      }
+      if (event.affectsConfiguration("herbie.saveDirectory")) {
+        sidebar.showAbout();
       }
     }),
     ...Object.entries(commands).map(([name, run]) =>

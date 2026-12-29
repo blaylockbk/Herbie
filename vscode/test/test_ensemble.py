@@ -211,7 +211,7 @@ def test_members_in_one_file(monkeypatch):
 
     monkeypatch.setattr(server, "one_file", lambda p: Model())
     monkeypatch.setattr(server, "_keep_scan", lambda p, model: None)
-    monkeypatch.setattr(server, "with_derived", lambda fields: {"fields": fields})
+    monkeypatch.setattr(server, "with_derived", lambda fields, _: {"fields": fields})
     monkeypatch.setattr(
         server,
         "field_rows",

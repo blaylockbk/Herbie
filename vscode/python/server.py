@@ -33,7 +33,7 @@ from datetime import UTC, datetime, timedelta
 from itertools import chain, islice
 from pathlib import Path
 from time import monotonic
-from typing import Any
+from typing import Any, ClassVar
 from urllib.parse import quote, unquote, urlsplit
 
 PROTOCOL = 1
@@ -47,6 +47,8 @@ LISTED_AS_HTML = {
     "data.ecmwf.int",
     "dd.weather.gc.ca",
 }
+#: This archive has no web pages with its folders, but it can be listed like a bucket.
+NCEI_STORE = "www.ncei.noaa.gov/oa/prod-model/"
 MAX_PAGES = 10
 GIVE_UP_AFTER = 3
 """Failed requests before a server is taken to be down."""
@@ -108,6 +110,7 @@ def list_models(_: dict) -> dict:
                 "lastRun": f"{model.LAST_RUN:%Y-%m-%d}" if model.LAST_RUN else None,
                 "firstRun": f"{model.FIRST_RUN:%Y-%m-%d}" if model.FIRST_RUN else None,
                 "replacedBy": model.REPLACED_BY,
+                "rowsPerDay": rows_per_day(model),
                 "packed": name in PACKED,
                 "ensemble": (one := ensemble.layout(name, model.PARAMS))
                 and {
@@ -131,7 +134,11 @@ def list_models(_: dict) -> dict:
 PACKED: dict[str, Sequence[int] | None] = {
     "AQM": range(1, 73),
     "Dust": range(1, 49),
+    "ETSS": range(103),
+    "GLWU": range(150),
     "NDFD": None,
+    "NWPS": range(145),
+    "PETSS": range(2, 104),
     "Smoke": range(52),
 }
 _leads: dict[str, list[int]] = {}
@@ -142,13 +149,40 @@ def _leads_key(p: dict, run: datetime | str = "") -> str:
     return json.dumps([p["model"], p.get("options"), when], sort_keys=True)
 
 
+def rows_per_day(model: Any) -> int:
+    """Return how many rows a day has in the grid, in which one lead time has a row a day."""
+    if (
+        len(model.STEPS or ()) == 1
+        and len(model.MINUTES) == 1
+        and model.__name__ != "MRMS"
+    ):
+        return 1
+    return len(model.CYCLES) * len(model.MINUTES)
+
+
+def usual_leads(p: dict) -> Sequence[int] | None:
+    """Return the usual lead times of a file that has all of them, if they are known."""
+    model, options = p["model"], p.get("options") or {}
+    product = options.get("product") or ""
+    # AQM also has means and highest values of whole days, with one time for each day.
+    if model == "AQM" and product not in ("", "ave_1hr_o3", "ave_1hr_pm25"):
+        return None
+    if model == "ETSS" and product.startswith("max"):
+        return None  # The highest of the whole run, once.
+    if model == "GLWU" and product not in ("", "grlc_2p5km", "grlc_2p5km_lc"):
+        return range(49)
+    if model == "PETSS" and str(options.get("period") or "").startswith("6hr"):
+        return range(12, 109, 6)
+    return PACKED[model]
+
+
 def steps_of(p: dict, run: datetime) -> list[int] | None:
     """Return the lead times of a run, or None if they are not known."""
     if p["model"] not in PACKED:
         return make(p, run, None).steps
     # Those of another run are the best guess until this file has been read.
     known = _leads.get(_leads_key(p, run)) or _leads.get(_leads_key(p))
-    usual = PACKED[p["model"]]
+    usual = usual_leads(p)
     return known or (list(usual) if usual else None)
 
 
@@ -199,13 +233,41 @@ def parse_steps(text: str) -> list[int]:
     return sorted(steps)
 
 
+#: Seconds for which a server that did not answer is not asked again.
+REST = 120
+
+
 class Files:
     """Finds out which addresses exist, with as few requests as possible."""
+
+    #: When servers did not answer, and when they last did.
+    silent: ClassVar[dict[str, float]] = {}
+    answered: ClassVar[dict[str, float]] = {}
+    #: How often they did not since then.
+    strikes: ClassVar[Counter[str]] = Counter()
 
     def __init__(self) -> None:
         self._pages: dict[str, set[str] | None] = {}
         self._locks: defaultdict[str, threading.Lock] = defaultdict(threading.Lock)
         self._failures: Counter[str] = Counter()
+        self._heard = False
+
+    def _tell(self, host: str, *, answered: bool) -> None:
+        """
+        Remember a server that is silent, unless none answers: then it is this computer.
+
+        One that has just answered has to fail several times, as any request can fail once.
+        """
+        if answered:
+            self._heard = True
+            self.answered[host] = monotonic()
+            self.strikes.pop(host, None)
+            self.silent.pop(host, None)
+            return
+        self.strikes[host] += 1
+        is_known = monotonic() - self.answered.get(host, -REST * 5) < REST * 5
+        if self._heard and self.strikes[host] >= (GIVE_UP_AFTER if is_known else 1):
+            self.silent[host] = monotonic()
 
     def exist(self, urls: Iterable[str]) -> dict[str, bool | None]:
         """Return True, False, or None if the server could not be asked."""
@@ -214,7 +276,9 @@ class Files:
             folders[urlsplit(url).netloc].append(url)
         answer: dict[str, bool | None] = {}
         for host, group in folders.items():
-            if host in LISTED_AS_HTML:
+            if monotonic() - self.silent.get(host, -REST) < REST:
+                answer |= dict.fromkeys(group)
+            elif host in LISTED_AS_HTML and NCEI_STORE not in group[0]:
                 answer |= self._from_pages(group)
             elif len(group) > 2 and (found := self._from_bucket(host, group)):
                 answer |= found
@@ -231,10 +295,22 @@ class Files:
             exists = _http.check(url).exists
             if exists is None:
                 self._failures[host] += 1
+            if exists is not None or self._failures[host] >= GIVE_UP_AFTER:
+                self._tell(host, answered=exists is not None)
             return exists
 
         with ThreadPoolExecutor(8) as pool:
-            return dict(zip(urls, pool.map(ask, urls), strict=True))
+            answer: dict[str, bool | None] = {}
+            if len(urls) > 16:
+                # A run that has not begun, or is too old, is not there at all. Its first
+                # files and some others tell that, without a request for each of them.
+                some = [*urls[:3], *urls[3 :: len(urls) // 5]]
+                answer = dict(zip(some, pool.map(ask, some), strict=True))
+                if not any(exists is not False for exists in answer.values()):
+                    return dict.fromkeys(urls, False)
+            others = [url for url in urls if url not in answer]
+            answer |= zip(others, pool.map(ask, others), strict=True)
+            return {url: answer[url] for url in urls}
 
     def _from_bucket(self, host: str, urls: list[str]) -> dict[str, bool | None] | None:
         """List a bucket of Amazon or Google; None if it cannot be listed."""
@@ -243,6 +319,9 @@ class Files:
             bucket = path[0].partition("/")[0]
             root = f"https://{host}/{bucket}"
             path = [item.partition("/")[2] for item in path]
+        elif all(NCEI_STORE in url for url in urls):
+            root = f"https://{NCEI_STORE}"
+            path = [url.partition(NCEI_STORE)[2] for url in urls]
         elif re.search(r"\.s3[.-].*amazonaws\.com$", host):
             root = f"https://{host}/"
         else:
@@ -269,6 +348,7 @@ class Files:
                 r"<NextContinuationToken>(.*?)</NextContinuationToken>", page
             )
             if token is None:
+                self._heard = True
                 return {u: p in there for u, p in zip(urls, path, strict=True)}
             more = f"&continuation-token={quote(html.unescape(token[1]), safe='')}"
         return None
@@ -280,6 +360,8 @@ class Files:
             with self._locks[folder]:
                 if folder not in self._pages:
                     self._pages[folder] = self._read_page(folder + "/")
+                    host = urlsplit(url).netloc
+                    self._tell(host, answered=self._pages[folder] is not None)
             names = self._pages[folder]
             answer[url] = None if names is None else unquote(name) in names
         return answer
@@ -324,6 +406,46 @@ def until_time(
     }, True
 
 
+def scans(
+    p: dict, order: list[str], day: datetime, now: datetime
+) -> tuple[dict[datetime, str], set[datetime]] | None:
+    """
+    Return the runs of a day with their provider, and those that were downloaded.
+
+    This is for models that begin at any second, such as the radar scans of MRMS. Only a
+    list of the files tells their names. For other models, it returns None.
+    """
+    from herbie.v2._errors import DataNotFoundError, HerbieError
+    from herbie.v2._listing import ListedModel
+
+    model = make(p, day + timedelta(days=1), None)
+    if p["model"] in PACKED or not isinstance(model, ListedModel) or model._is_located:
+        return None
+
+    def inside(names: Iterable[str]) -> list[datetime]:
+        """Return the minutes of the files of this day."""
+        times = model._times(names).values()
+        chosen = [t for t in times if day <= t < day + timedelta(days=1) and t <= now]
+        return [time.replace(second=0) for time in chosen]
+
+    problem = None
+    for source in order:
+        try:
+            found = dict.fromkeys(
+                inside(model._list(source, timedelta(days=1))), source
+            )
+        except DataNotFoundError:
+            continue
+        except HerbieError as error:
+            problem = error
+            continue
+        if found:
+            return found, set(inside(make(p, day, None)._local_names()))
+    if problem:
+        raise problem
+    return {}, set()
+
+
 class Grid:
     """Shows which runs and lead times of a model are available."""
 
@@ -346,6 +468,10 @@ class Grid:
         providers = list(first.SOURCES)
         provider = p.get("provider") or providers[0]
         order = providers if provider == "any" else [provider]
+        if (listed := scans(p, order, days[0], now)) is not None:
+            others = [scans(p, order, day, now) or ({}, set()) for day in days[1:]]
+            self._tell_scans([listed, *others], providers, provider, tell)
+            return {"stopped": self._newest != p["token"]}
         runs = [
             run
             for day in days
@@ -355,11 +481,15 @@ class Grid:
         ]
         if p["model"] in PACKED and not chosen:
             find_leads(p | {"provider": provider}, runs)
-        steps = {run: chosen or steps_of(p, run) for run in runs}
+        # With 0-48/3, a run of 18 hours is not asked for the others, which it never has.
+        steps = {
+            run: lead_times(p, run, chosen) if chosen else steps_of(p, run)
+            for run in runs
+        }
         guessed = any(value is None for value in steps.values())
         steps = {run: value or [first.step] for run, value in steps.items()}
         columns = {s for value in steps.values() for s in value}
-        if p["model"] in PACKED and PACKED[p["model"]] is None and not chosen:
+        if p["model"] in PACKED and usual_leads(p) is None and not chosen:
             # Other runs have other hours, which are known when their file is read.
             columns = set(range(min(columns), max(columns) + 3))
         thinned = False
@@ -378,11 +508,16 @@ class Grid:
             }
         )
 
+        if p.get("again"):
+            Files.silent.clear()
         files = Files()
         with ThreadPoolExecutor(8) as pool:
             jobs = [
                 pool.submit(
-                    self._one_run, p, run, steps[run], lasting(order, run, now), files
+                    self._one_run,
+                    *(p, run, steps[run], lasting(order, run, now), files),
+                    tell,
+                    recent=now - run < timedelta(days=2),
                 )
                 for run in runs
             ]
@@ -391,9 +526,51 @@ class Grid:
                     tell(result)
         return {"stopped": self._newest != p["token"]}
 
+    @staticmethod
+    def _tell_scans(
+        days: list[tuple[dict[datetime, str], set[datetime]]],
+        providers: list[str],
+        provider: str,
+        tell: Callable[[dict], None],
+    ) -> None:
+        """Tell about radar scans. Those of several days would be thousands of rows."""
+        where = {run: source for found, _ in days for run, source in found.items()}
+        local = set().union(*(saved for _, saved in days))
+        thinned = len(days) > 1 and len(where) > 300 * len(days)
+        kept: dict[Any, datetime] = {}
+        for run in sorted(where):
+            kept.setdefault(
+                run.replace(minute=run.minute // 10) if thinned else run, run
+            )
+        runs = sorted(kept.values(), reverse=True)
+        head = {"providers": providers, "provider": provider, "steps": [0]}
+        head |= {"stepsUnknown": False, "thinned": "scans" if thinned else False}
+        tell(head | {"runs": [f"{run:%Y-%m-%d %H:%M}" for run in runs]})
+        for run in runs:
+            about = {
+                "run": f"{run:%Y-%m-%d %H:%M}",
+                "local": [0] if run in local else [],
+            }
+            tell(about | {"cells": {0: "available"}, "where": {0: where[run]}})
+
     def _one_run(
-        self, p: dict, run: datetime, steps: list[int], order: list[str], files: Files
+        self,
+        p: dict,
+        run: datetime,
+        steps: list[int],
+        order: list[str],
+        files: Files,
+        tell: Callable[[dict], None],
+        *,
+        recent: bool,
     ) -> dict | None:
+        """
+        Look for the files of a run, at one provider after the other.
+
+        This tells what the first one has at once, because others can take long to answer. A
+        *recent* file that the first one does not have yet is missing, also if others do not
+        answer.
+        """
         if self._newest != p["token"]:
             return None  # The user has asked for something else by now.
         cells: dict[int, str] = {}
@@ -409,30 +586,36 @@ class Grid:
                 models[step] = make(p, run, step)
             except ValueError:
                 cells[step] = "missing"
-        for provider in order:
+        local = [step for step, model in models.items() if model.local_path.is_file()]
+
+        def found() -> dict:
+            every = dict.fromkeys(models, "missing") | cells
+            about = {"run": f"{run:%Y-%m-%d %H:%M}", "local": local}
+            return about | {"cells": every, "where": dict(where)}
+
+        for i, provider in enumerate(order):
             urls = {
                 step: model.SOURCES[provider].url
                 for step, model in models.items()
                 if cells.get(step) != "available" and provider in model.SOURCES
             }
+            if not urls:
+                continue
+            if self._newest != p["token"]:
+                return None
+            if i:
+                tell(found() | {"more": True})
             answers = files.exist(urls.values())
             for step, url in urls.items():
                 exists = answers[url]
                 if exists:
                     cells[step], where[step] = "available", provider
                 elif exists is None:
-                    cells[step] = "unknown"
+                    if not (recent and cells.get(step) == "missing"):
+                        cells[step] = "unknown"
                 else:
                     cells.setdefault(step, "missing")
-        for step in models:
-            cells.setdefault(step, "missing")
-        local = [step for step, model in models.items() if model.local_path.is_file()]
-        return {
-            "run": f"{run:%Y-%m-%d %H:%M}",
-            "cells": cells,
-            "where": where,
-            "local": local,
-        }
+        return found()
 
 
 # ---------------------------------------------------------------------------
@@ -488,13 +671,25 @@ def rows_of(p: dict) -> Any:
     from herbie.v2._errors import DataNotFoundError
 
     # The maps of a movie need it at the same time, and it takes some seconds.
-    rows = _tables.get(_file_key(p), lambda: all_rows(p))
+    rows = _tables.get(_file_key(p), lambda: with_hours(all_rows(p)))
     hours = [int(t.total_seconds() // 3600) for t in rows["forecast_time"].unique()]
     _leads[_leads_key(p, p["run"])] = sorted(hours)
     own = rows.filter(pl.col("forecast_time") == timedelta(hours=p["step"]))
     if own.is_empty():
         raise DataNotFoundError(f"The file of this run has no F{p['step']:03d}.")
     return own
+
+
+def with_hours(rows: Any) -> Any:
+    """Turn lead times that are words, such as "24 hour fcst", into durations."""
+    import polars as pl
+
+    if rows["forecast_time"].dtype != pl.String:
+        return rows
+    hours = pl.col("forecast_time").str.extract(r"(\d+) hour fcst$").cast(pl.Int64)
+    return rows.with_columns(
+        pl.duration(hours=hours.fill_null(0)).alias("forecast_time")
+    )
 
 
 def find_leads(p: dict, runs: list[datetime]) -> None:
@@ -759,15 +954,24 @@ def inventory(p: dict) -> dict:
     """List the fields of a file, and those that can be derived from them."""
     if p.get("member") is not None:
         return member_inventory(p)
-    known = with_derived(list(field_rows(rows_of(p))))
+    known = with_derived(list(field_rows(rows_of(p))), p.get("options"))
     if p["model"] in PACKED:
         known["steps"] = _leads[_leads_key(p, p["run"])]
     return known
 
 
-def with_derived(fields: list[dict]) -> dict:
+#: Products and members whose numbers are no temperatures or winds, but how unusual or how
+#: uncertain they are. Nothing can be derived from them.
+NOT_PHYSICAL = {"an", "anv", "efi", "spr", "spread", "sprd"}
+
+
+def with_derived(fields: list[dict], options: dict | None = None) -> dict:
     """Add what can be derived from the fields of a file."""
     import special
+
+    chosen = options or {}
+    if NOT_PHYSICAL & {chosen.get("product"), chosen.get("member")}:
+        return {"fields": fields, "winds": [], "specials": []}
 
     return {
         "fields": with_wind(fields),
@@ -862,10 +1066,13 @@ def member_inventory(p: dict) -> dict:
     def make() -> dict:
         rows = _tables.get(_file_key(file), table) if together else table()
         if together and member:
+            if "number" not in rows.columns:
+                raise ValueError("The members are not in this file.")
             rows = rows.filter(pl.col("number").cast(pl.String) == str(member))
             if rows.is_empty():
                 raise ValueError(f"The file has no member {member}.")
-        return with_derived(ensemble.without_member(field_rows(rows)))
+        kind = (p.get("options") or {}) | {"member": str(member)}
+        return with_derived(ensemble.without_member(field_rows(rows)), kind)
 
     # The page and the other answers must not change it.
     return dict(_members.get(f"{_file_key(file)} {member}", make))
@@ -1028,6 +1235,8 @@ def read_layer(p: dict, field: dict) -> Any:
         if len(arrays) > 1:
             first = re.sub(r"[\d_]|Wind", "", field["variable"])[:1].lower()
             da = next((a for a in arrays if str(a.name).lower()[:1] == first), da)
+        if p["model"] == "MRMS":
+            da = da.where(~da.isin(maps.NO_RADAR))
         one = maps.layer(da)
         # The code for an image needs its name.
         return maps.replace(one, attrs=one.attrs | {"name": str(da.name)})
@@ -1148,7 +1357,12 @@ def find_overlay(p: dict, kind: str, near: dict) -> tuple[dict, dict]:
     if kind == "terrain":
         # It never changes, so one file is enough for a whole movie. Many models also
         # have it in the first file only.
-        known = chain(islice(inventories(p | {"step": 0}), 1), known)
+        first = p | {"step": 0}
+        known = chain(islice(inventories(first), 1), known)
+        if p.get("member") is not None:
+            # The members of some models do not have it, but the ordinary forecast does.
+            plain = {key: value for key, value in first.items() if key != "member"}
+            known = chain(known, inventories(plain | {"options": {}}))
     for choice, fields in known:
         found = [field for field in fields if is_overlay(kind, field)]
         # In a file with many members, take the one that is shown.
@@ -2123,7 +2337,7 @@ def lead_times(p: dict, run: datetime, chosen: list[int] | None) -> list[int]:
     if p["model"] in PACKED and not chosen:
         find_leads(p, [run])
     steps = chosen or steps_of(p, run)
-    if p.get("known") and chosen and (there := steps_of(p, run)):
+    if chosen and (there := steps_of(p, run)):
         # A range such as 0-48/3 is for runs of any length.
         steps = [step for step in chosen if step in there] or chosen
     if not steps:

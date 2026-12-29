@@ -1,3 +1,7 @@
+<p align="center">
+  <a href="https://herbie.readthedocs.io/"><img src="https://raw.githubusercontent.com/blaylockbk/Herbie/main/vscode/images/logo.png" alt="Herbie" width="360"></a>
+</p>
+
 # Herbie Data
 
 Browse recent and archived weather model data directly in your editor. This extension runs
@@ -65,12 +69,12 @@ Code, or set the path of `uvx` in the setting `herbie.uvxPath`.
 ## Getting started
 
 1. Click the Herbie icon in the activity bar. The first time, **Explore & Map** opens with it.
-2. Choose a model next to the Herbie logo.
+2. Click a model in the list on the left, and choose its product below the list.
 3. Click a blue box in the grid, and then **Done**. The map shows the temperature, or what you looked at
-   last. **Choose Files** at the top opens the grid again.
+   last. **Choose Data** at the top opens the grid again.
 4. Click the name of the variable above the map to choose another one, such as the wind, or a specialized
    plot. After that, each box you click shows the same variable.
-5. Click **Choose Files**, click the same box again and then **Done**, and press **▶** to play the whole run. The line above the grid says what
+5. Click **Choose Data**, click the same box again and then **Done**, and press **▶** to play the whole run. The line above the grid says what
    the next click does.
 
 **Herbie: Get Started**, also in the **…** menu of the side bar, opens a walkthrough of the extension.
@@ -94,18 +98,18 @@ The side bar has eleven apps:
 | Bulk Download         | Download a range of dates, lead times and variables           |
 
 Each app opens in its own tab, so you can put a map and a skew-T side by side. A new app
-begins with the model, the date and the points that you used last. **Open In** at the top of
-each app goes on in another one, with the run and lead time you are looking at.
+begins with the model, the date and the points that you used last.
 
 The app you are in is highlighted in the side bar, and the others that are open have a dot. Point at
 an app and click the pin to keep it at the top of the list.
 
 ### The model
 
-The banner at the top of every app shows the name of the app, the model, and options such as its
-product. Open a list to see what each choice means. Click the model to choose another one. Type its
+The wide button at the top of every app shows the model, its options such as the product, and the files that are used. Click it, or
+**Choose Data**, to change any of them in one panel: the models and the options of the chosen one are on the left, and its files on the right.
+Point at a model to read what it has, and at a value such as `prs` to read what it means. To find a model, type its
 acronym or words of its name, such as `hrrr`, `hurricane` or `canadian ensemble`; Enter chooses the
-first one. Click the pin of a model to keep it to the top of the menu. Another model in one app does
+first one. Click the pin of a model to keep it at the top of the list. Another model in one app does
 not change the apps that are already open.
 
 ### Pinned variables
@@ -123,11 +127,14 @@ Each row of the grid is a model run, and each column is a lead time. Blue files 
 available and gray ones are not. A dashed box means that the server could not be asked,
 so the file may exist. A white dot marks files you already downloaded in full. Point at a
 box to see when the run started, when the forecast is valid, and how far that is from now.
+A model with a single lead time, such as RTMA or the radar of MRMS, has the hours of a day side by side instead. Scans that come every two
+minutes are thinned to one of every 10 minutes when the grid shows several days.
+**Use the file closest to now** above the grid starts without a search.
 The box you click turns orange. Boxes with an outline, white in dark themes, have the valid time that is closest to now.
 
-The grid is the same in every app. The wide field in the banner always says which files the app uses.
+The grid is the same in every app. The wide button in the banner always says which files the app uses.
 Its icon shows it too: one orange box for a file, a row for a run, a column for a lead time, a diagonal for a valid time, or all boxes.
-Click anywhere on it to open the grid on top of the page. It stays open
+Click anywhere on it to open the panel with the grid on top of the page. It stays open
 while you choose, and **Done** at the same place, Escape or a click beside it closes it. **Explore & Map**, **Compare Models** and
 **Ensemble Maps** need a file first, so there it opens by itself. The files that are used are orange:
 
@@ -156,9 +163,11 @@ through four choices. The line above the grid says which one it is now, and what
 4. The same lead time of every run in the grid. Begin with a box in the column of hour 0 to see all
    analyses of the days in the grid, and choose more days with **Days shown**.
 
-For the last three, **▶** below the map plays them as a movie. You can pause it, change the speed, and
+For the last three, the maps load by themselves, and **▶** below the map plays them as a movie. You can pause it, change the speed, and
 turn off **Loop**. Below it is a box for each file, with its lead time and hour. A gray box is
-not loaded yet, one with a turning circle is loading now, and it turns blue when its map is ready. Move the pointer over the boxes or press the ← and → keys to go through them yourself. While the movie plays, click a box
+not loaded yet, one with a turning circle is loading now, and it turns blue when its map is ready. Loaded maps are
+kept while you look at other files and variables; only a very long movie needs to load some again. In Ensemble Maps and Cross-Section, which
+need many downloads for each time, the rest loads when you press **▶**. Move the pointer over the boxes or press the ← and → keys to go through them yourself. While the movie plays, click a box
 to stop there. The file on the map is red in the grid. The first time
 takes longer, because each file is downloaded; the movie of a long run can be more than 100 MB.
 If a file is not available, or does not have the variable, the map is empty for that time and says
@@ -171,7 +180,7 @@ with a table to search and sort, with the name, level, place and size of each fi
 list of what is in the file. If a server has none, Herbie shows a list that it reads from the file itself.
 **View Index Table** is also next to the name of the file.
 
-Smoke, AQM, Dust and NDFD have all lead times of a run in one file. The grid has a box for each of them, so maps, movies and
+Smoke, AQM, Dust, NDFD, ETSS, PETSS, GLWU and NWPS have all lead times of a run in one file. The grid has a box for each of them, so maps, movies and
 time series work as for other models. **Download Whole File** gets all hours at once. The hours of NDFD change from run to
 run, so those of a run are only certain once you have clicked it.
 
@@ -183,10 +192,12 @@ crosshair at the same place, with their own value. Click **Sync** on a map to mo
 and click it again to bring it back to the others. **Save Figure…** saves the panel whose tab is
 open.
 
-Click the date to open a calendar, where you can jump to any month and year. Many providers
-only keep the last days; if nothing is found, click **Look at every provider**.
+Click the date to open a calendar, where you can jump to any month and year. **Days shown** and **Lead times** say how much
+the grid shows. At first, it has enough days to fill the grid: two for a model that runs every hour, and more for one that runs less often. In apps that find their files themselves, such as Time Series and Cross-Section, these do not change the files
+that are used until you click a box. The grid takes each file from the first provider that has it. To see what one provider has, choose it under **Provider**; many only keep the last days.
 
-The version of Herbie that is running is shown at the top right of each app.
+The version of Herbie that is running is shown at the bottom of the side bar, with the version of the extension
+and the download folder. Click the folder to choose another one.
 
 ### Compare models
 
@@ -286,7 +297,7 @@ being downloaded.
 
 ### Sources and info
 
-**Sources & Info** opens a panel on the right that says what the model is, links to its
+**Sources & Info**, the ⓘ at the top right, opens a panel on the right that says what the model is, links to its
 websites and to pages that explain the variables, and lists every address of the file you
 clicked, with its size. Below each address is its index file, which **Open** shows in the editor. It is
 crossed out if that server has none. Escape closes the panel.
@@ -438,11 +449,11 @@ cannot be compared, so choose the total of the last hours for that.
 
 In **Time Series** and **Skew-T**, search for a city, such as `salt lake` or `portland me`, or type a
 latitude and longitude, such as `40.76, -111.89`. Enter takes the first one. You can also press
-**Pick a Point** on a map of **Explore & Map**. Both apps have the same points. In
+**Pick a Point** on a map of **Explore & Map**. All apps have the same points. In
 **Wildfires**, choose fires in the table instead. The value is that of the nearest grid point.
 
-Click the star of a point, or of a city in the search, to save it, such as your home or a ski resort. **Saved
-places** then has it in both apps, also after a restart: click a place to use it, and its star
+Click the pin of a point, or of a city in the search, to save it, such as your home or a ski resort. **Saved
+places** then has it in every app, also after a restart: click a place to use it, and its pin
 to remove it from the list. If you turn on Settings Sync in VS Code, your places are synced too.
 
 A time series shows either some runs with all their lead times, or every run that has a
@@ -478,7 +489,7 @@ column for each time, and the default colors of the maps with their legend.
 
 1. The model at the top is the first row, and its files make the columns. **+ Add Model** adds a row, up to ten in all. Your pinned models come first.
 2. Search for a point, and choose the variables with **Add Variables**. Each point has its own tab.
-3. Choose a run and its lead times. Or click **Choose Files**: more clicks on the same box choose every run with the same valid
+3. Choose a run and its lead times. Or click **Choose Data**: more clicks on the same box choose every run with the same valid
    time, to see how the forecast has changed, or with the same lead time.
 4. Click **Get Forecasts**. A gray box is not loaded yet, and one with a turning circle is loading now. A striped box has no
    forecast. If you add a model or a variable later, only what is missing is downloaded.
@@ -505,7 +516,7 @@ saves the section together with the map, or its movie.
 For a movie, click the same box of the grid again: the whole run, then every run with the same valid
 time, then every run with the same lead time. Press play below the section; the map plays with it, and
 the colors stay the same. Each file is downloaded when the movie needs it, so choose fewer under
-**Choose Files** if that is slow.
+**Choose Data** if that is slow.
 
 A cross-section needs every variable at many levels. For the HRRR, that is about 35 MB with a level
 every 50 hPa up to 200 hPa; **All levels** is about twice as much. Fewer levels, such as only up to 500
@@ -582,7 +593,7 @@ install it. To use another one, run **Herbie: Choose Where Herbie Is Installed�
   `cmcrameri`, `cmocean`, `cmweather` and `metpy`. With `ruff` too, the Python code that it writes is formatted. It does not need uv.
 - **A copy of the Herbie repository**, to try changes in Herbie. This needs uv.
 
-**Herbie: Use the Released Version of Herbie** goes back to the default. The page shows which
+**Herbie: Use the Released Version of Herbie** goes back to the default. The side bar shows which
 version is running.
 
 ## Herbie in Python

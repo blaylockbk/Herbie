@@ -23,9 +23,10 @@ const field = {
 };
 const model = (name, ensemble = null) => ({
   ...{ name, description: name, about: [name], options: [], websites: {}, ensemble },
-  ...{ firstRun: null, lastRun: null, replacedBy: "" },
+  ...{ rowsPerDay: 4, firstRun: null, lastRun: null, replacedBy: "" },
 });
 const MODELS = [model("GFS"), model("GEFS", { members: [0, 1, 2], options: {}, products: null, together: false })];
+MODELS[1].options = [{ name: "product", default: "a", values: ["a", "b"], descriptions: { a: "First", b: "Second" }, help: "" }];
 
 /** A map of 36 × 19 cells that get warmer to the east. */
 function values() {
@@ -114,7 +115,7 @@ const EVENTS = {
     { cell: 3, fields: [{ error: "It has no such variable.", again: false }] },
   ],
   grid: [
-    { provider: "aws", providers: ["aws"], runs: [RUN, BEFORE], steps: [0, 6], stepsUnknown: false, thinned: false },
+    { provider: "any", providers: ["aws"], runs: [RUN, BEFORE], steps: [0, 6], stepsUnknown: false, thinned: false },
     { run: RUN, cells: { 0: "available", 6: "available" }, where: {}, local: [] },
     { run: BEFORE, cells: { 0: "available", 6: "available" }, where: {}, local: [] },
   ],
@@ -154,7 +155,7 @@ before(async () => {
 after(() => browser?.close());
 
 /** Open the page of an app, or the side bar, at a time. What goes wrong in it is added to `problems`. */
-async function open(app, now = "", other = sidebarPage) {
+async function open(app, now = "", other = sidebarPage, changed = {}) {
   const page = await browser.newPage();
   if (now) await page.clock.setFixedTime(now);
   page.setDefaultTimeout(10_000);
@@ -182,13 +183,13 @@ async function open(app, now = "", other = sidebarPage) {
     if (type === "ask") {
       if (!METHODS.has(method)) problems.push(`"${method}" is not in METHODS`);
       if (!ANSWERS[method]) problems.push(`There is no answer for "${method}" in this file`);
-      const events = (EVENTS[method] ?? []).map((event) => ({ type: "event", id, event }));
-      return post(...events, { type: "answer", id, result: ANSWERS[method] });
+      const events = (changed.events?.[method] ?? EVENTS[method] ?? []).map((event) => ({ type: "event", id, event }));
+      return post(...events, { type: "answer", id, result: changed.answers?.[method] ?? ANSWERS[method] });
     }
     if (type !== "ready") return;
-    if (!app) return post({ type: "apps", apps: APPS, pinned: [] }, { type: "started" });
+    if (!app) return post({ type: "apps", apps: APPS, pinned: [] }, { type: "about", herbie: "1", extension: "2", saveDir: "/data" }, { type: "started" });
     return post({
-      ...{ type: "models", models: MODELS, version: "1", extension: "1", saveDir: "", apps: APPS, own: {}, units: {} },
+      ...{ type: "models", models: MODELS, apps: APPS, own: {}, units: {} },
       ...{ start: { shared: { model: "GFS", points: [{ name: "Test", lat: 40, lon: -111 }] } }, places: [], pinned: [] },
     });
   });
@@ -222,6 +223,7 @@ test("the side bar lists the apps and marks the open one", async () => {
   await page.locator(".app").nth(APPS.length - 1).waitFor();
   await post({ type: "tabs", open: ["series"], active: "series" });
   await page.locator("[aria-current=page]", { hasText: "Time Series" }).first().waitFor();
+  assert.match(await page.locator("footer").innerText(), /Downloads: \/data\s+Herbie 1 · Extension 2\s+GitHub/);
   assert.deepEqual(problems, []);
   await page.close();
 });
@@ -244,7 +246,7 @@ test("a click in the grid draws a map", async () => {
 
 test("the files are on top of the page until they are closed", async () => {
   const { page, problems } = await open(APPS.find(({ id }) => id === "explore"));
-  const files = page.getByRole("dialog", { name: "Files" });
+  const files = page.getByRole("dialog", { name: "Model and files" });
   await page.locator("td.available").first().click();
   assert(await files.isVisible(), "It stays open, as more clicks choose more files.");
   assert(await page.locator(".detail").evaluate((part) => /** @type {any} */ (part).inert));
@@ -257,7 +259,7 @@ test("the files are on top of the page until they are closed", async () => {
   assert(!(await files.isVisible()));
   // All of the field opens and closes them, also the text about the file.
   const field = page.getByRole("button", { name: `Run ${RUN} UTC` });
-  await field.getByText("Choose Files").waitFor();
+  await field.getByText("Choose Data").waitFor();
   await page.locator(".used-text").click();
   assert(await files.isVisible());
   await field.getByText("Done").click();
@@ -307,6 +309,77 @@ test("the boxes that are valid closest to now have an outline", async () => {
   // At 3:00, both are as far away, and midnight has happened.
   const [early, halfway, later, old] = await Promise.all(["01:00", "03:00", "04:00", "23:00"].map((time) => outlined(`2026-12-20T${time}Z`)));
   assert.deepEqual([early, halfway, later, old], [midnight, midnight, morning, []]);
+});
+
+test("a model with one lead time has the hours of a day side by side", async () => {
+  const runs = ["2026-12-20 01:10", "2026-12-20 01:00", "2026-12-20 00:10", "2026-12-20 00:00", "2026-12-19 23:10"];
+  const events = {
+    grid: [
+      { ...{ provider: "any", providers: ["aws"], runs, steps: [0] }, ...{ stepsUnknown: false, thinned: false } },
+      ...runs.map((run) => ({ run, cells: { 0: "available" }, where: {}, local: [] })),
+    ],
+  };
+  // Its only variable is none of the common ones, and still is on the map at once.
+  const answers = { inventory: { fields: [{ ...field, variable: "RADAR", level: "500 m", name: "Radar" }], winds: [], specials: [] } };
+  const explore = APPS.find(({ id }) => id === "explore");
+  const { page, problems } = await open(explore, "2026-12-20T01:12Z", sidebarPage, { events, answers });
+  await page.locator("td.available").first().waitFor();
+  const rows = await page.locator(".scroller tr").evaluateAll((all) => all.map((/** @type {any} */ row) => [...row.cells].map((cell) => cell.innerText || cell.dataset.run?.slice(11) || "")));
+  assert.deepEqual(rows, [
+    ["Day \\ Hour (UTC)", "00", "01", "23"],
+    ["2026-12-20 :00", "00:00", "01:00", ""],
+    ["2026-12-20 :10", "00:10", "01:10", ""],
+    ["2026-12-19 :10", "", "", "23:10"],
+  ]);
+  await page.getByRole("button", { name: "Use the file closest to now" }).click();
+  assert.match(await page.locator(".used-text").innerText(), /2026-12-20 01:10/);
+  await page.locator("canvas[role=img]").waitFor();
+  assert.deepEqual(problems, []);
+  await page.close();
+});
+
+test("the panel of the banner has the models, their options and the files", async () => {
+  const { page, problems, sent } = await open(APPS.find(({ id }) => id === "explore"));
+  const models = page.locator(".models .model");
+  const all = await models.count();
+  await page.locator(".models input").fill("gefs");
+  await page.keyboard.press("Enter");
+  // The search is over, and the panel is still open for the product and the files.
+  assert.equal(await models.count(), all);
+  assert.match(await page.locator(".model-text").innerText(), /^GEFS/);
+  await page.locator("td.available").first().waitFor();
+  const chip = page.locator(".option .kinds label").last();
+  await chip.click();
+  const chosen = await chip.innerText();
+  assert((await page.locator(".chosen-option").allInnerTexts()).includes(chosen));
+  assert(sent.some(({ method, params }) => method === "grid" && Object.values(params.options).map(String).includes(chosen)));
+  assert.deepEqual(problems, []);
+  await page.close();
+});
+
+test("a model that runs less often has more days in the grid", async () => {
+  const { page, problems, sent } = await open(APPS.find(({ id }) => id === "explore"));
+  await page.locator("td.available").first().waitFor();
+  const days = () => sent.filter(({ method }) => method === "grid").at(-1).params.days;
+  assert.equal(days(), 3); // Runs every six hours.
+  await page.getByLabel("Days shown").selectOption("1");
+  await page.locator(".models .model", { hasText: "GEFS" }).click();
+  await page.waitForTimeout(200);
+  assert.equal(days(), 1, "The choice of the user stays.");
+  assert.deepEqual(problems, []);
+  await page.close();
+});
+
+test("Enter in the menu of variables closes it", async () => {
+  const { page, problems } = await open(APPS.find(({ id }) => id === "explore"));
+  await page.locator("td.available").first().click();
+  await page.keyboard.press("Escape");
+  await page.locator(".shown .model-button").click();
+  await page.keyboard.press("Enter");
+  await page.waitForTimeout(200);
+  assert.equal(await page.locator(".shown .model-menu").isVisible(), false);
+  assert.deepEqual(problems, []);
+  await page.close();
 });
 
 test("a click in the grid does not scroll the page", async () => {
@@ -575,22 +648,32 @@ test("another storm can be chosen, or the one that is shown is kept", async () =
   await page.close();
 });
 
-test("the boxes of a movie are gray until their maps are loaded", async () => {
-  const { page, problems } = await open(APPS.find(({ id }) => id === "explore"));
+test("the maps of a movie load by themselves, and stay", async () => {
+  const { page, problems, sent } = await open(APPS.find(({ id }) => id === "explore"));
   const box = page.locator("td.available").first();
   await box.click();
   await page.locator("canvas[role=img]").waitFor();
   await box.click(); // The whole run, of two files.
   await page.locator(".frames button").nth(1).waitFor();
   assert.equal(await page.locator(".frames .waiting").count(), 1);
-  await page.getByRole("button", { name: "Done" }).click();
   await page.evaluate(() => {
     const look = () => document.querySelector(".frames .loading") && Object.assign(window, { sawLoading: true });
     new MutationObserver(look).observe(document.body, { subtree: true, attributes: true, childList: true });
   });
-  await page.getByRole("button", { name: "Play" }).click();
+  // Nobody has to press Play.
   await page.waitForFunction(() => !document.querySelector(".frames .waiting, .frames .loading")).catch((error) => problems.push(error.message));
   assert.equal(await page.evaluate("window.sawLoading"), true);
+  // Another box of the same run has the same maps, which are not loaded again.
+  const values = () => sent.filter(({ method }) => method === "values").length;
+  const before = values();
+  const other = page.locator("td.available").nth(1);
+  await other.click();
+  await page.locator("canvas[role=img]").waitFor();
+  await other.click();
+  await page.locator(".frames button").nth(1).waitFor();
+  assert.equal(await page.locator(".frames .waiting").count(), 0);
+  await page.waitForTimeout(800);
+  assert(values() <= before + 1, "Only the first map of the new box is asked for.");
   assert.deepEqual(problems, []);
   await page.close();
 });
@@ -665,4 +748,28 @@ test("Bulk Download starts on the newest day with files", async () => {
   await dates.nth(1).waitFor().catch((error) => problems.push(error.message));
   assert.deepEqual(problems, []);
   await page.close();
+});
+
+test("the grid has the same controls in every app", async () => {
+  const problems = [];
+  // Hurricanes needs a storm first, and a bulk download has its files on the page.
+  for (const app of APPS.filter(({ id }) => !["storms", "bulk"].includes(id))) {
+    const { page, problems: own, sent } = await open(app);
+    if (!(await page.locator(".files").isVisible())) await page.locator(".fold").click();
+    await page.locator("td.available").first().waitFor();
+    const names = await page.locator(".files .controls .group > * > span").allInnerTexts();
+    assert.deepEqual(names.slice(0, 4), ["Date (UTC)", "Days shown", "Lead times", "Provider"], app.title);
+    const used = await page.locator(".used-text").innerText();
+    await page.getByLabel("Days shown").selectOption("5");
+    await page.getByRole("textbox", { name: "Lead times" }).fill("0-6");
+    await page.getByRole("textbox", { name: "Lead times" }).press("Enter");
+    const last = () => sent.filter(({ method }) => method === "grid").at(-1);
+    for (let i = 0; i < 50 && !last().params.steps; i++) await page.waitForTimeout(50);
+    const { params } = last();
+    assert.deepEqual([params.days, params.steps, params.provider], [5, "0-6", "any"], app.title);
+    assert.equal(await page.locator(".used-text").innerText(), used, "The files that are used stay.");
+    problems.push(...own);
+    await page.close();
+  }
+  assert.deepEqual(problems, []);
 });

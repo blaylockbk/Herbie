@@ -134,11 +134,15 @@ belong in `DEVELOPING.md`.
   them small (WebP, at most 1200 pixels wide).
 - An app must not stop the work of another one, or change its choices. They only share the
   model, the date and the points.
-- The banner of every app has the model, its options and the files that are used. An app that
+- The banner of every app has one button with the model, its options and the files that are used. Its panel has all choices
+  about data: on the left what belongs to the model (`modelList` and `optionRow`), and on the right its files, with the legend below the grid. Do not put them elsewhere. An app that
   does not choose its file in the grid tells the banner with `useRuns`, `useOne` or `useFiles`.
 - The grid is on top of the page, and opens by itself only if a file must be chosen first. It stays
   open after a click, because more clicks on a box choose more files. The field `fold` in the
   banner opens and closes it. It is the only thing there in the color of a main button.
+- A model with one lead time has a row for each day (`drawTimes`), so do not find a run by its row: use `state.rows`.
+- The grid is ready when each run has a first answer. Slow providers are still asked after that, and a silent one rests (`Files.silent`).
+- The names of radar scans have seconds, so `scans` in `python/server.py` lists them instead of building addresses.
 - In the grid, a color says what a box is used for, and the outline only means "closest to now".
 - Every app chooses variables and specialized plots with `fieldMenu`, in one list. One click is enough: do not add
   a second list or a button to confirm it. What is about one item, such as its download, is in its right-click menu.
@@ -150,7 +154,10 @@ belong in `DEVELOPING.md`.
   choices of its own, except for the part that the user has cut out (`look.area`).
 - Every image is registered with `imageMenu`, with what Python needs for it and the files of its movie. **Download Data…** uses the
   same (`media/data.js`), and so does **Save Figure…** (`media/save.js`), which also needs the method that draws the image, and its name. A new layer that comes from a GRIB file must also be in `map_parts` in `python/server.py`.
-- A movie tells `moviePlayer` which files are loaded (`isReady`) and which are on their way (`isLoading`).
+- The controls above the grid are those of `fillGridControls` in every app. Where the app finds its files itself, they only change what the grid shows.
+- A movie tells `moviePlayer` which files are loaded (`isReady`) and which are on their way (`isLoading`). With `ahead`, it loads
+  them without waiting for the button. Loaded maps are in `frames` in `media/preview.js`, for all panels and files; `scope` must have
+  everything that changes what is on them, besides the time.
 - Each panel is one call of `showPreview` with its own `look`. Only the first panel has the movie and
   the arrows and tells the page about its file (`leads`); the others follow it. Use `panel.look`
   in a preview, not the global `look`, which has the units and the open tab for all of them.

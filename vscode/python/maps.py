@@ -280,6 +280,10 @@ def projection(attrs: dict[str, Any], south: bool) -> Any:
     return None
 
 
+#: What radar mosaics write where nothing was measured, or where no radar reaches.
+NO_RADAR = (-999, -99)
+
+
 def layer(da: Any) -> Layer:
     """Return a field that was read with cfgrib as a layer."""
     attrs = dict(da.attrs)
@@ -293,6 +297,15 @@ def layer(da: Any) -> Layer:
     if units in ("~", "unknown"):
         units = attrs.get("GRIB_parameterUnits") or ""
     units = units.replace("**", "")
+    if units.replace(" ", "") in ("Jkg-1", "Jkg^-1"):
+        # The Canadian models write this where there is no CAPE.
+        values = np.ma.masked_equal(values, -999)
+        values.mask = np.ma.getmaskarray(values)
+    if "latitude" not in da.coords:
+        raise ValueError(
+            "The places of the points of this grid are not known, so there is no map. "
+            "Choose another product of this model."
+        )
     lat, lon = np.asarray(da["latitude"]), np.asarray(da["longitude"])
     south = bool(lat.mean() < 0)
 

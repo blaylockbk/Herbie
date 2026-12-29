@@ -6,7 +6,7 @@ First version.
 
 - Ten apps in the side bar, each in its own tab: Explore & Map, Compare Models, Ensemble Maps,
   Ensemble Time Series, Time Series, Gridded Point Forecast, Skew-T, Cross-Section, Wildfires, Hurricanes & Typhoons and Bulk Download. They share the model, the date and the points.
-- Grid of the available runs and lead times for each model and provider
+- Grid of the available runs and lead times for each model, at any provider or at the one you choose
 - Calendar to go to any date of the archive
 - The files that are used in orange, and an outline around those that are valid closest to now
 - One menu to search, pin and choose variables and specialized plots
@@ -53,7 +53,8 @@ First version.
   the map
 - Menu of a right click on a box of the grid, to download the whole file, and to view its index as text or as a table to search and sort
 - Index files in **Sources & Info**, crossed out where a server has none
-- A box for each hour of Smoke, AQM, Dust and NDFD, which have all lead times in one file
+- The hours of a day side by side for models with a single lead time, such as RTMA and the radar of MRMS
+- A box for each hour of Smoke, AQM, Dust, NDFD, ETSS, PETSS, GLWU and NWPS, which have all lead times in one file
 - Bulk downloads list the files that are downloading, downloaded or failed, with their progress and the time that is left
 - A button to change the storm
 - Menu of a right click on a map, a time series or a cross-section, to copy the value or the latitude and longitude under the mouse
@@ -69,8 +70,8 @@ First version.
 - **Download Data…** for a map, a movie, a time series, a skew-T or a cross-section: only its fields, as separate files or
   joined into one GRIB file, with the command and the Python code for it
 - **Run in Terminal** runs the `herbie` command of a download in the terminal of VS Code
-- A box for each file of a movie, to go through them with the pointer or the arrow keys. It is
-  gray until its map is loaded, with a turning circle while it is loading
+- A box for each file of a movie, to go through them with the pointer or the arrow keys. The maps load by
+  themselves and are kept. A box is gray until its map is loaded, with a turning circle while it is loading
 - Names of cities on the maps, with more of them as you zoom in, and a choice of density and opacity
 - Search for a city by name to add it as a point or save it
 - One **Layers** menu for everything on top of a map, and one for **Colors & Units**, the same in
@@ -82,12 +83,12 @@ First version.
 - Movie of the map beside time series, with a choice of speed and a loop
 - Button on maps to bring the first view back
 - Panel with a description of the model, links, and the addresses of a file
-- Links to Herbie on GitHub, at the top of each app and in the menu of the side bar
+- Links to Herbie on GitHub, in the side bar and its menu
+- The download folder and the versions of Herbie and the extension, at the bottom of the side bar
 - Side bar with the apps, which can be pinned. The one you are in is highlighted, and those that are
   open have a dot
 - Walkthrough for new users, and **Explore & Map** opens the first time
 - A line above the grid that says what the next click on the same box does
-- Banner at the top of every app with the model and its options. The menu of models has a search
-  box and pins
-- A field in the banner says which files an app uses, and its icon shows whether they are one file, a run, a lead time or a valid time. A click on it opens the grid with them in orange, on top of the page
+- One button at the top of every app says which model, product and files it uses. Its panel has the models with a search box and
+  pins, the options of the chosen one with the meaning of each value, and the grid. Its icon shows whether they are one file, a run, a lead time or a valid time
 - Warning with a link to the installation page if uv is missing

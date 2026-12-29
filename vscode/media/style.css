@@ -6,15 +6,22 @@
 }
 body { padding: 0 20px 24px; color: var(--vscode-foreground); }
 html { scroll-padding-top: calc(var(--banner, 90px) + 8px); }
-header { position: sticky; top: 0; z-index: 5; display: flex; flex-wrap: wrap; align-items: flex-start; gap: 6px 20px; padding: 12px 0 7px; background: var(--vscode-editor-background); border-bottom: 2px solid var(--blue); }
-.brand { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
+header { position: sticky; top: 0; z-index: 5; display: flex; align-items: flex-start; gap: 14px 20px; margin: 0 -20px; padding: 12px 20px 9px; background: var(--vscode-editor-background); border-bottom: 2px solid var(--blue); }
+/* A little lighter than a dark page, and a little grayer than a light one. */
+header { background: color-mix(in srgb, var(--vscode-foreground) 15%, var(--vscode-editor-background)); }
+.brand { flex: none; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
 .brand h1 { margin: 0; font-size: 1.35em; font-weight: 600; line-height: 1.2; }
 .brand h1:empty { display: none; }
-.bar { flex: 1 0 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; min-width: 0; }
-.tools { flex: none; display: flex; gap: 8px; margin-left: auto; }
-.tools > button, .open-in > button { padding: 2px 9px; }
-/* The boxes are in line with the logo; the small words above them take no space, so that they stay so. */
-.choice { flex: 4 1 260px; display: flex; flex-wrap: wrap; align-items: flex-start; gap: 12px; min-width: 0; }
+.bar { flex: 1 1 200px; align-self: stretch; display: flex; flex-direction: column; min-width: 0; }
+/* While the files are open, their field is a tab of the panel below: one shape with one outline. */
+.bar:has(.fold[aria-expanded="true"])::after { content: ""; flex: 1; box-sizing: border-box; width: 100%; max-width: 980px; min-height: 9px; margin-bottom: -11px; background: var(--vscode-editor-background); border: solid var(--blue); border-width: 0 2px; }
+.bar:has(.fold[hidden]) { display: none; }
+.tools { flex: none; margin: 3px 0 0 auto; }
+.info { display: flex; align-items: center; justify-content: center; width: 28px; height: 28px; padding: 0; border-radius: 4px; color: inherit; background: none; }
+.info:hover, .info[aria-expanded="true"] { background: var(--vscode-toolbar-hoverBackground, #8883); }
+.info svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; }
+/* The model of a row in Compare Models. The small words above the boxes take no space. */
+.choice { flex: 0 1 auto; display: flex; flex-wrap: wrap; align-items: flex-start; gap: 12px; min-width: 0; }
 .choice > * { position: relative; margin-top: 3px; }
 .choice > * > span { position: absolute; bottom: 100%; left: 1px; line-height: 12px; font-size: 10px; white-space: nowrap; color: var(--vscode-descriptionForeground); opacity: 0.8; }
 .choice select { max-width: 210px; padding-right: 20px; text-overflow: ellipsis; }
@@ -43,26 +50,55 @@ header { position: sticky; top: 0; z-index: 5; display: flex; flex-wrap: wrap; a
 .model-list .dim { margin-left: 8px; font-size: 0.92em; }
 mark { color: var(--vscode-list-highlightForeground, inherit); background: none; font-weight: 600; }
 /* One wide field, as in a date picker: what is chosen, and the button that changes it. */
-.fold { flex: 1 1 420px; display: flex; align-items: center; gap: 10px; min-width: 0; max-width: 900px; height: 32px; padding: 0 0 0 10px; overflow: hidden; text-align: left; color: var(--vscode-input-foreground); background: var(--vscode-input-background); border: 1px solid var(--vscode-button-background); border-radius: 4px; }
+.fold { display: flex; align-items: center; gap: 10px; box-sizing: border-box; width: 100%; max-width: 980px; height: 48px; padding: 0 0 0 12px; overflow: hidden; text-align: left; color: var(--vscode-input-foreground); background: var(--vscode-input-background); border: 1px solid var(--vscode-button-background); border-radius: 4px; }
 .fold:hover { background: var(--vscode-list-hoverBackground, var(--vscode-input-background)); }
+.fold:focus-visible { outline-offset: 0; }
+.fold[aria-expanded="true"] { background: var(--vscode-editor-background); border: 2px solid var(--blue); border-bottom: 0; border-radius: 6px 6px 0 0; outline-offset: -4px; }
 .fold[hidden] { display: none; }
 .fold-action { flex: none; align-self: stretch; display: flex; align-items: center; justify-content: center; min-width: 104px; margin-left: auto; padding: 0 12px; font-weight: 600; color: var(--vscode-button-foreground); background: var(--vscode-button-background); }
 .fold:hover .fold-action { background: var(--vscode-button-hoverBackground, var(--vscode-button-background)); }
-.grid-icon { flex: none; display: grid; grid-template-columns: repeat(3, 5px); gap: 1px; }
-.grid-icon i { height: 5px; border-radius: 1px; background: var(--blue); }
+.grid-icon { flex: none; display: grid; grid-template-columns: repeat(3, 8px); gap: 2px; }
+.grid-icon i { height: 8px; border-radius: 1px; background: var(--blue); }
 /* As the files are in the grid: a run is a row, a lead time is a column, and a valid time is a diagonal. */
 .grid-icon:is([data-shape="one"], [data-shape="run"], [data-shape="lead"], [data-shape="valid"]) i:nth-child(5),
 .grid-icon[data-shape="run"] i:is(:nth-child(4), :nth-child(6)),
 .grid-icon[data-shape="lead"] i:is(:nth-child(2), :nth-child(8)),
 .grid-icon[data-shape="valid"] i:is(:nth-child(1), :nth-child(9)),
 .grid-icon[data-shape="all"] i { background: var(--orange); }
+.fold-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.model-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.model-text strong { font-size: 1.12em; }
+.model-text > span { margin-left: 8px; }
+.model-text .chosen-option { padding: 0 6px; border-radius: 8px; font-size: 0.9em; background: color-mix(in srgb, var(--blue) 35%, transparent); }
 .used-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }
 /* The grid of files is on top of the application, which is dim behind it. */
 .files-shade { position: fixed; inset: var(--banner, 90px) 0 0; z-index: 4; background: #0007; }
-.files { position: fixed; top: var(--banner, 90px); left: 12px; right: 12px; z-index: 4; display: flex; flex-direction: column; box-sizing: border-box; max-height: calc(100vh - var(--banner, 90px) - 20px); padding: 12px 16px 14px; background: var(--vscode-editor-background); border: 1px solid var(--vscode-widget-border, #8886); border-top: 0; border-radius: 0 0 6px 6px; box-shadow: 0 8px 24px #0006; }
+.files { position: fixed; top: var(--banner, 90px); left: 12px; right: 12px; z-index: 4; display: grid; grid-template: minmax(0, 1fr) / 300px minmax(0, 1fr); gap: 0 18px; box-sizing: border-box; max-height: calc(100vh - var(--banner, 90px) - 20px); padding: 12px 16px 14px; background: var(--vscode-editor-background); border: 2px solid var(--blue); border-top: 0; border-radius: 0 0 6px 6px; box-shadow: 0 8px 24px #0006; }
 .files[hidden], .files-shade[hidden] { display: none; }
 .files:focus { outline: none; }
-.files > * { flex: none; }
+/* On the left is what belongs to the model, and on the right are its files. The list of models takes the height that is left. */
+.of-model { display: flex; flex-direction: column; min-height: 0; padding-right: 14px; overflow-y: auto; border-right: 1px solid var(--vscode-panel-border, #8886); }
+.models { flex: 1 0 230px; display: flex; flex-direction: column; min-height: 0; }
+.models input { flex: none; }
+.models .model-list { flex: 1 1 0; min-height: 0; max-height: none; }
+.of-files { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.of-files > * { flex: none; }
+.options { flex: none; display: flex; flex-direction: column; gap: 9px; margin-top: 8px; padding-top: 10px; border-top: 1px solid var(--vscode-panel-border, #8886); }
+.options h2 { margin: 0; font-size: 1.15em; }
+.options h2 .dim { margin-left: 8px; font-size: 0.82em; font-weight: normal; }
+.option { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.option-name { font-size: 0.88em; color: var(--vscode-descriptionForeground); }
+.option > div { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; min-width: 0; }
+.option .kinds { flex-wrap: wrap; margin: 0; }
+.option .short-select { max-width: 100%; }
+.option .short-select > div > :first-child { overflow: hidden; text-overflow: ellipsis; }
+.option .dim { font-size: 0.88em; }
+.option .dim:empty { display: none; }
+@media (max-width: 720px) {
+  .files { display: block; overflow-y: auto; }
+  .of-model { margin-bottom: 12px; padding: 0 0 12px; border: 0; border-bottom: 1px solid var(--vscode-panel-border, #8886); }
+  .models { flex-basis: 150px; }
+}
 .files:not([hidden]) { animation: unfold 0.14s ease-out; }
 @keyframes unfold { from { opacity: 0; transform: translateY(-10px); } }
 @media (prefers-reduced-motion: reduce) { .files:not([hidden]) { animation: none; } }
@@ -98,13 +134,22 @@ input, select { font: inherit; box-sizing: border-box; padding: 3px 5px; color: 
 .notice { max-width: 640px; margin: 40px auto; }
 .notice button { margin: 0 8px 8px 0; }
 
-.legend { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 6px 0 10px; font-size: 0.9em; color: var(--vscode-descriptionForeground); }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 10px 0 0; font-size: 0.9em; color: var(--vscode-descriptionForeground); }
 .legend span { display: inline-flex; align-items: center; gap: 6px; }
 .legend i { width: 12px; height: 12px; }
 
-.files > .scroller { flex: 0 1 auto; min-height: 0; overflow: auto; overscroll-behavior: contain; }
+.of-files > .scroller { flex: 0 1 auto; min-height: 0; overflow: auto; overscroll-behavior: contain; }
+/* What the grid shows, and beside it what that means, so that no space is lost. */
+.files-top { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 28px; margin-bottom: 8px; }
+.files-top .controls { margin-top: 0; }
+.files-top .controls:empty { display: none; }
+.files-told { flex: 1 1 320px; min-width: 0; }
+.files-told > p { margin: 5px 0; }
+.scroller table.large { --cell: 24px; }
+.scroller table.large td { height: 17px; }
+.scroller table.roomy td { height: 24px; }
 /* In a low window, all of it scrolls. */
-@media (max-height: 520px) { .files { overflow: auto; } .files > .scroller { flex: none; } }
+@media (max-height: 520px) { .files { overflow: auto; } .of-files > .scroller { flex: none; } }
 .scroller table { border-collapse: separate; border-spacing: 2px; font-variant-numeric: tabular-nums; }
 .scroller th { font-size: 0.8em; font-weight: normal; white-space: nowrap; background: var(--vscode-editor-background); }
 .scroller thead th { position: sticky; top: 0; z-index: 1; max-width: var(--cell); overflow: visible; text-align: left; color: var(--vscode-descriptionForeground); }
@@ -281,12 +326,6 @@ button[aria-pressed="true"] { outline: 2px solid var(--red); }
 .scale div { font-size: 0.9em; text-align: center; }
 .scale .ticks { position: relative; height: 1.5em; }
 .ticks span { position: absolute; transform: translateX(-50%); }
-.versions { flex: 1 1 210px; display: flex; flex-direction: column; align-items: flex-end; gap: 4px; min-width: 0; }
-.versions .link { margin: 0; }
-.versions .dim { font-size: 0.9em; overflow-wrap: anywhere; text-align: right; }
-.versions a { color: var(--vscode-textLink-foreground); text-decoration: none; white-space: nowrap; }
-.versions a:hover { text-decoration: underline; }
-.versions svg { width: 13px; height: 13px; margin: 0 4px 0 2px; vertical-align: -2px; fill: currentColor; }
 .categories { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 4px 16px; max-width: 1500px; margin: 10px 0; font-size: 0.9em; }
 .categories span { display: flex; align-items: center; gap: 7px; }
 .categories i { flex: none; width: 16px; height: 11px; border: 1px solid #0008; }
@@ -295,7 +334,9 @@ button[aria-pressed="true"] { outline: 2px solid var(--red); }
 .chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 8px; }
 .chip { display: inline-flex; align-items: center; gap: 4px; padding: 2px 4px 2px 9px; border-radius: 11px; background: var(--vscode-button-secondaryBackground); color: var(--vscode-button-secondaryForeground); }
 .chip button { padding: 0 5px; border: 0; background: none; color: inherit; font-size: 0.85em; }
-.chip .star { padding: 0 3px 0 0; font-size: 1.05em; outline: none; }
+.chip .star { padding: 0 4px 0 0; outline: none; }
+.place-menu .star[aria-pressed="false"], .chip .star[aria-pressed="false"] { opacity: 0.45; }
+.place-menu .star:hover, .chip .star:hover { opacity: 1; }
 .chip .star:focus-visible { outline: 1px solid var(--vscode-focusBorder); }
 .chip.place { padding-left: 7px; }
 .chip.place button:last-child { padding: 2px 6px 2px 2px; font-size: 1em; outline: none; }
@@ -406,10 +447,6 @@ fieldset .chips { align-items: center; min-height: 26px; margin: 0; max-width: 6
 p.load-error { padding: 8px 10px; border-radius: 3px; }
 .code { max-width: 980px; max-height: 420px; margin: 8px 0; padding: 10px 12px; overflow: auto; font-family: var(--vscode-editor-font-family, monospace); font-size: 0.95em; background: var(--vscode-textCodeBlock-background, #8882); border-radius: 3px; user-select: text; }
 
-.open-in { position: relative; }
-.menu { position: absolute; top: 100%; right: 0; z-index: 7; min-width: 150px; padding: 4px; background: var(--vscode-menu-background, var(--vscode-editor-background)); color: var(--vscode-menu-foreground, inherit); border: 1px solid var(--vscode-menu-border, var(--vscode-widget-border, #8886)); border-radius: 5px; box-shadow: 0 4px 16px #0005; }
-.tools .menu button { display: block; width: 100%; margin: 0; padding: 5px 10px; border: 0; background: none; color: inherit; text-align: left; }
-.tools .menu button:hover, .tools .menu button:focus { background: var(--vscode-list-hoverBackground, #8883); }
 summary { cursor: pointer; width: fit-content; }
 
 .group { box-sizing: border-box; display: flex; flex-wrap: wrap; align-items: end; gap: 8px 12px; min-width: 0; max-width: 100%; margin: 0; padding: 4px 10px 9px; border: 1px solid var(--vscode-panel-border, #8886); border-radius: 5px; }

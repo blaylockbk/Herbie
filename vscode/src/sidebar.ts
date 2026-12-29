@@ -12,7 +12,7 @@ type Message =
   | { type: "pinApp"; name: string; pinned: boolean }
   | { type: "command"; name: string };
 
-const COMMANDS = new Set(["installUv", "restart", "showLog", "choosePath", "useReleased"]);
+const COMMANDS = new Set(["chooseSaveDirectory", "installUv", "restart", "showLog", "choosePath", "useReleased"]);
 
 /** Key that says that the user has been here before. */
 const VISITED = "visited";
@@ -31,9 +31,10 @@ export class Sidebar implements vscode.WebviewViewProvider {
     private readonly herbie: Herbie,
     private readonly appPins: Pins,
     private readonly memory: vscode.Memento,
+    private readonly version: string,
   ) {
     herbie.onDidChange(() => this.load());
-    herbie.onDidStart(() => this.showVersion());
+    herbie.onDidStart(() => this.showAbout());
     herbie.onProgress((text) => this.post({ type: "starting", text }));
     appPins.onDidChange(() => this.showApps());
     Panel.onDidChangeOpen(() => this.showTabs());
@@ -49,14 +50,12 @@ export class Sidebar implements vscode.WebviewViewProvider {
       }
     });
     view.webview.html = sidebarPage(view.webview, this.media);
-    this.showVersion();
   }
 
-  /** Show the version of Herbie next to the title of the list. */
-  private showVersion() {
-    if (this.view && this.herbie.version) {
-      this.view.description = `Herbie ${this.herbie.version}`;
-    }
+  /** Show the versions and the download folder below the list. */
+  showAbout() {
+    const { version, saveDir } = this.herbie;
+    this.post({ type: "about", herbie: version, extension: this.version, saveDir });
   }
 
   private showApps() {
@@ -107,6 +106,7 @@ export class Sidebar implements vscode.WebviewViewProvider {
       case "ready":
         this.showApps(); // Before Herbie has started, which can take a while.
         this.showTabs();
+        this.showAbout();
         void this.welcome();
         return this.load();
       case "openApp": {

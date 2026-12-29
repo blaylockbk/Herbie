@@ -1,8 +1,10 @@
 """Test python/server.py without the network."""
 
 import sys
+from collections import Counter
 from datetime import datetime, timedelta
 from pathlib import Path
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
@@ -21,6 +23,9 @@ NOMADS = "https://nomads.ncep.noaa.gov/pub/hrrr"
 def web(monkeypatch):
     """Answer requests from a dictionary, and keep a list of them."""
     pages, asked = {}, []
+    monkeypatch.setattr(server.Files, "silent", {})
+    monkeypatch.setattr(server.Files, "answered", {})
+    monkeypatch.setattr(server.Files, "strikes", Counter())
 
     def get_text(url):
         asked.append(url)
@@ -88,6 +93,47 @@ def test_no_answer_is_not_the_same_as_missing(web):
     pages.update(dict.fromkeys(urls, "unknown"))
     assert set(server.Files().exist(urls).values()) == {None}
     assert len(asked) < 20  # It gives up early.
+
+
+def test_a_silent_server_can_rest(web):
+    """It is not asked again for a while, unless no server answers at all."""
+    pages, asked = web
+    pages[f"{NOMADS}/"] = SourceUnavailableError("down")
+    for _ in range(2):
+        assert server.Files().exist([f"{NOMADS}/a"]) == {f"{NOMADS}/a": None}
+    assert len(asked) == 2
+    urls = ["https://example.com/1", f"{NOMADS}/a"]
+    for expected in (4, 5):  # The second time, only the other server is asked.
+        assert list(server.Files().exist(urls).values()) == [False, None]
+        assert len(asked) == expected
+
+
+def test_one_failure_does_not_silence_a_server(web):
+    """Any request can fail once, also at a server that works."""
+    pages, asked = web
+    pages[f"{NOMADS}/"] = '<a href="a">a</a>'
+    pages[f"{NOMADS}/1/"] = SourceUnavailableError("busy")
+    assert server.Files().exist([f"{NOMADS}/a", f"{NOMADS}/1/b"])[f"{NOMADS}/a"]
+    assert server.Files().exist([f"{NOMADS}/a"]) == {f"{NOMADS}/a": True}
+    assert len(asked) == 3
+
+
+def test_rows_of_a_day():
+    """The grid shows as many days as fill it."""
+    from herbie.v2 import GFS, MRMS, RTMA
+
+    assert [server.rows_per_day(model) for model in (GFS, RTMA, MRMS)] == [4, 1, 24]
+
+
+def test_a_run_that_is_not_there_costs_few_requests(web):
+    """Some servers cannot be listed, and a new run has hundreds of files."""
+    pages, asked = web
+    urls = [f"https://example.com/{i}" for i in range(209)]
+    assert set(server.Files().exist(urls).values()) == {False}
+    assert len(asked) < 12
+    # The first files of a run are there before the others.
+    pages.update(dict.fromkeys(urls[:2], "found"))
+    assert list(server.Files().exist(urls).values()) == [True] * 2 + [False] * 207
 
 
 def test_every_model_says_what_it_is():
@@ -304,3 +350,156 @@ def test_a_file_with_all_lead_times_is_like_one_for_each(monkeypatch):
     # Another run probably has the same ones, and Smoke always has.
     assert server.steps_of(p, run - timedelta(hours=1)) == hours
     assert server.steps_of(p | {"model": "Smoke"}, run) == list(range(52))
+
+
+@pytest.mark.parametrize(("days", "expected"), [(0, "missing"), (9, "unknown")])
+def test_grid_does_not_wait_for_slow_providers(monkeypatch, days, expected):
+    """The first provider is told at once, and a new file is missing if others are silent."""
+    grid = server.Grid()
+    told = []
+    answers = {"aws": {0: True, 1: False}, "azure": {0: None, 1: None}}
+
+    class Files:
+        def exist(self, urls):
+            if any("azure" in url for url in urls):
+                assert [item["cells"] for item in told] == [
+                    {0: "available", 1: "missing"}
+                ]
+            return {url: answers[url.split()[0]][int(url.split()[1])] for url in urls}
+
+    def make(p, run, step, **_):
+        sources = {name: SimpleNamespace(url=f"{name} {step}") for name in answers}
+        return SimpleNamespace(SOURCES=sources, local_path=Path("none"))
+
+    monkeypatch.setattr(server, "make", make)
+    p = {"model": "HRRR", "token": grid.begin()}
+    run = datetime(2026, 1, 1)
+    result = grid._one_run(
+        p, run, [0, 1], list(answers), Files(), told.append, recent=days == 0
+    )
+    assert told[0]["more"]
+    assert "more" not in result
+    assert result["cells"] == {0: "available", 1: expected}
+    assert result["where"] == {0: "aws"}
+
+
+def test_terrain_of_a_member_can_be_that_of_the_forecast(monkeypatch):
+    """The files of the members of the IFS do not have it."""
+    ground = {"name": "Geopotential", "variable": "z", "level": "surface"}
+    ground |= {"extra": "", "time": "anl"}
+    p = {"model": "IFS", "options": {"product": "enfo"}, "member": 3}
+    p |= {"run": "2026-01-01 00:00", "step": 6}
+    monkeypatch.setattr(
+        server,
+        "inventories",
+        lambda asked: iter([(asked, [] if "member" in asked else [ground])]),
+    )
+    choice, field = server.find_overlay(p, "terrain", {"extra": "", "time": ""})
+    assert field == ground
+    assert (choice["step"], choice["options"]) == (0, {})
+
+
+def test_archive_of_ncei_is_listed_like_a_bucket(web):
+    """It has no web pages with its folders."""
+    pages, asked = web
+    root = f"https://{server.NCEI_STORE}"
+    pages[f"{root}?list-type=2&prefix=rap%2Ff0"] = "<Key>rap/f01</Key>"
+    urls = [f"{root}rap/f0{i}" for i in (1, 2, 3)]
+    assert list(server.Files().exist(urls).values()) == [True, False, False]
+    assert len(asked) == 1
+
+
+def test_radar_scans_are_those_of_the_server(monkeypatch):
+    """Their names have seconds, so that they cannot be predicted."""
+    from herbie.v2 import MRMS
+
+    day = datetime(2026, 12, 20)
+    name = "MRMS_MergedReflectivityQCComposite_00.50_{:%Y%m%d-%H%M%S}.grib2.gz"
+    times = [day + timedelta(minutes=2 * i, seconds=37) for i in range(40)]
+    monkeypatch.setattr(MRMS, "_list", lambda *_: [name.format(time) for time in times])
+    monkeypatch.setattr(MRMS, "_local_names", lambda _: [name.format(times[1])])
+    p = {"model": "MRMS", "options": {}}
+    found, local = server.scans(p, ["aws"], day, day + timedelta(hours=1))
+    assert list(found)[:2] == [day, day + timedelta(minutes=2)]
+    assert len(found) == 30  # None is from the future.
+    assert local == {day + timedelta(minutes=2)}
+    assert server.scans({"model": "HRRR", "options": {}}, ["aws"], day, day) is None
+
+
+def test_many_radar_scans_are_thinned():
+    """Two days of them are more than a thousand; one of every 10 minutes stays."""
+    day = datetime(2026, 12, 20)
+    days = [
+        ({day + timedelta(days=i, minutes=2 * n): "aws" for n in range(720)}, set())
+        for i in (0, 1)
+    ]
+    told = []
+    server.Grid._tell_scans(days, ["aws"], "any", told.append)
+    assert told[0]["thinned"] == "scans"
+    assert len(told[0]["runs"]) == 2 * 24 * 6
+    told.clear()
+    server.Grid._tell_scans(days[:1], ["aws"], "any", told.append)
+    assert not told[0]["thinned"]
+    assert len(told) == 1 + 720
+
+
+def test_chosen_lead_times_are_those_that_a_run_has():
+    """Most runs of the HRRR end after 18 hours, so nobody has to ask for hour 24."""
+    p = {"model": "HRRR", "options": {}}
+    run = datetime(2026, 12, 20, 1)
+    assert server.lead_times(p, run, [0, 12, 24]) == [0, 12]
+    assert server.lead_times(p, run, [100]) == [100]
+
+
+@pytest.mark.parametrize(
+    ("model", "options", "expected"),
+    [
+        ("AQM", {}, True),
+        ("AQM", {"product": "max_8hr_o3"}, False),
+        ("ETSS", {"product": "max.stormtide"}, False),
+        ("PETSS", {"period": "6hr_inc_agl"}, True),
+        ("GLWU", {"product": "grlc_2p5km_sr"}, True),
+    ],
+)
+def test_lead_times_in_one_file_depend_on_the_product(model, options, expected):
+    """Some products have one value for a day or for the run."""
+    leads = server.usual_leads({"model": model, "options": options})
+    assert (leads is not None) == expected
+
+
+def test_lead_times_can_be_words():
+    """Some files without an index say "24 hour fcst"."""
+    import polars as pl
+
+    rows = pl.DataFrame({"forecast_time": ["anl", "24 hour fcst"]})
+    found = server.with_hours(rows)["forecast_time"].to_list()
+    assert found == [timedelta(0), timedelta(hours=24)]
+
+
+def test_nothing_is_derived_from_a_spread():
+    """The spread of U and V does not give a wind."""
+    fields = [{"variable": name} for name in ("UGRD", "VGRD")]
+    for options in ({"product": "efi"}, {"member": "spr"}):
+        found = server.with_derived(fields, options)
+        assert found == {"fields": fields, "winds": [], "specials": []}
+
+
+@pytest.mark.parametrize("units", ["J kg-1", "J kg**-1"])
+def test_no_cape_is_not_a_value(units):
+    """The Canadian models write -999 where there is no CAPE."""
+    import maps
+    import xarray as xr
+
+    places = {"latitude": [40.0, 41.0], "longitude": [250.0, 251.0]}
+    da = xr.DataArray([[5.0, -999.0], [1.0, 2.0]], places, ("latitude", "longitude"))
+    da.attrs = {"units": units, "GRIB_Ny": 2, "GRIB_Nx": 2}
+    assert maps.layer(da).values.min() == 1
+
+
+def test_grid_without_places_says_so():
+    """Files on the native grid of the RAP do not tell where their points are."""
+    import maps
+    import xarray as xr
+
+    with pytest.raises(ValueError, match="Choose another product"):
+        maps.layer(xr.DataArray([[1.0, 2.0]], dims=("y", "x")))

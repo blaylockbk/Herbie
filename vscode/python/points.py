@@ -124,6 +124,10 @@ class Picker:
         units = get("units", "")
         if units in ("~", "unknown"):
             units = get("parameterUnits", "")
+        if units.replace(" ", "") in ("Jkg-1", "Jkg**-1"):
+            values[values == -999] = np.nan  # Canada: there is no CAPE.
+        if get("discipline", 0) == 209:  # Radar mosaics of MRMS.
+            values[np.isin(values, maps.NO_RADAR)] = np.nan
         north = np.zeros(len(points))
         if get("uvRelativeToGrid") and get("gridType") != "regular_ll":
             north = _north(get, places)

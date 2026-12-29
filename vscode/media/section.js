@@ -165,6 +165,7 @@ function sectionView(place, begin) {
       settle();
     },
   });
+  shade.fill("Loading…", "What the colors show");
   const about = el("p", { className: "dim about-shade" });
   const lines = el("span");
   const check = (name, text, title) => {

@@ -178,7 +178,6 @@ export class Panel {
   }
 
   private readonly panel: vscode.WebviewPanel;
-  private readonly version: string;
   private readonly memory: vscode.Memento;
 
   private constructor(
@@ -192,7 +191,6 @@ export class Panel {
   ) {
     this.start = start;
     this.memory = context.globalState;
-    this.version = context.extension.packageJSON.version;
     const media = vscode.Uri.joinPath(context.extensionUri, "media");
     this.panel = vscode.window.createWebviewPanel("herbie", app.title, vscode.ViewColumn.Active, {
       enableScripts: true,
@@ -214,7 +212,7 @@ export class Panel {
       herbie.onProgress((text) => this.post({ type: "starting", text })),
       vscode.workspace.onDidChangeConfiguration((event) => {
         if (event.affectsConfiguration("herbie.saveDirectory")) {
-          this.post({ type: "saveDir", path: herbie.saveDir });
+          this.post({ type: "saveDir" });
         }
         if (event.affectsConfiguration("herbie.movieFrameRate")) {
           this.post({ type: "frameRate", rate: frameRate() });
@@ -273,11 +271,11 @@ export class Panel {
       const models = await this.herbie.models();
       if (load === this.loads) {
         this.post({
-          ...{ type: "models", models, saveDir: this.herbie.saveDir, frameRate: frameRate() },
+          ...{ type: "models", models, frameRate: frameRate() },
           ...{ apps: APPS, start: this.start, own: this.memory.get(own(this.app.id), {}) },
           ...{ units: this.memory.get(UNITS, {}), pinnedFields: this.fieldPins.chosen },
           places: this.places.all,
-          ...{ pinned: this.pins.names, version: this.herbie.version, extension: this.version },
+          ...{ pinned: this.pins.names },
         });
         this.start = undefined;
       }
