@@ -52,7 +52,7 @@ SETTINGS = (*_DEFAULTS, "step")
 SOURCES = frozenset(
     {
         *("aws", "azure", "google", "nomads", "ftpprd", "ncep", "ncei", "ecmwf"),
-        *("msc", "ncar_rda", "pando", "pando2"),
+        *("msc", "ncar_gdex", "pando", "pando2"),
         "godae",
     }
 )
@@ -67,6 +67,7 @@ _MEANT = {
     "gcp": "google",
     "gcs": "google",
     "microsoft": "azure",
+    "ncar_rda": "ncar_gdex",  # The name in v1 before 2026.12.0.
 }
 
 _PLACES: dict[tuple[str, str], str] = {}

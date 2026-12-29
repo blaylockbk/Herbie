@@ -107,15 +107,15 @@ class GFS(HerbieModel):
     | ftpprd    | NCEP FTPPRD -- same data as NOMADS, alternate host           |
     | google    | Google Public Data (global-forecast-system GCS bucket)       |
     | azure     | Azure Open Datasets (noaagfs blob container)                 |
-    | ncar_rda  | NCAR Research Data Archive ds084.1 -- 0.25 deg pgrb2 only,   |
-    |           | long archive back to 2015; different filename convention     |
+    | ncar_gdex | NCAR Geoscience Data Exchange d084001 -- 0.25 deg pgrb2      |
+    |           | only, back to 2015-01-15; other file names, and no index     |
     +-----------+--------------------------------------------------------------+
 
     Notes
     -----
     * ``aws`` is recommended: no rate limits, global CDN, wide history.
     * ``nomads`` and ``ftpprd`` only keep ~48 hours of data.
-    * ``ncar_rda`` uses a flat-directory layout with a different filename
+    * ``ncar_gdex`` uses a flat-directory layout with a different filename
       convention: ``gfs.0p25.YYYYMMDDHH.fFFF.grib2``.  Only 0.25 deg pgrb2.
     * ``sfluxgrb`` and ``pgrb2full.0p50`` are not mirrored on google/azure.
 
@@ -361,7 +361,8 @@ class GFS(HerbieModel):
             # NCAR has a long archive with its own names.
             sources |= mirrors(
                 f"{d:%Y/%Y%m%d}/gfs.0p25.{d:%Y%m%d%H}.f{self.step:03d}.grib2",
-                {"ncar_rda": "https://data.rda.ucar.edu/d084001"},
+                {"ncar_gdex": "https://data.gdex.ucar.edu/d084001"},
+                index=[],
             )
         return sources
 

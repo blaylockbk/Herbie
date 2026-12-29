@@ -68,6 +68,7 @@ from herbie.v2 import (
     StageIV,
 )
 from herbie.v2._hosts import NOMADS
+from herbie.v2._http import is_slow
 from herbie.v2.models import hurricane
 
 RUN = "2026-12-22 12:00"
@@ -186,6 +187,17 @@ def test_urma_products_that_do_not_exist():
 def test_gfs_wave_names(product, name):
     """GFS-Wave names have no extra suffix."""
     assert GFSWave(RUN, step=6, product=product).SOURCES["aws"].url.endswith(name)
+
+
+def test_gfs_at_ncar():
+    """NCAR has GFS files since 2015, with other names and without an index."""
+    source = GFS("2016-01-15", step=6).SOURCES["ncar_gdex"]
+    assert source.url == (
+        "https://data.gdex.ucar.edu/d084001/2016/20160115/gfs.0p25.2016011500.f006.grib2"
+    )
+    assert not source.index_urls
+    assert is_slow(source.url), "many small requests make this server stall"
+    assert "ncar_gdex" not in GFS("2016-01-15", step=6, product="pgrb2.0p50").SOURCES
 
 
 def test_hgefs_index_name():

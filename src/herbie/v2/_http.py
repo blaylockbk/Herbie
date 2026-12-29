@@ -84,6 +84,9 @@ _SLOW_HOSTS = {
     "data.ecmwf.int": (4, None),
     "dd.weather.gc.ca": (8, None),
     "nrlgodae1.nrlmry.navy.mil": (4, None),
+    # Leaves requests unanswered for a minute after some hundred quick ones, and
+    # its files have no index. With a limit, Herbie reads them in larger pieces.
+    "data.gdex.ucar.edu": (4, 5.0),
 }
 _DEFAULT_LIMIT = (32, None)
 _limits: dict[str, _HostLimit] = {}

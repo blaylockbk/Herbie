@@ -13,7 +13,7 @@ Most models are on several servers. Herbie looks at them in a fixed order, and u
 | `msc` | [MSC Datamart](https://eccc-msc.github.io/open-data/) of Canada | GDPS, RDPS, HRDPS | A day |
 | `godae` | [GODAE server](https://nrlgodae1.nrlmry.navy.mil/) of the US Navy | NAVGEM_GODAE | For years |
 | `ncei` | [NCEI](https://www.ncei.noaa.gov/) | Older RAP and RUC runs | For years |
-| `ncar_rda` | [NCAR Research Data Archive](https://rda.ucar.edu/) | GFS | For years |
+| `ncar_gdex` | [NCAR Geoscience Data Exchange](https://gdex.ucar.edu/) | GFS | For years |
 | `pando`, `pando2` | University of Utah | Older HRRR runs | For years |
 
 The NOAA data on AWS, Google and Azure is there thanks to [NOAA Open Data Dissemination](https://www.noaa.gov/information-technology/open-data-dissemination).

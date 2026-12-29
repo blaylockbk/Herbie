@@ -47,7 +47,7 @@ SOURCES = {
     "ecmwf": "ECMWF",
     "msc": "MSC Datamart",
     "ncei": "NCEI",
-    "ncar_rda": "NCAR",
+    "ncar_gdex": "NCAR",
     "ftpprd": "NCEP FTPPRD",
     "pando": "Utah",
     "godae": "GODAE",

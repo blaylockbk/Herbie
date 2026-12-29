@@ -93,7 +93,7 @@ class IFS(HerbieModel):
     MODEL_DESCRIPTION = "ECMWF Open Data — Integrated Forecast System"
     MODEL_WEBSITES = {
         "ECMWF open data": "https://www.ecmwf.int/en/forecasts/datasets/open-data",
-        "File guide": "https://confluence.ecmwf.int/display/DAC/ECMWF+open+data%3A+real-time+forecasts",
+        "File guide": "https://confluence.ecmwf.int/display/DAC/ECMWF+open+data%3A+real-time+forecasts+from+IFS+and+AIFS",
         "Parameter names": "https://codes.ecmwf.int/grib/param-db/",
         "AWS Open Data": "https://registry.opendata.aws/ecmwf-forecasts/",
         "License": "https://creativecommons.org/licenses/by/4.0/",
@@ -291,7 +291,7 @@ class AIFS(HerbieModel):
     MODEL_WEBSITES = {
         "Announcement": "https://www.ecmwf.int/en/about/media-centre/news/2025/ecmwfs-ai-forecasts-become-operational",
         "ECMWF open data": "https://www.ecmwf.int/en/forecasts/datasets/open-data",
-        "File guide": "https://confluence.ecmwf.int/display/DAC/ECMWF+open+data%3A+real-time+forecasts",
+        "File guide": "https://confluence.ecmwf.int/display/DAC/ECMWF+open+data%3A+real-time+forecasts+from+IFS+and+AIFS",
         "Parameter names": "https://codes.ecmwf.int/grib/param-db/",
         "AWS Open Data": "https://registry.opendata.aws/ecmwf-forecasts/",
         "License": "https://creativecommons.org/licenses/by/4.0/",
