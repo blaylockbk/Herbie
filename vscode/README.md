@@ -554,7 +554,7 @@ about safety.
 1. Open **Hurricanes & Typhoons**, and choose the year in which the storm began, from 2014 on.
 2. Choose a storm. The page goes to the day when it was strongest, and the grid has the runs
    of that time. Click another day of the storm to go there.
-3. Click **Choose a File**, and then a box and a variable, as in **Explore & Map**.
+3. Click **Choose Data**, and then a box and a variable, as in **Explore & Map**.
 4. Click **Change Storm** next to the name of the storm to choose another one.
 
 The map and the figure show the best track, with a color for each strength. The circle is where
