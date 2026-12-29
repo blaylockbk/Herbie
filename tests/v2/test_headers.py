@@ -1,0 +1,243 @@
+"""Files without an index: listing their fields from the start of each message."""
+
+from __future__ import annotations
+
+import polars as pl
+import pytest
+
+from herbie.v2 import DataNotFoundError, SourceUnavailableError, _headers
+from herbie.v2._inventory import (
+    _eccodes_index,
+    _read_eccodes,
+    _step_text,
+    read_remote_headers,
+    threshold,
+)
+from herbie.v2._sources import GribSource
+
+from .conftest import fake_message
+
+eccodes = pytest.importorskip("eccodes")
+
+PATH = "/main/fake.2026122212.f06.grib2"
+TMP, UGRD, VGRD, ETSRG = (0, 0, 0), (0, 2, 2), (0, 2, 3), (10, 3, 193)
+
+
+def message(variable=TMP, level=2, *, step=6, values=2000, edition=2) -> bytes:
+    """Make a real GRIB message with incompressible data."""
+    handle = eccodes.codes_grib_new_from_samples(f"regular_ll_sfc_grib{edition}")
+    try:
+        if edition == 2:
+            eccodes.codes_set(handle, "centre", "kwbc")
+            keys = ("discipline", "parameterCategory", "parameterNumber")
+            for key, value in zip(keys, variable, strict=True):
+                eccodes.codes_set(handle, key, value)
+            eccodes.codes_set(handle, "typeOfLevel", "heightAboveGround")
+            eccodes.codes_set(handle, "level", level)
+            eccodes.codes_set(handle, "forecastTime", step)
+            eccodes.codes_set(handle, "Ni", values // 10)
+            eccodes.codes_set(handle, "Nj", 10)
+            eccodes.codes_set(handle, "bitsPerValue", 16)
+            data = [(i * 7919 + level) % 65521 for i in range(values)]
+            eccodes.codes_set_values(handle, [float(v) for v in data])
+        return eccodes.codes_get_message(handle)
+    finally:
+        eccodes.codes_release(handle)
+
+
+def pair(first: bytes, second: bytes) -> bytes:
+    """Pack two fields in one message, as NCEP does with U and V."""
+    position = 16
+    while second[position + 4] != 4:  # Sections 1 and 3 are shared.
+        position += int.from_bytes(second[position : position + 4], "big")
+    body = first[16:-4] + second[position:]
+    return first[:8] + (16 + len(body)).to_bytes(8, "big") + body
+
+
+@pytest.fixture
+def publish(server, tmp_path):
+    """Return a function that serves a file and checks how it is read."""
+
+    def run(data: bytes) -> pl.DataFrame:
+        server.files[PATH] = data
+        local = tmp_path / "whole.grib2"
+        local.write_bytes(data)
+        url = server.url + PATH
+        found = read_remote_headers(url, len(data))
+        expected = _read_eccodes(_eccodes_index(local), url)
+        assert found.equals(expected)
+        for start, end in found.select("start_byte", "end_byte").rows():
+            assert data[start : start + 4] == b"GRIB"
+            assert data[end - 3 : end + 1] == b"7777"
+        return found
+
+    return run
+
+
+def test_the_same_as_an_index_of_the_whole_file(publish):
+    """Names, levels, times and byte ranges are those of the real file."""
+    found = publish(message() + message(level=80, step=7) + message(ETSRG, 0))
+    assert found["param"].to_list() == ["2t", "t", "etsrg"]
+    assert found["variable"].to_list() == ["TMP", "TMP", "ETSRG"]
+    levels = ["2 m above ground", "80 m above ground", "0 m above ground"]
+    assert found["level"].to_list() == levels
+
+
+def test_a_damaged_file_does_not_spoil_the_next(tmp_path):
+    """Older versions of ecCodes then find nothing in good files."""
+    good, bad = tmp_path / "good.grib2", tmp_path / "bad.grib2"
+    good.write_bytes(message() + message(UGRD, 10))
+    bad.write_bytes(fake_message(1))
+    for _ in range(2):
+        with pytest.raises(RuntimeError, match="ecCodes"):
+            _eccodes_index(bad)
+        assert len(_eccodes_index(good).splitlines()) == 2
+
+
+def test_two_fields_in_one_message(publish):
+    """The second field is found, although it comes after the data of the first."""
+    both = pair(message(UGRD, 10), message(VGRD, 10))
+    found = publish(message() + both + message(level=80))
+    assert found["param"].to_list() == ["2t", "10u", "10v", "t"]
+    assert found["grib_message"].to_list() == [1, 2, 2, 3]
+
+
+def test_bulletin_headings_and_padding(publish):
+    """Text before a message, and zeros at the end, are skipped."""
+    heading = b"\x01\r\r\n001\r\r\nOUUS41 KWNO 231200\r\r\n"
+    data = b"".join(heading + message(level=level) for level in (2, 3, 4))
+    assert publish(data + bytes(300)).height == 3
+
+
+@pytest.mark.parametrize("parts", [2, 5, 8])
+def test_large_files_are_read_in_parts(publish, server, monkeypatch, parts):
+    """The parts fit together, wherever a message happens to begin."""
+    monkeypatch.setattr(_headers, "_PART", 1)
+    monkeypatch.setattr(_headers, "MAX_PARTS", parts)
+    monkeypatch.setattr(_headers, "_LARGE", 3000)
+    data = b"".join(message(level=n, values=500 + 90 * n) for n in range(2, 32))
+    assert publish(data).height == 30
+
+
+def test_data_that_looks_like_a_message(publish, monkeypatch):
+    """A part that starts reading at a wrong place is read again."""
+    monkeypatch.setattr(_headers, "_PART", 1)
+    monkeypatch.setattr(_headers, "MAX_PARTS", 2)
+    trap = bytearray(message(level=3, values=8000))
+    inner = message(level=99, values=100)
+    middle = len(trap) // 2 + 500
+    trap[middle : middle + len(inner)] = inner
+    assert publish(message() + bytes(trap) + message(level=4)).height == 3
+
+
+def test_what_cannot_be_read_says_why(server, monkeypatch):
+    """The user then has to download the whole file."""
+    url = server.url + PATH
+
+    def read(data: bytes):
+        server.files[PATH] = data
+        return read_remote_headers(url, len(data))
+
+    with pytest.raises(DataNotFoundError, match="not a complete GRIB2"):
+        read(message(edition=1))
+    with pytest.raises(DataNotFoundError, match="does not start with"):
+        read(b"<html>page not found</html>" * 50)
+    with pytest.raises(ValueError, match="Damaged"):
+        read(message()[:16] + bytes(3000))
+    monkeypatch.setattr(_headers, "MAX_REQUESTS", 12)
+    monkeypatch.setattr(_headers, "_LARGE", 5000)
+    with pytest.raises(DataNotFoundError, match="about 20 large messages"):
+        read(message() * 20)
+    server.faults[PATH] = ["ignore-range"]
+    with pytest.raises(SourceUnavailableError, match="parts of a file"):
+        read(message())
+
+
+def test_searching_and_downloading_without_an_index(fake, server):
+    """A model whose files have no index works like any other."""
+    messages = [message(), message(UGRD, 10), message(level=80)]
+    server.files[PATH] = b"".join(messages)
+    model = fake.ncep()
+    model.SOURCES["main"] = GribSource(server.url + PATH, index_suffixes=[])
+    assert model.inventory(":TMP:80 m above ground").height == 1  # Translated.
+    assert model.inventory(pl.col("variable") == "TMP").height == 2
+    assert "80 m above ground" in repr(model.contents())
+    assert model.idx_source == "headers"
+    assert model.download(":10u:").read_bytes() == messages[1]
+
+
+def test_a_missing_file_is_still_missing(fake, server):
+    """Without a file there is nothing to read, and the usual error says so."""
+    with pytest.raises(DataNotFoundError, match="No index found"):
+        fake.ncep().inventory()
+
+
+@pytest.mark.parametrize(
+    ("kind", "lower", "upper", "text"),
+    [
+        (3, (2, 254), (None, None), "> 2.54"),
+        (0, (0, 5), (None, None), "< 5"),
+        (4, (None, None), (1, 5), "< 0.5"),
+        (2, (0, 1), (0, 3), "1 to 3"),
+        (1, (None, None), (None, 7), "> 7"),
+        (1, (None, None), (None, None), None),
+    ],
+)
+def test_thresholds(kind, lower, upper, text):
+    """Limits that are marked as missing are no numbers; one is 2147483647."""
+    missing = str(2**31 - 1)
+    values = {"probabilityType": str(kind)}
+    for name, (factor, value) in {"Lower": lower, "Upper": upper}.items():
+        values[f"scaleFactorOf{name}Limit"] = missing if factor is None else str(factor)
+        values[f"scaledValueOf{name}Limit"] = missing if value is None else str(value)
+    assert threshold(values.get) == text
+
+
+@pytest.mark.parametrize(
+    ("first", "length", "text"),
+    [("6", None, "from ecCodes"), ("-2147483647", "23", "-1-22")],
+)
+def test_periods_that_began_before_the_run(first, length, text):
+    """The first day of an air quality forecast starts at -1 h, not in 1958."""
+    values = {"forecastTime": first, "lengthOfTimeRange": length}
+    assert _step_text((values | {"stepRange": "from ecCodes"}).get) == text
+
+
+@pytest.mark.parametrize(
+    ("suffixes", "advice"),
+    [([], "Download the whole file"), ([".idx"], "The file exists without an index")],
+)
+def test_why_the_fields_cannot_be_listed(fake, server, monkeypatch, suffixes, advice):
+    """The file is there, so the message says how to use it all the same."""
+    monkeypatch.setattr(_headers, "MAX_REQUESTS", 5)
+    monkeypatch.setattr(_headers, "_LARGE", 5000)
+    server.files[PATH] = message() * 20
+    model = fake.ncep(priority="main")
+    model.SOURCES["main"] = GribSource(server.url + PATH, index_suffixes=suffixes)
+    with pytest.raises(DataNotFoundError) as caught:
+        model.inventory()
+    text = " ".join([str(caught.value), *getattr(caught.value, "__notes__", [])])
+    assert advice in text
+    assert "about 20 large messages" in text
+    assert model.download().read_bytes() == server.files[PATH]
+    assert model.inventory().height == 20
+
+
+def test_no_file_at_a_source_without_an_index(fake, server):
+    """The address of the file is what is missing, not that of an index."""
+    model = fake.ncep()
+    for name in model.SOURCES:
+        model.SOURCES[name] = GribSource(f"{server.url}/{name}", index_suffixes=[])
+    with pytest.raises(DataNotFoundError, match="No GRIB file found"):
+        model.inventory()
+
+
+def test_reading_headers_shows_progress(fake, server, monkeypatch):
+    """It can take a while, so it says how far it is."""
+    said = []
+    monkeypatch.setattr("rich.status.Status.update", lambda _, text: said.append(text))
+    server.files[PATH] = message() * 3
+    model = fake.ncep(verbose=True)
+    model.SOURCES["main"] = GribSource(server.url + PATH, index_suffixes=[])
+    assert model.inventory().height == 3
+    assert "3 messages, 100%" in said[-1]

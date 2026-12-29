@@ -1,185 +1,169 @@
 # ⌨️ Herbie CLI
 
-The Herbie Command Line Interface (CLI) provides easy access to archived Numerical Weather Prediction (NWP) model data through a simple command-line tool. It leverages the Herbie Python package to search for, inspect, and download GRIB2 files from various data sources.
+The `herbie` command finds, inspects and downloads weather model data from the terminal.
 
 ## Installation
 
-The CLI is installed automatically when you install the Herbie package:
-
 ```bash
-pip install herbie-data
+pip install 'herbie-data[v2]'
 ```
 
-You may also install it as a tool with uv
+With uv, install it as a tool or run it without installing:
 
 ```bash
-uv tool install herbie-data
+uv tool install 'herbie-data[v2]'
+uvx --from 'herbie-data[v2]' herbie --help
 ```
 
-Or use it with uvx
+The command uses the Herbie v2 API. Without the `[v2]` extra, it only tells you what to install.
 
-```bash
-uvx --from herbie-data herbie
-```
+## Commands
 
-## Basic Usage
+| Command     | What it does                                            |
+| ----------- | ------------------------------------------------------- |
+| `data`      | Print the address of the GRIB file                      |
+| `index`     | Print the address of the index file                     |
+| `inventory` | Print the fields in the file                            |
+| `download`  | Download a file or part of it                           |
+| `sources`   | Print every possible address as JSON                    |
+| `status`    | Check every source and show which has the file          |
+| `list`      | List the models, or the options of one model            |
+| `plot`      | Not available yet                                       |
 
-Show all the options with `--help`
-
-```bash
-herbie --help
-```
-
-The basic usage is:
-
-```bash
-herbie COMMAND [OPTIONS]
-```
-
-## Available Commands
-
-| Command     | Description                                  |
-| ----------- | -------------------------------------------- |
-| `data`      | Find and show a GRIB2 file URL.              |
-| `index`     | Find and show a GRIB2 index file URL.        |
-| `inventory` | Show inventory of GRIB2 fields or subset.    |
-| `download`  | Download GRIB2 file or subset.               |
-| `sources`   | Return JSON of possible GRIB2 source URLs.   |
-| `plot`      | Quick plot of GRIB2 field (Not implemented). |
+`herbie --help` and `herbie COMMAND --help` show all options.
 
 ## Examples
 
 ```bash
-# Get the URL for a HRRR surface file from today at 12Z
+# Address of a HRRR surface file, and of the newest one
 herbie data -m hrrr --product sfc -d "2023-03-15 12:00" -f 0
+herbie data -m hrrr --latest
 
-# Download GFS 0.25° forecast hour 24 temperature at 850mb
+# Part of a GFS file: temperature at 850 mb, 24 hours ahead
 herbie download -m gfs --product 0p25 -d 2023-03-15T00:00 -f 24 --subset ":TMP:850 mb:"
 
-# View all available variables in a RAP model run
+# All fields of a RAP run
 herbie inventory -m rap -d 2023031512 -f 0
 
-# Download multiple forecast hours for a date range
-herbie download -m hrrr -d 2023-03-15T00:00 2023-03-15T06:00 -f 1 3 6 --subset ":UGRD:10 m:"
+# Several runs and lead times
+herbie download -m hrrr -d 2023-03-15T00:00 2023-03-15T06:00 -f 1 3 6 --subset ":UGRD:10 m"
 
-# Specify custom source priority (check only Google)
+# Look on Google only
 herbie data -m hrrr -d 2023-03-15 -f 0 -p google
 ```
 
-## Common Arguments
+## Choosing files
 
-All commands support the following arguments:
+| Option                       | Meaning                                                      | Default             |
+| ---------------------------- | ------------------------------------------------------------ | ------------------- |
+| `-d`, `--date`               | Model run, or several                                        | this or `--latest`  |
+| `--latest`                   | The newest run that is available                             |                     |
+| `-m`, `--model`              | Model name, in any letter case                               | `hrrr`              |
+| `--product`                  | Which file of the model                                      | the model's default |
+| `-f`, `--step` (or `--fxx`)  | Lead time in hours, or several                               | the first one       |
+| `-p`, `--priority`           | Sources to use, in this order                                | the model's order   |
+| `--verbose`                  | Say more about what happens                                  |                     |
 
-### Required Arguments
+Dates start with the year: `2023031512`, `2023-03-15`, `2023-03-15T12:00` or `"2023-03-15 12:00"`. Times are UTC.
 
-| Argument       | Description                          |
-| -------------- | ------------------------------------ |
-| `-d`, `--date` | Model initialization date (required) |
-|                |                                      |
-
-### Optional Arguments
-
-| Argument           | Description                        | Default         |
-| ------------------ | ---------------------------------- | --------------- |
-| `-m`, `--model`    | The name of the NWP model          | `hrrr`          |
-| `--product`        | Product type specific to the model | model's default |
-| `-f`, `--fxx`      | Forecast hour(s)                   | `[0]`           |
-| `-p`, `--priority` | Data source priority order         | model's default |
-| `--verbose`        | Enable verbose output              | `False`         |
-
-Some commands accept additional arguments:
-
-| Command                         | Additional Arguments                                                                                     |
-| ------------------------------- | -------------------------------------------------------------------------------------------------------- |
-| `inventory`, `download`, `plot` | `--subset`: Search string for filtering variables                                                        |
-| `download`                      | `--save_dir`: The root directory to save downloaded files.\n`--overwrite`: Replace existing GRIB2 files. |
-|                                 |                                                                                                          |
-
-## Global Options
-
-| Option            | Description                              |
-| ----------------- | ---------------------------------------- |
-| `-v`, `--version` | Show Herbie version number               |
-| `--show_versions` | Show versions of Herbie and dependencies |
-|                   |                                          |
-
-## Detailed Argument Reference
-
-### Date Format (`-d`, `--date`)
-
-The date argument accepts multiple formats:
-
-- `YYYYMMDDHH` (e.g., `2023031500`)
-- `YYYY-MM-DD` (e.g., `2023-03-15`, assumes 00Z)
-- `YYYY-MM-DDTHH:MM` (e.g., `2023-03-15T12:00`)
-- `"YYYY-MM-DD HH:MM"` (e.g., `"2023-03-15 12:00"`)
-
-You can also specify multiple dates for batch processing:
+`herbie list` shows all models. `herbie list gefs` shows the options of one model, which you can use like any other option:
 
 ```bash
-herbie data -d 2023-03-15T00:00 2023-03-15T06:00 2023-03-15T12:00 -m hrrr -f 0
+herbie download -m gefs -d 2023-03-15 -f 12 --member 5 --subset ":TMP:2 m"
+herbie inventory -m rrfs --latest --product 2dfld --domain ak
 ```
 
-### Model (`-m`, `--model`)
+GEPS and REPS of Canada are not in Herbie v2 yet, so the command does not have them. Use the v1 Python API for these.
 
-The model argument specifies which NWP model to use. Common options include:
+### Ranges of lead times and dates
 
-| Model  | Description                                        |
-| ------ | -------------------------------------------------- |
-| `hrrr` | High-Resolution Rapid Refresh (3km CONUS)          |
-| `gfs`  | Global Forecast System (global coverage)           |
-| `rap`  | Rapid Refresh (13km CONUS)                         |
-| `nam`  | North American Mesoscale (12km North America)      |
-| `rrfs` | Rapid Refresh Forecast System                      |
-| `ifs`  | European Centre for Medium-Range Weather Forecasts |
-| `nwm`  | National Water Model                               |
+`-f` and `-d` take lists. For a range, let your shell write the list:
 
-### Product Type (`--product`)
+`````{tab-set}
 
-The product type is model-specific and determines which variant of the model output to use.
+````{tab-item} Bash
+```bash
+# Every hour from 0 to 6, and every third hour from 0 to 18
+herbie data -m hrrr -d 2026-12-20 -f {0..6}
+herbie data -m hrrr -d 2026-12-20 -f {0..18..3}
 
-Some examples:
+# Four days, and four runs of one day
+herbie data -m hrrr -d 2026-12-{20..23} -f 1
+herbie data -m hrrr -d 2026-12-20T{00..18..6}:00 -f 1
 
-#### HRRR Products
+# Days in two months
+herbie data -m hrrr -d 2026-11-{29..30} 2026-12-{01..02} -f 1
+```
 
-- `sfc` - Surface fields (2D)
-- `prs` - Pressure level fields (3D)
-- `nat` - Native model level fields (3D)
-- `subh` - Subhourly fields (15min)
+These also work in Zsh. The Bash that comes with macOS is too old for steps such as `{0..18..3}`; use `$(seq 0 3 18)` there.
+````
 
-#### GFS Products
+````{tab-item} PowerShell
+```powershell
+# Every hour from 0 to 6, and every third hour from 0 to 18
+herbie data -m hrrr -d 2026-12-20 -f (0..6)
+herbie data -m hrrr -d 2026-12-20 -f (0..6 | % { $_ * 3 })
 
-- `0p25` - 0.25° resolution
-- `0p50` - 0.50° resolution
-- `1p00` - 1.00° resolution
+# Four days, and four runs of one day
+herbie data -m hrrr -d (20..23 | % { "2026-12-$_" }) -f 1
+herbie data -m hrrr -d (0..3 | % { "2026-12-20T{0:00}:00" -f ($_ * 6) }) -f 1
 
-If not specified, Herbie will use the default product for the selected model.
+# Days in two months
+$days = 0..3 | % { (Get-Date 2026-11-29).AddDays($_).ToString("yyyy-MM-dd") }
+herbie data -m hrrr -d $days -f 1
+```
+````
 
-### Forecast Hour (`-f`, `--fxx`)
+`````
 
-Forecast hour represents the number of hours into the future that the model is predicting. You can specify a single forecast hour or multiple hours:
+With several dates and lead times, you get every combination.
+
+## Choosing fields
+
+`inventory` and `download` accept two kinds of filters. A field must match all of them.
+
+- `--subset SEARCH` is a regular expression, such as `":TMP:2 m"`, `":[UV]GRD:10 m"` or `":500 mb:"`. NOAA names also work for ECMWF files and the other way around; a notice shows the translation.
+- `--where COLUMN=VALUE` compares a column of the inventory, such as `variable=TMP,RH` or `level="2 m above ground"`.
 
 ```bash
-herbie download -m hrrr -d 2023-03-15T00:00 -f 0 1 3 6 12
+herbie inventory -m ifs -d 2026-12-20 --subset ":TMP:2 m above ground"
+herbie inventory -m hrrr -d 2023-03-15 --where variable=TMP,RH level="2 m above ground"
 ```
 
-Available forecast hours vary by model.
+## Downloading
 
-### Data Source Priority (`-p`, `--priority`)
+Files are saved in `~/herbie-data`, in the same folders that the Herbie v2 Python API uses. Choose another folder with `-o FOLDER` (or `--save_dir FOLDER`), or for good in `herbie.toml`. `--overwrite` downloads again what is already there.
 
-Herbie can download data from multiple archive sources. You can control the order in which these sources are checked:
+```{note}
+The command of Herbie 2026.11.0 and earlier was a preview, and this one replaces it. Files that it downloaded stay where they are, but are not found by the new command.
+```
+
+Join several files into one GRIB file, or make one file for each value of a column:
 
 ```bash
-herbie data -m hrrr -d 2023-03-15 -f 0 -p aws nomads
+herbie download -m hrrr -d 2023-03-15 -f 0 1 2 3 --subset ":TMP:2 m" --combine temperature.grib2
+herbie download -m hrrr -d 2023-03-15 -f 0 1 2 3 --subset ":(TMP|RH):2 m" --partition-by variable
 ```
 
-Available data sources:
+Use both to choose the names. This makes `temperature__step-0.grib2`, `temperature__step-1.grib2` and so on:
 
-| Source   | Description                                    |
-| -------- | ---------------------------------------------- |
-| `aws`    | Amazon Web Services (NOAA Open Data Program)   |
-| `google` | Google Cloud Platform (NOAA Open Data Program) |
-| `nomads` | NOAA NOMADS server                             |
-| `azure`  | Microsoft                                      |
-| `ecmwf`  | ECMWF Open-data                                |
-| others   |                                                |
+```bash
+herbie download -m hrrr -d 2023-03-15 -f 0 1 2 3 --subset ":TMP:2 m" --combine temperature.grib2 --partition-by step
+```
+
+Both stop with an error if one of the requested files is missing, so a combined file is always complete. `--combine` does not replace a file that already exists, unless you add `--overwrite`.
+
+## Use in scripts
+
+Results go to stdout; progress, notices and errors go to stderr. `download` prints the path of each file it saved.
+
+```bash
+FILE=$(herbie download -m hrrr --latest --subset ":TMP:2 m")
+herbie sources -m gfs -d 2023-03-15 | jq -r .aws
+```
+
+| Exit code | Meaning                                                    |
+| --------- | ---------------------------------------------------------- |
+| 0         | Everything worked                                          |
+| 1         | At least one file was not found or could not be downloaded |
+| 2         | The command has a mistake, such as an unknown option       |

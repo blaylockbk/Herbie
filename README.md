@@ -34,6 +34,25 @@ See also the [DeepWiki](https://deepwiki.com/blaylockbk/Herbie) generated docs.
 
 </div>
 
+> ### 🧪 The Herbie v2 API is available as a preview
+>
+> It has a class for each of 69 models and observation products, faster downloads, and many files at once. Try it next to your v1 code, which keeps working:
+>
+> ```bash
+> pip install "herbie-data[v2,cfgrib]"
+> ```
+>
+> ```python
+> from herbie.v2 import HRRR
+>
+> H = HRRR("2026-12-20 12:00", step=6)
+> ds = H.xarray(":TMP:2 m above ground")
+> ```
+>
+> The API may still change before the stable release. Please [tell us what you think](https://github.com/blaylockbk/Herbie/discussions).
+>
+> **[Get started](https://herbie.readthedocs.io/en/latest/v2/getting-started.html)** | **[What's new](https://herbie.readthedocs.io/en/latest/v2/whats-new.html)** | **[Migrate from v1](https://herbie.readthedocs.io/en/latest/v2/migration-guide.html)** | **[For AI assistants](https://herbie.readthedocs.io/en/latest/v2/ai-assistants.html)**
+
 ---
 
 ## What is Herbie?
@@ -78,6 +97,8 @@ uv add herbie-data
 
 *Note: optional features require manual installation of wgrib2*
 
+The Python examples below use the stable v1 API. The [v2 preview](https://herbie.readthedocs.io/en/latest/v2/index.html) is an extra of the same package: `pip install "herbie-data[v2,cfgrib]"`.
+
 ### Simple Example
 
 ```python
@@ -99,6 +120,8 @@ temperature = H.xarray("TMP:2 m")
 ```
 
 ### Command Line Interface
+
+This needs the `v2` extra: `pip install 'herbie-data[v2]'`.
 
 ```bash
 # Download HRRR surface forecast
@@ -214,7 +237,7 @@ ds = H.xarray(":500 mb")  # All 500 mb level data
 
 ### Command Line Interface
 
-Herbie also has a command line interface (CLI) so you can use Herbie right in your terminal.
+Herbie also has a command line interface (CLI) so you can use Herbie right in your terminal. It needs the `v2` extra: `pip install 'herbie-data[v2]'`.
 
 ```bash
 # Get the URL for a HRRR surface file from today at 12Z
@@ -227,7 +250,7 @@ herbie download -m gfs --product 0p25 -d 2023-03-15T00:00 -f 24 --subset ":TMP:8
 herbie inventory -m rap -d 2023031512 -f 0
 
 # Download multiple forecast hours for a date range
-herbie download -m hrrr -d 2023-03-15T00:00 2023-03-15T06:00 -f 1 3 6 --subset ":UGRD:10 m:"
+herbie download -m hrrr -d 2023-03-15T00:00 2023-03-15T06:00 -f 1 3 6 --subset ":UGRD:10 m"
 
 # Specify custom source priority (check only Google)
 herbie data -m hrrr -d 2023-03-15 -f 0 -p google

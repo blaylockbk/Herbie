@@ -27,7 +27,7 @@ uv add herbie-data
 The Herbie CLI may be installed as a tool:
 
 ```bash
-uv tool install herbie-data
+uv tool install "herbie-data[v2]"
 ```
 
 ## Install with pip
@@ -46,6 +46,12 @@ To install the full functionality which includes
 
 ```bash
 pip install 'herbie-data[extras]'
+```
+
+To try the [Herbie v2 preview](../v2/index.rst), and to get the new `herbie` command, install the "v2" extra:
+
+```bash
+pip install 'herbie-data[v2,cfgrib]'
 ```
 
 The latest updates can be installed directly from GitHub:

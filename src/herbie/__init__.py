@@ -25,8 +25,10 @@ inside and will get you to the finish line. Happy racing! 🏁
 """
 
 import os
-import tomllib
+import sys
+from importlib import import_module
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from herbie.misc import ANSI
 
@@ -74,137 +76,113 @@ def _expand(self, resolve: bool = False, absolute: bool = False) -> Path:
 
 Path.expand = _expand
 
-########################################################################
-# Location of Herbie's configuration file
-_config_path = os.getenv("HERBIE_CONFIG_PATH", "~/.config/herbie")
-_config_path = Path(_config_path).expand()
-_config_file = _config_path / "config.toml"
+from herbie import _accessor_hook
 
-# Default directory Herbie saves model output
-# NOTE: The `\\` is an escape character in TOML.
-#       For Windows paths, "C:\\user\\"" needs to be "C:\\\\user\\\\""
-_save_dir = os.getenv("HERBIE_SAVE_DIR", "~/data")
-_save_dir = Path(_save_dir).expand()
-_save_dir = str(_save_dir).replace("\\", "\\\\")
-
-# Default TOML Configuration Values
-default_toml = f"""# Herbie defaults
-
-[default]
-model = "hrrr"
-fxx = 0
-save_dir = "{_save_dir}"
-overwrite = false
-verbose = true
-
-# =============================================================================
-# You can set the priority order for checking data sources.
-# If you don't specify a default priority, Herbie will check each source in the
-# order listed in the model template file. Beware: setting a default priority
-# might prevent you from checking all available sources.
-#
-#priority = ['aws', 'nomads', 'google', 'etc.']
-
-"""
-
-# Default `custom_template.py` placeholder
-default_custom_template = """
-# ======================
-# Private Model Template
-# ======================
-# Read more details at
-# https://herbie.readthedocs.io/en/stable/user_guide/extend.html
-
-# Uncomment and edit the class below, add additional classes, and edit
-# the SOURCES dictionary to help Herbie locate your locally stored GRIB2
-# files.
-
-'''
-class model1_name:
-    def template(self):
-        self.DESCRIPTION = "Local GRIB Files for model1"
-        self.DETAILS = {
-            "local_main": "These GRIB2 files are from a locally-stored modeling experiments."
-            "local_alt": "These GRIB2 files are an alternative location for these model files."
-        }
-
-        # These PRODUCTS are optional but can provide an additional parameter to search for files.
-        self.PRODUCTS = {
-            "prs": "3D pressure level fields",
-            "sfc": "Surface level fields",
-        }
-
-        # These are the paths to your local GRIB2 files.
-        self.SOURCES = {
-            "local_main": f"/path/to/your/model1/templated/with/{self.model}/gribfiles/{self.date:%Y%m%d%H}/nest{self.nest}/the_file.t{self.date:%H}z.{self.product}.f{self.fxx:02d}.grib2",
-            "local_alt": f"/alternative/path/to/your/model1/templated/with/{self.model}/gribfiles/{self.date:%Y%m%d%H}/nest{self.nest}/the_file.t{self.date:%H}z.{self.product}.f{self.fxx:02d}.grib2",
-        }
-        self.LOCALFILE = f"{self.get_remoteFileName}"
-'''
-"""
-
-########################################################################
-# Load config file (create one if needed)
-try:
-    # Load the Herbie config file
-    with open(_config_file, "rb") as f:
-        config = tomllib.load(f)
-except Exception:
-    try:
-        # Create the Herbie config file
-        _config_path.mkdir(parents=True, exist_ok=True)
-        with open(_config_file, "w", encoding="utf-8") as f:
-            f.write(default_toml)
-
-        # Create `custom_template.py` placeholder
-        _init_path = _config_path / "__init__.py"
-        _custom_path = _config_path / "custom_template.py"
-        if not _init_path.exists():
-            with open(_init_path, "w") as f:
-                pass
-        if not _custom_path.exists():
-            with open(_custom_path, "w") as f:
-                f.write(default_custom_template)
-
-        print(
-            f" ╭─{ANSI.herbie}─────────────────────────────────────────────╮\n"
-            f" │ INFO: Created a default config file.                 │\n"
-            f" │ You may view/edit Herbie's configuration here:       │\n"
-            f" │ {ANSI.orange}{str(_config_file):^50s}{ANSI.reset}   │\n"
-            f" ╰──────────────────────────────────────────────────────╯\n"
-        )
-
-        # Load the new Herbie config file
-        with open(_config_file, "rb") as f:
-            config = tomllib.load(f)
-    except (FileNotFoundError, PermissionError, IOError):
-        print(
-            f" ╭─{ANSI.herbie}─────────────────────────────────────────────╮\n"
-            f" │ WARNING: Unable to create config file               │\n"
-            f" │ {ANSI.orange}{str(_config_file):^50s}{ANSI.reset}   │\n"
-            f" │ Herbie will use standard default settings.           │\n"
-            f" │ Consider setting env variable HERBIE_CONFIG_PATH.    │\n"
-            f" ╰──────────────────────────────────────────────────────╯\n"
-        )
-        config = tomllib.loads(default_toml)
-
-
-# Expand the full path for `save_dir`
-config["default"]["save_dir"] = Path(config["default"]["save_dir"]).expand()
-
-if os.getenv("HERBIE_SAVE_DIR"):
-    config["default"]["save_dir"] = Path(os.getenv("HERBIE_SAVE_DIR")).expand()
-    print(
-        f" ╭─{ANSI.herbie}─────────────────────────────────────────────╮\n"
-        f" │ INFO: Overriding the configured save_dir because the │\n"
-        f" │ environment variable HERBIE_SAVE_DIR is set to       │\n"
-        f" │ {ANSI.orange}{os.getenv('HERBIE_SAVE_DIR'):^50s}{ANSI.reset}   │\n"
-        f" ╰──────────────────────────────────────────────────────╯\n"
-    )
-
-from herbie.accessors import HerbieAccessor
-from herbie.core import Herbie
-from herbie.fast import FastHerbie
-from herbie.latest import HerbieLatest, HerbieWait
+# These two are quick to import. They must be imported here because each is also
+# the name of its module, which would take its place if it were loaded later.
 from herbie.show_versions import show_versions
 from herbie.wgrib2 import wgrib2
+
+if TYPE_CHECKING:  # So that editors know them.
+    from herbie._v1_config import (
+        _config_file,
+        _config_path,
+        config,
+        default_custom_template,
+        default_toml,
+    )
+    from herbie.accessors import HerbieAccessor
+    from herbie.core import Herbie
+    from herbie.fast import FastHerbie
+    from herbie.latest import HerbieLatest, HerbieWait
+
+########################################################################
+# Load the rest of the v1 API when it is first used.
+#
+# It needs pandas, xarray and cfgrib, which take most of the import time.
+# ``import herbie.v2`` runs this file too, and does not need them.
+_LAZY = {  # name: the module it is in
+    "Herbie": "core",
+    "FastHerbie": "fast",
+    "HerbieLatest": "latest",
+    "HerbieWait": "latest",
+    "HerbieAccessor": "accessors",
+    # Reading the v1 settings creates the file if there is none, and tells the
+    # user. People who only use v2 should not see that; it has its own settings.
+    "config": "_v1_config",
+    "default_toml": "_v1_config",
+    "default_custom_template": "_v1_config",
+    "_config_path": "_v1_config",
+    "_config_file": "_v1_config",
+    "_save_dir": "_v1_config",
+}
+_LAZY_MODULES = {
+    "accessors",
+    "core",
+    "crs",
+    "fast",
+    "help",
+    "latest",
+    "models",
+    "pick_points",
+}
+
+
+_V2_DOCS = "https://herbie.readthedocs.io/en/latest/v2"
+
+########################################################################
+# Tell v1 users, once, that the v2 API exists.
+#
+# ``import herbie.v2`` runs this file too, so a notice printed right here would
+# also reach people who already use v2. It is printed when someone asks for one
+# of the v1 classes instead.
+
+
+def _announce_v2() -> None:
+    """Print a notice about v2, the first time only."""
+    try:
+        # Creating the file fails if it exists, so parallel jobs print this once.
+        # If it cannot be written, stay quiet instead of repeating the notice.
+        (__getattr__("_config_path") / ".v2-notice-shown").open("x").close()
+    except OSError:
+        return
+    if sys.stderr is None:  # For example with pythonw on Windows.
+        return
+    print(
+        "Herbie has a new API, v2, which you can try as a preview. Your current "
+        "code keeps working.\n"
+        '  Install:   pip install "herbie-data[v2]"\n'
+        "  Use:       from herbie.v2 import HRRR; H = HRRR('2026-01-01', step=6)\n"
+        f"  Examples:  {_V2_DOCS}/getting-started.html\n"
+        f"  Changes:   {_V2_DOCS}/migration-guide.html\n"
+        "This message is shown only once.",
+        file=sys.stderr,
+    )
+
+
+def __getattr__(name: str):
+    """Import a part of the v1 API; only called for names that are missing."""
+    if name in _LAZY_MODULES:
+        return import_module(f"herbie.{name}")
+    if name not in _LAZY:
+        raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+    value = getattr(import_module(f"herbie.{_LAZY[name]}"), name)
+    globals()[name] = value  # From now on, this function is not needed for it.
+    if name[0].isupper() and name != "HerbieAccessor":
+        _announce_v2()
+    return value
+
+
+def __dir__() -> list[str]:
+    return sorted({*globals(), *_LAZY, *_LAZY_MODULES})
+
+
+# What ``from herbie import *`` gives, the same as before parts became lazy.
+__all__ = [
+    _name
+    for _name in __dir__()
+    if not _name.startswith("_")
+    and _name not in ("TYPE_CHECKING", "import_module", "sys")
+]
+
+_accessor_hook.install()
