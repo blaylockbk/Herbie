@@ -1141,6 +1141,10 @@ class Herbie:
             idx_df = self.inventory(search).copy()
 
             if len(idx_df) == 0:
+                msg = f"🦨 No GRIB messages matched {search=}; nothing was downloaded."
+                if errors == "raise":
+                    raise ValueError(msg)
+                log.warning(msg)
                 return 0
 
             written = 0
@@ -1376,7 +1380,7 @@ class Herbie:
             raise
 
         if not wrote:
-            return outFile
+            return
 
         if full_file:
             original_source = self.grib
