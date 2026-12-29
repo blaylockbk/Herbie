@@ -110,6 +110,8 @@ Most classes have the name of the v1 model in capitals, such as ``GEFS`` and
      - ``RTMA`` or ``URMA`` with ``domain="hawaii"``, ``"alaska"``, ...
    * - ``model="graphcast"``
      - ``GraphCastGFS``
+   * - ``model="eagle_ensemble"``
+     - ``AIGEFS``, which has the same files for the products ``pres`` and ``sfc``
    * - ``model="navgem_nomads"``
      - ``NAVGEM``
    * - ``model="navgem_godae"`` (removed from v1)
@@ -149,7 +151,7 @@ Some options changed too:
      - No ``product``, as there is only one
 
 These products are not in v2: ``mmsf`` of the IFS, ``experimental`` of the AIFS,
-and ``north`` of the HRDPS.
+``north`` of the HRDPS, and ``pgrb2.0p25`` of the EAGLE ensemble.
 
 Find fields
 ~~~~~~~~~~~
@@ -314,7 +316,7 @@ Other Values Than in v1
      * - ``GFSWave``, ``GDASWave``
        - ``product="arctic.9km"``
        - ``product="global.0p16"``
-     * - ``AIGEFS``
+     * - ``AIGEFS``, also for ``eagle_ensemble``
        - ``product="pres"``
        - ``product="sfc"``
      * - ``HIRESW``

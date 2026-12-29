@@ -211,6 +211,7 @@ Most classes have the name of the v1 model in capitals, and the same products. T
 | `model="gfs_wave"`, `"gdas_wave"` | `GFSWave`, `GDASWave`; the default product was `arctic.9km` and is now `global.0p16` |
 | `model="graphcast"` | `GraphCastGFS`, without `product` |
 | `model="aigefs"` | `AIGEFS`; the default product was `pres` and is now `sfc` |
+| `model="eagle_ensemble"` | `AIGEFS` for the products `pres` and `sfc`, which are the same files; the default product was `pres` and is now `sfc`; no product `pgrb2.0p25` (EAGLE v1.0) |
 | `model="gefs_reforecast"` | `GEFSReforecast`; `variable_level=` is now `variable=`; choose the lead times with `days=` |
 | `model="gefs_wave_reforecast"` | `GEFSWaveReforecast`, without `product` |
 | `model="hiresw"` | `HIRESW`; the default domain was `conus` and is now `guam` |
