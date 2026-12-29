@@ -180,6 +180,10 @@ html_context = {
 # so a file named "default.css" will overwrite the builtin "default.css".
 html_static_path = ["_static", "../images"]
 html_css_files = ["css/brian_style.css"]
+
+# Copied to the top folder of the website. Read the Docs shows the llms.txt of the
+# default version at https://herbie.readthedocs.io/llms.txt
+html_extra_path = ["llms.txt"]
 html_js_files = []
 todo_include_todos = True
 

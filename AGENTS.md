@@ -149,7 +149,7 @@ Good to know:
 
 1. `src/herbie/v2/models/__init__.py`: the import and `__all__`
 2. `src/herbie/v2/_namespace.py`: the import in the class `Herbie`
-3. `scripts/update_model_table.py`: a family in `FAMILIES`. Then run it: `uv run python scripts/update_model_table.py`
+3. `scripts/update_model_table.py`: a family in `FAMILIES`. Then run it: `uv run python scripts/update_model_table.py`. It also updates the models in `docs/llms.txt`
 4. `docs/api_reference/v2.rst`: the list of classes
 5. `SOURCES` in `src/herbie/v2/_config.py`, only if the model has a source with a new name
 
@@ -230,5 +230,6 @@ The command is `src/herbie/v2/cli.py`, and needs the `[v2]` extra. `src/herbie/c
 - [ ] The four commands in *Set up and check* pass.
 - [ ] For a template: all combinations were checked against the server, and the live test passed and was not skipped.
 - [ ] A bug fix has a test that fails without it.
+- [ ] `docs/llms.txt` is still right, if you changed how v2 is used.
 - [ ] The documentation describes the change, and `docs/v2/whats-new.md` mentions it if users will notice.
 - [ ] The description says which servers and dates you checked, and what you could not check.

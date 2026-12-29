@@ -146,7 +146,7 @@ Look at an old date as well. Names often change over the years.
 - a docstring that explains the options,
 - `MODEL_WEBSITES`, with links about the model.
 
-**3. Add it to the lists**: `src/herbie/v2/models/__init__.py`, the `Herbie` class in `src/herbie/v2/_namespace.py`, and `FAMILIES` in `scripts/update_model_table.py`. Then update the table of [supported models](supported-models.md):
+**3. Add it to the lists**: `src/herbie/v2/models/__init__.py`, the `Herbie` class in `src/herbie/v2/_namespace.py`, and `FAMILIES` in `scripts/update_model_table.py`. Then update the table of [supported models](supported-models.md) and the list for [AI assistants](ai-assistants.md):
 
 ```bash
 uv run python scripts/update_model_table.py

@@ -170,3 +170,4 @@ def test_the_model_table_in_the_docs_is_current():
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     assert module.FILE.read_text(encoding="utf-8") == module.table()
+    assert module.LLMS_FILE.read_text(encoding="utf-8") == module.llms_text()

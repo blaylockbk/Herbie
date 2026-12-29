@@ -365,6 +365,10 @@ See [Zarr stores](example_zarr.ipynb).
 
 The `herbie` command now uses v2 and needs the `[v2]` extra: `pip install 'herbie-data[v2]'`. It replaces the earlier command, which was a preview. The options have the same names, but files are saved in `~/herbie-data`, dates start with the year, the columns of the inventory are those of v2, and the exit code is 1 if a file is missing. GEPS and REPS are only in the v1 Python API. New are `herbie status`, `herbie list` and `herbie show-versions`, filters on columns, and joining many files into one. See [the page about the command](../user_guide/cli.md).
 
+## For AI Assistants
+
+Language models know Herbie v1 best. [`llms.txt`](ai-assistants.md) tells them when to use v1 or v2, how to write v2 code, and how to convert v1 code. It lists every model with the values of its options.
+
 ## Behavior That Changed
 
 - Unknown arguments are an error, with a suggestion.

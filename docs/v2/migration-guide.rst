@@ -7,6 +7,9 @@ Most code needs two changes: each model has its own class, and ``fxx`` is now
 You do not have to change everything at once. ``from herbie import Herbie`` still
 gives you v1, and both versions can be used in one program.
 
+An AI assistant can do most of the work, if you :doc:`give it the right file
+<ai-assistants>`.
+
 First, install v2:
 
 .. code-block:: bash
@@ -115,9 +118,38 @@ Most classes have the name of the v1 model in capitals, such as ``GEFS`` and
    * - ``model="ecmwf"`` or ``"ifs"``
      - ``IFS``
    * - ``model="rap_ncei"`` or ``"rap_historical"``
-     - ``RAPHistorical``
+     - ``RAPHistorical`` with ``grid="130"`` (13 km) or ``"252"`` (20 km, the
+       default)
 
 :doc:`Supported models <supported-models>` has all names.
+
+Some options changed too:
+
+.. list-table::
+   :header-rows: 1
+
+   * - v1
+     - v2
+   * - ``ifs``: ``levtype="pl"``
+     - ``level_type="pl"``
+   * - ``aifs``: ``product="enfo"``, ``get_control=True``
+     - ``product="enfo"``, ``member="cf"``
+   * - ``gfs``: ``product="goesimpgrb2.0p25"``
+     - ``product="goessimpgrb2.0p25"``, as in the file name
+   * - ``urma``: ``product="pcp_01"``
+     - ``product="pcp_01h"``
+   * - ``gefs_reforecast``: ``variable_level="tmp_2m"``
+     - ``variable="tmp_2m"``, and ``days="10-16"`` for later lead times
+   * - ``hrdps``: ``variable="TMP"``, ``level="AGL-2m"``
+     - A search with the same names: ``H.xarray(":TMP:AGL-2m:")``
+   * - ``gdps``, ``rdps``: ``variable="AirTemp"``, ``level="AGL-2m"``
+     - ``H.xarray(":AirTemp:AGL-2m:")``
+   * - ``graphcast``, ``navgem_nomads``, ``gdps``, ``rdps``, ``gefs_reforecast``,
+       ``gefs_wave_reforecast``: ``product=...``
+     - No ``product``, as there is only one
+
+These products are not in v2: ``mmsf`` of the IFS, ``experimental`` of the AIFS,
+and ``north`` of the HRDPS.
 
 Find fields
 ~~~~~~~~~~~
@@ -269,6 +301,26 @@ v2 stops with a clear message where v1 guessed or went on in silence:
 Other Values Than in v1
 -----------------------
 
+- **Some defaults changed.** If your v1 code did not name the product or the
+  domain, the same code in v2 gives you other data, without an error. To get what
+  you had, write the value from v1:
+
+  .. list-table::
+     :header-rows: 1
+
+     * - Model
+       - Default in v1
+       - Default in v2
+     * - ``GFSWave``, ``GDASWave``
+       - ``product="arctic.9km"``
+       - ``product="global.0p16"``
+     * - ``AIGEFS``
+       - ``product="pres"``
+       - ``product="sfc"``
+     * - ``HIRESW``
+       - ``domain="conus"``
+       - ``domain="guam"``
+
 - Without ``step``, you get the first lead time of the product. For most models
   that is 0; the NBM starts at 1.
 - The Canadian models have one row for each file, and the variable and the level
@@ -291,5 +343,9 @@ See :doc:`the page about the command </user_guide/cli>`.
 Not in v2
 ---------
 
-These models are only in v1 for now: GEPS and REPS of Canada. The ``herbie``
-command does not have them either.
+These models are only in v1 for now, and the ``herbie`` command does not have them
+either:
+
+- GEPS and REPS, the ensembles of Canada (``geps``, ``reps``)
+- NEXRAD radar data (``nexrad``)
+- NOGAPS, the earlier global model of the US Navy (``nogaps_ncei``)
