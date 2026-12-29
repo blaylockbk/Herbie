@@ -177,6 +177,23 @@ def create_index_files(path: Union[Path, str], overwrite: bool = False) -> None:
                 out_idx.write(index_data)
 
 
+# Sources that have a new name: {old: new}
+RENAMED_SOURCES = {"ncar_rda": "ncar_gdex"}
+
+
+def _current_source_name(source: str, stacklevel: int = 3) -> str:
+    """Return the present name of a source, and warn if the old one was used."""
+    if source not in RENAMED_SOURCES:
+        return source
+    new = RENAMED_SOURCES[source]
+    warnings.warn(
+        f"The source '{source}' is now called '{new}'. The old name will stop working in a future version.",
+        FutureWarning,
+        stacklevel=stacklevel,
+    )
+    return new
+
+
 class Herbie:
     """
     Locate GRIB2 file at one of the archive sources.
@@ -419,7 +436,12 @@ class Herbie:
             self.priority = [self.priority]
 
         if self.priority is not None:
-            self.priority = [i.lower() for i in self.priority]
+            # Not a list comprehension: `stacklevel` would then depend on the
+            # version of Python.
+            names = []
+            for name in self.priority:
+                names.append(_current_source_name(name.lower(), stacklevel=4))
+            self.priority = names
 
             # Don't look for data from NOMADS if requested date is earlier
             # than 14 days ago. NOMADS doesn't keep data that old,
@@ -1300,7 +1322,7 @@ class Herbie:
 
         if source is not None:
             # Force download from a specified source and not from first in priority
-            self.grib = self.SOURCES[source]
+            self.grib = self.SOURCES[_current_source_name(source)]
 
         # Create directory if it doesn't exist
         if not outFile.parent.is_dir():
