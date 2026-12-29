@@ -80,3 +80,29 @@ def test_HerbieWait_returns_the_object_it_checked(fake_herbie):
         wait_for_index=True,
     )
     assert fake_herbie.calls == 4  # no extra lookup after the index was found
+
+
+def test_HerbieWait_default_run_is_the_hour_of_the_call(monkeypatch):
+    """Without `run`, use the current UTC hour, not the hour of the import."""
+    import herbie.latest
+
+    runs = []
+
+    class RecordingHerbie:
+        def __init__(self, run, **kwargs):
+            runs.append(run)
+            self.grib = "s3://grib"
+
+    class LaterTimestamp(pd.Timestamp):
+        def __new__(cls, *args, **kwargs):
+            return pd.Timestamp("2030-01-02 03:45", tz=kwargs.get("tz"))
+
+    class LaterPandas:
+        Timestamp = LaterTimestamp
+        Timedelta = pd.Timedelta
+
+    monkeypatch.setattr(herbie.latest, "Herbie", RecordingHerbie)
+    monkeypatch.setattr(herbie.latest, "pd", LaterPandas)
+    HerbieWait(model="gfs")
+
+    assert runs == [pd.Timestamp("2030-01-02 03:00")]
