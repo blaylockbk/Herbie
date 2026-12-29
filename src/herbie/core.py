@@ -72,10 +72,15 @@ def _reporthook(a, b, c):
 
 
 def download_with_requests(
-    url, outFile, reporthook=_reporthook, chunk_size=8192, *, verbose=False
+    url, outFile, reporthook=_reporthook, chunk_size=8192, *, verbose=False, timeout=30
 ):
-    """Download a full file using the requests library."""
-    response = requests.get(url, stream=True)
+    """Download a full file using the requests library.
+
+    ``timeout`` is the number of seconds to wait for the server to connect
+    or to send more data. Without it a stalled connection would hang
+    forever (and with it a FastHerbie thread).
+    """
+    response = requests.get(url, stream=True, timeout=timeout)
     response.raise_for_status()
 
     total = int(response.headers.get("content-length", 0))
@@ -422,7 +427,7 @@ class Herbie:
     def _ping_pando(self) -> None:
         """Pinging the Pando server before downloading can prevent a bad handshake."""
         try:
-            requests.head("https://pando-rgw01.chpc.utah.edu/")
+            requests.head("https://pando-rgw01.chpc.utah.edu/", timeout=30)
         except Exception:
             print("🤝🏻⛔ Bad handshake with pando? Am I able to move on?")
             pass
@@ -483,7 +488,7 @@ class Herbie:
             providing this right (see #114). I decreased to 10 and
             essentially turned off this check.
         """
-        head = requests.head(url)
+        head = requests.head(url, timeout=30)
         check_exists = head.ok
         if check_exists and "Content-Length" in head.raw.info():
             check_content = int(head.raw.info()["Content-Length"]) > min_content_length
@@ -512,7 +517,7 @@ class Herbie:
             try:
                 if "blob.core.windows.net" in idx_url:
                     idx_url = self._sign_azure_url(idx_url)
-                idx_exists = requests.head(idx_url).ok
+                idx_exists = requests.head(idx_url, timeout=30).ok
             except Exception as e:
                 if verbose:
                     print(
@@ -807,7 +812,7 @@ class Herbie:
                 read_this_idx = None
                 if self.verbose:
                     print(f"Downloading inventory file from {self.idx=}")
-                response = requests.get(self.idx)
+                response = requests.get(self.idx, timeout=30)
                 if response.status_code != 200:
                     response.raise_for_status()
                     response.close()
@@ -894,7 +899,7 @@ class Herbie:
             else:
                 if self.verbose:
                     print(f"Downloading inventory file from {self.idx=}")
-                response = requests.get(self.idx)
+                response = requests.get(self.idx, timeout=30)
                 if response.status_code != 200:
                     response.raise_for_status()
                     response.close()
