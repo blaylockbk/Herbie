@@ -58,10 +58,18 @@ def newest_storm(model: Any) -> dict[str, Any] | None:
     """Return the date and storm of a run of the last two days, if any."""
     now = datetime.now(UTC).replace(tzinfo=None, minute=0, second=0, microsecond=0)
     newest = now - timedelta(hours=now.hour % 6 + 6)
+    refused = None
     for back in range(0, 48, 6):
         date = newest - timedelta(hours=back)
-        if storms := model.storms(date):
+        try:
+            storms = model.storms(date)
+        except SourceUnavailableError as error:
+            refused = error  # NOMADS does this for single folders.
+            continue
+        if storms:
             return {"date": date, "storm": storms[0]}
+    if refused:
+        raise refused  # There may be a storm that we could not see.
     return None
 
 
@@ -88,8 +96,8 @@ def newest_run(model: Any, options: dict[str, Any]) -> HerbieModel:
 
 
 def look(
-    name: str, product: str | None, folder: Path, storm: dict[str, Any] | None
-) -> tuple[HerbieModel, Any]:
+    name: str, product: str | None, folder: Path, storm: Future | None
+) -> tuple[HerbieModel | None, Any]:
     """Find a run, read its contents, and maybe download one field."""
     model = getattr(models, name)
     options: dict[str, Any] = {"verbose": False, "save_dir": folder}
@@ -100,8 +108,8 @@ def look(
     if (name, product) == ("ETSS", "tide"):
         options["grid"] = "conus_625m"
 
-    if name in STORMS:
-        if (found := storm) is None:
+    if storm is not None:
+        if (found := storm.result()) is None:
             return None, None
         if product == "ww3" and found["storm"][-1] not in "lec":
             return None, None
@@ -134,12 +142,14 @@ def looks(
         for item in request.session.items
         if getattr(item, "originalname", "") == "test_model_is_where_we_look"
     ]
-    storms = {
-        name: newest_storm(getattr(models, name))
-        for name in STORMS
-        if any(name == case[0] for case in selected)
-    }
     with ThreadPoolExecutor(8) as pool:
+        # An error in here only concerns the tests of that model. These come first,
+        # so that no thread waits for one that has not started.
+        storms = {
+            name: pool.submit(newest_storm, getattr(models, name))
+            for name in STORMS
+            if any(name == case[0] for case in selected)
+        }
         yield {
             case: pool.submit(look, *case, folder, storms.get(case[0]))
             for case in selected
