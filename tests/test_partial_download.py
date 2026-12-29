@@ -179,9 +179,11 @@ def test_failed_overwrite_keeps_the_old_file(tmp_path):
 def test_search_with_no_match_leaves_no_files(tmp_path):
     """A subset search that matches nothing writes nothing."""
     H = _herbie(tmp_path)
-    outFile = H.download("THIS:DOES:NOT:MATCH:ANYTHING")
+    search = "THIS:DOES:NOT:MATCH:ANYTHING"
+    outFile = H.download(search)
 
-    assert not outFile.exists()
+    assert outFile is None
+    assert not H.get_localFilePath(search).exists()
     assert not list(tmp_path.rglob("*.part"))
 
 
