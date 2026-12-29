@@ -35,7 +35,7 @@ GRIB2 file exists on the internet) and to download a file.
 
 def _validate_fxx(fxx: Union[int, Union[list[int], range]]) -> Union[list[int], range]:
     """Fast Herbie requires fxx as a list-like."""
-    if isinstance(fxx, int):
+    if isinstance(fxx, int) and not isinstance(fxx, bool):
         fxx = [fxx]
 
     if not isinstance(fxx, (list, range)):
@@ -93,7 +93,7 @@ class FastHerbie:
     def __init__(
         self,
         DATES: Union[Datetime, list[Datetime]],
-        fxx: Union[int, list[int]] = [0],
+        fxx: Union[int, list[int], range] = 0,
         *,
         max_threads: int = 50,
         **kwargs,
@@ -132,29 +132,30 @@ class FastHerbie:
 
         ################
         # Multithreading
-        self.tasks = len(DATES) * len(fxx)
+        self.tasks = len(self.DATES) * len(self.fxx)
         threads = min(self.tasks, max_threads)
         log.info(f"🧵 Working on {self.tasks} tasks with {threads} threads.")
 
         self.objects = []
-        with ThreadPoolExecutor(threads) as exe:
-            futures = [
-                exe.submit(Herbie, date=DATE, fxx=f, **kwargs)
-                for DATE in DATES
-                for f in fxx
-            ]
+        if self.tasks > 0:
+            with ThreadPoolExecutor(threads) as exe:
+                futures = [
+                    exe.submit(Herbie, date=DATE, fxx=f, **kwargs)
+                    for DATE in self.DATES
+                    for f in self.fxx
+                ]
 
-            # Return list of Herbie objects in order completed
-            for future in as_completed(futures):
-                if future.exception() is None:
-                    self.objects.append(future.result())
-                else:
-                    log.error(f"Exception has occured : {future.exception()}")
-                    try:
-                        future.result()
-                    except Exception as e:
-                        log.error(f"Exception details : {e}")
-                        log.error(traceback.format_exc())
+                # Return list of Herbie objects in order completed
+                for future in as_completed(futures):
+                    if future.exception() is None:
+                        self.objects.append(future.result())
+                    else:
+                        log.error(f"Exception has occured : {future.exception()}")
+                        try:
+                            future.result()
+                        except Exception as e:
+                            log.error(f"Exception details : {e}")
+                            log.error(traceback.format_exc())
 
         log.info(f"Number of Herbie objects: {len(self.objects)}")
 
@@ -230,8 +231,11 @@ class FastHerbie:
         """
         ###########################
         # Multithread the downloads
-        threads = min(self.tasks, max_threads)
-        log.info(f"🧵 Working on {self.tasks} tasks with {threads} threads.")
+        if not self.file_exists:
+            return []
+
+        threads = min(len(self.file_exists), max_threads)
+        log.info(f"🧵 Working on {len(self.file_exists)} tasks with {threads} threads.")
 
         outFiles = []
         with ThreadPoolExecutor(threads) as exe:
