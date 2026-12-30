@@ -53,3 +53,6 @@ src/herbie/_version.py
 
 .ruff_cache/
 uv.lock
+
+# Real index files used by the offline v2 tests
+!tests/v2/fixtures/*.idx

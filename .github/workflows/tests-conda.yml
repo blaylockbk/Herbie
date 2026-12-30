@@ -5,6 +5,7 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
+    types: [opened, synchronize, reopened, ready_for_review]
   workflow_dispatch:
 
 # Cancel in-progress jobs when pushing to the same branch.
@@ -31,10 +32,10 @@ jobs:
           fetch-depth: 2
 
       - name: Set up Conda (Miniforge + Mamba)
-        uses: conda-incubator/setup-miniconda@v3
+        uses: conda-incubator/setup-miniconda@v4
         with:
           python-version: ${{ matrix.python-version }}
-          miniforge-version: latest
+          miniconda-version: latest
           use-mamba: true
           auto-update-conda: true
           environment-file: ci/environment.yml
@@ -50,7 +51,21 @@ jobs:
         run: pip install --editable=.
 
       - name: Run tests
+        timeout-minutes: 25 # They take about 5.
         shell: bash -el {0}
         env:
           TMPDIR: ${{ runner.temp }}
-        run: pytest
+        run: |
+          set -o pipefail
+          pytest -o faulthandler_timeout=300 2>&1 | tee pytest.log
+
+      - name: Name the failed tests
+        # Everyone can read these notes; the log is only for people who sign in.
+        if: failure()
+        shell: bash
+        # If a test took over 5 minutes, they also say where it was waiting.
+        run: |
+          {
+            grep -aE '^(FAILED|ERROR|Fatal)' pytest.log | head -n 6 || true
+            grep -a -A 60 '^Timeout' pytest.log | grep -aE 'herbie|tests' | head -n 4 || true
+          } | sed 's/^/::error::/'

@@ -1,8 +1,41 @@
 :orphan:
 
-404: Page Not Found
-^^^^^^^^^^^^^^^^^^^
+.. image:: _static/logo_v2/herbie-light-mode.svg
+   :class: only-light
+   :target: https://herbie.readthedocs.io/
+   :alt: Herbie
+   :width: 360px
+   :align: center
 
-Back to Herbie docs: https://herbie.readthedocs.io/
+.. image:: _static/logo_v2/herbie-dark-mode.svg
+   :class: only-dark
+   :target: https://herbie.readthedocs.io/
+   :alt: Herbie
+   :width: 360px
+   :align: center
+
+404: Page Not Found
+===================
+
+Herbie looked everywhere, but this page is not here. It may have moved, or it is only in
+another version of the documentation.
+
+..
+   Full addresses, because this page is shown at any address. The extension
+   "notfound" only corrects images, styles and menus.
+
+Try the search at the top of the page, or one of these:
+
+- `Start page <https://herbie.readthedocs.io/>`__
+- `User guide <https://herbie.readthedocs.io/en/latest/user_guide/index.html>`__
+- `Model gallery <https://herbie.readthedocs.io/en/latest/gallery/index.html>`__
+- `The v2 API <https://herbie.readthedocs.io/en/latest/v2/index.html>`__
+
+Did you follow a link in the documentation? Please `tell us
+<https://github.com/blaylockbk/Herbie/issues>`_, so that we can repair it.
 
 .. image:: _static/empty.png
+   :alt: A fuel gauge that shows empty
+   :class: no-scaled-link
+   :width: 360px
+   :align: center

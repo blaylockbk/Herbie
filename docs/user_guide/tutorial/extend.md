@@ -1,5 +1,9 @@
 # 👷🏻‍♂️ Extending Herbie
 
+```{note}
+This page is about the v1 API. For Herbie v2, see [Add a model](../../v2/add-a-model.md).
+```
+
 A _model template_ in Herbie is a Python class that defines where Herbie looks for weather model datasets. Herbie comes with many [model templates](https://github.com/blaylockbk/Herbie/tree/main/src/herbie/models). When you import Herbie, it loads its model templates, and then Herbie looks for any templates from installed plugins.
 
 Herbie can be extended to download additional types of model data from the internet. The requirements are:

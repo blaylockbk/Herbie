@@ -1,6 +1,10 @@
 <div align="center">
 
-![Herbie Logo](https://github.com/blaylockbk/Herbie/blob/main/images/logo_new/Herbie-logo.png?raw=True)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/blaylockbk/Herbie/main/docs/_static/logo_v2/herbie-dark-mode.svg">
+  <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/blaylockbk/Herbie/main/docs/_static/logo_v2/herbie-light-mode.svg">
+  <img alt="Herbie Logo" src="https://raw.githubusercontent.com/blaylockbk/Herbie/main/docs/_static/logo_v2/herbie-light-mode.svg">
+</picture>
 
 # Herbie: Download Weather Forecast Model Data in Python 🏁
 
@@ -29,6 +33,25 @@ See also the [DeepWiki](https://deepwiki.com/blaylockbk/Herbie) generated docs.
 <!-- (Badges) -->
 
 </div>
+
+> ### 🧪 The Herbie v2 API is available as a preview
+>
+> It has a class for each of 69 models and observation products, faster downloads, and many files at once. Try it next to your v1 code, which keeps working:
+>
+> ```bash
+> pip install "herbie-data[v2,cfgrib]"
+> ```
+>
+> ```python
+> from herbie.v2 import HRRR
+>
+> H = HRRR("2026-12-20 12:00", step=6)
+> ds = H.xarray(":TMP:2 m above ground")
+> ```
+>
+> The API may still change before the stable release. Please [tell us what you think](https://github.com/blaylockbk/Herbie/discussions).
+>
+> **[Get started](https://herbie.readthedocs.io/en/latest/v2/getting-started.html)** | **[What's new](https://herbie.readthedocs.io/en/latest/v2/whats-new.html)** | **[Migrate from v1](https://herbie.readthedocs.io/en/latest/v2/migration-guide.html)** | **[For AI assistants](https://herbie.readthedocs.io/en/latest/v2/ai-assistants.html)**
 
 ---
 
@@ -74,6 +97,8 @@ uv add herbie-data
 
 *Note: optional features require manual installation of wgrib2*
 
+The Python examples below use the stable v1 API. The [v2 preview](https://herbie.readthedocs.io/en/latest/v2/index.html) is an extra of the same package: `pip install "herbie-data[v2,cfgrib]"`.
+
 ### Simple Example
 
 ```python
@@ -95,6 +120,8 @@ temperature = H.xarray("TMP:2 m")
 ```
 
 ### Command Line Interface
+
+This needs the `v2` extra: `pip install 'herbie-data[v2]'`.
 
 ```bash
 # Download HRRR surface forecast
@@ -133,6 +160,7 @@ Herbie provides access to a wide range of numerical weather prediction models:
 - **[AIGFS](https://herbie.readthedocs.io/en/latest/gallery/noaa_models/aigfs.html)** - AI Emulator of Global Forecast System
 - **[AIGEFS](https://herbie.readthedocs.io/en/latest/gallery/noaa_models/aigefs.html)** - AI Emulator of Global Ensemble Forecast System
 - **[HGEFS](https://herbie.readthedocs.io/en/latest/gallery/noaa_models/hgefs.html)** - Hybrid Global Ensemble Forecast System
+- **[EAGLE Ensemble](https://registry.opendata.aws/noaa-nws-graphcastgfs-pds/)** - NOAA Project EAGLE global AI ensemble *(experimental)*
 - **[CFS](https://herbie.readthedocs.io/en/latest/gallery/noaa_models/cfs.html)** - Climate Forecast System
 
 Much of this data is made available through the [NOAA Open Data Dissemination](https://www.noaa.gov/information-technology/open-data-dissemination) (NODD) program.
@@ -209,7 +237,7 @@ ds = H.xarray(":500 mb")  # All 500 mb level data
 
 ### Command Line Interface
 
-Herbie also has a command line interface (CLI) so you can use Herbie right in your terminal.
+Herbie also has a command line interface (CLI) so you can use Herbie right in your terminal. It needs the `v2` extra: `pip install 'herbie-data[v2]'`.
 
 ```bash
 # Get the URL for a HRRR surface file from today at 12Z
@@ -222,7 +250,7 @@ herbie download -m gfs --product 0p25 -d 2023-03-15T00:00 -f 24 --subset ":TMP:8
 herbie inventory -m rap -d 2023031512 -f 0
 
 # Download multiple forecast hours for a date range
-herbie download -m hrrr -d 2023-03-15T00:00 2023-03-15T06:00 -f 1 3 6 --subset ":UGRD:10 m:"
+herbie download -m hrrr -d 2023-03-15T00:00 2023-03-15T06:00 -f 1 3 6 --subset ":UGRD:10 m"
 
 # Specify custom source priority (check only Google)
 herbie data -m hrrr -d 2023-03-15 -f 0 -p google

@@ -175,11 +175,10 @@ class GridPointPicker:
         # Load from cache
         tree = load_ball_tree(cache_path)
 
-        # Validate cache matches grid
-        if hasattr(tree, "data") and tree.data is not None:
-            if len(tree.data) != len(self.df_grid):
-                print("INFO: Cached BallTree size mismatch, recreating...")
-                tree = create_ball_tree(self.df_grid, save_to=cache_path)
+        # Grids of the same model and size can cover different areas
+        if not is_tree_of_grid(tree, self.df_grid):
+            print("INFO: Cached BallTree is for another grid, recreating...")
+            tree = create_ball_tree(self.df_grid, save_to=cache_path)
 
         return tree
 
@@ -302,6 +301,17 @@ def load_ball_tree(path: Path) -> BallTree:
             return pickle.load(f)
     except (FileNotFoundError, pickle.UnpicklingError) as e:
         raise RuntimeError(f"Failed to load BallTree from {path}: {e}")
+
+
+def is_tree_of_grid(tree: BallTree, df_grid: pd.DataFrame) -> bool:
+    """Return True if the BallTree was made from these grid coordinates."""
+    tree_points = np.asarray(tree.data)
+    if tree_points.shape != df_grid.shape:
+        return False
+    difference = np.abs(tree_points - np.deg2rad(df_grid.to_numpy()))
+    # Longitudes of -100 and 260 are the same place
+    difference[:, 1] = np.abs((difference[:, 1] + np.pi) % (2 * np.pi) - np.pi)
+    return bool((difference < 1e-6).all())  # about 6 m
 
 
 def prepare_point_data(
