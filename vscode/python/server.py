@@ -49,8 +49,8 @@ LISTED_AS_HTML = {
 }
 #: This archive has no web pages with its folders, but it can be listed like a bucket.
 NCEI_STORE = "www.ncei.noaa.gov/oa/prod-model/"
-#: Folders of NAVGEM_GODAE have the 17,000 files of a whole run, and a list of them that the
-#: server writes once a day.
+#: Folders of NAVGEM_GODAE have the 17,000 files of a whole run, and a list of them that is
+#: only complete after a month for the run of 18 UTC.
 FILE_LIST = "index.asc"
 #: Until then, it can look for some of them. Every lead time has at least one of these: the
 #: wind at 10 m and the infrared radiation.

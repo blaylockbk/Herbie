@@ -220,10 +220,11 @@ class NAVGEM_GODAE(HerbieModel):
         # The runs at 06 and 18 UTC have another code before the date.
         run = "RL" if d.hour % 12 == 0 else "OF"
         wanted = f"_{self.step:03d}00F0{run}{d:%Y%m%d%H}_"
-        # A run can have 17,000 files. The server has a list of them, but only
-        # writes it once a day; until then, let it look for those of this step.
+        # A run can have 17,000 files. The server has a list of them, but writes it
+        # late in the evening, when the run of 18 UTC has few files or none, and only
+        # again after a month. Until then, let it look for those of this step.
         age = datetime.now(UTC).replace(tzinfo=None) - d
-        new = age < timedelta(days=3)
+        new = age < timedelta(days=45)
         return {
             "godae": DirectorySource(
                 url=f"{_ARCHIVE}/{d:%Y/%Y%m%d%H}/",
