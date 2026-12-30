@@ -30,6 +30,15 @@ Main classes
    HerbieModel
    HerbieCollection
 
+Functions
+---------
+
+.. autosummary::
+   :toctree: _autosummary
+   :nosignatures:
+
+   scan
+
 Models
 ------
 

@@ -283,13 +283,31 @@ H.contents(":500 mb:")     # a search string
 H.contents().to_polars()   # as a DataFrame
 ```
 
+`H.scan()` lists the fields by reading the GRIB file itself, even if it has an index. Use it to see what is really in a file, or to check its index. It reads only the beginning of each field, which usually takes some seconds, and a few minutes for files with thousands of fields.
+
+```python
+H.scan()                   # a DataFrame, like H.inventory()
+
+# Fields that are missing in the index
+H.scan().join(H.inventory(), on="start_byte", how="anti")
+```
+
+The function `scan` does the same for any file, also if Herbie has no template for its model:
+
+```python
+from herbie.v2 import scan
+
+scan("my_file.grib2")
+scan("s3://noaa-hrrr-bdp-pds/hrrr.20261220/conus/hrrr.t12z.wrfsfcf06.grib2")
+```
+
 In a notebook, `H` by itself shows the run, where it is available, its contents once they have been read, the model's options, and code to copy for the next step. Displaying an object never uses the network. An object for [many files](many-files.ipynb) has the same view, with a table of the runs and lead times that were found.
 
 ## Where Is My File?
 
 Herbie looks for a file when you ask for data, not when you make the object. You can also ask where it is. See [Where is my file?](example_status.ipynb)
 
-Some files, such as those of NAVGEM, STOFS and Météo-France, are published without an index. Herbie then reads only the start of each field in the remote file, which takes a few seconds, or up to a minute for files of some GB, so `H.contents()`, searches and subset downloads work for them as well. It keeps the result in your save folder, so each file is read this way only once.
+Some files, such as those of NAVGEM, STOFS and Météo-France, are published without an index. Herbie then reads only the start of each field in the remote file, which takes some seconds, or a few minutes for files of some GB, so `H.contents()`, searches and subset downloads work for them as well. It keeps the result in your save folder, so each file is read this way only once.
 
 ECMWF data on Azure needs a temporary token. Herbie gets it for you. See [Data sources](sources.md).
 

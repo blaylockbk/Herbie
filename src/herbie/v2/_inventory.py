@@ -533,44 +533,92 @@ def _step_text(get: Callable[[str], str | None]) -> str | None:
     return f"{first}-{first + int(length)}" if length else f"{first}"
 
 
+_MISSING = {-127, 255, 2**31 - 1, 1 - 2**31, 2**32 - 1}
+"""Numbers that mean "no value" in GRIB2, in one byte or four."""
+
+
 _LEVELS = {
     "isobaricInhPa": "{} mb",
-    "isobaricInPa": "{} Pa",
+    "isobaricInPa": "{} mb",
+    "isobaricLayer": "{}-{} mb",
+    "pressureFromGroundLayer": "{}-{} mb above ground",
     "heightAboveGround": "{} m above ground",
+    "heightAboveGroundLayer": "{}-{} m above ground",
     "heightAboveSea": "{} m above mean sea level",
     "depthBelowSea": "{} m below sea level",
     "depthBelowLand": "{} m below ground",
+    "depthBelowLandLayer": "{}-{} m below ground",
     "hybrid": "{} hybrid level",
     "sigma": "{} sigma level",
+    "sigmaLayer": "{}-{} sigma layer",
     "theta": "{} K isentropic level",
+    "isothermal": "{} K level",
+    "potentialVorticity": "PV={} (Km^2/kg/s) surface",
+    "surface": "surface",
     "meanSea": "mean sea level",
     "nominalTop": "top of atmosphere",
     "isothermZero": "0C isotherm",
     "atmosphere": "entire atmosphere",
     "atmosphereSingleLayer": "entire atmosphere (considered as a single layer)",
-    "heightAboveGroundLayer": "{}-{} m above ground",
-    "pressureFromGroundLayer": "{}-{} mb above ground",
-    "isobaricLayer": "{}-{} mb",
-    "depthBelowLandLayer": "{}-{} m below ground",
+    "highestTroposphericFreezing": "highest tropospheric freezing level",
+    "lowestLevelWetBulb0": "lowest level of the wet bulb zero",
+    "adiabaticCondensation": "level of adiabatic condensation from sfc",
+    "freeConvection": "level of free convection",
+    "equilibrium": "equilibrium level",
 }
 """How wgrib2 writes the levels of ecCodes."""
+_IN_PASCAL = {
+    "isobaricInhPa",
+    "isobaricInPa",
+    "isobaricLayer",
+    "pressureFromGroundLayer",
+}
+"""Levels that GRIB2 has in Pa, and wgrib2 writes in mb."""
+
+
+def _surface(get: Callable[[str], str | None], which: str) -> float | None:
+    """
+    Return the exact value of the ``First`` or ``Second`` surface of a level.
+
+    ecCodes rounds ``level`` to whole numbers. GRIB1 does not have these keys.
+    """
+    value, factor = (
+        get(f"{key}Of{which}FixedSurface") for key in ("scaledValue", "scaleFactor")
+    )
+    if value is None or int(value) in _MISSING:
+        return None
+    number, power = int(value), int(factor or 0)
+    if number < -(2**30):
+        # GRIB marks a negative number with its first bit, which ecCodes reads as
+        # part of the number.
+        number = -(number + 2**31)
+    return number / 10 ** (0 if power in _MISSING else power)
 
 
 def _level_text(get: Callable[[str], str | None], kind: str | None) -> str | None:
     """Return the level as in a wgrib2 index, such as ``2 m above ground``."""
     if kind is None:
         return None
-    if kind.endswith("Layer") and kind in _LEVELS:
-        return _LEVELS[kind].format(get("topLevel"), get("bottomLevel"))
-    if kind in _LEVELS:
-        return _LEVELS[kind].format(get("level"))
-    words = re.sub(r"(?<=[a-z])(?=[A-Z])", " ", kind).lower()
-    value = get("level")
-    return words if value in (None, "0") else f"{words} {value}"
+    if kind not in _LEVELS:
+        words = re.sub(r"(?<=[a-z])(?=[A-Z])", " ", kind).lower()
+        if " cloud " in words and not words.endswith("layer"):
+            words += " level"
+        value = get("level")
+        return words if value in (None, "0") else f"{words} {value}"
 
-
-_MISSING = {-127, 255, 2**31 - 1, 1 - 2**31, 2**32 - 1}
-"""Numbers that mean "no value" in GRIB2, in one byte or four."""
+    values = [_surface(get, "First"), _surface(get, "Second")]
+    if kind in _IN_PASCAL:
+        values = [None if value is None else value / 100 for value in values]
+    exact = [None if value is None else f"{value:g}" for value in values]
+    if kind == "depthBelowLand" and exact[0] == "0":
+        return "0 m underground"
+    keys = ("topLevel", "bottomLevel") if kind.endswith("Layer") else ("level",)
+    whole = [get(key) for key in keys]
+    if kind == "isobaricInPa" and exact[0] is None and whole[0]:
+        whole = [f"{float(whole[0]) / 100:g}"]
+    return _LEVELS[kind].format(
+        *(a or b for a, b in zip(exact, whole, strict=False)),
+    )
 
 
 def threshold(get: Callable[[str], str | None]) -> str | None:
@@ -632,7 +680,7 @@ def _eccodes_index(grib_path: Path) -> str:
     return "\n".join(lines) + "\n"
 
 
-_SCAN_FORMAT = 1
+_SCAN_FORMAT = 2
 """Raise this if saved scans must be made again, as their content has changed."""
 
 
@@ -707,6 +755,11 @@ def read_remote_headers(
     if save_to and len(lines) > 1:
         _save_scan(save_to, f"{json.dumps(key)}\n{text}\n")
     return _read_eccodes(text, url)
+
+
+def read_local_headers(path: Path) -> pl.DataFrame:
+    """Return the inventory of a local file, without making an index for it."""
+    return _read_eccodes(_eccodes_index(path), str(path))
 
 
 def generate_local_index(

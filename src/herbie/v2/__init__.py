@@ -45,6 +45,7 @@ from herbie.v2._errors import (
     SourceUnavailableError,
 )
 from herbie.v2._namespace import Herbie, load_plugins
+from herbie.v2._scan import scan
 from herbie.v2.models import *
 
 globals().update(load_plugins())
@@ -57,5 +58,6 @@ __all__ = [
     "HerbieError",
     "HerbieModel",
     "SourceUnavailableError",
+    "scan",
 ]
 __all__ += models.__all__

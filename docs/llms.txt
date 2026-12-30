@@ -145,6 +145,8 @@ ECMWF has other names than NOAA, such as `:2t:` for the temperature at 2 m. Sear
 
 If a search finds nothing, look at `H.contents()` instead of guessing another name.
 
+`H.scan()` lists the fields like `H.inventory()`, but reads the GRIB file itself instead of its index. It is slower, so use it only to check an index. `scan("path or address")` from `herbie.v2` does this for any GRIB file.
+
 ### Convert v1 to v2
 
 | v1 | v2 |
