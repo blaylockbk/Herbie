@@ -166,12 +166,17 @@ through four choices. The buttons above the grid show which one it is, and choos
 For the last three, the maps load by themselves, and **▶** below the map plays them as a movie. You can pause it, change the speed, and
 turn off **Loop**. Below it is a box for each file, with its lead time and hour. A gray box is
 not loaded yet, one with a turning circle is loading now, and it turns blue when its map is ready. Loaded maps are
-kept while you look at other files and variables; only a very long movie needs to load some again. In Ensemble Maps and Cross-Section, which
+kept while you look at other files and variables. The bar next to **Loop** shows how much memory they take. Only a movie that needs
+more than the limit has to load some again; click the bar to change the limit. In Ensemble Maps and Cross-Section, which
 need many downloads for each time, the rest loads when you press **▶**. Move the pointer over the boxes or press the ← and → keys to go through them yourself. While the movie plays, click a box
 to stop there. The file on the map is red in the grid. The first time
 takes longer, because each file is downloaded; the movie of a long run can be more than 100 MB.
 If a file is not available, or does not have the variable, the map is empty for that time and says
 **No data**, so the movie leaves nothing out.
+
+**Hide a file that you do not need:** right-click its box and choose **Hide in Movie**, or press H on it. It gets a crossed-out eye,
+and the movie, its downloads and a saved GIF or MP4 leave it out. A click on the box still shows it. **Show in Movie** brings it back, and
+the button **1 hidden** next to **Loop** brings back all of them. This is only kept while the tab is open.
 
 **Right-click a map, a time series or a cross-section** to copy the value under the mouse, or its latitude and longitude.
 
@@ -603,6 +608,7 @@ menu of the side bar.
 | ---------------------- | ------------------------------------------------------------------------ |
 | `herbie.saveDirectory` | Folder for downloads. Default: Herbie's own setting, `~/herbie-data`     |
 | `herbie.movieFrameRate` | Images per second of a saved GIF or MP4. Default: 2 |
+| `herbie.movieMemory` | Gigabytes that the loaded maps of a movie may take, in each tab with maps. Default: 2.5 |
 | `herbie.path`          | Where Herbie is installed. Default: the newest release, with `uvx`       |
 | `herbie.uvxPath`       | Path of `uvx`, if it is not found by itself                              |
 
@@ -612,8 +618,8 @@ By default, the extension runs the newest released version of Herbie, and you do
 install it. To use another one, run **Herbie: Choose Where Herbie Is Installed…**, or set
 `herbie.path` to the full path of one of these folders:
 
-- **A Python environment** (conda or venv) with `herbie-data[v2]`, `matplotlib`, `cartopy`,
-  `cmcrameri`, `cmocean`, `cmweather` and `metpy`. With `ruff` too, the Python code that it writes is formatted. It does not need uv.
+- **A Python environment** (conda or venv) with everything the extension needs:
+  `pip install "herbie-data[vscode]"`. It does not need uv.
 - **A copy of the Herbie repository**, to try changes in Herbie. This needs uv.
 
 **Herbie: Use the Released Version of Herbie** goes back to the default. The side bar shows which

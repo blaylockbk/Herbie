@@ -9,7 +9,7 @@ import type { Field, FileChoice, Model } from "../src/protocol";
 import { indexUri } from "../src/indexes";
 import type { Pins } from "../src/pins";
 import type { Places } from "../src/places";
-import { commandArguments, commandLine, downloadArguments, findUvx, herbieSource, shellLine } from "../src/uvx";
+import { commandArguments, commandLine, downloadArguments, findUvx, herbieSource, serverArguments, shellLine } from "../src/uvx";
 
 export async function run() {
   const extension = vscode.extensions.getExtension("brian-blaylock.herbie-data");
@@ -60,6 +60,16 @@ export async function run() {
   );
 
   // Windows blocks NumPy 2.6.0 on some computers.
+  // The helper gets the packages of the extension too, and the command does not.
+  for (const [spec, local, wanted] of [
+    ["herbie-data[v2]>=2026.12.0", false, "herbie-data[v2,vscode]>=2026.12.0"],
+    ["herbie-data==2026.12.0", false, "herbie-data[vscode]==2026.12.0"],
+    ["herbie-data[vscode]", false, "herbie-data[vscode]"],
+    ["/a/Herbie [1][v2]", true, "/a/Herbie [1][v2,vscode]"],
+  ] as const) {
+    const start = serverArguments({ spec, local }, "server.py");
+    assert.deepEqual(start, [local ? "--with-editable" : "--from", wanted, "--with", "numpy<2.6", "python", "server.py"]);
+  }
   const command = commandArguments({ spec: "herbie-data[v2]", local: false });
   assert.deepEqual(command, ["--from", "herbie-data[v2]", "--with", "numpy<2.6", "herbie"]);
   assert.deepEqual(

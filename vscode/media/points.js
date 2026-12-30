@@ -1275,6 +1275,18 @@ const MOST_KEPT = 500;
 const PACE = 500;
 const SPEEDS = [0.5, 1, 2, 4];
 
+/** The files that the user has hidden: the movies of this tab pass over them. */
+/** @type {Set<string>} */ const hiddenFrames = new Set();
+const hiddenKey = ({ run, step }) => `${state.model} ${run} ${step}`;
+const isHidden = (frame) => hiddenFrames.has(hiddenKey(frame));
+/** Hide a file in the movies, or show it again. Without a file, show all. */
+function hideFrame(frame, hide) {
+  if (!frame) hiddenFrames.clear();
+  else if (hide) hiddenFrames.add(hiddenKey(frame));
+  else hiddenFrames.delete(hiddenKey(frame));
+  for (const player of document.querySelectorAll(".player")) player.dispatchEvent(new Event("loaded"));
+}
+
 /** Steps the movie that is on the page, for the arrow keys. */
 /** @type {null | ((by: number) => boolean)} */ let stepMovie = null;
 /** Let the arrow keys go through this movie. */
@@ -1299,12 +1311,13 @@ document.addEventListener("keydown", (event) => {
  *   isLoading: (frame: any) => boolean,
  *   byRun?: () => boolean,
  *   paused?: () => void,
+ *   space?: () => { used: number, most: number, room: number },
  *   ahead?: { room: () => number, lanes: () => number, keyOf: (frame: any) => string },
- * }} movie ahead loads all files without waiting for the button: as many as there is room for, some
+ * }} movie space tells how many bytes the loaded maps take and may take, and how many files fit into that; ahead loads all files without waiting for the button: as many as there is room for, some
  *   at once in lanes. Each keyOf is tried once. isReady tells whether a file is loaded, and isLoading whether it is on its way; the
  *   element gets the event "loaded" when that changes. byRun tells whether the files are runs for one valid time or lead time
  */
-function moviePlayer({ frames, now, load, show, isMissing, isReady, isLoading, byRun = () => false, paused = () => {}, ahead }) {
+function moviePlayer({ frames, now, load, show, isMissing, isReady, isLoading, byRun = () => false, paused = () => {}, space, ahead }) {
   let playing = false;
   let plays = 0;
   const sleep = (time) => new Promise((resolve) => setTimeout(resolve, time));
@@ -1320,7 +1333,7 @@ function moviePlayer({ frames, now, load, show, isMissing, isReady, isLoading, b
       const box = event.target.closest("button");
       // When the page moves under a pointer that rests, nobody has chosen a box.
       if (playing || !box || !(event.movementX || event.movementY)) return;
-      if (box.dataset.at === strip.dataset.over) return;
+      if (box.dataset.at === strip.dataset.over || box.matches(".hidden")) return;
       strip.dataset.over = box.dataset.at;
       clearTimeout(resting);
       // Boxes that the pointer only passes are not downloaded.
@@ -1332,6 +1345,8 @@ function moviePlayer({ frames, now, load, show, isMissing, isReady, isLoading, b
     },
     onkeydown: (event) => {
       const by = { ArrowLeft: -1, ArrowRight: 1 }[event.key];
+      const frame = frames()[event.target.dataset.at];
+      if (event.key === "h" && frame && !event.ctrlKey && !event.altKey && !event.metaKey) return hideFrame(frame, !isHidden(frame));
       if (!by) return;
       event.preventDefault();
       step(by);
@@ -1346,6 +1361,22 @@ function moviePlayer({ frames, now, load, show, isMissing, isReady, isLoading, b
     remember();
   });
   speed.title = speed.ariaLabel = "Speed";
+  const used = el("span");
+  const spaceText = el("span");
+  /** How much space the loaded maps take. A click opens the setting for it. */
+  const spaceBar = el(
+    "button",
+    { className: "space", hidden: !space, onclick: () => vscode.postMessage({ type: "movieMemory" }) },
+    el("span", { className: "meter", ariaHidden: "true" }, used),
+    spaceText,
+  );
+  const hiddenText = el("span");
+  const showAll = el(
+    "button",
+    { className: "space hidden-files", hidden: true, title: "The movie passes over the hidden files. Click to show them again", onclick: () => hideFrame(null, false) },
+    icon(HIDDEN),
+    hiddenText,
+  );
   const loop = el("input", {
     type: "checkbox",
     checked: state.series.loop,
@@ -1362,6 +1393,7 @@ function moviePlayer({ frames, now, load, show, isMissing, isReady, isLoading, b
       { className: "player-row" },
       ...[button, time, speed],
       el("label", { className: "check", title: "Start again after the last one" }, loop, "Loop"),
+      ...[showAll, spaceBar],
     ),
     strip,
   );
@@ -1382,7 +1414,13 @@ function moviePlayer({ frames, now, load, show, isMissing, isReady, isLoading, b
   function step(by) {
     const list = frames();
     if (list.length < 2 || !element.isConnected) return false;
-    choose((place(list) + by + list.length) % list.length);
+    let at = place(list);
+    // Pass over the hidden ones. If all are hidden, it stays where it is.
+    for (let turns = 0; turns < list.length; turns++) {
+      at = (at + by + list.length) % list.length;
+      if (!isHidden(list[at])) break;
+    }
+    choose(at);
     return true;
   }
 
@@ -1407,7 +1445,7 @@ function moviePlayer({ frames, now, load, show, isMissing, isReady, isLoading, b
     strip.replaceChildren(
       ...list.map((frame, i) => {
         const hour = byRun() ? frame.run.slice(11, 13) : utc(validTime(frame.run, frame.step)).slice(11, 13);
-        const box = el("button", {}, el("b", {}, byDay ? frame.run.slice(5, 10) : `F${pad(frame.step)}`), el("span", {}, `${hour}Z`));
+        const box = el("button", {}, el("b", {}, byDay ? frame.run.slice(5, 10) : `F${pad(frame.step)}`), el("span", {}, `${hour}Z`), icon(HIDDEN));
         box.dataset.at = String(i);
         return box;
       }),
@@ -1415,9 +1453,30 @@ function moviePlayer({ frames, now, load, show, isMissing, isReady, isLoading, b
     if (hadFocus) /** @type {HTMLElement | null} */ (strip.firstElementChild)?.focus();
   }
 
+  function showSpace(count) {
+    if (!space) return;
+    const { used: bytesUsed, most, room } = space();
+    const isSmall = room < count;
+    const gigabytes = (size) => (size / 1e9).toFixed(1);
+    const words = `${gigabytes(bytesUsed)} of ${gigabytes(most)} GB`;
+    used.style.width = `${Math.min(100, (100 * bytesUsed) / most)}%`;
+    spaceBar.classList.toggle("small", isSmall);
+    spaceText.textContent = isSmall ? `Only about ${room} of ${count} fit in ${gigabytes(most)} GB` : words;
+    spaceBar.title =
+      `The loaded maps of this tab take ${words}. ` +
+      (isSmall ? "This movie needs more, so some maps are loaded again each time. Allow more memory, or choose fewer files. " : "") +
+      "Click to change the limit in the settings";
+    spaceBar.setAttribute("aria-label", spaceBar.title);
+  }
+
   function update() {
     const list = frames();
     element.hidden = list.length < 2;
+    const shown = list.filter((frame) => !isHidden(frame));
+    if (!element.hidden) showSpace(shown.length);
+    showAll.hidden = shown.length === list.length;
+    hiddenText.textContent = `${list.length - shown.length} hidden`;
+    button.disabled = shown.length < 2;
     fill(element.hidden ? [] : list);
     const at = place(list);
     [...strip.children].forEach((child, i) => {
@@ -1426,6 +1485,11 @@ function moviePlayer({ frames, now, load, show, isMissing, isReady, isLoading, b
       const missing = isMissing(list[i]);
       const isHere = missing || isReady(list[i]);
       const loading = !isHere && isLoading(list[i]);
+      const hides = isHidden(list[i]);
+      box.classList.toggle("hidden", hides);
+      const { app } = /** @type {HTMLElement} */ (document.getElementById("app")).dataset;
+      const menu = { webviewSection: hides ? "hiddenFrame" : "frame", app, run: list[i].run, step: list[i].step, preventDefaultContextMenuItems: true };
+      box.dataset.vscodeContext = JSON.stringify(menu);
       const waiting = i !== at && !isHere;
       box.classList.toggle("missing", missing);
       box.classList.toggle("waiting", waiting);
@@ -1433,6 +1497,7 @@ function moviePlayer({ frames, now, load, show, isMissing, isReady, isLoading, b
       box.setAttribute("aria-pressed", String(i === at));
       box.tabIndex = i === Math.max(0, at) ? 0 : -1;
       box.title = about(list[i]) + (loading ? " · Loading…" : waiting ? " · Not loaded yet" : "");
+      box.title += hides ? " · Hidden: the movie passes over it. Right-click to show it again" : "";
       box.setAttribute("aria-label", box.title);
     });
     // Long runs have more rows than there is space for. Only the boxes move, not the page.
@@ -1462,7 +1527,7 @@ function moviePlayer({ frames, now, load, show, isMissing, isReady, isLoading, b
       const list = element.isConnected ? frames() : [];
       if (list.length < 2) return undefined;
       const at = Math.max(0, place(list));
-      const near = list.map((_, i) => list[(at + i) % list.length]).slice(0, ahead.room());
+      const near = list.map((_, i) => list[(at + i) % list.length]).filter((frame) => !isHidden(frame)).slice(0, ahead.room());
       return near.find((frame) => !isMissing(frame) && !isReady(frame) && !isLoading(frame) && !tried.has(ahead.keyOf(frame)));
     };
     const lane = async () => {
@@ -1492,17 +1557,19 @@ function moviePlayer({ frames, now, load, show, isMissing, isReady, isLoading, b
     let first = true;
     while (wanted()) {
       const list = frames();
-      if (list.length < 2) break;
-      const at = place(list);
-      const ended = at >= list.length - 1;
+      const shown = list.filter((frame) => !isHidden(frame));
+      if (shown.length < 2) break;
+      // The next one that is not hidden; the one on the map can be hidden itself.
+      const later = shown.findIndex((frame) => list.indexOf(frame) > place(list));
+      const ended = later < 0;
       // Pressing the button at the end starts from the beginning.
       if (ended && !first && !state.series.loop) break;
-      const next = ended ? 0 : at + 1;
+      const next = ended ? 0 : later;
       const began = performance.now();
       // The maps after it are loaded too, so that the movie does not have to wait for each.
-      for (let more = 1; more <= 3; more++) load(list[(next + more) % list.length]);
+      for (let more = 1; more <= 3; more++) load(shown[(next + more) % shown.length]);
       const slow = setTimeout(() => wanted() && time.classList.add("busy"), 300);
-      await load(list[next]);
+      await load(shown[next]);
       clearTimeout(slow);
       if (!wanted()) return;
       time.classList.remove("busy");
@@ -1510,7 +1577,7 @@ function moviePlayer({ frames, now, load, show, isMissing, isReady, isLoading, b
       const stay = first ? 0 : (PACE * (ended ? 3 : 1)) / state.series.speed;
       await sleep(Math.max(0, stay - (performance.now() - began)));
       if (!wanted()) return;
-      await show(list[next]);
+      await show(shown[next]);
       first = false;
     }
     if (mine === plays) pause();

@@ -100,6 +100,7 @@ They are not part of a plain `pip install herbie-data`, which keeps the v1 API a
 | `pip install "herbie-data[v2,cfgrib]"` | xarray with cfgrib |
 | `pip install "herbie-data[v2,gribberish]"` | xarray with gribberish (Python 3.12+) |
 | `pip install "herbie-data[v2,zarr]"` | Zarr stores |
+| `pip install "herbie-data[vscode]"` | what the VS Code extension needs in your own environment (it includes `v2`) |
 
 `herbie show-versions` in a terminal, or `herbie.show_versions()` in Python, lists every package with its version, grouped by these extras, and the command that installs what is missing. Please include it when you report a problem.
 

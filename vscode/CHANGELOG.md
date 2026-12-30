@@ -96,4 +96,7 @@ First version.
 - One button at the top of every app says which model, product and files it uses. Its panel has the models with a search box and
   pins, the options of the chosen one with the meaning of each value, and the grid. Its icon shows whether they are one file, a run, a lead time or a valid time
 - Label on each model that says who makes it, such as NOAA, ECMWF or ECCC, which the search finds too
+- Movies of long runs, such as all of the GFS, stay loaded: maps that do not fit into the memory of the page are kept outside of it.
+  A bar next to the movie shows how much space they take, and a click on it opens the setting for the limit
+- Files of a movie can be hidden with a right click on their box, and the movie passes over them
 - Warning with a link to the installation page if uv is missing

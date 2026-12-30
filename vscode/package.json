@@ -185,6 +185,8 @@
       { "command": "herbie.downloadFile", "title": "Download Whole File", "category": "Herbie" },
       { "command": "herbie.downloadField", "title": "Download Variable", "category": "Herbie" },
       { "command": "herbie.copyField", "title": "Copy Download Command", "category": "Herbie" },
+      { "command": "herbie.hideFrame", "title": "Hide in Movie", "category": "Herbie" },
+      { "command": "herbie.showFrame", "title": "Show in Movie", "category": "Herbie" },
       { "command": "herbie.walkthrough", "title": "Get Started", "category": "Herbie" },
       { "command": "herbie.openGitHub", "title": "Herbie on GitHub", "category": "Herbie" },
       { "command": "herbie.about", "title": "About This Extension", "category": "Herbie" },
@@ -201,6 +203,8 @@
         { "command": "herbie.indexTable", "when": "webviewId == 'herbie' && webviewSection == 'file'", "group": "1_file@1" },
         { "command": "herbie.openIndex", "when": "webviewId == 'herbie' && webviewSection == 'file'", "group": "1_file@2" },
         { "command": "herbie.downloadFile", "when": "webviewId == 'herbie' && webviewSection == 'file' && canDownload", "group": "2_download@1" },
+        { "command": "herbie.hideFrame", "when": "webviewId == 'herbie' && webviewSection == 'frame'", "group": "1_frame@1" },
+        { "command": "herbie.showFrame", "when": "webviewId == 'herbie' && webviewSection == 'hiddenFrame'", "group": "1_frame@1" },
         { "command": "herbie.downloadField", "when": "webviewId == 'herbie' && webviewSection == 'field'", "group": "1_field@1" },
         { "command": "herbie.copyField", "when": "webviewId == 'herbie' && webviewSection == 'field'", "group": "1_field@2" }
       ],
@@ -215,6 +219,8 @@
         { "command": "herbie.copyPlace", "when": "false" },
         { "command": "herbie.downloadFile", "when": "false" },
         { "command": "herbie.downloadField", "when": "false" },
+        { "command": "herbie.hideFrame", "when": "false" },
+        { "command": "herbie.showFrame", "when": "false" },
         { "command": "herbie.copyField", "when": "false" }
       ],
       "view/title": [
@@ -243,6 +249,13 @@
           "minimum": 0.5,
           "maximum": 30,
           "description": "Images per second of the movies that Save Figure makes, as a GIF or an MP4. You can also change it there for one movie."
+        },
+        "herbie.movieMemory": {
+          "type": "number",
+          "default": 2.5,
+          "minimum": 0.5,
+          "maximum": 32,
+          "markdownDescription": "How many gigabytes the loaded maps of a movie may take, in each tab with maps. Maps that do not fit are loaded again when the movie comes to them. A whole run of the HRRR with wind barbs takes about 0.4 GB, and one of the GFS about 1.1 GB. About 0.4 GB are in the memory of the page. The others are kept by VS Code, in the memory of the computer or on its disk."
         },
         "herbie.path": {
           "type": "string",

@@ -4171,7 +4171,10 @@ def main() -> None:
     needed = ("matplotlib", "cartopy", "cmcrameri", "cmocean", "cmweather", "metpy")
     missing = [name for name in needed if importlib.util.find_spec(name) is None]
     if missing:
-        text = f"Install these in the environment: {' '.join(missing)}"
+        text = (
+            f"The environment does not have {', '.join(missing)}. "
+            'Install what the extension needs with: pip install "herbie-data[vscode]"'
+        )
         send({"event": "failed", "reason": "missing", "message": text})
         return
 

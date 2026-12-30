@@ -81,6 +81,9 @@ export function activate(context: vscode.ExtensionContext) {
     openIndex: (box?: FileMenu) => Panel.fileOf(box, "openIndex"),
     indexTable: (box?: FileMenu) => Panel.fileOf(box, "indexTable"),
     downloadFile: (box?: FileMenu) => Panel.fileOf(box, "download"),
+    // From the menu of a box of a movie.
+    hideFrame: (box?: FileMenu) => Panel.hideFrame(box, true),
+    showFrame: (box?: FileMenu) => Panel.hideFrame(box, false),
     // From the menu of a variable.
     downloadField: (item?: FieldMenu) => Panel.fieldOf(item, "download"),
     copyField: (item?: FieldMenu) => Panel.fieldOf(item, "copyCommand"),

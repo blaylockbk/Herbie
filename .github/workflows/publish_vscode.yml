@@ -61,12 +61,12 @@ jobs:
         if: steps.version.outputs.publish == 'true'
         run: |
           for _ in $(seq 60); do
-            if uvx --refresh-package herbie-data --from "herbie-data[v2]==$HERBIE_VERSION" herbie --help > /dev/null 2>&1; then
+            if uvx --refresh-package herbie-data --from "herbie-data[vscode]==$HERBIE_VERSION" herbie --help > /dev/null 2>&1; then
               exit 0
             fi
             sleep 60
           done
-          echo "::error::PyPI does not have a working herbie-data[v2] $HERBIE_VERSION. Run this workflow again when it does."
+          echo "::error::PyPI does not have a working herbie-data[vscode] $HERBIE_VERSION. Run this workflow again when it does."
           exit 1
       - name: Test with the released Herbie
         if: steps.version.outputs.publish == 'true'

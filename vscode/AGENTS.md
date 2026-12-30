@@ -17,7 +17,7 @@ HERBIE_VERSION=2026.12.0 npm run package   # herbie-data-<version>.vsix, the one
 
 - **`package:local`** has the path of the Herbie repository on this computer built in. Never
   publish or share that file; its name is the same as that of the one to publish. Use it for all
-  testing until a Herbie release with the `[v2]` extra is on PyPI; the file of `package` does not
+  testing until a Herbie release with the `[vscode]` extra is on PyPI; the file of `package` does not
   work before that.
 - **`package`** makes an extension that uses the newest Herbie of PyPI, but none older than
   `HERBIE_VERSION`. GitHub Actions does this for a release, so you rarely need it.
@@ -35,9 +35,8 @@ All of these must pass before a commit:
 ```bash
 uvx ruff check python test
 uvx ruff format --check python test
-uvx --with-editable "..[v2]" \
-  --with pytest --with matplotlib --with cartopy --with cmcrameri --with cmocean \
-  --with cmweather --with metpy --with ruff --with "numpy<2.6" pytest -c test/pytest.ini test
+uvx --with-editable "..[vscode]" --with pytest --with "numpy<2.6" \
+  pytest -c test/pytest.ini test
 npm run test:pages      # opens every app in Chrome or Edge, without the network
 npm test                # opens a separate VS Code window and uses real data
 ```
@@ -157,7 +156,9 @@ belong in `DEVELOPING.md`.
 - The controls above the grid are those of `fillGridControls` in every app. Where the app finds its files itself, they only change what the grid shows.
 - A movie tells `moviePlayer` which files are loaded (`isReady`) and which are on their way (`isLoading`). With `ahead`, it loads
   them without waiting for the button. Loaded maps are in `frames` in `media/preview.js`, for all panels and files; `scope` must have
-  everything that changes what is on them, besides the time.
+  everything that changes what is on them, besides the time. Those that do not fit into the memory are kept as a `Blob`
+  (`shelve`), up to `herbie.movieMemory`; new large data of a map must be put there too, and counted in `size`.
+  Files that the user has hidden (`isHidden`) stay in `frames()` of the player, but movies, downloads and saved movies leave them out.
 - Each panel is one call of `showPreview` with its own `look`. Only the first panel has the movie and
   the arrows and tells the page about its file (`leads`); the others follow it. Use `panel.look`
   in a preview, not the global `look`, which has the units and the open tab for all of them.
@@ -193,9 +194,9 @@ belong in `DEVELOPING.md`.
 - It talks to the extension in lines of JSON. Send messages only with `send`.
 - The page never says what to run in the terminal: it names a command that `commandOf` in `src/panel.ts` has made, and `shellLine` quotes
   its words for the shell of the user.
-- A new dependency goes into `PACKAGES` in `src/uvx.ts`, `needed` in `python/server.py`, the
-  README, and the test commands here, in `DEVELOPING.md` and in `tests-vscode.yml`. Each makes the first start slower, so avoid them, and import
-  large ones only where they are needed.
+- A new dependency goes into the group `vscode` of `../pyproject.toml` and `needed` in `python/server.py`. If the extension is
+  published before a Herbie release has it, put it into `PACKAGES` in `src/uvx.ts` too. Each makes the first start slower, so avoid them, and import
+  large ones only where they are needed. The `herbie` command that users copy or run in the terminal only gets `[v2]`.
 - NumPy stays below 2.6 for now, as Windows blocks 2.6.0 on some computers. The limit is `LIMITS` in `src/uvx.ts`
   and `python/metadata.py`, and in the test commands. Remove it when a later release works.
 - Use Polars, not pandas, and the v2 interface of Herbie (`herbie.v2`).
@@ -204,7 +205,7 @@ belong in `DEVELOPING.md`.
 
 - `python/movie.py` draws a movie with the same functions as a figure. All images of a GIF share one palette, in which the few pixels of a
   color bar count as much as the map; without that, the bar gets wrong colors. ffmpeg comes with `uv` from `imageio-ffmpeg`, only when someone saves an MP4, so
-  it is not in `PACKAGES`.
+  it is not in the group `vscode`.
 
 ### Data
 

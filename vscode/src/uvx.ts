@@ -43,8 +43,11 @@ export type Source =
   /** A Python environment that has Herbie. */
   | { python: string };
 
-/** The Python packages that python/server.py needs besides Herbie. */
-const PACKAGES = ["matplotlib", "cartopy", "cmcrameri", "cmocean", "cmweather", "metpy", "ruff"];
+/** The optional group of `pyproject.toml` with the packages that python/server.py needs. */
+const GROUP = "vscode";
+
+/** More packages, until the oldest release of Herbie that the extension works with has them in this group. */
+const PACKAGES: string[] = [];
 
 /**
  * Windows blocks the new NumPy 2.6.0 on some computers (an Application Control policy), and then nothing starts.
@@ -85,13 +88,24 @@ function packageArguments({ spec, local }: { spec: string; local: boolean }): st
   return [local ? "--with-editable" : "--from", spec, ...LIMITS.flatMap((limit) => ["--with", limit])];
 }
 
+/** Add the group of the extension to a package. The `herbie` command does without it, as it needs much less. */
+function withGroup({ spec, local }: { spec: string; local: boolean }) {
+  // A folder can have brackets in its name too, but always ends with the groups.
+  const [, name, groups = "", version] = (local ? /^(.*)\[([^\]]*)\]()$/ : /^([\w.-]+)(?:\[([^\]]*)\])?(.*)$/).exec(spec) ?? [];
+  if (name === undefined) {
+    return { spec, local };
+  }
+  const all = new Set([...groups.split(",").map((group) => group.trim()).filter(Boolean), GROUP]);
+  return { spec: `${name}[${[...all].join(",")}]${version}`, local };
+}
+
 /** Arguments of uvx, or of Python in an environment, that start the helper. */
 export function serverArguments(source: Source, server: string): string[] {
   if ("python" in source) {
     return [server];
   }
   return [
-    ...packageArguments(source),
+    ...packageArguments(withGroup(source)),
     ...PACKAGES.flatMap((name) => ["--with", name]),
     ...["python", server],
   ];

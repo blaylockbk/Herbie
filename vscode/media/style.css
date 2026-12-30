@@ -385,6 +385,18 @@ fieldset .chips { align-items: center; min-height: 26px; margin: 0; max-width: 6
 .frames button.now.missing { color: var(--vscode-foreground); background-color: transparent; outline-color: var(--red); }
 .frames button:focus-visible { outline: 2px solid var(--vscode-focusBorder); outline-offset: 0; }
 .player[hidden] { display: none; }
+.frames button > svg { display: none; width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 1.3; }
+.frames button.hidden { color: var(--vscode-descriptionForeground); background: transparent; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--vscode-disabledForeground, #888) 50%, transparent); }
+.frames button.hidden > svg { display: block; }
+.frames button.hidden > span, .frames button.hidden::after { display: none; }
+.space svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.2; }
+.space { display: flex; align-items: center; gap: 7px; padding: 3px 6px; font-size: 0.88em; font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--vscode-descriptionForeground); background: none; border: 0; }
+.space[hidden] { display: none; }
+.space:hover { color: var(--vscode-foreground); background: var(--vscode-list-hoverBackground, #8882); }
+.space .meter { width: 60px; height: 6px; overflow: hidden; border-radius: 3px; background: #8886; }
+.space .meter span { display: block; height: 100%; background: var(--blue); }
+.space.small { color: var(--vscode-foreground); }
+.space.small .meter span { background: var(--orange, #f58b00); }
 .player .play { width: 36px; padding: 4px 0; }
 .player .check { display: flex; align-items: center; gap: 4px; }
 .chart { margin: 0 0 10px; }

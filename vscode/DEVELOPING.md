@@ -60,11 +60,10 @@ npm run package:local   # herbie-data-<version>.vsix, for this computer only
 HERBIE_VERSION=2026.12.0 npm run package   # herbie-data-<version>.vsix, which uses PyPI
 npm run test:pages      # opens every app in Chrome or Edge, without the network
 npm test                # opens a separate VS Code window and uses real data
-uvx --with-editable "..[v2]" --with pytest --with matplotlib \
-  --with cartopy --with cmcrameri --with cmocean --with cmweather --with metpy --with ruff --with "numpy<2.6" pytest -c test/pytest.ini test
+uvx --with-editable "..[vscode]" --with pytest --with "numpy<2.6" pytest -c test/pytest.ini test
 ```
 
-**Only `package:local` works until a Herbie release with the `[v2]` extra is on PyPI.**
+**Only `package:local` works until a Herbie release with the `[vscode]` extra is on PyPI.**
 It has the path of a local Herbie repository built in: the one in the variable
 `HERBIE_LOCAL`, or else the one around this folder. Changes in that repository are used
 after **Herbie: Restart**.

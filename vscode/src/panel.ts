@@ -14,7 +14,7 @@ type Message =
   | { type: "download" | "copyCommand"; file: FileChoice; field?: Field }
   | { type: "copy" | "open" | "terminal"; text: string }
   | { type: "bulk"; params: object; files: number; size: number | null }
-  | { type: "stopBulk" }
+  | { type: "stopBulk" | "movieMemory" }
   | { type: "command"; name: string }
   | { type: "remember"; shared: Shared; own: object }
   | ({ type: "openApp"; app: string } & Start)
@@ -78,6 +78,12 @@ const FIGURES = new Set(["figure", "seriesFigure", "sounding", "section"]);
 function frameRate(): number {
   const rate = Number(vscode.workspace.getConfiguration("herbie").get("movieFrameRate"));
   return rate > 0 ? Math.min(30, Math.max(0.5, rate)) : 2;
+}
+
+/** How many bytes the loaded maps of a page may take. */
+function movieMemory(): number {
+  const size = Number(vscode.workspace.getConfiguration("herbie").get("movieMemory"));
+  return (size > 0 ? Math.min(32, Math.max(0.5, size)) : 2.5) * 1e9;
 }
 
 /** Formats of an image, and of a movie. */
@@ -170,6 +176,13 @@ export class Panel {
   /** Shows the index of a file in the editor. */
   static indexes: Indexes;
 
+  /** Hide a file in the movies of a page, or show it again. */
+  static hideFrame(menu: FileMenu | undefined, hide: boolean) {
+    if (menu) {
+      Panel.open.get(menu.app)?.post({ type: "hideFrame", frame: { run: menu.run, step: menu.step }, hide });
+    }
+  }
+
   /** Ask the page which file a box of its grid is. It answers with the message `then`. */
   static fileOf(menu: FileMenu | undefined, then: "openIndex" | "indexTable" | "download") {
     if (menu) {
@@ -216,6 +229,9 @@ export class Panel {
         }
         if (event.affectsConfiguration("herbie.movieFrameRate")) {
           this.post({ type: "frameRate", rate: frameRate() });
+        }
+        if (event.affectsConfiguration("herbie.movieMemory")) {
+          this.post({ type: "movieMemory", bytes: movieMemory() });
         }
       }),
       pins.onDidChange(() => this.post({ type: "pinned", names: pins.names })),
@@ -271,7 +287,7 @@ export class Panel {
       const models = await this.herbie.models();
       if (load === this.loads) {
         this.post({
-          ...{ type: "models", models, frameRate: frameRate() },
+          ...{ type: "models", models, frameRate: frameRate(), movieMemory: movieMemory() },
           ...{ apps: APPS, start: this.start, own: this.memory.get(own(this.app.id), {}) },
           ...{ units: this.memory.get(UNITS, {}), pinnedFields: this.fieldPins.chosen },
           places: this.places.all,
@@ -350,6 +366,9 @@ export class Panel {
         }
         return;
       }
+      case "movieMemory":
+        await vscode.commands.executeCommand("workbench.action.openSettings", "herbie.movieMemory");
+        return;
       case "pin":
         return this.pins.set(message.name, message.pinned);
       case "pinFields":

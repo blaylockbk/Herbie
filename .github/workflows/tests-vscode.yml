@@ -41,8 +41,7 @@ jobs:
       - run: uvx ruff format --check python test
       - name: Run tests
         run: >
-          uvx --from "..[v2]" --with pytest --with matplotlib --with cartopy
-          --with cmcrameri --with cmocean --with cmweather --with metpy --with ruff --with "numpy<2.6"
+          uvx --from "..[vscode]" --with pytest --with "numpy<2.6"
           pytest -c test/pytest.ini test
 
   pages:

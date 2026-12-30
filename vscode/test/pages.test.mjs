@@ -54,7 +54,11 @@ const plot = {
   ...{ group: "Test", about: "Where it is hot.", limits: { wind: 25 } },
 };
 const variables = { fields: [field], winds: [], specials: [plot] };
+/** A wind of 5 m/s from the west. */
+const WIND = Buffer.from(new Int16Array(36 * 19).fill(50).buffer).toString("base64");
+const CALM = Buffer.from(new Int16Array(36 * 19).buffer).toString("base64");
 const ANSWERS = {
+  barbs: { u: WIND, v: CALM, rows: 19, columns: 36, box: [-180, 180, -90, 90], of: "" },
   grid: { stopped: false },
   inventory: variables,
   windLevel: { level: "" },
@@ -173,6 +177,8 @@ async function open(app, now = "", other = sidebarPage, changed = {}) {
     const { pathname } = new URL(route.request().url());
     if (pathname === "/") return route.fulfill({ contentType: "text/html", body: html });
     const file = join(root, pathname);
+    const edit = changed.scripts?.[pathname];
+    if (edit) return route.fulfill({ contentType: types[".js"], body: edit(readFileSync(file, "utf8")) });
     if (existsSync(file)) return route.fulfill({ contentType: types[extname(file)], body: readFileSync(file) });
     problems.push(`${pathname} is missing`);
     return route.abort();
@@ -469,6 +475,90 @@ test("the menu of a box in the grid knows its file", async () => {
   await page.waitForTimeout(300);
   const files = sent.filter(({ type }) => ["openIndex", "download"].includes(type));
   assert.deepEqual(files.map(({ type, file }) => [type, file.model, file.run, file.step]), [["openIndex", "GFS", RUN, 6], ["download", "GFS", RUN, 6]]);
+  assert.deepEqual(problems, []);
+  await page.close();
+});
+
+/** A run of 12 files, and wind barbs on their maps. */
+const LONG = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11];
+const LONG_GRID = [
+  { provider: "any", providers: ["aws"], runs: [RUN], steps: LONG, stepsUnknown: false, thinned: false },
+  { run: RUN, cells: Object.fromEntries(LONG.map((step) => [step, "available"])), where: {}, local: [] },
+];
+
+test("a movie that does not fit into the memory is loaded only once", async () => {
+  const level = "10 m above ground";
+  const [u, v] = ["UGRD", "VGRD"].map((variable) => ({ ...field, variable, level, name: variable, units: "m s-1" }));
+  const inventory = { fields: [field, u, v], winds: [{ level, u, v }], specials: [] };
+  const explore = APPS.find(({ id }) => id === "explore");
+  // There is space for about three maps.
+  const scripts = { "/media/preview.js": (text) => text.replace("MOST_BYTES = 400e6", "MOST_BYTES = 5000") };
+  const { page, problems, post, sent } = await open(explore, "", sidebarPage, { events: { grid: LONG_GRID }, answers: { inventory }, scripts });
+  await page.evaluate((chosen) => void (look.barbs = chosen), level);
+  await page.locator("td.available").first().click();
+  await page.locator("canvas[role=img]").first().waitFor();
+  await page.locator("td.available").first().click(); // The whole run.
+  await page.getByRole("button", { name: "Done" }).click();
+  await page.waitForFunction((count) => document.querySelectorAll(".frames button").length === count, LONG.length);
+  await page.waitForFunction(() => !document.querySelector(".frames .waiting, .frames .loading"));
+  const asked = () => ["values", "barbs"].map((name) => sent.filter(({ method }) => method === name).length);
+  const before = asked();
+  const back = () => page.evaluate(() => [...frames.values()].filter((entry) => entry.back).length);
+  assert((await back()) >= LONG.length - 5, "Most maps are not in the memory.");
+  // Go through the whole movie twice.
+  for (let i = 0; i < 2 * LONG.length; i++) {
+    const step = LONG[(i + 1) % LONG.length];
+    await page.locator(".frames button").nth(step).click();
+    await page.waitForFunction((at) => document.querySelector(".frames .now")?.getAttribute("data-at") === String(at), step);
+    assert.equal(await page.locator(".frames .waiting").count(), 0, "A map was lost.");
+  }
+  assert.deepEqual(asked(), before, "A map was loaded again.");
+  assert((await back()) >= LONG.length - 5);
+  // A lower limit, in which only some of the maps fit.
+  assert.match(await page.locator(".space:not(.hidden-files)").innerText(), /0\.0 of 2\.5 GB/);
+  await post({ type: "movieMemory", bytes: 25_000 });
+  await page.getByText("Only about 4 of 12 fit").waitFor();
+  await page.locator(".space:not(.hidden-files)").click();
+  assert(sent.some(({ type }) => type === "movieMemory"));
+  assert.deepEqual(problems, []);
+  await page.close();
+});
+
+test("a file can be hidden in a movie", async () => {
+  const { page, problems, post, sent } = await open(APPS.find(({ id }) => id === "explore"), "", sidebarPage, { events: { grid: LONG_GRID } });
+  await page.locator("td.available").first().click();
+  await page.locator("canvas[role=img]").first().waitFor();
+  await page.locator("td.available").first().click(); // The whole run.
+  await page.getByRole("button", { name: "Done" }).click();
+  const boxes = page.locator(".frames button");
+  await boxes.nth(LONG.length - 1).waitFor();
+  const menu = async (i) => JSON.parse((await boxes.nth(i).getAttribute("data-vscode-context")) ?? "{}");
+  const { webviewSection, run, step } = await menu(1);
+  assert.deepEqual([webviewSection, run, step], ["frame", RUN, 1]);
+  await post({ type: "hideFrame", frame: { run, step }, hide: true });
+  await page.locator(".frames .hidden svg").waitFor();
+  assert.equal((await menu(1)).webviewSection, "hiddenFrame");
+  await page.getByText("1 hidden").waitFor();
+  // The arrow keys and the movie pass over it, and a saved movie does not have it.
+  await boxes.first().click();
+  await page.mouse.move(0, 0); // A pointer that rests on a box chooses it.
+  await boxes.first().press("ArrowRight");
+  await page.waitForFunction(() => document.querySelector(".frames .now")?.getAttribute("data-at") === "2");
+  assert.equal(await page.evaluate(() => [...codeOf].find(([name]) => name.startsWith("panel"))[1].frames().length), LONG.length - 1);
+  await page.evaluate(() => {
+    const seen = Object.assign(window, { seen: new Set() }).seen;
+    new MutationObserver(() => seen.add(document.querySelector(".frames .now")?.getAttribute("data-at"))).observe(document.body, { subtree: true, attributes: true });
+  });
+  await boxes.first().click();
+  await page.locator(".player .play").click();
+  await page.waitForFunction(() => window.seen.has("4"));
+  await page.locator(".player .play").click();
+  assert.equal(await page.evaluate(() => window.seen.has("1")), false);
+  // The keyboard can do it too, and a button shows all of them again.
+  await boxes.nth(3).focus();
+  await page.keyboard.press("h");
+  await page.getByText("2 hidden").click();
+  assert.equal(await page.locator(".frames .hidden").count(), 0);
   assert.deepEqual(problems, []);
   await page.close();
 });

@@ -28,11 +28,39 @@ const LAYER_HINTS = {
 
 /** How much memory the maps of a movie may take in all panels: about 100 of the HRRR, or 190 of the GFS. */
 const MOST_BYTES = 400e6;
+/**
+ * How much they may take together with those on the shelf: `herbie.movieMemory` in the settings. A whole run of
+ * the GFS with wind takes about 1.1 GB, and one of the NBM 2 GB.
+ */
+const space = { most: 2.5e9 };
+
+/**
+ * Put the large parts of a map on the shelf: the browser keeps a Blob outside of the memory of the page, and on
+ * the disk if there are many. This returns what brings the map back, in some milliseconds.
+ */
+function shelve(found) {
+  const { values, ...data } = found.data;
+  const parts = new Map(found.parts);
+  const winds = [...found.blown].map(([name, { u, v, ...about }]) => {
+    parts.delete(name);
+    return { name, about, u: new Blob([u]), v: new Blob([v]) };
+  });
+  const light = { ...found, data, parts, blown: null };
+  const store = new Blob([values]);
+  return async () => {
+    const blown = new Map();
+    for (const { name, about, u, v } of winds) blown.set(name, { ...about, u: await u.text(), v: await v.text() });
+    const back = new Map([...parts, ...[...blown].map(([name, wind]) => /** @type {[string, any]} */ ([name, Promise.resolve(wind)]))]);
+    return { ...light, blown, parts: back, data: { ...data, values: new Uint8Array(await store.arrayBuffer()) } };
+  };
+}
 
 /**
  * The maps that were loaded, by all that they show. They stay when the user chooses another file or
  * variable, so that nothing is loaded again after coming back.
- * @type {Map<string, { answer: Promise<any>, size: number, done: boolean, scope: string, time: { run: string, step: number } }>}
+ * One on the shelf has `back`, and no answer until it is needed again.
+ * What is on the shelf stays there as `stored` when the map comes back, so that a movie does not copy it in each loop.
+ * @type {Map<string, { answer: Promise<any> | null, back: null | (() => Promise<any>), stored: null | (() => Promise<any>), found: any, size: number, done: boolean, scope: string, time: { run: string, step: number } }>}
  */
 const frames = new Map();
 
@@ -152,7 +180,7 @@ const codeOf = new Map();
  * the section "data" has no Python code for the image.
  */
 function imageMenu(element, image, params, /** @type {Drawn} */ figure, frames = () => /** @type {any[]} */ ([]), webviewSection = "image") {
-  codeOf.set(image, { params, frames, figure });
+  codeOf.set(image, { params, frames: () => frames().filter((frame) => !isHidden(frame)), figure });
   const { app } = /** @type {HTMLElement} */ (document.getElementById("app")).dataset;
   element.dataset.vscodeContext = JSON.stringify({ webviewSection, app, image, preventDefaultContextMenuItems: true });
 }
@@ -1202,8 +1230,11 @@ async function showPreview(panel, file, field, winds, guide, current) {
       data.values = bytes(data.values);
       const sameArea = data.key === map?.data.key && String(data.box) === String(map.original.box);
       if (sameArea) data.sphere = map.original.sphere;
-      const size = others.reduce((sum, { value }) => sum + 4 * (value?.u?.length ?? 0), data.values.byteLength);
-      return { ...next, field: same, found, request, parts, level, data, size, asked: { run, step } };
+      const names = [...parts.keys()];
+      /** The winds that came, which are as large as the map. */
+      const blown = new Map(others.flatMap(({ value }, i) => (value?.u ? [[names[i], value]] : [])));
+      const size = [...blown.values()].reduce((sum, { u, v }) => sum + u.length + v.length, data.values.byteLength);
+      return { ...next, field: same, found, request, parts, blown, level, data, size, asked: { run, step } };
     };
     const kind = frameKey({ run: "", step: 0 });
     if (first !== kind && map && !blank) {
@@ -1212,13 +1243,15 @@ async function showPreview(panel, file, field, winds, guide, current) {
       frame(asked).catch(() => undefined);
     }
     let entry = frames.get(key);
-    if (!entry) {
-      const made = (entry = { answer: load(), size: 0, done: false, scope, time: { run, step } });
+    if (!entry?.answer) {
+      // If the browser has lost it, it is loaded again.
+      const answer = entry?.back ? entry.back().catch(load) : load();
+      const made = (entry = { answer, back: null, stored: entry?.back ?? null, found: null, size: entry?.size ?? 0, done: Boolean(entry), scope, time: { run, step } });
       frames.set(key, made);
       tellPlayer(); // Its box shows that it is on its way.
-      made.answer.then(
+      answer.then(
         (found) => {
-          Object.assign(made, { size: found?.size ?? 0, done: true });
+          Object.assign(made, { found, size: found?.size ?? 0, done: true });
           if (!found) empty.add(fileKey({ run, step }));
           forgetOld();
           tellPlayer();
@@ -1232,7 +1265,7 @@ async function showPreview(panel, file, field, winds, guide, current) {
     // The last one that was used is at the end.
     frames.delete(key);
     frames.set(key, entry);
-    return entry.answer;
+    return /** @type {Promise<any>} */ (entry.answer);
   }
 
   /** Whether the map of a file can be shown at once, or there is none. */
@@ -1245,39 +1278,57 @@ async function showPreview(panel, file, field, winds, guide, current) {
   const tellPlayer = () => leader().view?.player.update();
 
   /**
-   * Keep as many maps as there is space for. The first to go are those of other movies, and then
-   * those that this movie shows last. One that is on its way always stays.
+   * Keep as many maps as there is space for, and put those on the shelf that do not fit into the memory.
+   * The first to go are those of other movies, and then those that this movie shows last. One that is on
+   * its way always stays.
    */
   function forgetOld() {
-    let total = [...frames.values()].reduce((sum, { size }) => sum + size, 0);
-    if (total <= MOST_BYTES) return;
+    let total = 0;
+    let inMemory = 0;
+    for (const { size, back } of frames.values()) {
+      total += size;
+      if (!back) inMemory += size;
+    }
+    const inPage = Math.min(MOST_BYTES, space.most);
+    if (inMemory <= inPage && total <= space.most) return;
     const { list, at } = moviePlace();
     const scopes = panels.map(({ view }) => view?.scope);
     const wait = ({ scope: other, time }) => {
       const place = scopes.includes(other) ? list.findIndex(({ run, step }) => run === time.run && step === time.step) : -1;
       return place < 0 ? Infinity : (place - at + list.length) % list.length;
     };
-    const old = [...frames].filter(([, { done }]) => done).map(([key, entry]) => ({ key, size: entry.size, wait: wait(entry) }));
+    const old = [...frames].filter(([, { done }]) => done).map(([key, entry]) => ({ key, entry, wait: wait(entry) }));
     // Of equal ones, the one that was not used for the longest time is first.
     old.sort((a, b) => (a.wait === b.wait ? 0 : b.wait - a.wait));
-    for (const { key, size, wait: turns } of old) {
-      if (total <= MOST_BYTES || turns < 2) return;
-      frames.delete(key);
-      total -= size;
+    for (const { key, entry, wait: turns } of old) {
+      if (turns < 2) return;
+      if (total > space.most) {
+        frames.delete(key);
+        total -= entry.size;
+        if (!entry.back) inMemory -= entry.size;
+      } else if (inMemory > inPage && entry.found) {
+        entry.stored ??= shelve(entry.found);
+        Object.assign(entry, { back: entry.stored, found: null, answer: null });
+        inMemory -= entry.size;
+      }
     }
   }
   /** The files of the movie, and where it is now. */
   function moviePlace() {
-    const list = leader().view?.files() ?? [];
+    const list = (leader().view?.files() ?? []).filter((frame) => !isHidden(frame));
     const goal = leader().view?.goal();
     return { list, at: Math.max(0, list.findIndex(({ run, step }) => run === goal?.run && step === goal?.step)) };
   }
+  /** The sizes of the maps of this movie that are known. */
+  function sizesOf() {
+    const scopes = panels.map(({ view }) => view?.scope);
+    return [...frames.values()].filter((entry) => entry.size && scopes.includes(entry.scope)).map(({ size }) => size);
+  }
   /** How many files of the movie have space, with the maps of all panels. */
   function room() {
-    const scopes = panels.map(({ view }) => view?.scope);
-    const sizes = [...frames.values()].filter((entry) => entry.size && scopes.includes(entry.scope)).map(({ size }) => size);
+    const sizes = sizesOf();
     const mean = sizes.reduce((sum, size) => sum + size, 0) / sizes.length || 4e6;
-    return Math.max(4, Math.floor((0.9 * MOST_BYTES) / (mean * panels.length)));
+    return Math.max(4, Math.floor((0.9 * space.most) / (mean * panels.length)));
   }
 
   /** Go to the next file in a direction, and pass over those without the field. */
@@ -1417,6 +1468,11 @@ async function showPreview(panel, file, field, winds, guide, current) {
     // For one valid time or lead time, it is the run that changes.
     byRun: () => ["valid", "lead"].includes(guide.stage()),
     paused: settle,
+    space: () => ({
+      used: [...frames.values()].reduce((sum, { size }) => sum + size, 0),
+      most: space.most,
+      room: sizesOf().length ? room() : Infinity,
+    }),
     // A map of an ensemble can need the files of all members, so these wait for the button.
     ahead: isStamps ? undefined : { room, keyOf: frameKey, lanes: () => Math.max(1, Math.floor(4 / panels.length)) },
   });

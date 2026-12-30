@@ -1,6 +1,6 @@
 // @ts-check
 /* global LAYERS, look, datePicker, moveDay, showBulk, bulkTold, count, fieldName, usual, COMMON, pointsChanged, samePlace, usePlaces */
-/* global panels, active:writable, chooser:writable, openPanels, panelTabs, startPanel, continuePanel, fieldIn, loseFields */
+/* global space, panels, active:writable, chooser:writable, openPanels, panelTabs, startPanel, continuePanel, fieldIn, loseFields */
 /* global canPick, nextPick, pickedFiles, pickKind, pickKinds, askSave, saveChoice */
 /* global modelList, fieldMenu, fieldItems, usePins */
 /* global useModels, fillCompareBar, compareBar, rivalMenus, startRivals */
@@ -1869,8 +1869,16 @@ window.addEventListener("message", ({ data }) => {
     case "frameRate":
       saveChoice.fps = data.rate;
       break;
+    case "hideFrame":
+      hideFrame(data.frame, data.hide);
+      break;
+    case "movieMemory":
+      space.most = data.bytes;
+      panels[0]?.view?.player.update();
+      break;
     case "models":
       saveChoice.fps = data.frameRate ?? saveChoice.fps;
+      space.most = data.movieMemory ?? space.most;
       state.models = isEnsemble ? ensemblesOf(data.models) : data.models;
       state.apps = data.apps;
       if (!model()) state.model = isEnsemble ? "GEFS" : state.models[0].name;
