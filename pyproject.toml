@@ -30,9 +30,11 @@ keywords = [
     "HRRR",
 ]
 dependencies = [
-    "cfgrib>=0.9.15",
-    "eccodes>=2.46.0",
-    "eccodeslib>=2.46.1.14; sys_platform != 'win32'",
+    # eccodes brings the ecCodes library itself: inside its own package on Windows,
+    # and with the package eccodeslib, which it depends on, on Linux and macOS.
+    # 2.49.0 is the first version with the library for Python 3.14 on Windows.
+    "cfgrib>=0.9.15.1",
+    "eccodes>=2.49.0",
     "numpy>=1.26.4",
     "pandas>=2.2.3",
     "pyproj>=3.7.0",
@@ -111,9 +113,8 @@ v2 = [
 # GRIB decoders for ``H.xarray()``. cfgrib is currently also a core dependency
 # (the v1 API needs it), so this extra is here to make the opt-in explicit.
 cfgrib = [
-    "cfgrib>=0.9.15",
-    "eccodes>=2.45.0",
-    "eccodeslib>=2.44.1.8; sys_platform != 'win32'",
+    "cfgrib>=0.9.15.1",
+    "eccodes>=2.49.0",
 ]
 zarr = [
     "aiohttp>=3.13.5",
