@@ -26,6 +26,7 @@ FAMILIES = {
     "Global": "GFS GDAS CFS GALWEM NAVGEM NAVGEM_GODAE",
     "Global ensembles": "GEFS GEFS_BC GEFSReforecast NAEFS CMCE FENS",
     "ECMWF": "IFS AIFS",
+    "Germany and France": "ICON AICON ARPEGE AROME AROME_OM MFWAM",
     "AI models": "AIGFS AIGEFS HGEFS GraphCastGFS FourCastNetGFS",
     "Regional": "HRRR HRRRAK RRFS RRFSFireWx REFS RAP RAPHistorical NAM HIRESW HREF",
     "Analyses, blends and guidance": (
@@ -51,7 +52,11 @@ SOURCES = {
     "ftpprd": "NCEP FTPPRD",
     "pando": "Utah",
     "godae": "GODAE",
+    "dwd": "DWD",
+    "meteofrance": "Météo-France",
 }
+DAYS_ONLY = ("NOMADS", "MSC Datamart", "Météo-France")
+"""Servers that delete files after some days."""
 REQUIRED = {
     "HAFSA": {"storm": "13l"},
     "HAFSB": {"storm": "13l"},
@@ -71,7 +76,11 @@ def dates(model: type, sources: list[str]) -> str:
         return f"{first} to {model.LAST_RUN:%Y-%m}"
     if first:
         return f"Since {first}"
-    return "Last few days" if sources in (["NOMADS"], ["MSC Datamart"]) else "Archive"
+    if sources == ["DWD"]:
+        return "Last 24 hours"
+    if len(sources) == 1 and sources[0] in DAYS_ONLY:
+        return "Last few days"
+    return "Archive"
 
 
 def sources_and_dates(name: str) -> tuple[list[str], str]:

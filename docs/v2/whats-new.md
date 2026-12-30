@@ -20,7 +20,8 @@ Herbie v2 introduces:
 - improved **Jupyter notebook display**
 - support for **Zarr model sources**
 - more flexible **inventory filtering**
-- templates for **71 models and observation products**, from HRRR to radar mosaics (MRMS), checked against the real servers every night
+- models of the **weather services of Germany and France**: [ICON, AICON, ARPEGE, AROME and MFWAM](models/GermanyFrance.md)
+- templates for **77 models and observation products**, from HRRR to radar mosaics (MRMS), checked against the real servers every night
 
 ## Performance
 
@@ -74,9 +75,9 @@ uv run python scripts/benchmark_v1_v2.py
 
 ## Supported Models
 
-Herbie v2 has a class for each of these 71 models and products. `herbie list` shows them in a terminal, and `herbie list gefs` shows every option of one model.
+Herbie v2 has a class for each of these 77 models and products. `herbie list` shows them in a terminal, and `herbie list gefs` shows every option of one model.
 
-*Runs* are the dates that can be downloaded. NOMADS and the MSC Datamart delete files after a few days; the cloud archives keep them.
+*Runs* are the dates that can be downloaded. NOMADS and the weather services of Canada, Germany and France delete files after some days; the cloud archives keep them.
 
 ```{include} model_table.inc
 ```
@@ -288,7 +289,7 @@ In a notebook, `H` by itself shows the run, where it is available, its contents 
 
 Herbie looks for a file when you ask for data, not when you make the object. You can also ask where it is. See [Where is my file?](example_status.ipynb)
 
-Some files, such as those of NAVGEM and STOFS, are published without an index. Herbie then reads only the start of each field in the remote file, which takes a few seconds, so `H.contents()`, searches and subset downloads work for them as well.
+Some files, such as those of NAVGEM, STOFS and Météo-France, are published without an index. Herbie then reads only the start of each field in the remote file, which takes a few seconds, or up to a minute for files of some GB, so `H.contents()`, searches and subset downloads work for them as well. It keeps the result in your save folder, so each file is read this way only once.
 
 ECMWF data on Azure needs a temporary token. Herbie gets it for you. See [Data sources](sources.md).
 

@@ -26,7 +26,10 @@ Header = tuple[int, int, bytes]
 """Offset and length of a message, and the description of one of its fields."""
 
 MAX_REQUESTS = 600
-"""Files that need more requests than this are not read; it would take minutes."""
+"""
+Files that need more requests than this, one after the other, are not read; it
+would take minutes. Large files are read in several parts at once.
+"""
 _SMALL, _LARGE, _LARGE_IF_SLOW = 4_096, 524_288, 4_194_304
 """
 Bytes per request. The larger ones take about as long as the request itself,
@@ -180,10 +183,15 @@ class _Progress:
     """Add up what several threads have read."""
 
     def __init__(
-        self, url: str, size: int, tell: Callable[[int, float], None] | None
+        self,
+        url: str,
+        size: int,
+        parts: int,
+        tell: Callable[[int, float], None] | None,
     ) -> None:
         self.large = _LARGE_IF_SLOW if _http.is_slow(url) else _LARGE
         self._size = size
+        self._most = MAX_REQUESTS * parts
         self._tell = tell
         self._lock = Lock()
         self._messages = self._bytes = 0
@@ -196,7 +204,7 @@ class _Progress:
             mean = self._bytes / self._messages
             many_at_once = mean < self.large / 2
             requests = self._size / (self.large if many_at_once else mean)
-            if self._messages >= 10 and requests > MAX_REQUESTS:
+            if self._messages >= 10 and requests > self._most:
                 raise DataNotFoundError(
                     f"It has about {self._size / mean:,.0f} large messages."
                 )
@@ -277,8 +285,8 @@ def read_headers(
     """
     if _http.is_packed(url):
         return _read_packed(url)
-    total = _Progress(url, size, progress)
     parts = 1 if _http.is_slow(url) else min(MAX_PARTS, size // _PART + 1)
+    total = _Progress(url, size, parts, progress)
     edges = [size * i // parts for i in range(parts + 1)]
     with ThreadPoolExecutor(parts) as pool:
         pieces = list(

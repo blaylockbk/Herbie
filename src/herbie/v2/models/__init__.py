@@ -12,6 +12,7 @@ from herbie.v2.models.analyses import CCPA, NSST, SeaIce, StageIV
 from herbie.v2.models.aviation import CIP, DAFS, GTGN
 from herbie.v2.models.canada import GDPS, HRDPS, RDPS
 from herbie.v2.models.cfs import CDAS, CFS
+from herbie.v2.models.dwd import AICON, ICON
 from herbie.v2.models.ecmwf import AIFS, IFS
 from herbie.v2.models.galwem import GALWEM
 from herbie.v2.models.gefs import GEFS, GEFSReforecast, GEFSWaveReforecast
@@ -21,6 +22,7 @@ from herbie.v2.models.hrrr import HRRR, HRRRAK
 from herbie.v2.models.hurricane import HAFSA, HAFSB, HMON, HWRF
 from herbie.v2.models.lamp import LAMP
 from herbie.v2.models.land import NLDAS
+from herbie.v2.models.meteofrance import AROME, AROME_OM, ARPEGE, MFWAM
 from herbie.v2.models.mrms import MRMS
 from herbie.v2.models.naefs import CMCE, FENS, GEFS_BC, NAEFS
 from herbie.v2.models.nam import NAM
@@ -38,10 +40,14 @@ from herbie.v2.models.uvi import UVI
 from herbie.v2.models.waves import GLWU, NWPS, FENSWave
 
 __all__ = [
+    "AICON",
     "AIFS",
     "AIGEFS",
     "AIGFS",
     "AQM",
+    "AROME",
+    "AROME_OM",
+    "ARPEGE",
     "CCPA",
     "CDAS",
     "CFS",
@@ -68,8 +74,10 @@ __all__ = [
     "HRRR",
     "HRRRAK",
     "HWRF",
+    "ICON",
     "IFS",
     "LAMP",
+    "MFWAM",
     "MRMS",
     "NAEFS",
     "NAM",

@@ -7,9 +7,13 @@ import re
 import pytest
 
 from herbie.v2 import (
+    AICON,
     AIFS,
     AIGEFS,
     AQM,
+    AROME,
+    AROME_OM,
+    ARPEGE,
     CCPA,
     CDAS,
     CFS,
@@ -33,8 +37,10 @@ from herbie.v2 import (
     HMON,
     HRDPS,
     HWRF,
+    ICON,
     IFS,
     LAMP,
+    MFWAM,
     MRMS,
     NAEFS,
     NAM,
@@ -70,6 +76,7 @@ from herbie.v2 import (
     SPCPost,
     StageIV,
 )
+from herbie.v2._base import spans
 from herbie.v2._hosts import NOMADS
 from herbie.v2._http import is_slow
 from herbie.v2.models import hurricane
@@ -791,6 +798,17 @@ def test_reforecast_files_can_be_saved_and_indexed(tmp_path):
         (AQM, {"domain": "hawaii", "bias_corrected": True}, "only available for"),
         (LAMP, {"domain": "alaska", "product": "ltg_prb"}, "not available for"),
         (LAMP, {"minute": 15}, "only for product='subh'"),
+        (ICON, {"variable": "T"}, "such as level=850 for 850 hPa"),
+        (ICON, {"variable": "T_2M", "level": 2}, "not known to have levels"),
+        (ICON, {"variable": "T", "level": "850 hPa"}, "not a number"),
+        (ICON, {"product": "d2", "member": 21}, "members 1 to 20"),
+        (ICON, {"minute": 15}, "not possible for 'global'"),
+        (ICON, {"product": "d2", "minute": 5}, "every 15 minutes"),
+        (ICON, {"variable": "HSURF", "step": 6}, "without lead times"),
+        (AICON, {"variable": "T"}, "on several levels"),
+        (AROME, {"resolution": "0p01", "product": "IP1"}, "needs resolution='0p025'"),
+        (AROME, {"resolution": "0p01", "boundary": "ifs"}, "needs resolution"),
+        (ARPEGE, {"resolution": "0p1", "product": "SP3"}, "resolution='0p25'"),
         (DAFS, {"domain": "alaska"}, "only has product='ifi'"),
         (ETSS, {"product": "tide"}, "no grid='conus'"),
         (NWPS, {}, "requires the forecast office"),
@@ -834,6 +852,150 @@ def test_minutes_of_a_lead_time_count_for_the_valid_time():
     """LAMP has files for every 15 minutes of the first hours."""
     H = LAMP("2026-12-22 12:15", step=2, product="subh", minute=45)
     assert f"{H.valid_date:%H:%M}" == "15:00"
+
+
+DWD = "https://opendata.dwd.de/weather/nwp/v1/m"
+
+
+@pytest.mark.parametrize(
+    ("options", "path"),
+    [
+        ({}, "icon/p/T_2M/r/2026-12-22T12:00/s/PT006H00M.grib2"),
+        (
+            {"product": "eu", "variable": "t", "level": 850},
+            "icon-eu/p/T/lvt1/100/lv1/85000/r/2026-12-22T12:00/s/PT006H00M.grib2",
+        ),
+        (
+            {"product": "d2", "variable": "T", "level": 65, "level_type": "model"},
+            "icon-d2/p/T/lvt1/150/lv1/65/r/2026-12-22T12:00/s/PT006H00M.grib2",
+        ),
+        (
+            {"product": "d2", "variable": "T_SO", "level": 0},
+            "icon-d2/p/T_SO/lvt1/106/lv1/0.0/r/2026-12-22T12:00/s/PT006H00M.grib2",
+        ),
+        (
+            {"product": "d2", "variable": "T_SO", "level": "0.005"},
+            "icon-d2/p/T_SO/lvt1/106/lv1/0.005/r/2026-12-22T12:00/s/PT006H00M.grib2",
+        ),
+        (
+            {"product": "d2-ruc", "variable": "TOT_PREC", "minute": 5},
+            "icon-d2-ruc/p/TOT_PREC/r/2026-12-22T12:00/s/PT006H05M.grib2",
+        ),
+        (
+            {"product": "d2-ruc", "variable": "SRH", "level": 3000},
+            "icon-d2-ruc/p/SRH/lvt1/103/lv1/3000/r/2026-12-22T12:00/s/PT006H00M.grib2",
+        ),
+        (
+            {"member": 3},
+            "icon-eps/p/T_2M/r/2026-12-22T12:00/e/03/s/PT006H00M.grib2",
+        ),
+        (
+            {"product": "art", "variable": "T", "level": 120},
+            "icon-art/p/T/lvt1/150/lv1/120/r/2026-12-22T12:00/s/PT006H00M.grib2",
+        ),
+    ],
+)
+def test_each_field_of_icon_has_its_own_address(options, path):
+    """The address has the variable, the level, the run, the member and the step."""
+    H = ICON(RUN, step=6, **options)
+    assert H.SOURCES["dwd"].url == f"{DWD}/{path}"
+    # Windows allows no colon in a file name.
+    assert ":" not in H.local_path.relative_to(H.save_dir).as_posix()
+
+
+def test_aicon_is_on_model_levels():
+    """It has the same layout as ICON, but no pressure levels."""
+    url = AICON(RUN, step=6, variable="T", level=13).SOURCES["dwd"].url
+    assert url == (
+        f"{DWD}/aicon/p/T/lvt1/150/lv1/13/r/2026-12-22T12:00/s/PT006H00M.grib2"
+    )
+
+
+@pytest.mark.parametrize(
+    ("hour", "options", "steps"),
+    [
+        (0, {}, "0–78, 81–180 every 3"),
+        (6, {}, "0–78, 81–120 every 3"),
+        (0, {"member": 1}, "0–75, 78–180 every 3"),
+        (6, {"member": 1}, "0–120 every 6"),
+        (0, {"product": "eu"}, "0–78, 81–120 every 3"),
+        (3, {"product": "eu"}, "0–51"),
+        (0, {"product": "eu", "variable": "U_10M"}, "0–120"),
+        (6, {"product": "eu", "member": 1}, "0–75, 78–120 every 3"),
+        (3, {"product": "d2"}, "0–48"),
+        (1, {"product": "d2-ruc"}, "0–27"),
+        (0, {"product": "art-eu"}, "0–51, 54–120 every 3"),
+        (0, {"variable": "CLAT"}, "0"),
+    ],
+)
+def test_lead_times_of_icon(hour, options, steps):
+    """They depend on the run, the product, the ensemble and the variable."""
+    H = ICON(f"2026-12-22 {hour:02d}:00", **options)
+    assert spans(H.steps) == steps
+    assert hour in H.cycles
+
+
+def test_minutes_of_icon_count_for_the_valid_time():
+    """Germany has precipitation every 15 minutes."""
+    H = ICON(RUN, step=2, product="d2", variable="TOT_PREC", minute=45)
+    assert f"{H.valid_date:%H:%M}" == "14:45"
+
+
+@pytest.mark.parametrize(
+    ("H", "path"),
+    [
+        (AROME(RUN), "arome/0025/SP1/arome__0025__SP1__00H06H"),
+        (AROME(RUN, step=6), "arome/0025/SP1/arome__0025__SP1__00H06H"),
+        (AROME(RUN, step=7), "arome/0025/SP1/arome__0025__SP1__07H12H"),
+        (AROME(RUN, step=51), "arome/0025/SP1/arome__0025__SP1__49H51H"),
+        (
+            AROME(RUN, step=7, resolution="0p01", product="HP1"),
+            "arome/001/HP1/arome__001__HP1__07H",
+        ),
+        (
+            AROME(RUN, step=24, boundary="ifs", product="IP5"),
+            "aromeifs/0025/IP5/aromeifs__0025__IP5__19H24H",
+        ),
+        (
+            AROME_OM(RUN, step=6, domain="nouvelle-caledonie"),
+            "arome-om/NCALED/0025/SP1/arome-om-NCALED__0025__SP1__006H",
+        ),
+        (ARPEGE(RUN, step=24), "arpege/025/SP1/arpege__025__SP1__000H024H"),
+        (ARPEGE(RUN, step=73), "arpege/025/SP1/arpege__025__SP1__073H102H"),
+        (
+            ARPEGE(RUN, step=102, resolution="0p1", product="IP1"),
+            "arpege/01/IP1/arpege__01__IP1__097H102H",
+        ),
+        (
+            MFWAM(RUN),
+            "vague-surcote/MFWAM/01/SP1/vague-surcote-MFWAM__01__SP1__001H",
+        ),
+        (
+            MFWAM(RUN, step=51, domain="france"),
+            "vague-surcote/MFWAM/0025/SP1/vague-surcote-MFWAM__0025__SP1__051H",
+        ),
+    ],
+)
+def test_files_of_meteo_france(H, path):
+    """The step chooses the file that has this hour in it."""
+    run = "2026-12-22T12:00:00Z"
+    assert H.SOURCES["meteofrance"].url.endswith(f"/pnt/{run}/{path}__{run}.grib2")
+
+
+def test_overseas_reflectivity_begins_at_the_first_hour():
+    """Two packages of ``AROME_OM`` have no file for step 0."""
+    assert AROME_OM(RUN).step == 0
+    for product in ("HP3", "IP4"):
+        H = AROME_OM(RUN, product=product)
+        assert H.step == 1
+        assert f"__{product}__001H__" in H.SOURCES["meteofrance"].url
+
+
+def test_a_file_that_meteo_france_does_not_have_is_explained():
+    """A step after the last file is not looked for in another one."""
+    H = AROME(RUN, step=60)
+    assert "52H60H" in H.SOURCES["meteofrance"].url
+    assert "steps 0–51, not 60" in " ".join(H._reasons())
 
 
 def test_hafs_waves_are_not_forecast_in_every_basin():

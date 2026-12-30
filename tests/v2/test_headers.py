@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import polars as pl
 import pytest
 
@@ -164,6 +166,56 @@ def test_searching_and_downloading_without_an_index(fake, server):
     assert "80 m above ground" in repr(model.contents())
     assert model.idx_source == "headers"
     assert model.download(":10u:").read_bytes() == messages[1]
+
+
+def test_a_file_is_scanned_only_once(fake, server):
+    """The result is saved, and used as long as the file is the same."""
+    server.files[PATH] = message() + message(UGRD, 10) + message(level=80)
+
+    def look(**options) -> tuple[pl.DataFrame, int]:
+        """Return the inventory, and how many parts of the file were read."""
+        model = fake.ncep(**options)
+        model.SOURCES["main"] = GribSource(server.url + PATH, index_suffixes=[])
+        server.requests.clear()
+        return model.inventory(), server.count("GET")[PATH]
+
+    first, requests = look()
+    assert first.height == 3
+    assert requests
+    again, requests = look()
+    assert again.equals(first)
+    assert not requests
+    assert look(overwrite=True)[1]
+
+    (saved,) = fake.ncep().local_path.parent.glob("*")
+    assert saved.name.endswith(".scan.index")
+    saved.write_text("not a scan", encoding="utf-8")
+    assert look()[1], "a damaged result is made again"
+    assert not look()[1]
+
+    server.files[PATH] += message(level=100)
+    changed, requests = look()
+    assert (changed.height, bool(requests)) == (4, True), "the file has changed"
+
+
+def test_when_a_saved_scan_is_not_used(server, tmp_path):
+    """A new file can have the same size as the old one."""
+    server.files[PATH] = data = message() * 2
+    saved = tmp_path / "folder" / "x.scan.index"
+
+    def scan(path: Path, modified: str) -> int:
+        server.requests.clear()
+        url = server.url + PATH
+        found = read_remote_headers(url, len(data), save_to=path, modified=modified)
+        assert found.height == 2
+        return server.count("GET")[PATH]
+
+    assert scan(saved, "Monday")
+    assert not scan(saved, "Monday")
+    assert scan(saved, "Tuesday")
+    blocked = tmp_path / "file"
+    blocked.write_bytes(b"")
+    assert scan(blocked / "x.scan.index", ""), "not being able to save is no error"
 
 
 def test_a_missing_file_is_still_missing(fake, server):

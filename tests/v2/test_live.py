@@ -38,7 +38,7 @@ ARCHIVE = {
 # No server has their files any more; the templates find copies that users saved.
 GONE = ("HREF",)
 # Hours between a run and its files, for the models that are much later than most.
-LATE = {"NLDAS": 96, "CORe": 36, "URMA": 9, "CCPA": 18}
+LATE = {"NLDAS": 96, "CORe": 36, "URMA": 9, "URMA-snow_06h": 24, "CCPA": 18}
 # Runs to try for each product. NOMADS blocks clients that ask too much.
 TRIES = 6
 # Hurricane models only run while there is a storm.
@@ -75,7 +75,9 @@ def newest_storm(model: Any) -> dict[str, Any] | None:
 
 def newest_run(model: Any, options: dict[str, Any]) -> HerbieModel:
     """Find the newest run like ``latest()``, but give up after a few."""
-    late = timedelta(hours=LATE.get(model.__name__, 1))
+    name = model.__name__
+    hours = LATE.get(f"{name}-{options.get('product')}", LATE.get(name, 1))
+    late = timedelta(hours=hours)
     hour = (datetime.now(UTC) - late).replace(tzinfo=None, minute=0, second=0)
     tried: list[HerbieModel] = []
     # Whole days of NLDAS appear, disappear, or are half done.
@@ -107,6 +109,8 @@ def look(
         options["office"] = "box"
     if (name, product) == ("ETSS", "tide"):
         options["grid"] = "conus_625m"
+    if (name, product) == ("NAEFS", "dv"):
+        options["grid"] = "conus"
 
     if storm is not None:
         if (found := storm.result()) is None:

@@ -113,8 +113,8 @@ def test_a_saved_scan_that_may_not_be_the_nearest(server, scans, options, monkey
     MRMS("2024-05-07 01:00", **options).download()
     monkeypatch.setattr(_listing._http, "ATTEMPTS", 1)
     path = f"{FOLDER.rpartition('/CONUS')[0]}/"
-    server.faults[path] = ["503"]
-    server.faults[f"{LIVE}/"] = server.faults["/google/"] = ["503"]
+    for folder in (path, f"{LIVE}/", "/google/"):
+        server.faults[folder] = ["503"]
     H = MRMS("2024-05-07 01:02", **options)
     with pytest.warns(UserWarning, match="No server could be asked"):
         assert H

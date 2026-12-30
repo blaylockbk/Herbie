@@ -282,7 +282,8 @@ class URMA(HerbieModel):
         Hawaii.
         ``'snow_06h'``  6-hour snowfall at 00, 06, 12 and 18 UTC, since
         19 July 2020; only CONUS.
-        ``'snow_24h'``  24-hour snowfall at 12 UTC; only CONUS.
+        ``'snow_24h'``  24-hour snowfall at 12 UTC; only CONUS. Snowfall is made
+        once a day at about 19 UTC, for the day before, and corrected for a week.
         ``'minRH'``  Minimum relative humidity (08 UTC run only).
         ``'maxRH'``  Maximum relative humidity (20 UTC run only).
     pcp_type : {'wexp', 'mask'}, default 'wexp'
