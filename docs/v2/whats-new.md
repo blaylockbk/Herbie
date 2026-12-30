@@ -20,7 +20,7 @@ Herbie v2 introduces:
 - improved **Jupyter notebook display**
 - support for **Zarr model sources**
 - more flexible **inventory filtering**
-- templates for **69 models and observation products**, from HRRR to radar mosaics (MRMS), checked against the real servers every night
+- templates for **71 models and observation products**, from HRRR to radar mosaics (MRMS), checked against the real servers every night
 
 ## Performance
 
@@ -74,7 +74,7 @@ uv run python scripts/benchmark_v1_v2.py
 
 ## Supported Models
 
-Herbie v2 has a class for each of these 69 models and products. `herbie list` shows them in a terminal, and `herbie list gefs` shows every option of one model.
+Herbie v2 has a class for each of these 71 models and products. `herbie list` shows them in a terminal, and `herbie list gefs` shows every option of one model.
 
 *Runs* are the dates that can be downloaded. NOMADS and the MSC Datamart delete files after a few days; the cloud archives keep them.
 

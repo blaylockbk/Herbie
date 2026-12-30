@@ -11,6 +11,7 @@ from herbie.v2 import (
     AIGEFS,
     AQM,
     CCPA,
+    CDAS,
     CFS,
     CIP,
     CMCE,
@@ -18,6 +19,7 @@ from herbie.v2 import (
     ETSS,
     FENS,
     GALWEM,
+    GDAS,
     GDPS,
     GEFS,
     GEFS_BC,
@@ -28,6 +30,7 @@ from herbie.v2 import (
     HAFSB,
     HGEFS,
     HIRESW,
+    HMON,
     HRDPS,
     HWRF,
     IFS,
@@ -189,6 +192,156 @@ def test_gfs_wave_names(product, name):
     assert GFSWave(RUN, step=6, product=product).SOURCES["aws"].url.endswith(name)
 
 
+@pytest.mark.parametrize(
+    ("date", "product", "grib", "index"),
+    [
+        (
+            "2010-01-15 06:00",
+            "pgrb2.1p00",
+            "/historical/analysis/201001/20100115/gfsanl_3_20100115_0600_003.grb",
+            "/historical/analysis/201001/20100115/gfsanl_3_20100115_0600_003.inv",
+        ),
+        (
+            "2017-04-10",
+            "pgrb2.1p00",
+            "/historical/analysis/201704/20170410/gfsanl_3_20170410_0000_003.grb2",
+            "/historical/analysis/201704/20170410/gfsanl_3_20170410_0000_003.inv",
+        ),
+        (
+            "2015-01-15",
+            "pgrb2.0p50",
+            "/historical/analysis/201501/20150115/gfsanl_4_20150115_0000_003.grb2",
+            "/historical/analysis/201501/20150115/gfsanl_4_20150115_0000_003.inv",
+        ),
+        (
+            "2020-06-15 06:00",
+            "pgrb2.0p50",
+            "/grid-004-0.5-degree/analysis/202006/20200615/gfs_4_20200615_0600_003.grb2",
+            "/gfs_4_20200615_0600_003.grb2.inv",
+        ),
+        (
+            "2020-12-15",
+            "pgrb2.1p00",
+            "/grid-003-1.0-degree/analysis/202012/20201215/gfs_3_20201215_0000_003.grb2",
+            "/gfs_3_20201215_0000_003.grb2.inv",
+        ),
+    ],
+)
+def test_gfs_at_ncei(date, product, grib, index):
+    """NCEI has the runs before 2021, with other names in each period."""
+    source = GFS(date, step=3, product=product).SOURCES["ncei"]
+    assert source.url.endswith(grib)
+    assert source.index_urls[0].endswith(index)
+
+
+def test_gfs_at_ncei_only_has_the_start_of_older_runs():
+    """No address is made up for files that NCEI does not have."""
+    assert "ncei" not in GFS("2020-06-15", step=9, product="pgrb2.0p50").SOURCES
+    assert "ncei" not in GFS("2020-06-15", step=3).SOURCES
+    assert "ncei" not in GFS("2021-01-01", step=3, product="pgrb2.0p50").SOURCES
+
+
+@pytest.mark.parametrize(
+    ("date", "step", "product", "name"),
+    [
+        ("2010-06-01 06:00", 3, "1p00", "/06/gdas1.t06z.pgrbf03.grib2"),
+        ("2015-01-13", 0, "anl", "/00/gdas1.t00z.pgrbanl.grib2"),
+        ("2015-01-15", 0, "anl", "/00/gdas1.t00z.pgrb2.1p00.anl"),
+        ("2015-01-15", 9, "sflux", "/00/gdas1.t00z.sfluxgrbf09.grib2"),
+        ("2017-07-19 06:00", 6, "0p25", "/06/gdas1.t06z.pgrb2.0p25.f006"),
+        ("2017-07-19 12:00", 6, "0p25", "/12/gdas.t12z.pgrb2.0p25.f006"),
+        ("2019-01-01", 3, "sflux", "/00/gdas.t00z.sfluxgrbf03.grib2"),
+        ("2019-06-15", 3, "sflux", "/00/gdas.t00z.sfluxgrbf003.grib2"),
+        (RUN, 0, "anl", "/12/atmos/gdas.t12z.pgrb2.1p00.anl"),
+    ],
+)
+def test_older_names_of_gdas(date, step, product, name):
+    """AWS has GDAS since 2008, and the names changed several times."""
+    H = GDAS(date, step=step, product=product)
+    assert H.SOURCES["aws"].url.endswith(name)
+    assert step in H.steps
+
+
+@pytest.mark.parametrize(
+    ("options", "name"),
+    [
+        ({}, "pgrbh00"),
+        ({"step": 9, "grid": "l"}, "pgrbl09"),
+        ({"product": "pgrb.anl"}, "pgrbhanl"),
+        ({"product": "pgrb.anl", "grid": "f"}, "pgrbanl"),
+        ({"product": "ocngrb"}, "ocngrbh01"),
+        ({"product": "ocngrb.mean", "grid": "f"}, "ocngrbf06m"),
+        ({"product": "sfluxgrb", "step": 6}, "sfluxgrbf06"),
+        ({"product": "splgrb"}, "splgrbf06"),
+        ({"product": "splgrb.anl", "grid": "l"}, "splgrblanl"),
+    ],
+)
+def test_cdas_names(options, name):
+    """The grid is one letter, which is missing for the analysis on the full grid."""
+    url = CDAS(RUN, **options).SOURCES["aws"].url
+    assert url.endswith(f"/cdas.20261222/cdas1.t12z.{name}.grib2")
+
+
+def test_analyses_have_no_lead_time():
+    """There is one analysis per run, so a later step would be a mistake."""
+    for model, product in ((GFS, "anl"), (GDAS, "anl"), (CDAS, "pgrb.anl")):
+        with pytest.raises(ValueError, match="without lead times"):
+            model(RUN, step=6, product=product)
+
+
+def test_downscaling_vectors_are_for_the_whole_run():
+    """They have no lead time in their name, and exist for the regions only."""
+    H = NAEFS(RUN, product="dv", grid="alaska")
+    url = H.SOURCES["nomads"].url
+    assert url.endswith("/naefs.20261222/12/ndgd_gb2/dvrtma.t12z.alaska_3p0.grib2")
+    assert (H.step, H.steps) == (0, None)
+    assert NAEFS(RUN).step == 3
+
+
+def test_mrms_copy_on_google():
+    """Google has the files of AWS, and is asked last."""
+    H = MRMS("2024-05-07 01:00", product="RadarOnly_QPE_01H")
+    assert list(H.SOURCES) == ["aws", "ncep", "google"]
+    path = H.SOURCES["aws"].url.partition(".com/")[2]
+    assert H.SOURCES["google"].url.endswith(f".com/noaa-mrms/{path}")
+
+
+def test_nbm_had_other_names_before_version_4():
+    """The names changed on 29 September 2020, between 11 and 12 UTC."""
+    old = NBM("2020-09-29 11:00", step=24).SOURCES["aws"]
+    new = NBM("2020-09-29 12:00", step=24).SOURCES["aws"]
+    assert old.url.endswith("/blend.20200929/11/grib2/blend.t11z.master.f024.co.grib2")
+    assert not old.index_urls
+    assert new.url.endswith("/blend.20200929/12/core/blend.t12z.core.f024.co.grib2")
+    assert new.index_urls
+
+
+def test_gefs_wave_probabilities():
+    """The chance of high waves is a file next to those of the members."""
+    url = GEFS(RUN, step=6, product="wave", member="prob").SOURCES["aws"].url
+    assert url.endswith("/wave/gridded/gefs.wave.t12z.prob.global.0p25.f006.grib2")
+    with pytest.raises(ValueError, match="only exists for product='wave'"):
+        GEFS(RUN, member="prob")
+
+
+def test_smoke_on_nomads():
+    """NOMADS has the same files as AWS with other names, since they are from the RAP."""
+    H = Smoke("2026-12-28 03:00")
+    assert H.SOURCES["nomads"].url.endswith(
+        "/rap/prod/rap.20261228/rap_smokeCS.t03z.sfc.1hr_227.grib2"
+    )
+    assert list(Smoke("2021-07-15 06:00").SOURCES) == ["aws"]
+
+
+@pytest.mark.parametrize("model", [CFS, GEFS, GFS, GFSWave, NBM])
+def test_copies_on_other_clouds(model):
+    """The copies on Google and Azure have the same path as those on AWS."""
+    sources = model(RUN, step=6).SOURCES
+    path = sources["aws"].url.partition(".com/")[2]
+    assert sources["google"].url.endswith(path)
+    assert model is NBM or sources["azure"].url.endswith(path)
+
+
 def test_gfs_at_ncar():
     """NCAR has GFS files since 2015, with other names and without an index."""
     source = GFS("2016-01-15", step=6).SOURCES["ncar_gdex"]
@@ -209,6 +362,42 @@ def test_hgefs_index_name():
 @pytest.mark.parametrize(
     ("model", "name"),
     [
+        (
+            GFS(RUN, product="pgrb2b.0p25.anl"),
+            "/gfs.20261222/12/atmos/gfs.t12z.pgrb2b.0p25.anl",
+        ),
+        (
+            GFS(RUN, step=6, product="goessimpgrb2.grd221"),
+            "/gfs.20261222/12/atmos/gfs.t12z.goessimpgrb2f006.grd221",
+        ),
+        (
+            GEFS_BC(RUN, step=24, product="pqpf_24h_raw"),
+            "/gefs.20261222/12/prcp_gb2/gepqpf.t12z.pgrb2a.0p50.24hf024",
+        ),
+        (
+            GEFS_BC(RUN, product="qpf_anv"),
+            "/gefs.20261222/12/prcp_bc_gb2/geprcp.t12z.pgrb2a.0p50.anvf024",
+        ),
+        (
+            GEFS_BC(RUN, product="qpf_efi"),
+            "/gefs.20261222/12/prcp_bc_gb2/geprcp.t12z.pgrb2a.0p50.efif024",
+        ),
+        (
+            SPCPost(RUN, step=4, lag=6),
+            "/spc_post.20261222/grefs/spc_post.t12z.grefs_06.4hr.f004.grib2",
+        ),
+        (
+            SPCPost(RUN, step=24, product="grefs_day", lag=6),
+            "/spc_post.20261222/grefs/spc_post.t12z.grefs_06.20hr.f024.grib2",
+        ),
+        (
+            SPCPost("2026-12-22", step=36, product="grefs_day", lag=6),
+            "/spc_post.20261222/grefs/spc_post.t00z.grefs_18.24hr.f036.grib2",
+        ),
+        (
+            URMA(RUN, product="snow_24h"),
+            "/pcpurma.20261222/snowfall_wexp.2026122212.24h.grb2",
+        ),
         (
             GFS(RUN, step=6, product="goes"),
             "/12/atmos/gfs.t12z.goessimpgrb2.0p25.f006",
@@ -362,6 +551,14 @@ def test_hgefs_index_name():
             "/hwrf.20261222/12/zita08p.2026122212.swath.grb2",
         ),
         (
+            HWRF(RUN, storm="zita08p", product="ww3"),
+            "/hwrf.20261222/12/zita08p.2026122212.ww3.grb2",
+        ),
+        (
+            HMON(RUN, step=6, storm="zita08p"),
+            "/hmon.20261222/12/zita08p.2026122212.hmonprs.d3.0p02.f006.grb2",
+        ),
+        (
             AQM(RUN, bias_corrected=True, product="max_8hr_o3"),
             "/AQMv7/CS/20261222/12/aqm.t12z.max_8hr_o3_bc.20261222.227.grib2",
         ),
@@ -380,6 +577,10 @@ def test_hgefs_index_name():
         (
             Dust(RUN),
             "/HYSPLIT_Dust/CS/20261222/12/hsp.t12z.ave_1hr_SfcDust.20261222.227.grib2",
+        ),
+        (
+            Dust(RUN, grid="latlon", product="column"),
+            "/hysplit/prod/dustcs.20261222/dustcs.t12z.pbl.1hr.grib2",
         ),
         (
             LAMP("2026-12-22 12:30", step=3),
@@ -576,6 +777,11 @@ def test_reforecast_files_can_be_saved_and_indexed(tmp_path):
     ("model", "options", "reason"),
     [
         (NAEFS, {"product": "an", "grid": "conus"}, "regional grids"),
+        (NAEFS, {"product": "dv"}, "only exists for grid='conus'"),
+        (CDAS, {"product": "sfluxgrb", "grid": "h"}, "has no grid='h'"),
+        (URMA, {"product": "snow_06h", "domain": "alaska"}, "only for domain='conus'"),
+        (SPCPost, {"product": "gefsct", "lag": 6}, "has no lag"),
+        (GEFS_BC, {"product": "qpf_anv", "grid": "conus"}, "no grid='conus'"),
         (GEFS_BC, {"grid": "alaska"}, "only has statistics"),
         (GEFS_BC, {"product": "an", "member": "spr"}, "no member='spr'"),
         (GEFS_BC, {"product": "qpf_06h", "grid": "alaska"}, "no grid='alaska'"),
@@ -686,3 +892,17 @@ def test_storms_of_the_old_hurricane_model(monkeypatch):
     page = '"zita08p.2026122212.hwrfprs.core.0p015.f000.grb2" "x.txt"'
     monkeypatch.setattr(hurricane._http, "get_text", lambda url: page)
     assert HWRF.storms(RUN) == ["zita08p"]
+
+
+def test_storms_of_hmon(monkeypatch):
+    """HMON is asked for its own storms, and says its own name."""
+    asked = []
+    page = '"invest95l.2026122212.hmonprs.d1.0p20.f000.grb2"'
+    monkeypatch.setattr(
+        hurricane._http, "get_text", lambda url: asked.append(url) or page
+    )
+    assert HMON.storms(RUN) == ["invest95l"]
+    assert asked == [f"{NOMADS}/hmon/prod/hmon.20261222/12/"]
+    assert "/invest95l." in HMON(RUN, storm="95l").SOURCES["nomads"].url
+    with pytest.raises(ValueError, match="HMON has no storm '09p'"):
+        _ = HMON(RUN, storm="09p").SOURCES

@@ -6,7 +6,7 @@
 |---|---|---|---|---|
 | `GFS` | Global Forecast System, NCEP deterministic global NWP | 9 products | AWS, NOMADS, NCEP FTPPRD, Google, Azure, NCAR | Archive |
 | `GDAS` | Global Data Assimilation System, NCEP analysis | 3 products | AWS, NOMADS, NCEP FTPPRD, Google, Azure | Archive |
-| `CFS` | NOAA Climate Forecast System | 3 products, `member`, `kind`, `variable`, `month`, `hour` | AWS, NOMADS | Since 2018-10 |
+| `CFS` | NOAA Climate Forecast System | 3 products, `member`, `kind`, `variable`, `month`, `hour` | AWS, NOMADS, Google, Azure | Since 2018-10 |
 | `GALWEM` | US Air Force global model (557th Weather Wing) |  | NOMADS | Last few days |
 | `NAVGEM` | Navy Global Environment Model, NOMADS (recent) |  | NOMADS | Last few days |
 | `NAVGEM_GODAE` | Navy Global Environment Model, GODAE archive |  | GODAE | Since 2013-02 |
@@ -15,7 +15,7 @@
 
 | Class | Model | Options | Sources | Runs |
 |---|---|---|---|---|
-| `GEFS` | NOAA Global Ensemble Forecast System | 6 products, `member` | AWS, NOMADS, Google | Since 2017-01 |
+| `GEFS` | NOAA Global Ensemble Forecast System | 6 products, `member` | AWS, NOMADS, Google, Azure | Since 2017-01 |
 | `GEFS_BC` | Bias-corrected GEFS, as used in NAEFS | 8 products, `member`, `grid` | NOMADS | Last few days |
 | `GEFSReforecast` | GEFS version 12 reforecast, 2000–2019 | `variable`, `days`, `member` | AWS | 2000-01 to 2019-12 |
 | `NAEFS` | North American Ensemble Forecast System | 4 products, `member`, `grid` | NOMADS | Last few days |
@@ -64,8 +64,8 @@
 | `URMA` | NOAA Un-Restricted Mesoscale Analysis | 7 products, `domain`, `pcp_type` | AWS, NOMADS | Since 2014-01 |
 | `CORe` | Conventional Observation Reanalysis | 3 products, `member` | NOMADS | Last few days |
 | `NLDAS` | North American Land Data Assimilation System | 10 products | NOMADS | Last few days |
-| `NBM` | NOAA National Blend of Models | 7 products | NOMADS, AWS | Since 2020-05 |
-| `NBMQMD` | NOAA National Blend of Models, QMD | 6 products | NOMADS, AWS | Archive |
+| `NBM` | NOAA National Blend of Models | 7 products | NOMADS, AWS, Google | Since 2020-05 |
+| `NBMQMD` | NOAA National Blend of Models, QMD | 6 products | NOMADS, AWS, Google | Since 2020-09 |
 | `LAMP` | Localized Aviation MOS Program | 8 products, `domain`, `variable`, `minute` | NOMADS | Last few days |
 | `NDFD` | National Digital Forecast Database | 72 products, `domain`, `period`, `grid` | AWS | Since 2020-04 |
 | `DAFS` | Domestic Aviation Forecast System: turbulence and icing | 2 products, `domain` | NOMADS | Last few days |
@@ -105,15 +105,15 @@
 | Class | Model | Options | Sources | Runs |
 |---|---|---|---|---|
 | `AQM` | NOAA air quality forecast of ozone and fine particles | 7 products, `domain`, `bias_corrected` | AWS, NOMADS | Since 2020-01 |
-| `Smoke` | Smoke forecast from the RAP, and before that HYSPLIT | 2 products, `domain` | AWS | Since 2020-01 |
+| `Smoke` | Smoke forecast from the RAP, and before that HYSPLIT | 2 products, `domain` | AWS, NOMADS | Since 2020-01 |
 | `Dust` | Forecast of wind-blown dust from HYSPLIT | 2 products | AWS, NOMADS | Since 2020-01 |
 
 **Waves**
 
 | Class | Model | Options | Sources | Runs |
 |---|---|---|---|---|
-| `GFSWave` | GFS-coupled wave model (GFSwave) | 7 products | AWS, NOMADS, NCEP FTPPRD | Since 2021-03 |
-| `GDASWave` | Global wave analysis of GDAS | 7 products | AWS, NOMADS, NCEP FTPPRD | Since 2021-03 |
+| `GFSWave` | GFS-coupled wave model (GFSwave) | 7 products | AWS, NOMADS, NCEP FTPPRD, Google, Azure | Since 2021-03 |
+| `GDASWave` | Global wave analysis of GDAS | 7 products | AWS, NOMADS, NCEP FTPPRD, Google, Azure | Since 2021-03 |
 | `GEFSWaveReforecast` | GEFS version 12 wave reforecast, 2000–2019 | `member` | AWS | 2000-01 to 2019-12 |
 | `FENSWave` | Wave ensemble of the US Navy (FNMOC) | `member` | NOMADS | Last few days |
 | `GLWU` | Great Lakes wave model | 6 products | NOMADS | Last few days |

@@ -11,14 +11,14 @@ from herbie.v2.models.airquality import AQM, Dust, Smoke
 from herbie.v2.models.analyses import CCPA, NSST, SeaIce, StageIV
 from herbie.v2.models.aviation import CIP, DAFS, GTGN
 from herbie.v2.models.canada import GDPS, HRDPS, RDPS
-from herbie.v2.models.cfs import CFS
+from herbie.v2.models.cfs import CDAS, CFS
 from herbie.v2.models.ecmwf import AIFS, IFS
 from herbie.v2.models.galwem import GALWEM
 from herbie.v2.models.gefs import GEFS, GEFSReforecast, GEFSWaveReforecast
 from herbie.v2.models.gfs import GDAS, GFS, GDASWave, GFSWave
 from herbie.v2.models.hiresw import HIRESW, HREF
 from herbie.v2.models.hrrr import HRRR, HRRRAK
-from herbie.v2.models.hurricane import HAFSA, HAFSB, HWRF
+from herbie.v2.models.hurricane import HAFSA, HAFSB, HMON, HWRF
 from herbie.v2.models.lamp import LAMP
 from herbie.v2.models.land import NLDAS
 from herbie.v2.models.mrms import MRMS
@@ -43,6 +43,7 @@ __all__ = [
     "AIGFS",
     "AQM",
     "CCPA",
+    "CDAS",
     "CFS",
     "CIP",
     "CMCE",
@@ -61,6 +62,7 @@ __all__ = [
     "HAFSB",
     "HGEFS",
     "HIRESW",
+    "HMON",
     "HRDPS",
     "HREF",
     "HRRR",

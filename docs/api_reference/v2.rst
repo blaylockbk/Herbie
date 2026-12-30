@@ -43,6 +43,7 @@ Models
    AIGFS
    AQM
    CCPA
+   CDAS
    CFS
    CIP
    CMCE
@@ -70,6 +71,7 @@ Models
    HAFSB
    HGEFS
    HIRESW
+   HMON
    HRDPS
    HREF
    HRRR
