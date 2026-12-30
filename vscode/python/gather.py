@@ -143,8 +143,8 @@ def python_code(found: list[Group], more: dict[str, Any], combine: str = "") -> 
         if len(found) > 1:
             lines += ['paths += H.download("|".join(variables), errors="raise")', ""]
         elif combine:
-            target = f"write_to={bulk.quoted(combine)}, "
-            lines.append(f'H.download("|".join(variables), {target}errors="raise")')
+            target = f'{bulk.quoted(combine)}, "|".join(variables)'
+            lines.append(f'H.write_grib({target}, errors="raise")')
         else:
             lines.append('paths = H.download("|".join(variables))')
     if is_joined:

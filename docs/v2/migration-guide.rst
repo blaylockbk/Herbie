@@ -272,14 +272,15 @@ Many files
          files = H.download(":TMP:2 m")
 
 There is no ``FastHerbie`` in v2: a model class takes one value or several. Both
-versions make one file for each run and lead time. v2 can also join them into one:
+versions make one file for each run and lead time. ``write_grib()`` joins them into
+one:
 
 .. code-block:: python
 
-   file = H.download(":TMP:2 m", write_to="temperature.grib2")
+   file = H.write_grib("temperature.grib2", ":TMP:2 m")
 
    # temperature__step-0.grib2 and temperature__step-6.grib2
-   files = H.download(":TMP:2 m", write_to="temperature.grib2", partition_by="step")
+   files = H.write_grib("temperature.grib2", ":TMP:2 m", partition_by="step")
 
 See :doc:`Many files at once <many-files>`.
 

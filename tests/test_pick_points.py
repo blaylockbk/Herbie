@@ -5,6 +5,7 @@ import pandas as pd
 import pytest
 import xarray as xr
 
+import herbie
 from herbie import Herbie
 
 # Test datasets
@@ -625,6 +626,37 @@ class TestPickPointsCaching:
 
         finally:
             herbie.config["default"]["save_dir"] = original_save_dir
+
+    @pytest.mark.parametrize(
+        "latitude, longitude, n_trees",
+        [(20, 260, 2), (10, -100, 1)],
+        ids=["another area", "same area"],
+    )
+    def test_cache_is_for_one_grid(
+        self, tmp_path, monkeypatch, capsys, latitude, longitude, n_trees
+    ):
+        """Test that grids of the same model and size only share a tree if equal."""
+        monkeypatch.setitem(herbie.config["default"], "save_dir", tmp_path)
+
+        def grid(latitude, longitude):
+            return xr.Dataset(
+                {"a": (("latitude", "longitude"), np.arange(25.0).reshape(5, 5))},
+                coords={
+                    "latitude": latitude + np.arange(5.0),
+                    "longitude": longitude + np.arange(5.0),
+                },
+                attrs={"model": "moving"},
+            )
+
+        points = pd.DataFrame({"latitude": [latitude], "longitude": [longitude]})
+        grid(latitude, longitude).herbie.pick_points(points)
+
+        points = pd.DataFrame({"latitude": [12], "longitude": [263]})
+        result = grid(10, 260).herbie.pick_points(points)
+
+        assert result.a.item() == 13
+        assert result.point_grid_distance.item() < 0.01
+        assert capsys.readouterr().out.count("Growing new BallTree") == n_trees
 
     def test_replant_option(self, tmp_path):
         """Test that replant forces recreation of cache."""

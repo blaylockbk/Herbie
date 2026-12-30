@@ -8,7 +8,7 @@ from typing import Literal, Unpack
 
 from herbie.v2._base import HerbieModel
 from herbie.v2._hosts import FTPPRD, NOMADS, aws, azure, google, mirrors
-from herbie.v2._sources import Source, ZarrCatalogEntry
+from herbie.v2._sources import GribSource, Source, ZarrCatalogEntry
 from herbie.v2._typing import Common, DateLike, StepLike
 
 # ---------------------------------------------------------------------------
@@ -17,6 +17,9 @@ from herbie.v2._typing import Common, DateLike, StepLike
 
 
 _HOURLY_THEN_3_HOURLY = [*range(121), *range(123, 385, 3)]
+
+# Products that NCEI keeps: number of the grid, and its size in degrees.
+_NCEI_GRIDS = {"pgrb2.0p50": (4, "0.5"), "pgrb2.1p00": (3, "1.0")}
 
 
 class GFS(HerbieModel):
@@ -76,11 +79,22 @@ class GFS(HerbieModel):
     | ``sfluxgrb``   | Surface flux fields; native Gaussian grid              |
     +----------------+--------------------------------------------------------+
 
+    *anl* (the analysis itself, with fewer variables than f000):
+
+    +---------------------+---------------------------------------------------+
+    | ``pgrb2.0p25.anl``  | Common fields, 0.25 deg                           |
+    | ``pgrb2.0p50.anl``  | Common fields, 0.50 deg                           |
+    | ``pgrb2.1p00.anl``  | Common fields, 1.00 deg                           |
+    | ``pgrb2b.0p25.anl`` | Supplementary fields, 0.25 deg                    |
+    +---------------------+---------------------------------------------------+
+
     *goessimpgrb2* (what the GOES satellites would see):
 
-    +-----------------------+-------------------------------------------------+
-    | ``goessimpgrb2.0p25`` | Simulated brightness temperature, 0.25 deg      |
-    +-----------------------+-------------------------------------------------+
+    +-------------------------+-----------------------------------------------+
+    | ``goessimpgrb2.0p25``   | Simulated brightness temperature, 0.25 deg    |
+    | ``goessimpgrb2.grd221`` | The same on NCEP's grid 221 (North America,   |
+    |                         | 32 km); no index                              |
+    +-------------------------+-----------------------------------------------+
 
     Handy aliases for ``product``:
 
@@ -97,6 +111,7 @@ class GFS(HerbieModel):
     | ``'full'``    | ``pgrb2full.0p50``    |
     | ``'sflux'``   | ``sfluxgrb``          |
     | ``'goes'``    | ``goessimpgrb2.0p25`` |
+    | ``'anl'``     | ``pgrb2.0p25.anl``    |
     +---------------+-----------------------+
 
     Sources
@@ -109,6 +124,7 @@ class GFS(HerbieModel):
     | azure     | Azure Open Datasets (noaagfs blob container)                 |
     | ncar_gdex | NCAR Geoscience Data Exchange d084001 -- 0.25 deg pgrb2      |
     |           | only, back to 2015-01-15; other file names, and no index     |
+    | ncei      | NCEI archive -- 0.50 and 1.00 deg pgrb2 before 2021          |
     +-----------+--------------------------------------------------------------+
 
     Notes
@@ -117,7 +133,10 @@ class GFS(HerbieModel):
     * ``nomads`` and ``ftpprd`` only keep ~48 hours of data.
     * ``ncar_gdex`` uses a flat-directory layout with a different filename
       convention: ``gfs.0p25.YYYYMMDDHH.fFFF.grib2``.  Only 0.25 deg pgrb2.
-    * ``sfluxgrb`` and ``pgrb2full.0p50`` are not mirrored on google/azure.
+    * ``azure`` keeps about three months, ``aws`` and ``google`` all runs since
+      2021.
+    * Before 2021, ``ncei`` has ``pgrb2.0p50`` (since 2007) and ``pgrb2.1p00``
+      (since March 2004), but only f000, f003 and f006.
 
     References
     ----------
@@ -168,6 +187,11 @@ class GFS(HerbieModel):
                 "pgrb2full.0p50",
                 "sfluxgrb",
                 "goessimpgrb2.0p25",
+                "goessimpgrb2.grd221",
+                "pgrb2.0p25.anl",
+                "pgrb2.0p50.anl",
+                "pgrb2.1p00.anl",
+                "pgrb2b.0p25.anl",
             ],
             "aliases": {
                 # resolution shorthands -> pgrb2 (most common subset)
@@ -186,6 +210,7 @@ class GFS(HerbieModel):
                 "full": "pgrb2full.0p50",
                 "sflux": "sfluxgrb",
                 "goes": "goessimpgrb2.0p25",
+                "anl": "pgrb2.0p25.anl",
             },
             "descriptions": {
                 "pgrb2.0p25": (
@@ -214,16 +239,24 @@ class GFS(HerbieModel):
                 ),
                 "pgrb2full.0p50": (
                     "All fields (pgrb2 + pgrb2b combined), 0.50 deg; "
-                    "f000 analysis, then 3-hourly f003-f384; aws/nomads/ftpprd only"
+                    "f000 analysis, then 3-hourly f003-f384"
                 ),
                 "sfluxgrb": (
                     "Surface flux fields on native T1534 semi-Lagrangian Gaussian grid; "
-                    "hourly f000-f120, 3-hourly f123-f384; aws/nomads/ftpprd only"
+                    "hourly f000-f120, 3-hourly f123-f384"
                 ),
                 "goessimpgrb2.0p25": (
                     "Simulated GOES satellite images (brightness temperature), "
                     "0.25 deg; 3-hourly f000-f180"
                 ),
+                "goessimpgrb2.grd221": (
+                    "Simulated GOES satellite images, North America, 32 km; "
+                    "3-hourly f000-f180"
+                ),
+                "pgrb2.0p25.anl": "Analysis, most common fields, 0.25 deg",
+                "pgrb2.0p50.anl": "Analysis, most common fields, 0.50 deg",
+                "pgrb2.1p00.anl": "Analysis, most common fields, 1.00 deg",
+                "pgrb2b.0p25.anl": "Analysis, supplementary fields, 0.25 deg",
             },
         },
     }
@@ -243,6 +276,11 @@ class GFS(HerbieModel):
             "pgrb2full.0p50",
             "sfluxgrb",
             "goessimpgrb2.0p25",
+            "goessimpgrb2.grd221",
+            "pgrb2.0p25.anl",
+            "pgrb2.0p50.anl",
+            "pgrb2.1p00.anl",
+            "pgrb2b.0p25.anl",
             "0p25",
             "0p50",
             "1p00",
@@ -255,6 +293,7 @@ class GFS(HerbieModel):
             "full",
             "sflux",
             "goes",
+            "anl",
         ]
         | None = None,
         **common: Unpack[Common],
@@ -263,7 +302,9 @@ class GFS(HerbieModel):
 
     def _steps(self) -> Sequence[int]:
         product = self.params["product"]
-        if product == "goessimpgrb2.0p25":
+        if product.endswith(".anl"):
+            return [0]
+        if product.startswith("goessimpgrb2"):
             return range(0, 181, 3)
         if product.endswith(("0p50", "1p00")):
             return range(0, 385, 3)
@@ -341,23 +382,19 @@ class GFS(HerbieModel):
             "aws": aws("noaa-gfs-bdp-pds"),
             "nomads": f"{NOMADS}/gfs/prod",
             "ftpprd": f"{FTPPRD}/gfs/prod",
+            "google": google("global-forecast-system"),
+            "azure": azure("noaagfs", "gfs"),
         }
         if product == "sfluxgrb":
             name = f"gfs.t{d:%H}z.sfluxgrbf{self.step:03d}.grib2"
             return mirrors(f"{folder}/{name}", main)
+        if product == "goessimpgrb2.grd221":
+            name = f"gfs.t{d:%H}z.goessimpgrb2f{self.step:03d}.grd221"
+            return mirrors(f"{folder}/{name}", main, index=[])
+        if product.endswith(".anl"):
+            return mirrors(f"{folder}/gfs.t{d:%H}z.{product}", main)
 
-        path = f"{folder}/gfs.t{d:%H}z.{product}.f{self.step:03d}"
-        if product == "pgrb2full.0p50":
-            return mirrors(path, main)
-
-        sources = mirrors(
-            path,
-            {
-                **main,
-                "google": google("global-forecast-system"),
-                "azure": azure("noaagfs", "gfs"),
-            },
-        )
+        sources = mirrors(f"{folder}/gfs.t{d:%H}z.{product}.f{self.step:03d}", main)
         if product == "pgrb2.0p25":
             # NCAR has a long archive with its own names.
             sources |= mirrors(
@@ -365,7 +402,28 @@ class GFS(HerbieModel):
                 {"ncar_gdex": "https://data.gdex.ucar.edu/d084001"},
                 index=[],
             )
+        elif product in _NCEI_GRIDS and d < datetime(2021, 1, 1) and self.step <= 6:
+            sources["ncei"] = self._ncei()
         return sources
+
+    def _ncei(self) -> Source:
+        """Return the file of an older run at NCEI, which has its own names."""
+        d = self.date
+        number, grid = _NCEI_GRIDS[self.params["product"]]
+        archive = (
+            "https://www.ncei.noaa.gov/oa/prod-model/global-forecast-system/access"
+        )
+        run = f"{number}_{d:%Y%m%d_%H%M}_{self.step:03d}"
+        if d >= datetime(2020, 5, 15):
+            folder = f"grid-{number:03d}-{grid}-degree/analysis/{d:%Y%m/%Y%m%d}"
+            return GribSource(f"{archive}/{folder}/gfs_{run}.grb2", [".inv"])
+        # The files at 1 degree were GRIB1 until April 2017.
+        ending = "grb" if number == 3 and d < datetime(2017, 4, 6) else "grb2"
+        return GribSource(
+            f"{archive}/historical/analysis/{d:%Y%m/%Y%m%d}/gfsanl_{run}.{ending}",
+            [".inv"],
+            index_replaces_extension=True,
+        )
 
 
 # ---------------------------------------------------------------------------
@@ -393,16 +451,23 @@ class GDAS(HerbieModel):
 
     Products
     --------
-    +------------------+------------------------------------------------------+
-    | ``pgrb2.0p25``   | Pressure-level fields, global 0.25 deg lat-lon       |
-    | ``pgrb2.1p00``   | Pressure-level fields, global 1.00 deg lat-lon       |
-    | ``sfluxgrb``     | Surface flux, T574 Gaussian grid, f000-f009          |
-    +------------------+------------------------------------------------------+
+    +--------------------+----------------------------------------------------+
+    | ``pgrb2.0p25``     | Pressure-level fields, global 0.25 deg lat-lon     |
+    | ``pgrb2.1p00``     | Pressure-level fields, global 1.00 deg lat-lon     |
+    | ``sfluxgrb``       | Surface flux, T574 Gaussian grid, f000-f009        |
+    | ``pgrb2.1p00.anl`` | The analysis itself, 1.00 deg lat-lon              |
+    +--------------------+----------------------------------------------------+
 
     Aliases: ``'0p25'`` -> ``pgrb2.0p25``, ``'1p00'`` -> ``pgrb2.1p00``,
-    ``'sflux'`` -> ``sfluxgrb``.
+    ``'sflux'`` -> ``sfluxgrb``, ``'anl'`` -> ``pgrb2.1p00.anl``.
 
     Sources: aws, nomads, ftpprd, google, azure
+
+    Notes
+    -----
+    ``aws`` has many older files: 1.00 deg and surface flux since 2008, and
+    0.25 deg since 22 June 2015. Until May 2016 the forecast is 3-hourly, and
+    some days of 2015, 2016 and 2019 are missing.
 
     References
     ----------
@@ -431,11 +496,12 @@ class GDAS(HerbieModel):
     PARAMS = {
         "product": {
             "default": "pgrb2.0p25",
-            "valid": ["pgrb2.0p25", "pgrb2.1p00", "sfluxgrb"],
+            "valid": ["pgrb2.0p25", "pgrb2.1p00", "sfluxgrb", "pgrb2.1p00.anl"],
             "aliases": {
                 "0p25": "pgrb2.0p25",
                 "1p00": "pgrb2.1p00",
                 "sflux": "sfluxgrb",
+                "anl": "pgrb2.1p00.anl",
             },
             "descriptions": {
                 "pgrb2.0p25": (
@@ -445,6 +511,7 @@ class GDAS(HerbieModel):
                     "Pressure-level analysis/short forecast, global 1.00 deg lat-lon"
                 ),
                 "sfluxgrb": "Surface flux fields on T574 Gaussian grid; f000-f009",
+                "pgrb2.1p00.anl": "Analysis on pressure levels, 1.00 deg",
             },
         },
     }
@@ -455,7 +522,14 @@ class GDAS(HerbieModel):
         step: StepLike = None,
         *,
         product: Literal[
-            "pgrb2.0p25", "pgrb2.1p00", "sfluxgrb", "0p25", "1p00", "sflux"
+            "pgrb2.0p25",
+            "pgrb2.1p00",
+            "sfluxgrb",
+            "pgrb2.1p00.anl",
+            "0p25",
+            "1p00",
+            "sflux",
+            "anl",
         ]
         | None = None,
         **common: Unpack[Common],
@@ -463,7 +537,11 @@ class GDAS(HerbieModel):
         super().__init__(date, step, product=product, **common)
 
     def _steps(self) -> Sequence[int]:
-        return range(0, 10, 3 if self.params["product"] == "sfluxgrb" else 1)
+        product = self.params["product"]
+        if product.endswith(".anl"):
+            return [0]
+        hourly = product != "sfluxgrb" and self.date >= datetime(2016, 5, 11, 12)
+        return range(0, 10, 1 if hourly else 3)
 
     def _build_sources(self) -> Mapping[str, Source]:
         d, product = self.date, self.params["product"]
@@ -474,20 +552,22 @@ class GDAS(HerbieModel):
             "aws": aws("noaa-gfs-bdp-pds"),
             "nomads": f"{NOMADS}/gfs/prod",
             "ftpprd": f"{FTPPRD}/gfs/prod",
+            "google": google("global-forecast-system"),
+            "azure": azure("noaagfs", "gfs"),
         }
+        # The names were others before July 2017, June 2019 and January 2015.
+        run = f"{'gdas' if d >= datetime(2017, 7, 19, 12) else 'gdas1'}.t{d:%H}z"
         if product == "sfluxgrb":
-            name = f"gdas.t{d:%H}z.sfluxgrbf{self.step:03d}.grib2"
-            return mirrors(f"{folder}/{name}", main)
-
-        path = f"{folder}/gdas.t{d:%H}z.{product}.f{self.step:03d}"
-        return mirrors(
-            path,
-            {
-                **main,
-                "google": google("global-forecast-system"),
-                "azure": azure("noaagfs", "gfs"),
-            },
-        )
+            digits = 3 if d >= datetime(2019, 6, 12, 12) else 2
+            name = f"{run}.sfluxgrbf{self.step:0{digits}d}.grib2"
+        elif product.startswith("pgrb2.1p00") and d < datetime(2015, 1, 15):
+            part = "anl" if product.endswith(".anl") else f"f{self.step:02d}"
+            name = f"{run}.pgrb{part}.grib2"
+        elif product.endswith(".anl"):
+            name = f"{run}.{product}"
+        else:
+            name = f"{run}.{product}.f{self.step:03d}"
+        return mirrors(f"{folder}/{name}", main)
 
 
 # ---------------------------------------------------------------------------
@@ -625,6 +705,8 @@ class GFSWave(HerbieModel):
                 "aws": aws("noaa-gfs-bdp-pds"),
                 "nomads": f"{NOMADS}/gfs/prod",
                 "ftpprd": f"{FTPPRD}/gfs/prod",
+                "google": google("global-forecast-system"),
+                "azure": azure("noaagfs", "gfs"),
             },
         )
 

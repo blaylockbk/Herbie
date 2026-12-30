@@ -160,6 +160,8 @@ PACKED: dict[str, Sequence[int] | None] = {
     "PETSS": range(2, 104),
     "Smoke": range(52),
 }
+SPANS = {"AROME", "ARPEGE"}
+"""Models with several lead times in a file, such as 0 to 6. The lead time chooses the file."""
 _leads: dict[str, list[int]] = {}
 
 
@@ -763,19 +765,26 @@ def all_rows(p: dict) -> Any:
 
 def rows_of(p: dict) -> Any:
     """Return the inventory of a file, for one lead time."""
+    if p["model"] in SPANS:
+        return at_step(all_rows(p), p["step"])
     if p["model"] not in PACKED:
         return all_rows(p)
-    import polars as pl
-
-    from herbie.v2._errors import DataNotFoundError
-
     # The maps of a movie need it at the same time, and it takes some seconds.
     rows = _tables.get(_file_key(p), lambda: with_hours(all_rows(p)))
     hours = [int(t.total_seconds() // 3600) for t in rows["forecast_time"].unique()]
     _leads[_leads_key(p, p["run"])] = sorted(hours)
-    own = rows.filter(pl.col("forecast_time") == timedelta(hours=p["step"]))
+    return at_step(rows, p["step"])
+
+
+def at_step(rows: Any, step: int) -> Any:
+    """Return the fields of one lead time."""
+    import polars as pl
+
+    from herbie.v2._errors import DataNotFoundError
+
+    own = rows.filter(pl.col("forecast_time") == timedelta(hours=step))
     if own.is_empty():
-        raise DataNotFoundError(f"The file of this run has no F{p['step']:03d}.")
+        raise DataNotFoundError(f"The file of this run has no F{step:03d}.")
     return own
 
 
@@ -1935,9 +1944,9 @@ def searches_for(file: dict, field: dict) -> tuple[str | None, str | None]:
         own = own.filter(pl.col("submessage").fill_null(1) == field.get("sub", 1))
     if own.is_empty():
         raise ValueError(f"{field['variable']} was not found in the file.")
-    if "lead" in field or file["model"] in PACKED:
+    if "lead" in field or file["model"] in (*PACKED, *SPANS):
         raise ValueError(
-            "There is no Python code yet for files that have all lead times together."
+            "There is no Python code yet for files that have several lead times."
         )
     texts = rows.select(search_text(rows).alias("text"))["text"]
     text = own.select(search_text(own).alias("text"))["text"][0]

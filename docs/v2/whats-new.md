@@ -20,7 +20,8 @@ Herbie v2 introduces:
 - improved **Jupyter notebook display**
 - support for **Zarr model sources**
 - more flexible **inventory filtering**
-- templates for **69 models and observation products**, from HRRR to radar mosaics (MRMS), checked against the real servers every night
+- models of the **weather services of Germany and France**: [ICON, AICON, ARPEGE, AROME and MFWAM](models/GermanyFrance.md)
+- templates for **77 models and observation products**, from HRRR to radar mosaics (MRMS), checked against the real servers every night
 
 ## Performance
 
@@ -74,9 +75,9 @@ uv run python scripts/benchmark_v1_v2.py
 
 ## Supported Models
 
-Herbie v2 has a class for each of these 69 models and products. `herbie list` shows them in a terminal, and `herbie list gefs` shows every option of one model.
+Herbie v2 has a class for each of these 77 models and products. `herbie list` shows them in a terminal, and `herbie list gefs` shows every option of one model.
 
-*Runs* are the dates that can be downloaded. NOMADS and the MSC Datamart delete files after a few days; the cloud archives keep them.
+*Runs* are the dates that can be downloaded. NOMADS and the weather services of Canada, Germany and France delete files after some days; the cloud archives keep them.
 
 ```{include} model_table.inc
 ```
@@ -285,6 +286,24 @@ H.contents(":500 mb:")     # a search string
 H.contents().to_polars()   # as a DataFrame
 ```
 
+`H.scan()` lists the fields by reading the GRIB file itself, even if it has an index. Use it to see what is really in a file, or to check its index. It reads only the beginning of each field, which usually takes some seconds, and a few minutes for files with thousands of fields.
+
+```python
+H.scan()                   # a DataFrame, like H.inventory()
+
+# Fields that are missing in the index
+H.scan().join(H.inventory(), on="start_byte", how="anti")
+```
+
+The function `scan` does the same for any file, also if Herbie has no template for its model:
+
+```python
+from herbie.v2 import scan
+
+scan("my_file.grib2")
+scan("s3://noaa-hrrr-bdp-pds/hrrr.20261220/conus/hrrr.t12z.wrfsfcf06.grib2")
+```
+
 In a notebook, `H` by itself shows the run, where it is available, its contents once they have been read, the model's options, and code to copy for the next step. Displaying an object never uses the network. An object for [many files](many-files.ipynb) has the same view, with a table of the runs and lead times that were found.
 
 ## The Herbie Logo on Your Figures
@@ -303,7 +322,7 @@ It is drawn as shapes, so it stays sharp at any size and in PDF files. You can c
 
 Herbie looks for a file when you ask for data, not when you make the object. You can also ask where it is. See [Where is my file?](example_status.ipynb)
 
-Some files, such as those of NAVGEM and STOFS, are published without an index. Herbie then reads only the start of each field in the remote file, which takes a few seconds, so `H.contents()`, searches and subset downloads work for them as well.
+Some files, such as those of NAVGEM, STOFS and Météo-France, are published without an index. Herbie then reads only the start of each field in the remote file, which takes some seconds, or a few minutes for files of some GB, so `H.contents()`, searches and subset downloads work for them as well. It keeps the result in your save folder, so each file is read this way only once.
 
 ECMWF data on Azure needs a temporary token. Herbie gets it for you. See [Data sources](sources.md).
 
@@ -340,7 +359,7 @@ With several dates or lead times, `H.resolve()` checks all files at the same tim
 
 `FastHerbie` is gone. Give the model class several dates, lead times, members or other options instead, and use the result like any other Herbie object.
 
-It also enables **building custom GRIB files** by combining fields from many model files.
+`write_grib()` **builds your own GRIB file** from the fields of many model files.
 
 ```python
 from herbie.v2 import HRRR
@@ -348,8 +367,8 @@ from herbie.v2 import HRRR
 H = HRRR(["2025-01-01", "2025-01-02"], step=[0, 6, 12])
 
 H.download(":TMP:2 m")                              # 6 files
-H.download(":TMP:2 m", write_to="t2m.grib2")        # everything in one file
-H.download(":TMP:2 m", write_to="t2m.grib2", partition_by="step")
+H.write_grib("t2m.grib2", ":TMP:2 m")               # everything in one new file
+H.write_grib("t2m.grib2", ":TMP:2 m", partition_by="step")
 # one file for each lead time: t2m__step-0.grib2, t2m__step-6.grib2, ...
 H.xarray(":TMP:2 m")                                # one dataset
 ```
@@ -358,7 +377,7 @@ H.xarray(":TMP:2 m")                                # one dataset
 
 1. The inventories of all files become one table
 2. The fields you choose are downloaded in parallel
-3. They are written to a file for each original, or to one new GRIB file
+3. `download()` keeps a file for each original, and `write_grib()` writes one new GRIB file. You need not call `download()` first
 
 See [Many files at once](many-files.ipynb).
 

@@ -7,6 +7,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import numpy as np
+import polars as pl
 import pytest
 
 sys.path.insert(0, str(Path(__file__).parents[1] / "python"))
@@ -172,6 +173,23 @@ def test_the_grid_looks_into_a_folder_with_a_whole_run(web):
     assert set(cells["2026-10-20 12:00"].values()) == {"missing"}
 
 
+def test_a_file_with_several_hours_shows_the_one_of_its_box(monkeypatch):
+    """Otherwise, all maps of a movie would have the same hour."""
+    from herbie.v2 import DataNotFoundError
+
+    hours = [timedelta(hours=hour) for hour in (3, 6, 3, 6)]
+    names = ["TMP", "TMP", "GUST", "GUST"]
+    rows = pl.DataFrame({"variable": names, "forecast_time": hours})
+    monkeypatch.setattr(server, "all_rows", lambda _: rows)
+    p = {"model": "AROME", "options": {}, "run": "2026-12-20 00:00", "step": 6}
+    own = server.rows_of(p)
+    assert own["variable"].to_list() == ["TMP", "GUST"]
+    assert set(own["forecast_time"]) == {timedelta(hours=6)}
+    with pytest.raises(DataNotFoundError, match="F004"):
+        server.rows_of(p | {"step": 4})
+    assert len(server.rows_of(p | {"model": "HRRR"})) == 4
+
+
 def test_rows_of_a_day():
     """The grid shows as many days as fill it."""
     from herbie.v2 import GFS, MRMS, RTMA
@@ -210,9 +228,9 @@ def test_every_model_says_what_it_is():
 
 def test_a_model_that_does_not_say_who_makes_it():
     """Models of plugins may not, and theirs can be anyone."""
-    nobody, somebody = SimpleNamespace(), SimpleNamespace(MODEL_ORIGIN="DWD")
+    nobody, somebody = SimpleNamespace(), SimpleNamespace(MODEL_ORIGIN="My Lab")
     assert server.origin(nobody) == {"origin": "", "originName": ""}
-    assert server.origin(somebody) == {"origin": "DWD", "originName": "DWD"}
+    assert server.origin(somebody) == {"origin": "My Lab", "originName": "My Lab"}
 
 
 def test_pages_do_not_stop_each_other():

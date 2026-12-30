@@ -33,6 +33,7 @@ STORM = {
     "HAFSA": {"storm": "13l"},
     "HAFSB": {"storm": "13l"},
     "HWRF": {"storm": "zita08p"},
+    "HMON": {"storm": "zita08p"},
     "NWPS": {"office": "box"},
 }
 

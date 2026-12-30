@@ -2,17 +2,21 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import polars as pl
 import pytest
 
-from herbie.v2 import DataNotFoundError, SourceUnavailableError, _headers
+from herbie.v2 import DataNotFoundError, SourceUnavailableError, _headers, scan
 from herbie.v2._inventory import (
     _eccodes_index,
+    _level_text,
     _read_eccodes,
     _step_text,
     read_remote_headers,
     threshold,
 )
+from herbie.v2._scan import _web_address
 from herbie.v2._sources import GribSource
 
 from .conftest import fake_message
@@ -81,6 +85,40 @@ def test_the_same_as_an_index_of_the_whole_file(publish):
     assert found["variable"].to_list() == ["TMP", "TMP", "ETSRG"]
     levels = ["2 m above ground", "80 m above ground", "0 m above ground"]
     assert found["level"].to_list() == levels
+
+
+@pytest.mark.parametrize(
+    ("kind", "first", "second", "text"),
+    [
+        ("isobaricInhPa", (0, 101320), None, "1013.2 mb"),
+        ("isobaricInPa", (0, 1), None, "0.01 mb"),
+        ("pressureFromGroundLayer", (0, 18000), (0, 0), "180-0 mb above ground"),
+        ("depthBelowLandLayer", (1, 1), (1, 4), "0.1-0.4 m below ground"),
+        ("depthBelowLand", (0, 0), None, "0 m underground"),
+        ("sigmaLayer", (2, 33), (0, 1), "0.33-1 sigma layer"),
+        (
+            "potentialVorticity",
+            (9, 1000 - 2**31),
+            None,
+            "PV=-1e-06 (Km^2/kg/s) surface",
+        ),
+        ("isothermal", (0, 263), None, "263 K level"),
+        ("surface", (0, 2), None, "surface"),
+        ("middleCloudTop", None, None, "middle cloud top level"),
+        ("cloudBase", None, None, "cloud base"),
+        ("lowCloudLayer", None, None, "low cloud layer"),
+        ("isobaricInhPa", None, None, "7 mb"),
+        ("isobaricInPa", None, None, "0.07 mb"),
+    ],
+)
+def test_levels_are_written_as_in_the_index_files_of_noaa(kind, first, second, text):
+    """With all digits, and in mb. The last two are GRIB1, which has only ``level``."""
+    keys = {"level": "7" if first is None and "isobaric" in kind else "0"}
+    for which, surface in (("First", first), ("Second", second)):
+        if surface:
+            keys[f"scaleFactorOf{which}FixedSurface"] = str(surface[0])
+            keys[f"scaledValueOf{which}FixedSurface"] = str(surface[1])
+    assert _level_text(keys.get, kind) == text
 
 
 def test_a_damaged_file_does_not_spoil_the_next(tmp_path):
@@ -164,6 +202,143 @@ def test_searching_and_downloading_without_an_index(fake, server):
     assert "80 m above ground" in repr(model.contents())
     assert model.idx_source == "headers"
     assert model.download(":10u:").read_bytes() == messages[1]
+
+
+def test_a_file_is_scanned_only_once(fake, server):
+    """The result is saved, and used as long as the file is the same."""
+    server.files[PATH] = message() + message(UGRD, 10) + message(level=80)
+
+    def look(**options) -> tuple[pl.DataFrame, int]:
+        """Return the inventory, and how many parts of the file were read."""
+        model = fake.ncep(**options)
+        model.SOURCES["main"] = GribSource(server.url + PATH, index_suffixes=[])
+        server.requests.clear()
+        return model.inventory(), server.count("GET")[PATH]
+
+    first, requests = look()
+    assert first.height == 3
+    assert requests
+    again, requests = look()
+    assert again.equals(first)
+    assert not requests
+    assert look(overwrite=True)[1]
+
+    (saved,) = fake.ncep().local_path.parent.glob("*")
+    assert saved.name.endswith(".scan.index")
+    saved.write_text("not a scan", encoding="utf-8")
+    assert look()[1], "a damaged result is made again"
+    assert not look()[1]
+
+    server.files[PATH] += message(level=100)
+    changed, requests = look()
+    assert (changed.height, bool(requests)) == (4, True), "the file has changed"
+
+
+def test_when_a_saved_scan_is_not_used(server, tmp_path):
+    """A new file can have the same size as the old one."""
+    server.files[PATH] = data = message() * 2
+    saved = tmp_path / "folder" / "x.scan.index"
+
+    def scan(path: Path, modified: str) -> int:
+        server.requests.clear()
+        url = server.url + PATH
+        found = read_remote_headers(url, len(data), save_to=path, modified=modified)
+        assert found.height == 2
+        return server.count("GET")[PATH]
+
+    assert scan(saved, "Monday")
+    assert not scan(saved, "Monday")
+    assert scan(saved, "Tuesday")
+    blocked = tmp_path / "file"
+    blocked.write_bytes(b"")
+    assert scan(blocked / "x.scan.index", ""), "not being able to save is no error"
+
+
+def test_scan_shows_the_file_and_not_its_index(fake, server):
+    """A field that the index does not have is found, and nothing is saved."""
+    first, second = message(), message(UGRD, 10)
+    server.files[PATH] = first + second
+    server.files[f"{PATH}.idx"] = b"1:0:d=2026122212:TMP:2 m above ground:6 hour fcst:"
+    model = fake.ncep()
+    assert model.inventory().height == 1
+    assert model.scan()["param"].to_list() == ["2t", "10u"]
+    assert model.scan(":UGRD:").height == 1
+    missing = model.scan().join(model.inventory(), on="start_byte", how="anti")
+    assert missing["start_byte"].to_list() == [len(first)]
+    assert not list(model.save_dir.rglob("*.index"))
+
+    server.requests.clear()
+    model.scan()
+    assert server.count("GET")[PATH], "it is read again each time"
+    assert model.inventory().height == 1, "the index is still used"
+
+
+def test_scan_reads_the_saved_file_if_there_is_one(fake, server):
+    """No server is asked, and no index is made."""
+    server.files[PATH] = message() + message(UGRD, 10)
+    model = fake.ncep()
+    path = model.download()
+    server.requests.clear()
+    found = fake.ncep().scan()
+    assert found["param"].to_list() == ["2t", "10u"]
+    assert found["source"].unique().to_list() == [str(path)]
+    assert not server.requests
+
+
+def test_scan_remembers_a_file_without_an_index(fake, server):
+    """The inventory then need not read all of it once more."""
+    server.files[PATH] = message() + message(UGRD, 10)
+    model = fake.ncep(priority="main")
+    model.SOURCES["main"] = GribSource(server.url + PATH, index_suffixes=[])
+    model.scan()
+    server.requests.clear()
+    assert model.inventory().height == 2
+    assert not server.count("GET")[PATH]
+
+
+def test_scan_any_file(server, tmp_path, capsys):
+    """An address or a path is enough."""
+    data = message() + pair(message(UGRD, 10), message(VGRD, 10))
+    server.files["/some/file"] = data
+    local = tmp_path / "file.grib2"
+    local.write_bytes(data)
+    remote = scan(f"{server.url}/some/file")
+    assert remote["param"].to_list() == ["2t", "10u", "10v"]
+    for file in (local, str(local)):
+        assert scan(file).drop("source").equals(remote.drop("source"))
+    assert scan(local, ":10v:").height == 1
+    assert scan(local, "nothing", verbose=False).is_empty()
+    assert [path.name for path in tmp_path.iterdir()] == ["file.grib2"]
+
+
+def test_what_cannot_be_scanned(fake, server, tmp_path):
+    """The error tells which file it was, and why."""
+    server.files["/page"] = b"<html>not a file</html>" * 50
+    server.files["/cut"] = (message() + message(UGRD, 10))[:-500]
+    with pytest.raises(DataNotFoundError, match="/page could not be listed: It does"):
+        scan(f"{server.url}/page")
+    with pytest.raises(DataNotFoundError, match="There is no file .*/missing"):
+        scan(f"{server.url}/missing")
+    with pytest.raises(FileNotFoundError):
+        scan(tmp_path / "missing.grib2")
+    with pytest.raises(DataNotFoundError, match="No GRIB file found"):
+        fake.ncep().scan()
+    with pytest.warns(UserWarning, match="ends before its last field is complete"):
+        assert scan(f"{server.url}/cut").height == 2
+
+
+@pytest.mark.parametrize(
+    ("address", "url"),
+    [
+        ("s3://bucket/a/b.grib2", "https://bucket.s3.amazonaws.com/a/b.grib2"),
+        ("gs://bucket/a/b", "https://storage.googleapis.com/bucket/a/b"),
+        ("https://x.org/a", "https://x.org/a"),
+        ("a/b.grib2", "a/b.grib2"),
+    ],
+)
+def test_addresses_of_buckets(address, url):
+    """Public buckets are read through their web address."""
+    assert _web_address(address) == url
 
 
 def test_a_missing_file_is_still_missing(fake, server):

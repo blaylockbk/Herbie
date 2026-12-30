@@ -485,7 +485,7 @@ def collection_view(collection: HerbieCollection) -> CollectionView:
         (f"H.inventory({example})", "look up fields in every file"),
         (f"H.download({example})", "download them, one file for each"),
         (
-            f'H.download({example}, write_to="my.grib2")',
+            f'H.write_grib("my.grib2", {example})',
             "or join them into one GRIB file",
         ),
         (f"ds = H.xarray({example})", "open them with xarray"),

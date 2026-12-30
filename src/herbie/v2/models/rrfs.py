@@ -230,7 +230,7 @@ class RRFS(HerbieModel):
             f"{folder}/{name}.{product}.{grid}.f{step:03d}.{domain}.grib2",
             {
                 "aws": aws("noaa-rrfs-ops-pds"),
-                "nomads": f"{NOMADS}/rrfs/v1.0",
+                "nomads": f"{NOMADS}/rrfs/prod",
             },
         )
 

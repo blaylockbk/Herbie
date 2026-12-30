@@ -167,7 +167,7 @@ def test_things_that_are_not_dates(date):
         ({}, "Write: Herbie.HRRR('2026-12-20')"),
         ({"model": "ecmwf"}, "Write: Herbie.IFS('2026-12-20')"),
         ({"model": "urma_ak"}, "Write: Herbie.URMA('2026-12-20', domain='alaska')"),
-        ({"model": "nonsense"}, "No v2 model is named 'nonsense'. Available: AIFS"),
+        ({"model": "nonsense"}, "No v2 model is named 'nonsense'. Available: AICON"),
     ],
 )
 def test_a_v1_call_explains_how_to_write_it_in_v2(options, answer):

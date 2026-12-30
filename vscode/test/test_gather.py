@@ -1,6 +1,7 @@
 """Test the download of the data of an image, without the network."""
 
 import ast
+import inspect
 import sys
 from pathlib import Path
 
@@ -31,8 +32,29 @@ def test_one_run_is_one_command():
     ]
     code = gather.python_code(found, {}, "all.grib2")
     ast.parse(code)
-    assert 'write_to="all.grib2"' in code
+    assert 'H.write_grib("all.grib2", "|".join(variables), errors=' in code
     assert "HerbieCollection" not in code
+
+
+@pytest.mark.parametrize("combine", ["", "all.grib2"])
+@pytest.mark.parametrize("other", [need(step=0), need(step=0, fields=("HGT",))])
+def test_the_code_fits_the_methods_of_herbie(combine, other):
+    """A script with an argument that Herbie no longer has only fails for the user."""
+    from herbie.v2._collection import HerbieCollection
+
+    code = gather.python_code(gather.groups([need(), other]), {}, combine)
+    calls = [
+        node
+        for node in ast.walk(ast.parse(code))
+        if isinstance(node, ast.Call)
+        and isinstance(node.func, ast.Attribute)
+        and getattr(node.func.value, "id", "") == "H"
+    ]
+    assert calls
+    for call in calls:
+        kinds = inspect.signature(getattr(HerbieCollection, call.func.attr)).parameters
+        known = [name for name, one in kinds.items() if one.kind != one.VAR_KEYWORD]
+        assert {word.arg for word in call.keywords} <= set(known)
 
 
 def test_one_valid_time_is_a_command_for_each_run():

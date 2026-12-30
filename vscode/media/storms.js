@@ -44,7 +44,7 @@ const describeStorm = (point) =>
 function stormOption() {
   const { code, name } = state.storm ?? {};
   if (!code) return "";
-  return state.model === "HWRF" ? name.split(" / ")[0].toLowerCase().replace(/\W/g, "") + code : code;
+  return ["HWRF", "HMON"].includes(state.model) ? name.split(" / ")[0].toLowerCase().replace(/\W/g, "") + code : code;
 }
 
 const stormPlace = el("section", { className: "storms" });

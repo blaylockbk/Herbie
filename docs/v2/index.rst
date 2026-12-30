@@ -7,7 +7,7 @@ v2 (Preview)
    stable release. For production use, see the :ref:`User Guide` for the
    current stable API.
 
-Herbie v2 finds, downloads and opens weather model data from 69 models and
+Herbie v2 finds, downloads and opens weather model data from 77 models and
 observation products. Each has its own class:
 
 .. code-block:: python
@@ -155,6 +155,7 @@ with an AI assistant? :doc:`Give it this file <ai-assistants>`.
    models/RRFS
    models/Analyses
    models/Canada
+   models/GermanyFrance
    models/Hurricanes
    models/Observations
    models/AirQuality

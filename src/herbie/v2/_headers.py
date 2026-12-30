@@ -25,10 +25,10 @@ log = logging.getLogger(__name__)
 Header = tuple[int, int, bytes]
 """Offset and length of a message, and the description of one of its fields."""
 
-MAX_REQUESTS, _MAX_IF_SLOW = 1200, 600
+MAX_REQUESTS = 600
 """
-Files that need more requests than this are not read; it would take minutes.
-NOMADS allows only two requests per second, so it has a lower limit.
+Files that need more requests than this, one after the other, are not read; it
+would take minutes. Large files are read in several parts at once.
 """
 _SMALL, _LARGE, _LARGE_IF_SLOW = 4_096, 524_288, 4_194_304
 """
@@ -183,12 +183,15 @@ class _Progress:
     """Add up what several threads have read."""
 
     def __init__(
-        self, url: str, size: int, tell: Callable[[int, float], None] | None
+        self,
+        url: str,
+        size: int,
+        parts: int,
+        tell: Callable[[int, float], None] | None,
     ) -> None:
-        slow = _http.is_slow(url)
-        self.large = _LARGE_IF_SLOW if slow else _LARGE
-        self._most = min(MAX_REQUESTS, _MAX_IF_SLOW) if slow else MAX_REQUESTS
+        self.large = _LARGE_IF_SLOW if _http.is_slow(url) else _LARGE
         self._size = size
+        self._most = MAX_REQUESTS * parts
         self._tell = tell
         self._lock = Lock()
         self._messages = self._bytes = 0
@@ -282,8 +285,8 @@ def read_headers(
     """
     if _http.is_packed(url):
         return _read_packed(url)
-    total = _Progress(url, size, progress)
     parts = 1 if _http.is_slow(url) else min(MAX_PARTS, size // _PART + 1)
+    total = _Progress(url, size, parts, progress)
     edges = [size * i // parts for i in range(parts + 1)]
     with ThreadPoolExecutor(parts) as pool:
         pieces = list(

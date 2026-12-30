@@ -96,7 +96,7 @@ H.resolve('all')
 
 ## Many files at once
 
-There is no `FastHerbie` in v2. Give a model several dates, steps or options instead: `HRRR(dates, step=range(19))`. `download()` makes one file for each, and `download(write_to="my.grib2")` joins everything into one file.
+There is no `FastHerbie` in v2. Give a model several dates, steps or options instead: `HRRR(dates, step=range(19))`. `download()` makes one file for each, and `write_grib("my.grib2")` joins everything into one file.
 
 To join files, inventory DataFrames are concatted together for many files, then parallel downloads happen and join the fields into a new, custom grib file. It's a "build your own GRIB" feature.
 

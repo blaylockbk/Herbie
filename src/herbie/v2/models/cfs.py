@@ -7,7 +7,7 @@ from datetime import datetime
 from typing import Literal, Unpack
 
 from herbie.v2._base import HerbieModel
-from herbie.v2._hosts import NOMADS, aws, mirrors
+from herbie.v2._hosts import NOMADS, aws, azure, google, mirrors
 from herbie.v2._sources import Source
 from herbie.v2._typing import Common, DateLike, StepLike
 
@@ -137,6 +137,10 @@ class CFS(HerbieModel):
     hour : {0, 6, 12, 18}, optional
         For ``'monthly_means'``: the mean at this hour only.
 
+    See Also
+    --------
+    CDAS : The analysis that the runs start from.
+
     References
     ----------
     * https://www.nco.ncep.noaa.gov/pmb/products/cfs/
@@ -194,7 +198,7 @@ class CFS(HerbieModel):
                 "only for monthly_means"
             ),
             "default": 1,
-            "valid": range(1, 11),
+            "valid": range(1, 12),
         },
         "hour": {
             "help": (
@@ -274,5 +278,162 @@ class CFS(HerbieModel):
             {
                 "aws": aws("noaa-cfs-pds"),
                 "nomads": f"{NOMADS}/cfs/prod",
+                "google": google("climate-forecast-system"),
+                "azure": azure("noaacfs", "cfs"),
+            },
+        )
+
+
+class CDAS(HerbieModel):
+    """
+    Analysis of the Climate Forecast System (CDAS).
+
+    The analysis that starts each run of the CFS, and its forecast for the next 9
+    hours. It is made in the same way as the CFS reanalysis, and continues it.
+
+    Parameters
+    ----------
+    date : str or datetime
+        Analysis time (UTC); 00, 06, 12 or 18 UTC.
+    step : int
+        Forecast lead time in hours. Default: the first one of the product.
+    product : str, default 'pgrb'
+        ``'pgrb'``         Pressure levels and surface, 0–9 h.
+        ``'ipvgrb'``       Isentropic levels, 0–9 h.
+        ``'ocngrb'``       Ocean, mean of the last hour, 1–9 h.
+        ``'ocngrb.mean'``  Ocean, mean of the first 6 hours.
+        ``'sfluxgrb'``     Surface fluxes, 0–9 h.
+        ``'splgrb'``       Height and temperature on model levels, 6 h.
+        ``'pgrb.anl'``, ``'ipvgrb.anl'``, ``'splgrb.anl'``  Only the analysis,
+        without the fields that need a forecast.
+    grid : {'h', 'f', 'l'}, optional
+        High, full or low resolution. Pressure, isentropic and ocean data have
+        ``'h'`` (0.5°, the default), ``'f'`` (1°) and ``'l'`` (2.5°). The others
+        have Gaussian grids: ``'f'`` (T574, about 0.2°, the default) and
+        ``'l'`` (T62, about 1.9°).
+
+    See Also
+    --------
+    CFS : The seasonal forecast.
+
+    Examples
+    --------
+    >>> H = CDAS("2026-12-20 06:00")
+    >>> H = CDAS("2026-12-20", product="sfluxgrb", step=6)
+
+    References
+    ----------
+    * https://cfs.ncep.noaa.gov/
+    * https://registry.opendata.aws/noaa-cfs/
+    """
+
+    MODEL_NAME = "CDAS"
+    MODEL_DESCRIPTION = "Analysis of the Climate Forecast System"
+    MODEL_ORIGIN = "NOAA"
+    MODEL_WEBSITES = {
+        "About the model": "https://cfs.ncep.noaa.gov/",
+        "AWS Open Data": "https://registry.opendata.aws/noaa-cfs/",
+        "NCEI": "https://www.ncei.noaa.gov/products/weather-climate-models/climate-forecast-system",
+    }
+
+    CYCLES = range(0, 24, 6)
+    FIRST_RUN = datetime(2023, 4, 22)
+
+    PARAMS = {
+        "product": {
+            "default": "pgrb",
+            "valid": [
+                "pgrb",
+                "pgrb.anl",
+                "ipvgrb",
+                "ipvgrb.anl",
+                "ocngrb",
+                "ocngrb.mean",
+                "sfluxgrb",
+                "splgrb",
+                "splgrb.anl",
+            ],
+            "descriptions": {
+                "pgrb": "Pressure levels and surface; 0–9 h",
+                "pgrb.anl": "Pressure levels and surface, only the analysis",
+                "ipvgrb": "Isentropic levels; 0–9 h",
+                "ipvgrb.anl": "Isentropic levels, only the analysis",
+                "ocngrb": "Ocean, mean of the last hour; 1–9 h",
+                "ocngrb.mean": "Ocean, mean of the first 6 hours; not for grid l",
+                "sfluxgrb": "Surface fluxes; 0–9 h",
+                "splgrb": "Height and temperature on model levels; 6 h",
+                "splgrb.anl": "The same, only the analysis",
+            },
+        },
+        "grid": {
+            "help": "Resolution; h if the product has it, else f",
+            "default": None,
+            "valid": ["h", "f", "l"],
+            "descriptions": {
+                "h": "High, 0.5°; not for sfluxgrb and splgrb",
+                "f": "Full: 1°, or about 0.2° for sfluxgrb and splgrb",
+                "l": "Low: 2.5°, or about 1.9° for sfluxgrb and splgrb",
+            },
+        },
+    }
+
+    def __init__(
+        self,
+        date: DateLike,
+        step: StepLike = None,
+        *,
+        product: Literal[
+            "pgrb",
+            "pgrb.anl",
+            "ipvgrb",
+            "ipvgrb.anl",
+            "ocngrb",
+            "ocngrb.mean",
+            "sfluxgrb",
+            "splgrb",
+            "splgrb.anl",
+        ]
+        | None = None,
+        grid: Literal["h", "f", "l"] | None = None,
+        **common: Unpack[Common],
+    ) -> None:
+        super().__init__(date, step, product=product, grid=grid, **common)
+
+    def _validate_params(self) -> None:
+        product = self.params["product"]
+        grids = {"sfluxgrb": "fl", "splgrb": "fl", "ocngrb.mean": "hf"}.get(
+            product.removesuffix(".anl"), "hfl"
+        )
+        grid = self.params.setdefault("grid", grids[0])
+        if grid not in grids:
+            raise ValueError(
+                f"CDAS product={product!r} has no grid={grid!r}, "
+                f"only {' or '.join(map(repr, grids))}."
+            )
+
+    def _steps(self) -> Sequence[int]:
+        product = self.params["product"]
+        if product.endswith(".anl"):
+            return [0]
+        return {
+            "ocngrb": range(1, 10),
+            "ocngrb.mean": [6],
+            "splgrb": [6],
+        }.get(product, range(10))
+
+    def _build_sources(self) -> Mapping[str, Source]:
+        d, grid = self.date, self.params["grid"]
+        kind, _, part = self.params["product"].partition(".")
+        if part == "anl":
+            end = "anl" if grid == "f" else f"{grid}anl"
+        else:
+            end = f"{grid}{self.step:02d}" + ("m" if part == "mean" else "")
+        return mirrors(
+            f"cdas.{d:%Y%m%d}/cdas1.t{d:%H}z.{kind}{end}.grib2",
+            {
+                "aws": aws("noaa-cfs-pds"),
+                "nomads": f"{NOMADS}/cfs/prod",
+                "google": google("climate-forecast-system"),
+                "azure": azure("noaacfs", "cfs"),
             },
         )

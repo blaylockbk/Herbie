@@ -30,6 +30,15 @@ Main classes
    HerbieModel
    HerbieCollection
 
+Functions
+---------
+
+.. autosummary::
+   :toctree: _autosummary
+   :nosignatures:
+
+   scan
+
 Models
 ------
 
@@ -38,11 +47,16 @@ Models
    :nosignatures:
    :template: autosummary/model.rst
 
+   AICON
    AIFS
    AIGEFS
    AIGFS
    AQM
+   AROME
+   AROME_OM
+   ARPEGE
    CCPA
+   CDAS
    CFS
    CIP
    CMCE
@@ -70,13 +84,16 @@ Models
    HAFSB
    HGEFS
    HIRESW
+   HMON
    HRDPS
    HREF
    HRRR
    HRRRAK
    HWRF
+   ICON
    IFS
    LAMP
+   MFWAM
    MRMS
    NAEFS
    NAM
