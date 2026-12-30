@@ -31,7 +31,7 @@ from collections.abc import Iterable, Iterator, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, ClassVar, Literal, overload
+from typing import TYPE_CHECKING, Any, ClassVar, Literal, Never, overload
 from urllib.parse import urlparse
 
 import polars as pl
@@ -1159,60 +1159,27 @@ class HerbieModel(ABC):
 
     # ── Download ───────────────────────────────────────────────────────────
 
-    @overload
-    def download(
-        self,
-        search: Search | None = ...,
-        *,
-        write_to: Path | str | bool | None = ...,
-        partition_by: None = ...,
-        source: str | None = ...,
-        max_workers: int = ...,
-        overwrite: bool | None = ...,
-        verbose: bool | None = ...,
-        translate: bool = ...,
-    ) -> Path: ...
-    @overload
-    def download(
-        self,
-        search: Search | None = ...,
-        *,
-        write_to: Path | str | bool | None = ...,
-        partition_by: str | Sequence[str],
-        source: str | None = ...,
-        max_workers: int = ...,
-        overwrite: bool | None = ...,
-        verbose: bool | None = ...,
-        translate: bool = ...,
-    ) -> list[Path]: ...
     def download(
         self,
         search: Search | None = None,
         *,
-        write_to: Path | str | bool | None = None,
-        partition_by: str | Sequence[str] | None = None,
         source: str | None = None,
         max_workers: int = 5,
         overwrite: bool | None = None,
         verbose: bool | None = None,
         translate: bool = True,
-    ) -> Path | list[Path]:
+        **unknown: Never,
+    ) -> Path:
         """
         Download the file, or only the fields that match *search*.
+
+        It is saved in ``save_dir``, and used again the next time. To choose the
+        name of the file, see :meth:`write_grib`.
 
         Parameters
         ----------
         search
             Same as for :meth:`inventory`.
-        write_to
-            Save to this file instead of in ``save_dir``. An existing file is
-            only replaced with ``overwrite=True``.
-        partition_by
-            Make one file for each value of these inventory columns, such as
-            ``"variable"`` or ``["variable", "level"]``. The value is added to
-            the name: ``write_to="sfc.grib2"`` with ``partition_by="variable"``
-            makes ``sfc__variable-TMP.grib2``, ``sfc__variable-RH.grib2`` and so
-            on.
         source
             Download from this source, for example ``'aws'``.
         max_workers
@@ -1224,30 +1191,14 @@ class HerbieModel(ABC):
 
         Returns
         -------
-        Path or list[Path]
-            The local file, or a list of them with ``partition_by``.
+        Path
+            The local file.
         """
+        from herbie.v2._collection import refuse_unknown
         from herbie.v2._contents import plural
         from herbie.v2._download import download_file, download_groups
 
-        if write_to or partition_by is not None:
-            from herbie.v2._collection import HerbieCollection
-
-            if source is not None:
-                raise ValueError(
-                    "Use priority= instead of source= with write_to= or partition_by=."
-                )
-            return HerbieCollection([self]).download(
-                search,
-                write_to=write_to,
-                partition_by=partition_by,
-                errors="raise",
-                translate=translate,
-                max_workers=max_workers,
-                overwrite=overwrite,
-                verbose=self.verbose if verbose is None else verbose,
-            )
-
+        refuse_unknown(unknown)
         if overwrite is None:
             overwrite = self.overwrite
         if verbose is None:
@@ -1308,6 +1259,89 @@ class HerbieModel(ABC):
                     "in the same GRIB messages.[/dim]"
                 )
         return download_groups(groups, dest, max_workers=max_workers, verbose=verbose)
+
+    @overload
+    def write_grib(
+        self,
+        path: Path | str,
+        search: Search | None = ...,
+        *,
+        partition_by: None = ...,
+        max_workers: int = ...,
+        overwrite: bool | None = ...,
+        verbose: bool | None = ...,
+        translate: bool = ...,
+    ) -> Path: ...
+    @overload
+    def write_grib(
+        self,
+        path: Path | str,
+        search: Search | None = ...,
+        *,
+        partition_by: str | Sequence[str],
+        max_workers: int = ...,
+        overwrite: bool | None = ...,
+        verbose: bool | None = ...,
+        translate: bool = ...,
+    ) -> list[Path]: ...
+    def write_grib(
+        self,
+        path: Path | str,
+        search: Search | None = None,
+        *,
+        partition_by: str | Sequence[str] | None = None,
+        max_workers: int = 5,
+        overwrite: bool | None = None,
+        verbose: bool | None = None,
+        translate: bool = True,
+    ) -> Path | list[Path]:
+        """
+        Write the fields that match *search* to a new GRIB file.
+
+        You do not have to call :meth:`download` first: only the fields that are
+        needed are downloaded, and those that are already here are used again.
+
+        Parameters
+        ----------
+        path
+            The file to write. An existing file is only replaced with
+            ``overwrite=True``.
+        search
+            Same as for :meth:`inventory`.
+        partition_by
+            Write one file for each value of these inventory columns, such as
+            ``"variable"`` or ``["variable", "level"]``. The value is added to
+            the name: ``"sfc.grib2"`` with ``partition_by="variable"`` makes
+            ``sfc__variable-TMP.grib2``, ``sfc__variable-RH.grib2`` and so on.
+        max_workers
+            Maximum simultaneous requests.
+        overwrite, verbose
+            Override the settings of this object.
+        translate
+            Same as for :meth:`inventory`.
+
+        Returns
+        -------
+        Path or list[Path]
+            The new file, or a list of them with ``partition_by``.
+
+        Examples
+        --------
+        >>> H.write_grib("wind.grib2", ":[UV]GRD:10 m")
+        >>> H.write_grib("sfc.grib2", ":2 m above", partition_by="variable")
+        """
+        from herbie.v2._collection import HerbieCollection
+
+        return HerbieCollection([self]).write_grib(
+            path,
+            search,
+            partition_by=partition_by,
+            errors="raise",
+            translate=translate,
+            max_workers=max_workers,
+            overwrite=overwrite,
+            verbose=verbose,
+        )
 
     def _grib_to_download(self, source: str | None) -> tuple[str, str]:
         """Return ``(source, URL)`` of the remote file to download."""
@@ -1385,9 +1419,10 @@ class HerbieModel(ABC):
         search
             Same as for :meth:`inventory`.
         write_to
-            Same as for :meth:`download`. The file is always kept.
+            Keep the GRIB file here. An existing file is only replaced with
+            ``overwrite=True``.
         partition_by
-            Same as for :meth:`download`. The result is a list, with one item
+            Same as for :meth:`write_grib`. The result is a list, with one item
             for each file.
         engine
             ``'cfgrib'`` returns a Dataset, or a DataTree if the fields do not

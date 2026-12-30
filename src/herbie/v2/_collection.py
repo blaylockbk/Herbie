@@ -19,8 +19,8 @@ Examples
 >>> H = HRRR(["2024-06-01", "2024-06-02"], step=[0, 1, 3, 6])
 >>> H.inventory("TMP:2 m above ground")
 >>> H.download("TMP:2 m above ground")
->>> H.download("TMP:2 m above ground", write_to="june.grib2")
->>> H.download("TMP|RH", partition_by=["variable", "model_init_time"])
+>>> H.write_grib("june.grib2", "TMP:2 m above ground")
+>>> H.write_grib("june.grib2", "TMP|RH", partition_by=["variable", "date"])
 >>> H.xarray("TMP:2 m above ground")
 """
 
@@ -35,7 +35,7 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Literal, TypeVar
+from typing import TYPE_CHECKING, Any, Literal, Never, TypeVar, overload
 
 import polars as pl
 from rich.progress import track
@@ -85,7 +85,7 @@ class HerbieCollection:
         H = HRRR("2024-06-15", step=range(19))
         H.inventory("TMP:2 m")  # one table
         H.download("TMP:2 m")  # 19 files
-        H.download("TMP:2 m", write_to="t2m.grib2")  # one file
+        H.write_grib("t2m.grib2", "TMP:2 m")  # one file
         H.xarray("TMP:2 m")  # one Dataset
 
     Go through it, or use ``H[0]``, for the objects themselves.
@@ -368,38 +368,29 @@ class HerbieCollection:
         self,
         search: Search | None = None,
         *,
-        write_to: Path | str | bool | None = None,
-        partition_by: str | Sequence[str] | None = None,
         errors: OnError = "warn",
         translate: bool = True,
         max_workers: int = 10,
         overwrite: bool | None = None,
         verbose: bool | None = None,
-    ) -> Path | list[Path]:
+        **unknown: Never,
+    ) -> list[Path]:
         """
         Download every file, or the fields in them that match *search*.
+
+        Each file stays on its own. :meth:`write_grib` joins them.
 
         Parameters
         ----------
         search
             Same as for :meth:`inventory`.
-        write_to
-            Join everything into this one GRIB file. An existing file is only
-            replaced with ``overwrite=True``. ``True`` makes up a name, in
-            ``save_dir``, that is unique to the search and the files.
-        partition_by
-            Join into one file for each value of these inventory columns, such
-            as ``"step"``, ``"date"`` or ``["variable", "member"]``. The value
-            is added to the name: ``write_to="t2m.grib2"`` with
-            ``partition_by="step"`` makes ``t2m__step-0.grib2``,
-            ``t2m__step-6.grib2`` and so on.
         errors
             What to do if a file cannot be had. ``"warn"`` leaves it out and
             always says so; ``"raise"`` stops.
         translate
             Same as for :meth:`inventory`.
         max_workers
-            Maximum files, or with ``write_to`` byte ranges, at the same time.
+            Maximum files at the same time.
         overwrite
             Download again what is already here.
         verbose
@@ -407,26 +398,12 @@ class HerbieCollection:
 
         Returns
         -------
-        list[Path] or Path
-            One path with only ``write_to``, otherwise a list.
+        list[Path]
+            The local files.
         """
+        refuse_unknown(unknown)
         if verbose is None:
             verbose = self.objects[0].verbose
-        if write_to or partition_by is not None:
-            if overwrite is None:
-                overwrite = self.objects[0].overwrite
-            written = self._join(
-                search,
-                target=self._target(write_to, partition_by, overwrite=overwrite),
-                partition_by=partition_by,
-                errors=errors,
-                translate=translate,
-                max_workers=max_workers,
-                overwrite=overwrite,
-                verbose=verbose,
-            )
-            paths = [path for path, _ in written]
-            return paths[0] if partition_by is None else paths
 
         def get(model: HerbieModel) -> Path | HerbieError:
             try:
@@ -458,6 +435,106 @@ class HerbieCollection:
                 f"→ [yellow]{paths[0].parent}[/yellow]"
             )
         return paths
+
+    @overload
+    def write_grib(
+        self,
+        path: Path | str,
+        search: Search | None = ...,
+        *,
+        partition_by: None = ...,
+        errors: OnError = ...,
+        translate: bool = ...,
+        max_workers: int = ...,
+        overwrite: bool | None = ...,
+        verbose: bool | None = ...,
+    ) -> Path: ...
+    @overload
+    def write_grib(
+        self,
+        path: Path | str,
+        search: Search | None = ...,
+        *,
+        partition_by: str | Sequence[str],
+        errors: OnError = ...,
+        translate: bool = ...,
+        max_workers: int = ...,
+        overwrite: bool | None = ...,
+        verbose: bool | None = ...,
+    ) -> list[Path]: ...
+    def write_grib(
+        self,
+        path: Path | str,
+        search: Search | None = None,
+        *,
+        partition_by: str | Sequence[str] | None = None,
+        errors: OnError = "warn",
+        translate: bool = True,
+        max_workers: int = 10,
+        overwrite: bool | None = None,
+        verbose: bool | None = None,
+    ) -> Path | list[Path]:
+        """
+        Join the fields that match *search* from every file into a new GRIB file.
+
+        You do not have to call :meth:`download` first: only the fields that are
+        needed are downloaded, and those that are already here are used again.
+
+        Parameters
+        ----------
+        path
+            The file to write. An existing file is only replaced with
+            ``overwrite=True``.
+        search
+            Same as for :meth:`inventory`.
+        partition_by
+            Write one file for each value of these inventory columns, such as
+            ``"step"``, ``"date"`` or ``["variable", "member"]``. The value is
+            added to the name: ``"t2m.grib2"`` with ``partition_by="step"`` makes
+            ``t2m__step-0.grib2``, ``t2m__step-6.grib2`` and so on.
+        errors
+            What to do if a file cannot be had. ``"warn"`` leaves it out and
+            always says so; ``"raise"`` stops.
+        translate
+            Same as for :meth:`inventory`.
+        max_workers
+            Maximum byte ranges at the same time.
+        overwrite
+            Replace existing files, and download again what is already here.
+        verbose
+            Show progress. Default: as for the model objects.
+
+        Returns
+        -------
+        Path or list[Path]
+            The new file, or a list of them with ``partition_by``.
+
+        Examples
+        --------
+        >>> H.write_grib("t2m.grib2", ":TMP:2 m")
+        >>> H.write_grib("t2m.grib2", ":TMP:2 m", partition_by="step")
+        """
+        if isinstance(search, str) and search.lower().endswith(_GRIB_ENDINGS):
+            raise ValueError(
+                f"{search!r} is not a search. The file comes first: "
+                "H.write_grib(path, search)."
+            )
+        if verbose is None:
+            verbose = self.objects[0].verbose
+        if overwrite is None:
+            overwrite = self.objects[0].overwrite
+        written = self._join(
+            search,
+            target=self._target(Path(path), partition_by, overwrite=overwrite),
+            partition_by=partition_by,
+            errors=errors,
+            translate=translate,
+            max_workers=max_workers,
+            overwrite=overwrite,
+            verbose=verbose,
+        )
+        paths = [path for path, _ in written]
+        return paths[0] if partition_by is None else paths
 
     def _join(
         self,
@@ -621,15 +698,17 @@ class HerbieCollection:
         Parameters
         ----------
         write_to
-            Same as for :meth:`download`; the file is kept. Without it a
-            temporary file is used.
+            Keep the joined file here. An existing file is only replaced with
+            ``overwrite=True``. ``True`` makes up a name, in ``save_dir``, that is
+            unique to the search and the files. Without it a temporary file is
+            used.
         engine, backend_kwargs
             Same as for a single model object.
         remove_grib
             Delete files made by this call once they are in memory. Files that
             were already here are always kept.
         search, partition_by, errors, translate, max_workers, overwrite, verbose
-            Same as for :meth:`download`.
+            Same as for :meth:`write_grib`.
 
         Returns
         -------
@@ -761,7 +840,7 @@ class HerbieCollection:
             return None
         path = Path(write_to).expanduser()
         if path.is_dir():
-            raise IsADirectoryError(f"write_to={str(path)!r} is a folder, not a file.")
+            raise IsADirectoryError(f"{str(path)!r} is a folder, not a file.")
         # The names with partition_by are only known after reading the indexes.
         if partition_by is None and not overwrite:
             _refuse_existing([path])
@@ -809,6 +888,17 @@ def _places_in_subset(
                 )
                 position += length
     return places if path.stat().st_size == position else []
+
+
+def refuse_unknown(arguments: Mapping[str, Any]) -> None:
+    """Raise an error for arguments that ``download()`` does not have."""
+    if not arguments:
+        return
+    name = next(iter(arguments))
+    hint = ""
+    if name in ("write_to", "partition_by"):
+        hint = ". Use H.write_grib(path, search) to write a new GRIB file"
+    raise TypeError(f"download() got an unexpected keyword argument {name!r}{hint}.")
 
 
 def _refuse_existing(paths: Sequence[Path]) -> None:

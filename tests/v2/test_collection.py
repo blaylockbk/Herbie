@@ -175,42 +175,81 @@ def test_download_whole_files(runs, server):
     ]
 
 
-def test_write_to_joins_everything(runs, tmp_path):
+def test_write_grib_joins_everything(runs, tmp_path):
     """The messages of all files, in order."""
     target = tmp_path / "all.grib2"
-    assert runs.download("TMP", write_to=target, verbose=False) == target
+    assert runs.write_grib(target, "TMP", verbose=False) == target
     single = [m.download("TMP").read_bytes() for m in runs]
     assert target.read_bytes() == b"".join(single)
 
 
-def test_write_to_never_returns_another_search(runs, tmp_path):
+def test_write_grib_never_returns_another_search(runs, tmp_path):
     """An existing file may hold something else entirely."""
     target = tmp_path / "all.grib2"
-    runs.download("TMP", write_to=target, verbose=False)
+    runs.write_grib(target, "TMP", verbose=False)
     with pytest.raises(FileExistsError, match="overwrite=True"):
-        runs.download("RH", write_to=target, verbose=False)
-    runs.download("RH", write_to=target, overwrite=True, verbose=False)
+        runs.write_grib(target, "RH", verbose=False)
+    runs.write_grib(target, "RH", overwrite=True, verbose=False)
     assert target.read_bytes().count(b"GRIB") == 2
 
 
-def test_write_to_true_makes_up_a_name(runs, fake):
+def test_xarray_can_make_up_a_name(runs, fake):
     """The name depends on the search, so using the file again is safe."""
-    tmp = runs.download("TMP", write_to=True, verbose=False)
-    assert tmp.parent == fake.save_dir
-    assert tmp == runs.download("TMP", write_to=True, verbose=False)
-    assert tmp != runs.download("RH", write_to=True, verbose=False)
+
+    def files() -> set[Path]:
+        return set(fake.save_dir.glob("*.grib2"))
+
+    with patch("herbie.v2._xarray.load_xarray"):
+        runs.xarray("TMP", write_to=True, verbose=False)
+        (tmp,) = files()
+        runs.xarray("TMP", write_to=True, verbose=False)
+        assert files() == {tmp}
+        runs.xarray("RH", write_to=True, verbose=False)
+    assert len(files()) == 2
 
 
-def test_write_to_works_for_one_object(fake, ncep_file, tmp_path):
-    """The same argument for one file or many."""
+def test_write_grib_works_for_one_object(fake, ncep_file, tmp_path):
+    """The same method for one file or many."""
     target = tmp_path / "one.grib2"
-    assert fake.ncep().download("TMP", write_to=target) == target
+    assert fake.ncep().write_grib(target, "TMP") == target
     assert target.read_bytes().count(b"GRIB") == 2
 
 
-def test_partition_by_variable(runs):
+@pytest.mark.parametrize("several", [True, False])
+def test_download_says_where_joining_went(runs, tmp_path, several, server):
+    """Its earlier arguments, and those that never existed, are an error."""
+    H = runs if several else runs[0]
+    server.requests.clear()
+    for old in ({"write_to": tmp_path / "x.grib2"}, {"partition_by": "step"}):
+        with pytest.raises(TypeError, match=r"Use H.write_grib\(path, search\)"):
+            H.download("TMP", **old)
+    with pytest.raises(TypeError, match=r"argument 'serach'\.$"):
+        H.download(serach="TMP")
+    assert not server.requests
+
+
+@pytest.mark.parametrize("several", [True, False])
+def test_the_file_comes_before_the_search(runs, tmp_path, several, server):
+    """Other methods begin with the search, so this is an easy mistake."""
+    H = runs if several else runs[0]
+    server.requests.clear()
+    with pytest.raises(ValueError, match="The file comes first"):
+        H.write_grib(":TMP:2 m", str(tmp_path / "t2m.GRIB2"))
+    assert not server.requests
+
+
+def test_write_grib_without_a_search_joins_whole_files(runs, server, tmp_path):
+    """As ``download()`` without one gets whole files."""
+    path = runs.write_grib(tmp_path / "all.grib2", verbose=False)
+    whole = [m.download().read_bytes() for m in runs]
+    assert path.read_bytes() == b"".join(whole)
+
+
+def test_partition_by_variable(runs, tmp_path):
     """One file per variable, each holding messages from every run."""
-    paths = runs.download("2 m", partition_by="variable", verbose=False)
+    paths = runs.write_grib(
+        tmp_path / "x.grib2", "2 m", partition_by="variable", verbose=False
+    )
     assert len(paths) == 2
     assert all(p.read_bytes().count(b"GRIB") == 2 for p in paths)
 
@@ -224,9 +263,11 @@ def test_partition_names_keep_minutes():
     assert len(names) == 4
 
 
-def test_partition_by_member(ensemble):
+def test_partition_by_member(ensemble, tmp_path):
     """Any option that differs can be used to split the output."""
-    paths = ensemble([0, 1]).download("TMP", partition_by="member", verbose=False)
+    paths = ensemble([0, 1]).write_grib(
+        tmp_path / "x.grib2", "TMP", partition_by="member", verbose=False
+    )
     assert [p.name.rpartition("__")[2] for p in paths] == [
         "member-0.grib2",
         "member-1.grib2",
@@ -239,17 +280,17 @@ def names(paths) -> list[str]:
 
 
 def test_partition_by_adds_the_value_to_the_name(runs, ensemble, tmp_path):
-    """``write_to`` is the start of the name, and its folder and ending are kept."""
+    """The folder and the ending are kept."""
     target = tmp_path / "new" / "t2m.grib2"
-    paths = runs.download("TMP", write_to=target, partition_by="date", verbose=False)
+    paths = runs.write_grib(target, "TMP", partition_by="date", verbose=False)
     assert names(paths) == [
         "t2m__date-20261222T1200Z.grib2",
         "t2m__date-20261222T1800Z.grib2",
     ]
     assert {path.parent for path in paths} == {target.parent}
     assert not target.exists()
-    paths = ensemble([0, "avg"]).download(
-        "2 m", write_to=target, partition_by=["member", "variable"], verbose=False
+    paths = ensemble([0, "avg"]).write_grib(
+        target, "2 m", partition_by=["member", "variable"], verbose=False
     )
     assert names(paths) == [
         "t2m__member-0__variable-TMP.grib2",
@@ -262,8 +303,8 @@ def test_partition_by_adds_the_value_to_the_name(runs, ensemble, tmp_path):
 
 def test_partition_by_an_option_with_one_value(ensemble, tmp_path):
     """The names do not depend on how many members were asked for."""
-    paths = ensemble([1]).download(
-        "TMP", write_to=tmp_path / "x.grib2", partition_by="member", verbose=False
+    paths = ensemble([1]).write_grib(
+        tmp_path / "x.grib2", "TMP", partition_by="member", verbose=False
     )
     assert names(paths) == ["x__member-1.grib2"]
 
@@ -278,24 +319,26 @@ def test_only_a_grib_ending_is_an_ending():
 
 def test_partitions_never_replace_a_file_by_accident(runs, tmp_path, server):
     """All names are checked before anything is downloaded."""
-    options = {"write_to": tmp_path / "x.grib2", "partition_by": "date"}
-    first, _ = runs.download("TMP", verbose=False, **options)
+    target = tmp_path / "x.grib2"
+    first, _ = runs.write_grib(target, "TMP", partition_by="date", verbose=False)
     first.unlink()
     server.requests.clear()
     with pytest.raises(FileExistsError, match="overwrite=True"):
-        runs.download("RH", verbose=False, **options)
+        runs.write_grib(target, "RH", partition_by="date", verbose=False)
     assert not server.requests
     assert not first.exists()
-    assert len(runs.download("RH", overwrite=True, verbose=False, **options)) == 2
+    again = runs.write_grib(
+        target, "RH", partition_by="date", overwrite=True, verbose=False
+    )
+    assert len(again) == 2
 
 
 def test_partition_one_object(fake, ncep_file, tmp_path):
     """The same arguments for one file or many."""
     H = fake.ncep()
     target = tmp_path / "sfc.grib2"
-    paths = H.download("2 m", write_to=target, partition_by="variable")
+    paths = H.write_grib(target, "2 m", partition_by="variable")
     assert names(paths) == ["sfc__variable-TMP.grib2", "sfc__variable-RH.grib2"]
-    assert len(H.download("2 m", partition_by="variable")) == 2
     with patch("herbie.v2._xarray.load_xarray"):
         opened = H.xarray(
             "2 m", partition_by="variable", write_to=target, overwrite=True
@@ -305,10 +348,10 @@ def test_partition_one_object(fake, ncep_file, tmp_path):
 
 
 def test_the_overwrite_setting_of_the_object_counts(fake, ncep_file, tmp_path):
-    """It does not have to be repeated for ``write_to``."""
+    """It does not have to be repeated for ``write_grib()``."""
     target = tmp_path / "x.grib2"
     target.write_bytes(b"old")
-    assert fake.ncep(overwrite=True).download("TMP", write_to=target) == target
+    assert fake.ncep(overwrite=True).write_grib(target, "TMP") == target
     assert target.read_bytes() != b"old"
 
 
@@ -338,8 +381,9 @@ def test_xarray_keeps_only_a_named_file(runs, tmp_path, fake):
 
 def test_xarray_keeps_files_that_already_existed(runs):
     """Only files created by the call itself may be deleted."""
-    path = runs.download("TMP", write_to=True, verbose=False)
     with patch("herbie.v2._xarray.load_xarray"):
+        runs.xarray("TMP", write_to=True, verbose=False)
+        (path,) = runs[0].save_dir.glob("*.grib2")
         runs.xarray("TMP", verbose=False)
     assert path.exists()
 
@@ -356,25 +400,29 @@ def test_downloaded_files_are_used_again(runs, server, tmp_path):
     server.requests.clear()
     with patch("herbie.v2._xarray.load_xarray"):
         runs.xarray(search, verbose=False)
-    joined = runs.download(search, write_to=tmp_path / "all.grib2", verbose=False)
-    parts = runs.download(search, partition_by=["date", "variable"], verbose=False)
+    joined = runs.write_grib(tmp_path / "all.grib2", search, verbose=False)
+    target, columns = tmp_path / "part.grib2", ["date", "variable"]
+    parts = [
+        path.read_bytes()
+        for path in runs.write_grib(target, search, partition_by=columns, verbose=False)
+    ]
     assert not data_requests(server)
     assert joined.read_bytes() == separate
     # Every field is still itself: the same as when it is downloaded.
-    again = runs.download(
-        search, partition_by=["date", "variable"], overwrite=True, verbose=False
+    again = runs.write_grib(
+        target, search, partition_by=columns, overwrite=True, verbose=False
     )
     assert data_requests(server)
-    assert parts == again
+    assert parts == [path.read_bytes() for path in again]
 
 
 def test_saved_fields_are_the_right_ones(runs, server, tmp_path):
     """Each variable gets its own bytes, from here or from the server."""
 
     def split(name, **options):
-        paths = runs.download(
+        paths = runs.write_grib(
+            tmp_path / name,
             "TMP|GRD",
-            write_to=tmp_path / name,
             partition_by=["date", "variable"],
             verbose=False,
             **options,
@@ -394,10 +442,10 @@ def test_only_what_is_missing_is_downloaded(runs, server, tmp_path):
     first, second = (m._subset_path("TMP") for m in runs)
     first.unlink()
     server.requests.clear()
-    one = runs.download("TMP", write_to=tmp_path / "1.grib2", verbose=False)
+    one = runs.write_grib(tmp_path / "1.grib2", "TMP", verbose=False)
     assert {"2026122212" in r[1] for r in data_requests(server)} == {True}
     second.write_bytes(second.read_bytes()[:-1])
-    two = runs.download("TMP", write_to=tmp_path / "2.grib2", verbose=False)
+    two = runs.write_grib(tmp_path / "2.grib2", "TMP", verbose=False)
     assert one.read_bytes() == two.read_bytes() == expected
 
 
@@ -416,7 +464,7 @@ def test_display_counts_every_member(ensemble):
     assert "2 files" in text
     assert "member=0, 1" in text
     H.inventory("TMP", verbose=False)
-    assert "write_to" in H._repr_html_()
+    assert "write_grib" in H._repr_html_()
 
 
 # ── Options in xarray ──────────────────────────────────────────────────────
@@ -531,9 +579,9 @@ def test_the_engine_is_checked_before_downloading(runs, server, engine, monkeypa
 def test_partitions_need_a_column_and_a_plain_file_name(runs, tmp_path):
     """Both mistakes are found before anything is downloaded."""
     with pytest.raises(ValueError, match="Available"):
-        runs.download("TMP", partition_by="levle")
+        runs.write_grib(tmp_path / "x.grib2", "TMP", partition_by="levle")
     with pytest.raises(IsADirectoryError, match="is a folder"):
-        runs.download("TMP", write_to=tmp_path)
+        runs.write_grib(tmp_path, "TMP")
 
 
 def test_long_lists_of_problems_are_cut(fake):
