@@ -23,6 +23,7 @@ const field = {
 };
 const model = (name, ensemble = null) => ({
   ...{ name, description: name, about: [name], options: [], websites: {}, ensemble },
+  ...{ origin: name === "GEFS" ? "NOAA" : "", originName: name === "GEFS" ? "National Oceanic" : "" },
   ...{ rowsPerDay: 4, firstRun: null, lastRun: null, replacedBy: "" },
 });
 const MODELS = [model("GFS"), model("GEFS", { members: [0, 1, 2], options: {}, products: null, together: false })];
@@ -345,6 +346,9 @@ test("the panel of the banner has the models, their options and the files", asyn
   const { page, problems, sent } = await open(APPS.find(({ id }) => id === "explore"));
   const models = page.locator(".models .model");
   const all = await models.count();
+  assert.deepEqual(await page.locator(".models .badge").allInnerTexts(), ["NOAA"]);
+  await page.locator(".models input").fill("national oceanic");
+  assert.equal(await models.count(), 1, "Who makes a model can be searched for.");
   await page.locator(".models input").fill("gefs");
   await page.keyboard.press("Enter");
   // The search is over, and the panel is still open for the product and the files.

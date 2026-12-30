@@ -200,6 +200,17 @@ def test_every_model_says_what_it_is():
     assert "----" not in text
     hrrr = next(model for model in models if model["name"] == "HRRR")
     assert "3-km hourly" in hrrr["about"][1]
+    made = {model["name"]: (model["origin"], model["originName"]) for model in models}
+    assert made["HRRR"][0] == "NOAA"
+    assert made["NAEFS"][0] == "NOAA + ECCC"
+    assert made["NAEFS"][1].endswith("and Environment and Climate Change Canada")
+
+
+def test_a_model_that_does_not_say_who_makes_it():
+    """Models of plugins may not, and theirs can be anyone."""
+    nobody, somebody = SimpleNamespace(), SimpleNamespace(MODEL_ORIGIN="DWD")
+    assert server.origin(nobody) == {"origin": "", "originName": ""}
+    assert server.origin(somebody) == {"origin": "DWD", "originName": "DWD"}
 
 
 def test_pages_do_not_stop_each_other():

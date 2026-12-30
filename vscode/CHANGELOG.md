@@ -95,4 +95,5 @@ First version.
   that says what is selected
 - One button at the top of every app says which model, product and files it uses. Its panel has the models with a search box and
   pins, the options of the chosen one with the meaning of each value, and the grid. Its icon shows whether they are one file, a run, a lead time or a valid time
+- Label on each model that says who makes it, such as NOAA, ECMWF or ECCC, which the search finds too
 - Warning with a link to the installation page if uv is missing

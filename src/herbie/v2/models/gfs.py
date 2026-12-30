@@ -141,6 +141,7 @@ class GFS(HerbieModel):
 
     MODEL_NAME = "GFS"
     MODEL_DESCRIPTION = "Global Forecast System -- NCEP deterministic global NWP"
+    MODEL_ORIGIN = "NOAA"
     MODEL_WEBSITES = {
         "NCEP products": "https://www.nco.ncep.noaa.gov/pmb/products/gfs/",
         "NCEP model page": "https://www.emc.ncep.noaa.gov/emc/pages/numerical_forecast_systems/gfs.php",
@@ -417,6 +418,7 @@ class GDAS(HerbieModel):
 
     MODEL_NAME = "GDAS"
     MODEL_DESCRIPTION = "Global Data Assimilation System -- NCEP analysis"
+    MODEL_ORIGIN = "NOAA"
     MODEL_WEBSITES = {
         "NCEP products": "https://www.nco.ncep.noaa.gov/pmb/products/gfs/",
         "NCEP model page": "https://www.emc.ncep.noaa.gov/emc/pages/numerical_forecast_systems/gfs.php",
@@ -544,6 +546,7 @@ class GFSWave(HerbieModel):
 
     MODEL_NAME = "GFSWave"
     MODEL_DESCRIPTION = "GFS-coupled wave model (GFSwave)"
+    MODEL_ORIGIN = "NOAA"
     MODEL_WEBSITES = {
         "NCEP products": "https://www.nco.ncep.noaa.gov/pmb/products/gfs/",
         "AWS Open Data": "https://registry.opendata.aws/noaa-gfs-bdp-pds/",
@@ -650,5 +653,6 @@ class GDASWave(GFSWave):
 
     MODEL_NAME = "GDASWave"
     MODEL_DESCRIPTION = "Global wave analysis of GDAS"
+    MODEL_ORIGIN = "NOAA"
     STEPS = range(10)
     _SYSTEM = "gdas"

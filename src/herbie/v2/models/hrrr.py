@@ -127,6 +127,7 @@ class HRRR(HerbieModel):
 
     MODEL_NAME = "HRRR"
     MODEL_DESCRIPTION = "High-Resolution Rapid Refresh — CONUS"
+    MODEL_ORIGIN = "NOAA"
     MODEL_WEBSITES = {
         "NCEP products": "https://www.nco.ncep.noaa.gov/pmb/products/hrrr/",
         "NOAA GSL": "https://rapidrefresh.noaa.gov/hrrr/",
@@ -267,6 +268,7 @@ class HRRRAK(HerbieModel):
 
     MODEL_NAME = "HRRRAK"
     MODEL_DESCRIPTION = "High-Resolution Rapid Refresh — Alaska"
+    MODEL_ORIGIN = "NOAA"
     MODEL_WEBSITES = {
         "NCEP products": "https://www.nco.ncep.noaa.gov/pmb/products/hrrr/",
         "NOAA GSL": "https://rapidrefresh.noaa.gov/hrrr/",

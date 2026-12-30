@@ -200,6 +200,8 @@ Model templates have been redesigned.
 
 Each model is now a class of its own, a subclass of `HerbieModel`. Your editor therefore suggests the products and options of that model, and unknown options are an error that names the right ones.
 
+`MODEL_ORIGIN` says who makes a model: `HRRR.MODEL_ORIGIN` is `"NOAA"`, and `IFS.MODEL_ORIGIN` is `"ECMWF"`.
+
 [Adding a model](add-a-model.md) takes one short class, and a plugin can add models to Herbie from another package.
 
 ## Inventory Improvements

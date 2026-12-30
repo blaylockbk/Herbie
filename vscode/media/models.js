@@ -13,7 +13,7 @@ function rankModel(item, text) {
   if (wanted && name === wanted) return 0;
   if (wanted && name.startsWith(wanted)) return 1;
   if (wanted && name.includes(wanted)) return 2;
-  const all = `${item.name} ${item.description}`.toLowerCase();
+  const all = `${item.name} ${item.description} ${item.origin} ${item.originName}`.toLowerCase();
   return wordsOf(text).every((word) => all.includes(word)) ? 3 : -1;
 }
 
@@ -44,12 +44,13 @@ function modelItems(/** @type {ModelsOn} */ { models, pinned, current, choose, p
   const row = (item) => {
     const ended = item.lastRun !== null || item.replacedBy !== "";
     const words = ended ? `${item.description} (ended)` : item.description;
-    return { key: item.name, name: item.name, words, title: [`${item.name}: ${words}`, optionWords(item)].filter(Boolean).join("\n"), value: item };
+    const from = item.origin ? `Made by: ${item.originName}` : "";
+    return { key: item.name, name: item.name, words, badge: item.origin, title: [`${item.name}: ${words}`, from, optionWords(item)].filter(Boolean).join("\n"), value: item };
   };
   return {
-    label: "Search models by acronym or name",
+    label: "Search models by acronym, name or who makes them",
     placeholder: "Search models, such as hrrr or canadian ensemble",
-    nothing: "No model has this in its name.",
+    nothing: "No model has this in its name, or is made by them.",
     groups: (text) => {
       const found = findModels(models(), text).map(row);
       return /** @type {[string, any[]][]} */ ([

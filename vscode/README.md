@@ -20,7 +20,8 @@ choose the run, the variable, the area and the colors, and get to the data behin
 ## What it does
 
 - **Find data.** Search more than 60 models, such as HRRR, GFS, IFS, AIFS, GEFS, NBM and
-  RRFS, and pin your favorites. A grid shows which runs and lead times are available.
+  RRFS, and pin your favorites. A label says who makes each one, such as NOAA or ECMWF, and you
+  can search for that too. A grid shows which runs and lead times are available.
 - **Go back in time.** Choose any date from a calendar, as far back as the archive goes.
 - **See it on a map.** Zoom and pan any variable, step through lead times and runs, or play them
   as a movie.

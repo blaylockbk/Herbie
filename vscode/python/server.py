@@ -81,6 +81,16 @@ def summary(model: type) -> list[str]:
     return [" ".join(part.split()) for part in text.split("\n\n") if part.strip()]
 
 
+def origin(model: Any) -> dict:
+    """Return who makes a model, in short and in full; empty if it does not say."""
+    from herbie.v2 import _base
+
+    short = getattr(model, "MODEL_ORIGIN", "")  # Older versions of Herbie have none.
+    names = getattr(_base, "ORIGINS", {})
+    full = " and ".join(names.get(part, part) for part in short.split(" + "))
+    return {"origin": short, "originName": full}
+
+
 def list_models(_: dict) -> dict:
     """Describe every model and its options."""
     import ensemble
@@ -110,6 +120,7 @@ def list_models(_: dict) -> dict:
             {
                 "name": name,
                 "description": model.MODEL_DESCRIPTION,
+                **origin(model),
                 "about": summary(model),
                 "options": options,
                 "websites": dict(model.MODEL_WEBSITES),

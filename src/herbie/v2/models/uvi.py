@@ -35,6 +35,7 @@ class UVI(HerbieModel):
 
     MODEL_NAME = "UVI"
     MODEL_DESCRIPTION = "Global forecast of the UV index"
+    MODEL_ORIGIN = "NOAA"
     MODEL_WEBSITES = {
         "About the UV index": "https://www.cpc.ncep.noaa.gov/products/stratosphere/uv_index/",
         "Files": "https://nomads.ncep.noaa.gov/pub/data/nccf/com/uvi/prod/",

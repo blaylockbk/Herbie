@@ -753,7 +753,7 @@ function buildForm() {
     refresh();
   };
   form.replaceChildren(
-    el("h2", {}, current.name, el("span", { className: "dim" }, current.description)),
+    el("h2", {}, current.name, current.origin ? el("span", { className: "badge", title: `Made by: ${current.originName}` }, current.origin) : "", el("span", { className: "dim" }, current.description)),
     ...current.options.map((option) => optionRow(option, chosen, change)),
   );
   tellModel();

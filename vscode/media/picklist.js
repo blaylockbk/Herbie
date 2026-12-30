@@ -25,8 +25,8 @@ function pinButton(name, pinned, onclick) {
 const ROWS_AT_ONCE = 120;
 
 /**
- * @typedef {{ key: string, name: string, words: string, short?: string, title?: string, value: any }} PickItem
- *   name is bold and words follow it; short is what the pin says, if it is not the name
+ * @typedef {{ key: string, name: string, words: string, short?: string, title?: string, badge?: string, value: any }} PickItem
+ *   name is bold and words follow it; short is what the pin says, if it is not the name; badge is at the end of the row
  */
 
 /**
@@ -68,6 +68,7 @@ function pickList({ label, placeholder, groups, isPinned, isCurrent, choose, pin
       { className: "model", title: item.title ?? `${item.name} ${item.words}`.trim(), onclick: () => choose(item) },
       el("strong", {}, ...markWords(item.name, input.value)),
       item.words ? el("span", { className: "dim" }, ...markWords(item.words, input.value)) : "",
+      item.badge ? el("span", { className: "badge" }, item.badge) : "",
     );
     if (isCurrent(item)) main.setAttribute("aria-current", "true");
     // What is no variable, such as "none", has no key and no pin.

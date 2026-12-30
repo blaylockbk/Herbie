@@ -45,6 +45,7 @@ class SPCPost(HerbieModel):
 
     MODEL_NAME = "SPCPost"
     MODEL_DESCRIPTION = "Thunder and severe weather guidance of the SPC"
+    MODEL_ORIGIN = "NOAA"
     MODEL_WEBSITES = {
         "SPC ensemble viewer": "https://www.spc.noaa.gov/exper/href/",
         "Files": "https://nomads.ncep.noaa.gov/pub/data/nccf/com/spc_post/prod/",

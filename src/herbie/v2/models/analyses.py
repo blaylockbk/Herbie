@@ -44,6 +44,7 @@ class StageIV(HerbieModel):
 
     MODEL_NAME = "StageIV"
     MODEL_DESCRIPTION = "Stage IV precipitation analysis"
+    MODEL_ORIGIN = "NOAA"
     MODEL_WEBSITES = {
         "Files": "https://nomads.ncep.noaa.gov/pub/data/nccf/com/pcpanl/prod/",
         "Archive at NCAR": "https://doi.org/10.5065/D69Z93M3",
@@ -141,6 +142,7 @@ class CCPA(HerbieModel):
 
     MODEL_NAME = "CCPA"
     MODEL_DESCRIPTION = "Climatology-Calibrated Precipitation Analysis"
+    MODEL_ORIGIN = "NOAA"
     MODEL_WEBSITES = {
         "Files": "https://nomads.ncep.noaa.gov/pub/data/nccf/com/ccpa/prod/",
         "Article": "https://doi.org/10.1175/JHM-D-11-0140.1",
@@ -224,6 +226,7 @@ class NSST(HerbieModel):
 
     MODEL_NAME = "NSST"
     MODEL_DESCRIPTION = "Sea surface temperature analysis"
+    MODEL_ORIGIN = "NOAA"
     MODEL_WEBSITES = {
         "List of files": "https://www.nco.ncep.noaa.gov/pmb/products/sst/",
         "Files": "https://nomads.ncep.noaa.gov/pub/data/nccf/com/nsst/prod/",
@@ -295,6 +298,7 @@ class SeaIce(HerbieModel):
 
     MODEL_NAME = "SeaIce"
     MODEL_DESCRIPTION = "Sea ice concentration analysis"
+    MODEL_ORIGIN = "NOAA"
     MODEL_WEBSITES = {
         "List of files": "https://www.nco.ncep.noaa.gov/pmb/products/omb/",
         "Files": (
