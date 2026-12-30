@@ -8,7 +8,7 @@ from herbie.v2._inventory import create_download_groups, parse_index
 from herbie.v2.models.ecmwf import IFS
 from herbie.v2.models.gfs import GDAS, GFS
 from herbie.v2.models.hrrr import HRRR
-from herbie.v2.models.rrfs import REFS, RRFS
+from herbie.v2.models.rrfs import REFS
 
 
 def test_hrrr_uses_original_archive_file_layout():
@@ -19,28 +19,6 @@ def test_hrrr_uses_original_archive_file_layout():
         "https://noaa-hrrr-bdp-pds.s3.amazonaws.com/"
         "hrrr.20240615/conus/hrrr.t18z.wrfsfcf06.grib2"
     )
-
-
-def test_rrfs_passes_step_to_template_and_selects_para_urls():
-    """Use normalized step and pre-implementation URLs for RRFS."""
-    model = RRFS(datetime(2026, 6, 1), step=12)
-
-    assert model.step == 12
-    assert model.SOURCES["aws"].url == (
-        "https://noaa-rrfs-pds.s3.amazonaws.com/"
-        "rrfs.20260601/00/rrfs.t00z.prslev.3km.f012.conus.grib2"
-    )
-    assert "/rrfs/para/" in model.SOURCES["nomads"].url
-
-
-def test_rrfs_uses_operational_urls_after_implementation():
-    """Switch RRFS sources at the operational implementation date."""
-    model = RRFS(datetime(2026, 9, 1), step=12)
-
-    assert model.SOURCES["aws"].url.startswith(
-        "https://noaa-rrfs-ops-pds.s3.amazonaws.com/"
-    )
-    assert "/rrfs/v1.0/" in model.SOURCES["nomads"].url
 
 
 def test_refs_defaults_to_first_available_forecast_step():

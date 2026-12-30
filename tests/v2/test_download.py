@@ -14,7 +14,8 @@ from herbie.v2._download import download_groups, watching
 from herbie.v2._errors import DownloadError, SourceUnavailableError
 from herbie.v2._headers import message_length
 from herbie.v2._sources import DirectorySource
-from tests.v2.conftest import fake_message
+
+from .conftest import fake_message
 
 MAIN = "/main/fake.2026122212.f06.grib2"
 BACKUP = "/backup/fake.2026122212.f06.grib2"

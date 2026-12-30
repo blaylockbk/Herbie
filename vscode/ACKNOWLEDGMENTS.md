@@ -15,7 +15,7 @@ These centers make their model data public:
   [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 - [Environment and Climate Change Canada](https://eccc-msc.github.io/open-data/), with the
   Meteorological Service of Canada
-- The [U.S. Navy](https://usgodae.org/), with the Fleet Numerical Meteorology and Oceanography
+- The [U.S. Navy](https://nrlgodae1.nrlmry.navy.mil/), with the Fleet Numerical Meteorology and Oceanography
   Center, and the U.S. Air Force
 
 These programs and hosts make the data easy to get:

@@ -49,6 +49,12 @@ LISTED_AS_HTML = {
 }
 #: This archive has no web pages with its folders, but it can be listed like a bucket.
 NCEI_STORE = "www.ncei.noaa.gov/oa/prod-model/"
+#: Folders of NAVGEM_GODAE have the 17,000 files of a whole run, and a list of them that the
+#: server writes once a day.
+FILE_LIST = "index.asc"
+#: Until then, it can look for some of them. Every lead time has at least one of these: the
+#: wind at 10 m and the infrared radiation.
+IN_EVERY_STEP = ("?P=*_0105_000100-000000wnd_ucmp*", "?P=*ir_flux*")
 MAX_PAGES = 10
 GIVE_UP_AFTER = 3
 """Failed requests before a server is taken to be down."""
@@ -284,6 +290,37 @@ class Files:
                 answer |= found
             else:
                 answer |= self._one_by_one(host, group)
+        return answer
+
+    def in_folder(self, sources: dict[int, Any]) -> dict[int, bool | None]:
+        """
+        Return which lead times have files, if one folder has those of the whole run.
+
+        The folder is there before its files, so its address alone tells nothing.
+        """
+        from herbie.v2 import _http
+        from herbie.v2._errors import DataNotFoundError, HerbieError
+
+        answer: dict[int, bool | None] = dict.fromkeys(sources, False)
+        one = next(iter(sources.values()))
+        host = urlsplit(one.url).netloc
+        is_new = one.listing.startswith("?")  # Herbie does not trust the list yet.
+        for listing in (FILE_LIST, *(IN_EVERY_STEP if is_new else ())):
+            missing = [step for step, exists in answer.items() if not exists]
+            if not missing:
+                break
+            if monotonic() - self.silent.get(host, -REST) < REST:
+                return answer | dict.fromkeys(missing)
+            try:
+                names = _http.get_text(one.url + listing)
+            except DataNotFoundError:
+                names = ""
+            except HerbieError:
+                self._tell(host, answered=False)
+                return answer | dict.fromkeys(missing)
+            self._tell(host, answered=True)
+            for step in missing:
+                answer[step] = bool(re.search(sources[step].file_pattern, names))
         return answer
 
     def _one_by_one(self, host: str, urls: list[str]) -> dict[str, bool | None]:
@@ -605,9 +642,13 @@ class Grid:
                 return None
             if i:
                 tell(found() | {"more": True})
-            answers = files.exist(urls.values())
-            for step, url in urls.items():
-                exists = answers[url]
+            sources = {step: models[step].SOURCES[provider] for step in urls}
+            if any(getattr(source, "listing", "") for source in sources.values()):
+                answers = files.in_folder(sources)
+            else:
+                exist = files.exist(urls.values())
+                answers = {step: exist[url] for step, url in urls.items()}
+            for step, exists in answers.items():
                 if exists:
                     cells[step], where[step] = "available", provider
                 elif exists is None:

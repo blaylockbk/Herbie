@@ -81,6 +81,7 @@ docs = [
     "sphinx-copybutton>=0.5.2",
     "sphinx-design>=0.6.1",
     "sphinx-markdown-tables>=0.0.17",
+    "sphinx-notfound-page>=1.1.0",
     "sphinxcontrib-mermaid>=1.0.0",
 ]
 

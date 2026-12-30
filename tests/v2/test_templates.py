@@ -19,7 +19,8 @@ import requests
 
 from herbie import v2
 from herbie.v2 import Herbie, HerbieModel, _namespace, models
-from tests.v2.conftest import STORM
+
+from .conftest import STORM
 
 ALL = [getattr(models, name) for name in models.__all__]
 
@@ -169,3 +170,4 @@ def test_the_model_table_in_the_docs_is_current():
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     assert module.FILE.read_text(encoding="utf-8") == module.table()
+    assert module.LLMS_FILE.read_text(encoding="utf-8") == module.llms_text()

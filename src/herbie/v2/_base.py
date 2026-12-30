@@ -44,6 +44,7 @@ from herbie.v2._console import console
 from herbie.v2._errors import DataNotFoundError, SourceUnavailableError
 from herbie.v2._inventory import (
     Search,
+    check_directory,
     count_extra_fields,
     create_download_groups,
     filter_inventory,
@@ -341,13 +342,13 @@ class HerbieModel(ABC):
             )
         if self.FIRST_RUN and run < self.FIRST_RUN:
             reasons.append(f"The {name} archive starts on {self.FIRST_RUN:%Y-%m-%d}.")
-        if self.LAST_RUN and run > self.LAST_RUN:
+        hosts = {_http.host_of(source.url) for source in self.SOURCES.values()}
+        only_nomads = hosts == {"nomads.ncep.noaa.gov"}
+        # NOMADS has nothing left of a model that ended, not even its older runs.
+        if self.LAST_RUN and (run > self.LAST_RUN or only_nomads):
             instead = f" Use {self.REPLACED_BY} instead." if self.REPLACED_BY else ""
             reasons.append(f"{name} ended on {self.LAST_RUN:%Y-%m-%d}.{instead}")
-        elif self.REPLACED_BY and not self.LAST_RUN:
-            reasons.append(f"{name} has ended. Use {self.REPLACED_BY} instead.")
-        hosts = {_http.host_of(source.url) for source in self.SOURCES.values()}
-        if hosts == {"nomads.ncep.noaa.gov"} and now - run > timedelta(days=2):
+        if only_nomads and now - run > timedelta(days=2):
             reasons.append("NOMADS only keeps the last few days.")
         return reasons
 
@@ -685,7 +686,9 @@ class HerbieModel(ABC):
         path = self.save_dir / name.removesuffix(".gz")
         if isinstance(main, DirectorySource):
             # The source is a folder of one-field files, joined into one file.
-            path /= f"{self.MODEL_NAME}.{self.date:%Y%m%d%H}.f{self.step:03d}.grib2"
+            path /= (
+                f"{self.MODEL_NAME}.{self.date:%Y%m%d%H}.f{self.step:03d}{main.suffix}"
+            )
         return path
 
     def _subset_path(self, search: Search | None) -> Path:
@@ -725,7 +728,15 @@ class HerbieModel(ABC):
 
     def _check(self, url: str) -> bool:
         """Ask the server about a URL and remember the answer."""
-        self._checks[url] = _http.check(url)
+        folders = {
+            source.url: source
+            for source in self.SOURCES.values()
+            if isinstance(source, DirectorySource)
+        }
+        # A folder can exist before, or without, the files that belong in it.
+        self._checks[url] = (
+            check_directory(folders[url]) if url in folders else _http.check(url)
+        )
         return self._checks[url].exists is True
 
     def _find_grib(self) -> tuple[str, str] | None:

@@ -118,6 +118,60 @@ def test_one_failure_does_not_silence_a_server(web):
     assert len(asked) == 3
 
 
+def test_a_folder_with_a_whole_run(web):
+    """The folder is there before its files, and later hours can have other fields."""
+    from herbie.v2 import NAVGEM_GODAE
+
+    pages, asked = web
+    run = datetime.now().replace(hour=6, minute=0, second=0, microsecond=0)
+    sources = {s: NAVGEM_GODAE(run, s).SOURCES["godae"] for s in (0, 144, 150, 177)}
+    folder = sources[0].url
+    names, wind, flux = (folder + x for x in (server.FILE_LIST, *server.IN_EVERY_STEP))
+
+    def link(step, name):
+        file = f"US058GMET-GR1mdl.0018_0056_{step:03d}00F0OF{run:%Y%m%d%H}_{name}"
+        return f'<a href="{file}">x</a>'
+
+    pages |= {folder: "found", wind: "", flux: ""}
+    assert set(server.Files().in_folder(sources).values()) == {False}
+    ten = "0105_000100-000000wnd_ucmp"
+    pages[wind] = link(0, ten) + link(144, ten)
+    pages[flux] = link(150, "0001_000000-000000ir_flux")
+    found = {0: True, 144: True, 150: True, 177: False}
+    assert server.Files().in_folder(sources) == found
+    pages[flux] = SourceUnavailableError("down")
+    assert server.Files().in_folder(sources) == found | {150: None, 177: None}
+    asked.clear()
+    pages[wind] = "".join(link(step, ten) for step in sources)
+    assert all(server.Files().in_folder(sources).values())
+    assert asked == [names, wind]
+    # An old run has a list of its files, so nothing else is asked.
+    old = {s: NAVGEM_GODAE("2026-10-15 06:00", s).SOURCES["godae"] for s in (0, 150)}
+    pages[old[0].url + server.FILE_LIST] = (
+        "452K US058GMET-GR1mdl.0018_0056_00000F0OF2026101506_0001_000000-000000pres"
+    )
+    asked.clear()
+    assert server.Files().in_folder(old) == {0: True, 150: False}
+    assert len(asked) == 1
+
+
+def test_the_grid_looks_into_a_folder_with_a_whole_run(web):
+    """Otherwise all lead times would seem to be there as soon as a run begins."""
+    pages, _ = web
+    grid = server.Grid()
+    told = []
+    p = {"model": "NAVGEM_GODAE", "date": "2026-10-20", "days": 1, "steps": "0-6/3"}
+    run = "https://nrlgodae1.nrlmry.navy.mil/ftp/outgoing/fnmoc/models/navgem_0.5/2026/"
+    pages[f"{run}2026102000/"] = "found"
+    pages[f"{run}2026102000/{server.FILE_LIST}"] = (
+        "452K US058GMET-GR1mdl.0018_0056_00300F0RL2026102000_0105_000100-000000wnd_ucmp"
+    )
+    grid(p | {"token": grid.begin()}, told.append)
+    cells = {item["run"]: item["cells"] for item in told if "cells" in item}
+    assert cells["2026-10-20 00:00"] == {0: "missing", 3: "available", 6: "missing"}
+    assert set(cells["2026-10-20 12:00"].values()) == {"missing"}
+
+
 def test_rows_of_a_day():
     """The grid shows as many days as fill it."""
     from herbie.v2 import GFS, MRMS, RTMA

@@ -1,8 +1,8 @@
 """
 Rapid Refresh Forecast System (RRFS) and its ensemble (REFS).
 
-RRFS and REFS replace NAM, HREF, SREF, and HiresW effective August 31, 2026
-(1200 UTC). Pre-implementation data on NOMADS starting ~June 9, 2026.
+RRFS and REFS replaced NAM, HREF, SREF, and HiresW on November 3, 2026, at
+1200 UTC. AWS also has the runs since August 12, 2026, from before that date.
 
 Classes
 -------
@@ -23,14 +23,9 @@ from datetime import datetime
 from typing import Literal, Unpack
 
 from herbie.v2._base import HerbieModel
-from herbie.v2._hosts import NOMADS, aws, azure, google, mirrors
+from herbie.v2._hosts import NOMADS, aws, mirrors
 from herbie.v2._sources import Source
 from herbie.v2._typing import Common, DateLike, StepLike
-
-# Operational implementation date: 1200 UTC August 31, 2026.
-# Pre-implementation files live under .../para/; operational RRFS files use
-# the versioned v1.0 path, while FireWx and REFS use .../prod/.
-_RRFS_IMPL_DATE = datetime(2026, 8, 31, 12)
 
 # Resolution string keyed by domain (used in filenames).
 _DOMAIN_RESOLUTION = {
@@ -51,7 +46,7 @@ class RRFS(HerbieModel):
     the others. Sub-hourly output (``'subh'``) is made every hour, for 1–18 h.
     North America (``'na'``) and the ensemble only run at 00/06/12/18 UTC.
 
-    Replaces NAM and HiresW (except Guam) effective August 31, 2026.
+    Replaced NAM and HiresW (except Guam) on November 3, 2026.
 
     Parameters
     ----------
@@ -230,12 +225,11 @@ class RRFS(HerbieModel):
             folder = f"rrfsens.{d:%Y%m%d/%H}/m{member:03d}"
             name += f".m{member:03d}"
 
-        operational = d >= _RRFS_IMPL_DATE
         return mirrors(
             f"{folder}/{name}.{product}.{grid}.f{step:03d}.{domain}.grib2",
             {
-                "aws": aws("noaa-rrfs-ops-pds" if operational else "noaa-rrfs-pds"),
-                "nomads": f"{NOMADS}/rrfs/{'v1.0' if operational else 'para'}",
+                "aws": aws("noaa-rrfs-ops-pds"),
+                "nomads": f"{NOMADS}/rrfs/v1.0",
             },
         )
 
@@ -273,6 +267,7 @@ class RRFSFireWx(HerbieModel):
 
     CYCLES = range(0, 24, 6)
     STEPS = range(37)
+    FIRST_RUN = datetime(2026, 8, 13)
 
     PARAMS = {
         "product": {
@@ -305,15 +300,12 @@ class RRFSFireWx(HerbieModel):
 
     def _build_sources(self) -> Mapping[str, Source]:
         d, product = self.date, self.params["product"]
-        stage = "prod" if d >= _RRFS_IMPL_DATE else "para"
         name = f"rrfs.t{d:%H}z.{product}.1p5km.f{self.step:03d}.firewx_lcc.grib2"
         return mirrors(
             f"firewx.{d:%Y%m%d/%H}/{name}",
             {
-                "nomads": f"{NOMADS}/rrfs/{stage}",
-                "aws": aws("noaa-rrfs-pds"),
-                "google": google("rapid-refresh-forecast-system"),
-                "azure": azure("noaarrfs", "rrfs"),
+                "aws": aws("noaa-rrfs-ops-pds"),
+                "nomads": f"{NOMADS}/rrfs/prod",
             },
         )
 
@@ -324,7 +316,7 @@ class REFS(HerbieModel):
 
     Combines RRFS deterministic and ensemble members (plus HRRR members for
     CONUS/AK) to produce ensemble products. Runs to 60 h for 00/06/12/18 UTC
-    cycles only. Replaces HREF effective August 31, 2026.
+    cycles only. Replaced HREF on November 3, 2026.
 
     Parameters
     ----------
@@ -439,15 +431,12 @@ class REFS(HerbieModel):
 
     def _build_sources(self) -> Mapping[str, Source]:
         d = self.date
-        operational = d >= _RRFS_IMPL_DATE
         # Unlike RRFS, the lead time has two digits.
         name = f"{self.params['product']}.f{self.step:02d}.{self.params['domain']}"
         return mirrors(
             f"refs.{d:%Y%m%d/%H}/ensprod/refs.t{d:%H}z.{name}.grib2",
             {
-                "nomads": f"{NOMADS}/refs/{'prod' if operational else 'para'}",
-                "aws": aws("noaa-rrfs-ops-pds" if operational else "noaa-rrfs-pds"),
-                "google": google("rapid-refresh-forecast-system"),
-                "azure": azure("noaarrfs", "rrfs"),
+                "aws": aws("noaa-rrfs-ops-pds"),
+                "nomads": f"{NOMADS}/refs/prod",
             },
         )

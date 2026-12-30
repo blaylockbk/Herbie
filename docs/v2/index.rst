@@ -86,7 +86,8 @@ easiest way to get it:
 Where to start
 --------------
 
-Prefer a terminal? See :doc:`the herbie command </user_guide/cli>`.
+Prefer a terminal? See :doc:`the herbie command </user_guide/cli>`. Do you write code
+with an AI assistant? :doc:`Give it this file <ai-assistants>`.
 
 .. grid:: 1 2 2 2
     :gutter: 3
@@ -124,6 +125,7 @@ Prefer a terminal? See :doc:`the herbie command </user_guide/cli>`.
    migration-guide
    whats-new
    supported-models
+   ai-assistants
 
 .. toctree::
    :maxdepth: 1

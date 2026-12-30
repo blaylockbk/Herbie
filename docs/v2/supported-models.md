@@ -21,6 +21,6 @@ A test on the real servers checks every model each night.
 ## Not included
 
 - **Not in GRIB format:** the National Water Model, WAM-IPE, WSA-Enlil, HYCOM and NCOM.
-- **Only in the v1 API:** GEPS and REPS of Canada.
+- **Only in the v1 API:** GEPS and REPS of Canada, NEXRAD radar data, and NOGAPS of the US Navy.
 
 Is a model missing? You can [add it yourself](add-a-model.md), for your own use or for everybody.

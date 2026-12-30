@@ -6,6 +6,7 @@ TODO: add `idx_to_df()` and `df_to_idx()` methods.
 TODO: There are probably use cases for the `Path().suffixes` method
 """
 
+import csv
 import functools
 import hashlib
 import itertools
@@ -14,6 +15,7 @@ import logging
 import os
 import subprocess
 import urllib.request
+import uuid
 import warnings
 from datetime import datetime, timedelta
 from io import StringIO
@@ -72,10 +74,15 @@ def _reporthook(a, b, c):
 
 
 def download_with_requests(
-    url, outFile, reporthook=_reporthook, chunk_size=8192, *, verbose=False
+    url, outFile, reporthook=_reporthook, chunk_size=8192, *, verbose=False, timeout=30
 ):
-    """Download a full file using the requests library."""
-    response = requests.get(url, stream=True)
+    """Download a full file using the requests library.
+
+    ``timeout`` is the number of seconds to wait for the server to connect
+    or to send more data. Without it a stalled connection would hang
+    forever (and with it a FastHerbie thread).
+    """
+    response = requests.get(url, stream=True, timeout=timeout)
     response.raise_for_status()
 
     total = int(response.headers.get("content-length", 0))
@@ -92,6 +99,12 @@ def download_with_requests(
             # mimic urllib reporthook(count, blocksize, totalsize)
             if reporthook and verbose:
                 reporthook(downloaded // chunk_size, chunk_size, total)
+
+    # A connection that closes early can end the loop without an error.
+    # Content-Length is the size on the wire, so only compare it when the
+    # response is not compressed.
+    if total and "content-encoding" not in response.headers and downloaded != total:
+        raise OSError(f"Incomplete download: got {downloaded} of {total} bytes")
 
 
 def wgrib2_idx(grib2filepath: Path | str) -> str:
@@ -163,6 +176,23 @@ def create_index_files(path: Union[Path, str], overwrite: bool = False) -> None:
             index_data = wgrib2_idx(Path(f))
             with open(f_idx, "w+") as out_idx:
                 out_idx.write(index_data)
+
+
+# Sources that have a new name: {old: new}
+RENAMED_SOURCES = {"ncar_rda": "ncar_gdex"}
+
+
+def _current_source_name(source: str, stacklevel: int = 3) -> str:
+    """Return the present name of a source, and warn if the old one was used."""
+    if source not in RENAMED_SOURCES:
+        return source
+    new = RENAMED_SOURCES[source]
+    warnings.warn(
+        f"The source '{source}' is now called '{new}'. The old name will stop working in a future version.",
+        FutureWarning,
+        stacklevel=stacklevel,
+    )
+    return new
 
 
 class Herbie:
@@ -407,7 +437,12 @@ class Herbie:
             self.priority = [self.priority]
 
         if self.priority is not None:
-            self.priority = [i.lower() for i in self.priority]
+            # Not a list comprehension: `stacklevel` would then depend on the
+            # version of Python.
+            names = []
+            for name in self.priority:
+                names.append(_current_source_name(name.lower(), stacklevel=4))
+            self.priority = names
 
             # Don't look for data from NOMADS if requested date is earlier
             # than 14 days ago. NOMADS doesn't keep data that old,
@@ -422,7 +457,7 @@ class Herbie:
     def _ping_pando(self) -> None:
         """Pinging the Pando server before downloading can prevent a bad handshake."""
         try:
-            requests.head("https://pando-rgw01.chpc.utah.edu/")
+            requests.head("https://pando-rgw01.chpc.utah.edu/", timeout=30)
         except Exception:
             print("🤝🏻⛔ Bad handshake with pando? Am I able to move on?")
             pass
@@ -483,7 +518,7 @@ class Herbie:
             providing this right (see #114). I decreased to 10 and
             essentially turned off this check.
         """
-        head = requests.head(url)
+        head = requests.head(url, timeout=30)
         check_exists = head.ok
         if check_exists and "Content-Length" in head.raw.info():
             check_content = int(head.raw.info()["Content-Length"]) > min_content_length
@@ -512,7 +547,7 @@ class Herbie:
             try:
                 if "blob.core.windows.net" in idx_url:
                     idx_url = self._sign_azure_url(idx_url)
-                idx_exists = requests.head(idx_url).ok
+                idx_exists = requests.head(idx_url, timeout=30).ok
             except Exception as e:
                 if verbose:
                     print(
@@ -807,7 +842,7 @@ class Herbie:
                 read_this_idx = None
                 if self.verbose:
                     print(f"Downloading inventory file from {self.idx=}")
-                response = requests.get(self.idx)
+                response = requests.get(self.idx, timeout=30)
                 if response.status_code != 200:
                     response.raise_for_status()
                     response.close()
@@ -843,7 +878,14 @@ class Herbie:
                     "??",
                     "???",
                 ],
+                # The descriptions in GRIB1 index files have an open quote.
+                quoting=csv.QUOTE_NONE,
             )
+
+            # GRIB1 index files (made by wgrib, not wgrib2) have the "kpds"
+            # values in front of the forecast time.
+            if df["forecast_time"].astype(str).str.startswith("kpds=").all():
+                df = df.rename(columns={"forecast_time": "?", "?": "forecast_time"})
 
             # Format the DataFrame
             df["reference_time"] = pd.to_datetime(
@@ -894,7 +936,7 @@ class Herbie:
             else:
                 if self.verbose:
                     print(f"Downloading inventory file from {self.idx=}")
-                response = requests.get(self.idx)
+                response = requests.get(self.idx, timeout=30)
                 if response.status_code != 200:
                     response.raise_for_status()
                     response.close()
@@ -1099,7 +1141,13 @@ class Herbie:
             idx_df = self.inventory(search).copy()
 
             if len(idx_df) == 0:
-                return
+                msg = f"🦨 No GRIB messages matched {search=}; nothing was downloaded."
+                if errors == "raise":
+                    raise ValueError(msg)
+                log.warning(msg)
+                return 0
+
+            written = 0
 
             idx_df["download_groups"] = idx_df.grib_message.diff().ne(1).cumsum()
 
@@ -1117,7 +1165,9 @@ class Herbie:
 
                 start_byte = subset_group.start_byte.min()
 
-                end_byte = subset_group.end_byte.max()
+                # The last message in the file has no end byte (NaN). Keep the
+                # NaN so the range runs to the end of the file.
+                end_byte = subset_group.end_byte.max(skipna=False)
 
                 if end_byte - start_byte < 0:
                     if verbose:
@@ -1174,10 +1224,30 @@ class Herbie:
 
                         data = response.content
 
+                        # Content-Range says which bytes the server sent, so a
+                        # short body is caught instead of saved as complete.
+                        # (The index end_byte is not used here because some
+                        # index formats point one byte past the message.)
+                        content_range = response.headers.get("Content-Range", "")
+                        sent = content_range.removeprefix("bytes ").split("/")[0]
+                        first, sep, last = sent.partition("-")
+                        if (
+                            sep
+                            and first.isdigit()
+                            and last.isdigit()
+                            and "content-encoding" not in response.headers
+                        ):
+                            expected = int(last) - int(first) + 1
+                            if len(data) != expected:
+                                raise OSError(
+                                    f"Incomplete subset: got {len(data)} of {expected} bytes"
+                                )
+
                     # Write or append to output file
                     mode = "wb" if i == 1 else "ab"
                     with open(outFile, mode) as f:
                         f.write(data)
+                    written += 1
 
                     if verbose:
                         print(
@@ -1189,8 +1259,7 @@ class Herbie:
                         print(f"  ✗ Failed to process: {e}")
                     raise RuntimeError(f"Processing failed: {e}") from e
 
-            if verbose:
-                print(f"💾 Saved the subset to {outFile}")
+            return written
 
         # TODO: Remove this eventually
         if searchString is not None:
@@ -1265,7 +1334,7 @@ class Herbie:
 
         if source is not None:
             # Force download from a specified source and not from first in priority
-            self.grib = self.SOURCES[source]
+            self.grib = self.SOURCES[_current_source_name(source)]
 
         # Create directory if it doesn't exist
         if not outFile.parent.is_dir():
@@ -1275,10 +1344,45 @@ class Herbie:
         # ===============
         # Do the Download
         # ===============
-        if search in [None, ":"] or self.idx is None:
-            # Download the full file from remote source
-            download_with_requests(self.grib, outFile, _reporthook, verbose=verbose)
+        # Write to a temporary ".part" file and only move it to outFile when
+        # the download finishes. If a download fails partway, an incomplete
+        # file left at outFile would be skipped as "Already have local copy"
+        # on the next call, and the missing data would go unnoticed. The
+        # name is unique per call so two downloads of the same file never
+        # share (or remove) each other's temporary file. (Not made with
+        # tempfile: only the owner could read those, and so the download.)
+        partFile = outFile.with_name(f"{outFile.name}.{uuid.uuid4().hex[:8]}.part")
+        full_file = search in [None, ":"] or self.idx is None
 
+        try:
+            if full_file:
+                # Download the full file from remote source
+                download_with_requests(
+                    self.grib, partFile, _reporthook, verbose=verbose
+                )
+                wrote = True
+            else:
+                # Download a subset of the file
+                wrote = subset(search, partFile, verbose=verbose) > 0
+
+            if wrote:
+                partFile.replace(outFile)
+            else:
+                # Nothing matched the search, so nothing was written.
+                partFile.unlink(missing_ok=True)
+        except BaseException:
+            # Remove the incomplete file so the next call starts fresh. A
+            # failed cleanup must not hide the original error.
+            try:
+                partFile.unlink(missing_ok=True)
+            except OSError:
+                log.warning(f"Could not remove incomplete download {partFile}")
+            raise
+
+        if not wrote:
+            return
+
+        if full_file:
             original_source = self.grib
 
             self.grib = outFile
@@ -1288,10 +1392,8 @@ class Herbie:
                 print(
                     f"✅ Success! Downloaded {self.model.upper()} from \033[38;5;202m{self.grib_source:20s}\033[0m\n\tsrc: {original_source}\n\tdst: {outFile}"
                 )
-
-        else:
-            # Download a subset of the file
-            subset(search, outFile, verbose=verbose)
+        elif verbose:
+            print(f"💾 Saved the subset to {outFile}")
 
         return outFile
 

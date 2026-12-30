@@ -61,7 +61,7 @@ Everything that a template needs is in `herbie.v2.templates`.
 | `GribSource(url)` | A GRIB file with an index at `url + ".idx"` |
 | `GribSource(url, index_suffixes=[])` | A GRIB file without an index. Herbie reads the fields from the file itself |
 | `EccodesGribSource(url)` | A GRIB file with an index in the format of ECMWF |
-| `DirectorySource(url, file_pattern=...)` | A folder with one file for each field, as in Canada |
+| `DirectorySource(url, file_pattern=...)` | A folder with one file for each field, as in Canada. If the folder is very large, `listing` can name a shorter list, as in `navy.py` |
 
 If several servers have the same file, `mirrors()` saves typing:
 
@@ -146,7 +146,7 @@ Look at an old date as well. Names often change over the years.
 - a docstring that explains the options,
 - `MODEL_WEBSITES`, with links about the model.
 
-**3. Add it to the lists**: `src/herbie/v2/models/__init__.py`, the `Herbie` class in `src/herbie/v2/_namespace.py`, and `FAMILIES` in `scripts/update_model_table.py`. Then update the table of [supported models](supported-models.md):
+**3. Add it to the lists**: `src/herbie/v2/models/__init__.py`, the `Herbie` class in `src/herbie/v2/_namespace.py`, and `FAMILIES` in `scripts/update_model_table.py`. Then update the table of [supported models](supported-models.md) and the list for [AI assistants](ai-assistants.md):
 
 ```bash
 uv run python scripts/update_model_table.py

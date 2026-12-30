@@ -42,6 +42,17 @@ from .urma import *
 from .usnavy import *
 
 
+def __getattr__(name: str):
+    """Say where a removed template went; only called for names that are missing."""
+    if name == "navgem_godae":
+        raise AttributeError(
+            "The template 'navgem_godae' was removed because its files moved to "
+            "another server. Use v2 instead: pip install 'herbie-data[v2]', then "
+            "`from herbie.v2 import NAVGEM_GODAE`."
+        )
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+
+
 # ======================================================================
 #                   Import Custom Templates from Plugins
 # ======================================================================

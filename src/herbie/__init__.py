@@ -25,6 +25,7 @@ inside and will get you to the finish line. Happy racing! 🏁
 """
 
 import os
+import sys
 from importlib import import_module
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -127,6 +128,38 @@ _LAZY_MODULES = {
 }
 
 
+_V2_DOCS = "https://herbie.readthedocs.io/en/latest/v2"
+
+########################################################################
+# Tell v1 users, once, that the v2 API exists.
+#
+# ``import herbie.v2`` runs this file too, so a notice printed right here would
+# also reach people who already use v2. It is printed when someone asks for one
+# of the v1 classes instead.
+
+
+def _announce_v2() -> None:
+    """Print a notice about v2, the first time only."""
+    try:
+        # Creating the file fails if it exists, so parallel jobs print this once.
+        # If it cannot be written, stay quiet instead of repeating the notice.
+        (__getattr__("_config_path") / ".v2-notice-shown").open("x").close()
+    except OSError:
+        return
+    if sys.stderr is None:  # For example with pythonw on Windows.
+        return
+    print(
+        "Herbie has a new API, v2, which you can try as a preview. Your current "
+        "code keeps working.\n"
+        '  Install:   pip install "herbie-data[v2]"\n'
+        "  Use:       from herbie.v2 import HRRR; H = HRRR('2026-01-01', step=6)\n"
+        f"  Examples:  {_V2_DOCS}/getting-started.html\n"
+        f"  Changes:   {_V2_DOCS}/migration-guide.html\n"
+        "This message is shown only once.",
+        file=sys.stderr,
+    )
+
+
 def __getattr__(name: str):
     """Import a part of the v1 API; only called for names that are missing."""
     if name in _LAZY_MODULES:
@@ -135,6 +168,8 @@ def __getattr__(name: str):
         raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
     value = getattr(import_module(f"herbie.{_LAZY[name]}"), name)
     globals()[name] = value  # From now on, this function is not needed for it.
+    if name[0].isupper() and name != "HerbieAccessor":
+        _announce_v2()
     return value
 
 
@@ -147,7 +182,7 @@ __all__ = [
     _name
     for _name in __dir__()
     if not _name.startswith("_")
-    and _name not in ("TYPE_CHECKING", "import_module")
+    and _name not in ("TYPE_CHECKING", "import_module", "sys")
 ]
 
 _accessor_hook.install()

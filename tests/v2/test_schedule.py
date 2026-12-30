@@ -9,6 +9,7 @@ import pytest
 from herbie.v2 import (
     CFS,
     GFS,
+    HREF,
     HRRR,
     NAM,
     RTMA,
@@ -59,6 +60,8 @@ def testspans():
         (HRRR, "2010-01-01", {}, "archive starts on 2014-07-30"),
         (HRRR, "2100-01-01", {}, "in the future"),
         (NAM, "2026-12-01", {}, "ended on 2026-11-03. Use RRFS"),
+        (HREF, "2026-12-01", {}, "ended on 2026-11-03. Use REFS"),
+        (HREF, "2026-10-01", {}, "ended on 2026-11-03. Use REFS"),
         (URMA, "2026-12-22", {"product": "minRH"}, "at 08 UTC"),
     ],
 )

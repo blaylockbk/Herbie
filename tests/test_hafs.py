@@ -133,7 +133,8 @@ def test_storms_reads_inphfsa_and_inphfsb():
     }
 
     with patch(
-        "herbie.models.hafs.requests.get", side_effect=lambda url: responses[url]
+        "herbie.models.hafs.requests.get",
+        side_effect=lambda url, **kwargs: responses[url],
     ):
         storms = Storms().id_to_name
 

@@ -23,6 +23,7 @@ PAGES = sorted(
     for path in DOCS.rglob("*")
     if path.suffix in (".md", ".rst", ".ipynb") and "checkpoint" not in str(path)
 )
+PAGES.append("../llms.txt")
 
 
 def examples(page: str) -> Iterator[str]:
@@ -35,7 +36,7 @@ def examples(page: str) -> Iterator[str]:
                 yield source
             else:
                 yield from re.findall(r"```python\n(.*?)```", source, re.DOTALL)
-    elif page.endswith(".md"):
+    elif page.endswith((".md", ".txt")):
         yield from re.findall(r"```python\n(.*?)```", text, re.DOTALL)
     else:
         pattern = r"^( *)\.\. code-block:: python\n((?:\1 +.*\n|\s*\n)+)"
@@ -82,6 +83,46 @@ def test_examples_use_names_and_options_that_exist(page):
                 valid = model.PARAMS.get(name, {}).get("valid")
                 aliases = model.PARAMS.get(name, {}).get("aliases", {})
                 assert valid is None or value in [*valid, *aliases], (value, code)
+
+
+def test_llms_txt_follows_the_format():
+    """One title, a summary, and lists of links to pages that exist."""
+    docs = DOCS.parent
+    text = (docs / "llms.txt").read_text(encoding="utf-8")
+    prose = re.sub(r"```.*?```", "", text, flags=re.DOTALL)
+    assert re.match(r"# Herbie\n\n> \S", text)
+    assert len(re.findall(r"^# ", prose, re.MULTILINE)) == 1
+    # Sections of level 2 are for links only: https://llmstxt.org
+    for section in re.split(r"^## ", prose, flags=re.MULTILINE)[1:]:
+        lines = [line for line in section.splitlines()[1:] if line]
+        assert lines
+        for line in lines:
+            link = re.match(
+                r"- \[.+\]\(https://herbie\.readthedocs\.io/en/stable/(.+)\.html\): ",
+                line,
+            )
+            assert link, line
+            assert list(docs.glob(f"{link[1]}.*")), f"No such page: {line}"
+
+
+def test_llms_txt_names_every_v1_model_that_changed():
+    """Whoever converts code must learn about new names and models without v2."""
+    from herbie import models as v1
+    from herbie.v2 import Herbie
+    from herbie.v2._config import plain
+
+    text = (DOCS.parent / "llms.txt").read_text(encoding="utf-8")
+    same = {plain(name) for name in Herbie.available_models()}
+    old = {
+        name
+        for name, item in vars(v1).items()
+        if inspect.isclass(item)
+        and item.__module__.startswith("herbie.models.")
+        and hasattr(item, "template")
+    }
+    assert "hrrr" in old
+    changed = {name for name in old if plain(name) not in same}
+    assert not {n for n in changed if f'"{n}"' not in text and f"`{n}`" not in text}
 
 
 def test_the_example_template_works(tmp_path):

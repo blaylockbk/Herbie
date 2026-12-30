@@ -54,6 +54,7 @@ def problems(config: dict) -> str:
         ("[ecmwf]\nstep = 6", "Did you mean [ifs]?"),
         ('priority = ["amazon", "aws"]', "source 'amazon'"),
         ('priority = "amazon"', "Did you mean 'aws'?"),
+        ('priority = "ncar_rda"', "Did you mean 'ncar_gdex'?"),
         ('[hrrr]\npriority = ["gogle"]', "[hrrr] in herbie.toml. Did you mean 'goo"),
     ],
 )

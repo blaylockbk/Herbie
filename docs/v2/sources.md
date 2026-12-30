@@ -5,14 +5,15 @@ Most models are on several servers. Herbie looks at them in a fixed order, and u
 | Name | Server | Models | Keeps files |
 |---|---|---|---|
 | `aws` | [Amazon Web Services](https://registry.opendata.aws/collab/noaa/) | Most NOAA models, ECMWF | For years |
-| `google` | [Google Cloud](https://console.cloud.google.com/marketplace/browse?filter=partner:noaa-public) | HRRR, HRRRAK, GFS, GDAS, GEFS, RAP, REFS, RRFSFireWx, IFS, AIFS | For years |
-| `azure` | [Microsoft Azure](https://planetarycomputer.microsoft.com/) | HRRR, HRRRAK, GFS, GDAS, RAP, REFS, RRFSFireWx, IFS, AIFS | For years |
+| `google` | [Google Cloud](https://console.cloud.google.com/marketplace/browse?filter=partner:noaa-public) | HRRR, HRRRAK, GFS, GDAS, GEFS, RAP, IFS, AIFS | For years |
+| `azure` | [Microsoft Azure](https://planetarycomputer.microsoft.com/) | HRRR, HRRRAK, GFS, GDAS, RAP, IFS, AIFS | For years |
 | `nomads` | [NOMADS](https://nomads.ncep.noaa.gov/), the server of NCEP | Nearly all models that NCEP runs | A few days |
 | `ncep` | [NCEP's radar server](https://mrms.ncep.noaa.gov/) | MRMS | A day |
 | `ecmwf` | [ECMWF open data](https://www.ecmwf.int/en/forecasts/datasets/open-data) | IFS, AIFS | A few days |
 | `msc` | [MSC Datamart](https://eccc-msc.github.io/open-data/) of Canada | GDPS, RDPS, HRDPS | A day |
+| `godae` | [GODAE server](https://nrlgodae1.nrlmry.navy.mil/) of the US Navy | NAVGEM_GODAE | For years |
 | `ncei` | [NCEI](https://www.ncei.noaa.gov/) | Older RAP and RUC runs | For years |
-| `ncar_rda` | [NCAR Research Data Archive](https://rda.ucar.edu/) | GFS | For years |
+| `ncar_gdex` | [NCAR Geoscience Data Exchange](https://gdex.ucar.edu/) | GFS | For years |
 | `pando`, `pando2` | University of Utah | Older HRRR runs | For years |
 
 The NOAA data on AWS, Google and Azure is there thanks to [NOAA Open Data Dissemination](https://www.noaa.gov/information-technology/open-data-dissemination).

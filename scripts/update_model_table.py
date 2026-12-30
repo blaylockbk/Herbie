@@ -1,9 +1,11 @@
 """
-Write the table of supported models of the documentation.
+Write the lists of supported models in the documentation.
+
+These are the table of models, and the list with all options in ``docs/llms.txt``.
 
     uv run python scripts/update_model_table.py
 
-The table is made from the model templates, so it cannot disagree with them.
+They are made from the model templates, so they cannot disagree with them.
 Run this after adding or changing a model; a test fails if it was forgotten.
 """
 
@@ -13,8 +15,12 @@ import warnings
 from pathlib import Path
 
 from herbie.v2 import models
+from herbie.v2._typing import Option
 
 FILE = Path(__file__).parents[1] / "docs" / "v2" / "model_table.inc"
+LLMS_FILE = Path(__file__).parents[1] / "docs" / "llms.txt"
+LLMS_START = "<!-- models: made by scripts/update_model_table.py; do not edit. -->\n"
+LLMS_END = "<!-- end of models -->\n"
 
 FAMILIES = {
     "Global": "GFS GDAS CFS GALWEM NAVGEM NAVGEM_GODAE",
@@ -41,11 +47,10 @@ SOURCES = {
     "ecmwf": "ECMWF",
     "msc": "MSC Datamart",
     "ncei": "NCEI",
-    "ncar_rda": "NCAR",
+    "ncar_gdex": "NCAR",
     "ftpprd": "NCEP FTPPRD",
     "pando": "Utah",
-    "navgem": "GODAE",
-    "nogaps": "GODAE",
+    "godae": "GODAE",
 }
 REQUIRED = {
     "HAFSA": {"storm": "13l"},
@@ -53,13 +58,13 @@ REQUIRED = {
     "HWRF": {"storm": "zita08p"},
     "NWPS": {"office": "box"},
 }
-NO_FILES_LEFT = ("HREF", "NAVGEM_GODAE")
+NO_FILES_LEFT = ("HREF",)
 
 
 def dates(model: type, sources: list[str]) -> str:
     """Say which runs can be downloaded."""
     if model.__name__ in NO_FILES_LEFT:
-        return "Ended, no files left"
+        return f"Ended {model.LAST_RUN:%Y-%m}, no files left"
     first = f"{model.FIRST_RUN:%Y-%m}" if model.FIRST_RUN else ""
     if model.LAST_RUN:
         return f"{first} to {model.LAST_RUN:%Y-%m}"
@@ -68,8 +73,8 @@ def dates(model: type, sources: list[str]) -> str:
     return "Last few days" if sources in (["NOMADS"], ["MSC Datamart"]) else "Archive"
 
 
-def row(name: str) -> str:
-    """Describe one model."""
+def sources_and_dates(name: str) -> tuple[list[str], str]:
+    """Return the servers of a model, and which runs they have."""
     model = getattr(models, name)
     run = f"{model.LAST_RUN or '2026-12-22'}"[:10]
     H = model(run, verbose=False, **REQUIRED.get(name, {}))
@@ -77,18 +82,83 @@ def row(name: str) -> str:
         *dict.fromkeys(SOURCES.get(key.split("_grib")[0], "") for key in H.SOURCES)
     ]
     sources = [source for source in sources if source]
+    return sources, dates(model, sources)
+
+
+def description(model: type) -> str:
+    """Return the description without dashes."""
+    return model.MODEL_DESCRIPTION.replace(" -- ", ", ").replace(" — ", ", ")
+
+
+def row(name: str) -> str:
+    """Describe one model."""
+    model = getattr(models, name)
+    sources, runs = sources_and_dates(name)
     products = len(model.PARAMS.get("product", {}).get("valid") or [])
     options = [f"{products} products"] if products > 1 else []
     options += [f"`{key}`" for key in model.PARAMS if key != "product"]
-    about = model.MODEL_DESCRIPTION.replace(" -- ", ", ").replace(" — ", ", ")
     cells = (
         f"`{name}`",
-        about,
+        description(model),
         ", ".join(options),
         ", ".join(sources),
-        dates(model, sources),
+        runs,
     )
     return "| " + " | ".join(cells) + " |"
+
+
+def option(name: str, about: Option) -> str:
+    """Write one option as Python code, with its values and default."""
+
+    def code(value: object) -> str:
+        text = f"`{value!r}`".replace("'", '"')
+        return f"**{text}**" if value == default else text
+
+    default = about.get("default")
+    valid = list(about.get("valid") or [])
+    numbers = [value for value in valid if type(value) is int]
+    if len(numbers) > 6 and numbers == list(range(numbers[0], numbers[-1] + 1)):
+        # A long row of members: 0 to 30.
+        others = [value for value in valid if value not in numbers]
+        shown = [f"{code(numbers[0])} to {code(numbers[-1])}", *map(code, others)]
+        if default in numbers[1:-1]:
+            shown.append(code(default))
+    elif len(valid) > 24:
+        first = [default] if default in valid else []
+        shown = [code(v) for v in [*first, *(v for v in valid if v != default)][:8]]
+        shown.append(f"... ({len(valid)} values)")
+    else:
+        shown = [code(value) for value in valid]
+    if not valid and default is not None:
+        shown = [f"{code(default)}, ..."]
+    text = f"`{name}`"
+    if shown:
+        text += f": {', '.join(shown)}"
+    if note := about.get("help"):
+        text += f" ({note})"
+    return text
+
+
+def llms_list() -> str:
+    """Return the models with all options, for ``docs/llms.txt``."""
+    lines = []
+    for family, names in FAMILIES.items():
+        lines += ["", f"#### {family}", ""]
+        for name in names.split():
+            model = getattr(models, name)
+            _, runs = sources_and_dates(name)
+            lines.append(f"- `{name}`: {description(model)}. Runs: {runs.lower()}.")
+            lines += [f"  - {option(key, model.PARAMS[key])}" for key in model.PARAMS]
+    return "\n".join([*lines, "", ""])
+
+
+def llms_text() -> str:
+    """Return ``docs/llms.txt`` with the current list of models."""
+    before, _, rest = LLMS_FILE.read_text(encoding="utf-8").partition(LLMS_START)
+    _, _, after = rest.partition(LLMS_END)
+    if not after:
+        raise ValueError(f"The comments around the models are gone from {LLMS_FILE}")
+    return f"{before}{LLMS_START}{llms_list()}{LLMS_END}{after}"
 
 
 def table() -> str:
@@ -112,4 +182,5 @@ def table() -> str:
 if __name__ == "__main__":
     warnings.simplefilter("ignore")
     FILE.write_text(table(), encoding="utf-8", newline="\n")
-    print(f"{len(models.__all__)} models written to {FILE}")
+    LLMS_FILE.write_text(llms_text(), encoding="utf-8", newline="\n")
+    print(f"{len(models.__all__)} models written to {FILE} and {LLMS_FILE}")

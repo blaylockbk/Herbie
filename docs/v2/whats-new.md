@@ -2,7 +2,7 @@
 
 Herbie v2 introduces major architectural improvements, better performance, and several new features designed to make working with numerical weather prediction (NWP) data easier and more flexible.
 
-The v2 API was introduced with Herbie 2026.6.0, and is imported as follows
+The v2 API was introduced with Herbie 2026.12.0, and is imported as follows
 
 ```python
 from herbie.v2 import Herbie
@@ -115,7 +115,11 @@ Downloaded files now preserve the **original directory structure of the data sou
 
 ### New Import Structure
 
-Herbie is now a **namespace containing model-specific classes**.
+Herbie is now a **namespace containing model-specific classes**. Calling
+`Herbie(...)` as in v1 gives an error that shows the v2 way to write it.
+
+The first time you use the v1 API (`from herbie import Herbie`), a short message
+says that v2 is available. It is shown only once.
 
 **Example**
 
@@ -188,6 +192,7 @@ In a notebook, a Herbie object shows what you would want to know about it:
 - the contents of the file, once they have been read
 - all options of the model, with their values and meaning
 - code to copy for the next step
+- links to pages about the model, behind the ⓘ in the corner
 
 ## Model Template System
 
@@ -372,11 +377,16 @@ See [Zarr stores](example_zarr.ipynb).
 
 The `herbie` command now uses v2 and needs the `[v2]` extra: `pip install 'herbie-data[v2]'`. It replaces the earlier command, which was a preview. The options have the same names, but files are saved in `~/herbie-data`, dates start with the year, the columns of the inventory are those of v2, and the exit code is 1 if a file is missing. GEPS and REPS are only in the v1 Python API. New are `herbie status`, `herbie list` and `herbie show-versions`, filters on columns, and joining many files into one. See [the page about the command](../user_guide/cli.md).
 
+## For AI Assistants
+
+Language models know Herbie v1 best. [`llms.txt`](ai-assistants.md) tells them when to use v1 or v2, how to write v2 code, and how to convert v1 code. It lists every model with the values of its options.
+
 ## Behavior That Changed
 
 - Unknown arguments are an error, with a suggestion.
 - Dates as text start with the year, and times with a time zone are converted to UTC.
 - Without `step`, you get the first lead time of the product, which is not 0 for every model.
 - Files are saved in `~/herbie-data`, so v2 does not see files that v1 downloaded.
+- The NAVGEM archive on GODAE is only in v2, as `NAVGEM_GODAE`. The v1 template `navgem_godae` was removed because its files moved to another server and it no longer worked.
 
 The [migration guide](migration-guide.rst) has the details.

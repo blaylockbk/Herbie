@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import errno
+import os
 from typing import IO, Any, TextIO, cast
 
 from rich.console import Console
@@ -41,6 +43,10 @@ class _Console(Console):
     @file.setter
     def file(self, new_file: IO[str]) -> None:
         self._file = new_file
+
+    def on_broken_pipe(self) -> None:
+        """Leave it to the program if nobody reads the output; Rich would exit."""
+        raise BrokenPipeError(errno.EPIPE, os.strerror(errno.EPIPE))
 
 
 # One object, so that the command line tool can send every message to stderr.

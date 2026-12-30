@@ -18,7 +18,6 @@ from typing import TYPE_CHECKING, Any
 
 import polars as pl
 from rich import box
-from rich.console import Console
 from rich.table import Table
 
 from herbie.v2._collection import HerbieCollection
@@ -26,7 +25,7 @@ from herbie.v2._config import plain
 from herbie.v2._console import console
 from herbie.v2._errors import HerbieError
 from herbie.v2._inventory import Search
-from herbie.v2._namespace import Herbie
+from herbie.v2._namespace import OLD_NAMES, Herbie
 
 if TYPE_CHECKING:
     from herbie.v2._base import HerbieModel
@@ -52,20 +51,6 @@ Examples:
   herbie list gefs
   herbie download -m gefs -d 2026-12-23 --member 5 --where variable=TMP
 """
-
-# v1 names that are written differently in v2, or are an option there.
-OLD_NAMES: dict[str, tuple[str, dict[str, str]]] = {
-    "ecmwf": ("IFS", {}),
-    "graphcast": ("GraphCastGFS", {}),
-    "navgemnomads": ("NAVGEM", {}),
-    "rapncei": ("RAPHistorical", {}),
-    "rtmagu": ("RTMA", {"domain": "guam"}),
-    "rtmahi": ("RTMA", {"domain": "hawaii"}),
-    "rtmapr": ("RTMA", {"domain": "puertorico"}),
-    "urmaak": ("URMA", {"domain": "alaska"}),
-    "urmahi": ("URMA", {"domain": "hawaii"}),
-    "urmapr": ("URMA", {"domain": "puertorico"}),
-}
 
 ONLY_V1 = ("geps", "reps")
 
@@ -354,7 +339,7 @@ def _status(args: argparse.Namespace) -> int:
 
 
 def _list(args: argparse.Namespace) -> int:
-    out = Console()
+    console.stderr = False  # Here the table is the result.
     if args.name is None:
         table = Table(box=box.SIMPLE_HEAD)
         table.add_column("Model", style="bold cyan")
@@ -363,14 +348,14 @@ def _list(args: argparse.Namespace) -> int:
         for name in Herbie.available_models():
             model = Herbie[name]
             table.add_row(name, model.MODEL_DESCRIPTION, ", ".join(model.PARAMS))
-        out.print(table)
+        console.print(table)
         return 0
 
     try:
         model, _ = _find_model(args.name)
     except KeyError:
         raise _UsageError(_unknown_model(args.name)) from None
-    out.print(f"[bold cyan]{model.__name__}[/]  {model.MODEL_DESCRIPTION}")
+    console.print(f"[bold cyan]{model.__name__}[/]  {model.MODEL_DESCRIPTION}")
     for name, option in model.PARAMS.items():
         about = f": {option['help']}" if "help" in option else ""
         table = Table(
@@ -386,9 +371,9 @@ def _list(args: argparse.Namespace) -> int:
             other = "any other" if notes else "anything"
             usual = f" (default: {default})" if default and not notes else ""
             table.add_row(other + usual)
-        out.print(table)
+        console.print(table)
     for label, url in model.MODEL_WEBSITES.items():
-        out.print(f"[dim]{label}:[/] {url}", soft_wrap=True)
+        console.print(f"[dim]{label}:[/] {url}", soft_wrap=True)
     return 0
 
 

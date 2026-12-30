@@ -301,6 +301,8 @@ def _better_cfgrib() -> Generator[set[str]]:
       points. Here they have the dimensions y and x, as other projections do.
     - The seconds of a radar scan are cut off, with an error message for each.
     - Finding the latitudes and longitudes of a radar mosaic takes several seconds.
+    - The US Navy writes the last longitude of a global grid as -0.5 instead of
+      359.5, and ecCodes then places all values half a degree too far west.
 
     cfgrib is only changed for a moment, because other code may rely on what it does
     by itself.
@@ -318,8 +320,11 @@ def _better_cfgrib() -> Generator[set[str]]:
         return read_attributes(first, extra_keys) | _attributes(first)
 
     def coordinates(first: Any, *args: Any, **kwargs: Any) -> Any:
-        large = _read(first, "numberOfPoints", 0) > _LARGE_GRID
-        return build_coordinates(_Quick(first) if large else first, *args, **kwargs)
+        west = _read(first, "longitudeOfFirstGridPointInDegrees", 0)
+        east = _read(first, "longitudeOfLastGridPointInDegrees", 0)
+        if _read(first, "numberOfPoints", 0) > _LARGE_GRID or east < 0 <= west:
+            first = _Quick(first)
+        return build_coordinates(first, *args, **kwargs)
 
     def variable(index: Any, *args: Any, **kwargs: Any) -> Any:
         parts = build_variable(index, *args, **kwargs)
@@ -370,7 +375,7 @@ _LARGE_GRID = 5_000_000
 
 
 class _Quick:
-    """A field on a large latitude-longitude grid, whose axes need no searching."""
+    """A field on a latitude-longitude grid, whose axes follow from their ends."""
 
     def __init__(self, message: Any) -> None:
         self._message = message
@@ -385,6 +390,8 @@ class _Quick:
         name, count = axis
         first = self._message[f"{name}OfFirstGridPointInDegrees"]
         last = self._message[f"{name}OfLastGridPointInDegrees"]
+        if name == "longitude" and last < 0 <= first:
+            last += 360
         if name == "longitude" and first > last:
             return self._message[key]
         return np.linspace(first, last, self._message[count])
