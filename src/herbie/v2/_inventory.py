@@ -31,6 +31,7 @@ directory (one file per field)
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import json
 import logging
@@ -41,6 +42,7 @@ from pathlib import Path
 from shutil import which
 from threading import Lock
 from typing import Any, Literal
+from uuid import uuid4
 
 import polars as pl
 
@@ -630,10 +632,65 @@ def _eccodes_index(grib_path: Path) -> str:
     return "\n".join(lines) + "\n"
 
 
+_SCAN_FORMAT = 1
+"""Raise this if saved scans must be made again, as their content has changed."""
+
+
+def _read_scan(path: Path, key: dict[str, Any], url: str) -> pl.DataFrame | None:
+    """Return the fields found by an earlier scan, if the file is still the same."""
+    try:
+        first, _, rest = path.read_text(encoding="utf-8").partition("\n")
+        return _read_eccodes(rest, url) if json.loads(first) == key else None
+    except (OSError, ValueError, pl.exceptions.PolarsError):
+        return None  # There is none, or it is damaged.
+
+
+def _save_scan(path: Path, text: str) -> None:
+    """Save the result of a scan; it is only a convenience, so it may fail."""
+    part = path.with_name(f"{path.name}.{uuid4().hex[:8]}.part")
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        part.write_text(text, encoding="utf-8", newline="\n")
+        part.replace(path)
+    except OSError as error:
+        log.debug("Could not save %s: %s", path, error)
+        with contextlib.suppress(OSError):
+            part.unlink(missing_ok=True)
+
+
 def read_remote_headers(
-    url: str, size: int, *, progress: Callable[[int, float], None] | None = None
+    url: str,
+    size: int,
+    *,
+    progress: Callable[[int, float], None] | None = None,
+    save_to: Path | None = None,
+    modified: str = "",
+    overwrite: bool = False,
 ) -> pl.DataFrame:
-    """Return the inventory of a remote file that has no index."""
+    """
+    Return the inventory of a remote file that has no index.
+
+    Parameters
+    ----------
+    url, size
+        Address and size of the file.
+    progress
+        Called with the number of messages read and the part of the file done.
+    save_to
+        Where the result is kept, so that the file is scanned only once. It is
+        not used if the size or *modified* are no longer the same.
+    modified
+        When the file was last changed, according to the server.
+    overwrite
+        Scan the file even if there is a saved result.
+    """
+    key = {"format": _SCAN_FORMAT, "size": size, "modified": modified}
+    if save_to and not overwrite:
+        saved = _read_scan(save_to, key, url)
+        if saved is not None:
+            log.debug("Used the saved scan %s", save_to)
+            return saved
+
     eccodes = _import_eccodes()
     lines: list[str] = []
     fields = read_headers(url, size, progress=progress)
@@ -645,7 +702,11 @@ def read_remote_headers(
                 lines.append(json.dumps(_describe(eccodes, handle) | span))
             finally:
                 eccodes.codes_release(handle)
-    return _read_eccodes("\n".join(lines), url)
+    text = "\n".join(lines)
+    # With a single field, reading the file again is as quick as asking for it.
+    if save_to and len(lines) > 1:
+        _save_scan(save_to, f"{json.dumps(key)}\n{text}\n")
+    return _read_eccodes(text, url)
 
 
 def generate_local_index(

@@ -248,6 +248,8 @@ class Check:
     ranges: bool = False
     """True when the server says it supports partial downloads."""
     detail: str = ""
+    modified: str = ""
+    """When the file was last changed, as the server writes it."""
 
     @property
     def exists(self) -> bool | None:
@@ -266,6 +268,7 @@ def check(url: str) -> Check:
                     "found",
                     int(size) if size and size.isdigit() else None,
                     response.headers.get("Accept-Ranges", "").lower() == "bytes",
+                    modified=response.headers.get("Last-Modified", ""),
                 )
         # The first answer is closed by now: this may need a second request.
         if status == 403 and _is_noaa(url):

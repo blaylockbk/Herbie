@@ -290,9 +290,9 @@ These are all classes of `herbie.v2`, with the values of their options. The valu
 #### Global
 
 - `GFS`: Global Forecast System, NCEP deterministic global NWP. Runs: archive.
-  - `product`: **`"pgrb2.0p25"`**, `"pgrb2.0p50"`, `"pgrb2.1p00"`, `"pgrb2b.0p25"`, `"pgrb2b.0p50"`, `"pgrb2b.1p00"`, `"pgrb2full.0p50"`, `"sfluxgrb"`, `"goessimpgrb2.0p25"`
+  - `product`: **`"pgrb2.0p25"`**, `"pgrb2.0p50"`, `"pgrb2.1p00"`, `"pgrb2b.0p25"`, `"pgrb2b.0p50"`, `"pgrb2b.1p00"`, `"pgrb2full.0p50"`, `"sfluxgrb"`, `"goessimpgrb2.0p25"`, `"goessimpgrb2.grd221"`, `"pgrb2.0p25.anl"`, `"pgrb2.0p50.anl"`, `"pgrb2.1p00.anl"`, `"pgrb2b.0p25.anl"`
 - `GDAS`: Global Data Assimilation System, NCEP analysis. Runs: archive.
-  - `product`: **`"pgrb2.0p25"`**, `"pgrb2.1p00"`, `"sfluxgrb"`
+  - `product`: **`"pgrb2.0p25"`**, `"pgrb2.1p00"`, `"sfluxgrb"`, `"pgrb2.1p00.anl"`
 - `CFS`: NOAA Climate Forecast System. Runs: since 2018-10.
   - `product`: `"time_series"`, **`"6_hourly"`**, `"monthly_means"`
   - `member`: **`1`**, `2`, `3`, `4` (Ensemble member)
@@ -310,7 +310,7 @@ These are all classes of `herbie.v2`, with the values of their options. The valu
   - `product`: **`"atmos.5"`**, `"atmos.5b"`, `"atmos.25"`, `"wave"`, `"chem.5"`, `"chem.25"`
   - `member`: **`0`** to `30`, `"avg"`, `"spr"`, `"prob"` (Ensemble member, or a statistic of all; not used for chem)
 - `GEFS_BC`: Bias-corrected GEFS, as used in NAEFS. Runs: last few days.
-  - `product`: **`"bc"`**, `"an"`, `"anv"`, `"efi"`, `"pqpf_06h"`, `"pqpf_24h"`, `"qpf_06h"`, `"qpf_24h"`
+  - `product`: **`"bc"`**, `"an"`, `"anv"`, `"efi"`, `"pqpf_06h"`, `"pqpf_24h"`, `"qpf_06h"`, `"qpf_24h"`, `"pqpf_24h_raw"`, `"qpf_anv"`, `"qpf_efi"`
   - `member`: **`0`** to `30`, `"gfs"`, `"avg"`, `"spr"`, `"mode"`, `"10pt"`, `"50pt"`, `"90pt"` (Ensemble member, or a statistic of all; for products bc and an)
   - `grid`: **`"0p50"`**, `"conus"`, `"alaska"`
 - `GEFSReforecast`: GEFS version 12 reforecast, 2000–2019. Runs: 2000-01 to 2019-12.
@@ -318,7 +318,7 @@ These are all classes of `herbie.v2`, with the values of their options. The valu
   - `days`: **`"1-10"`**, `"10-16"`, `"10-35"`
   - `member`: **`0`** to `10` (Ensemble member; 5–10 only on Wednesdays)
 - `NAEFS`: North American Ensemble Forecast System. Runs: last few days.
-  - `product`: **`"bc"`**, `"an"`, `"anv"`, `"efi"`
+  - `product`: **`"bc"`**, `"an"`, `"anv"`, `"efi"`, `"dv"`
   - `member`: **`"avg"`**, `"spr"`, `"mode"`, `"10pt"`, `"50pt"`, `"90pt"` (Statistic of the ensemble; only for product bc)
   - `grid`: **`"0p50"`**, `"conus"`, `"alaska"`
 - `CMCE`: Canadian global ensemble, as used in NAEFS. Runs: last few days.
@@ -337,6 +337,31 @@ These are all classes of `herbie.v2`, with the values of their options. The valu
 - `AIFS`: ECMWF Open Data, AI Integrated Forecast System. Runs: archive.
   - `product`: **`"oper"`**, `"enfo"`, `"wave"`, `"waef"`, `"enfo-ep"`, `"waef-ep"`
   - `member`: `"pf"`, `"cf"` (Which file of the ensemble; only for enfo and waef)
+
+#### Germany and France
+
+- `ICON`: German (DWD) global and regional model, with ensembles. Runs: last 24 hours.
+  - `product`: **`"global"`**, `"eu"`, `"d2"`, `"d2-ruc"`, `"art"`, `"art-eu"`
+  - `variable`: **`"T_2M"`**, ... (DWD's name of the variable)
+  - `level` (Pressure in hPa, number of the model level, or depth in m)
+  - `level_type`: `"pressure"`, `"model"`, `"soil"`, `"height"`, `"echo"` (Only needed if a variable has two types of levels)
+  - `member`: `1` to `40` (Member of the ensemble; the single forecast if not set)
+  - `minute`: **`0`**, ... (Minutes after the step, for some variables: every 15 minutes for d2, every 5 minutes for d2-ruc)
+- `AICON`: German (DWD) global machine learning model. Runs: last 24 hours.
+  - `variable`: **`"T_2M"`**, ... (DWD's name of the variable)
+  - `level` (Model level, 1 to 13; only for T, U, V, QV and P)
+- `ARPEGE`: Météo-France global model. Runs: last few days.
+  - `product`: **`"SP1"`**, `"SP2"`, `"SP3"`, `"HP1"`, `"HP2"`, `"IP1"`, `"IP2"`, `"IP3"`, `"IP4"`
+  - `resolution`: **`"0p25"`**, `"0p1"`
+- `AROME`: Météo-France high-resolution model for France. Runs: last few days.
+  - `product`: **`"SP1"`**, `"SP2"`, `"SP3"`, `"HP1"`, `"HP2"`, `"HP3"`, `"IP1"`, `"IP2"`, `"IP3"`, `"IP4"`, `"IP5"`
+  - `resolution`: **`"0p025"`**, `"0p01"`
+  - `boundary`: **`"arpege"`**, `"ifs"`
+- `AROME_OM`: Météo-France AROME for the French overseas territories. Runs: last few days.
+  - `product`: **`"SP1"`**, `"SP2"`, `"SP3"`, `"HP1"`, `"HP2"`, `"HP3"`, `"IP1"`, `"IP2"`, `"IP3"`, `"IP4"`, `"IP5"`
+  - `domain`: **`"antilles"`**, `"guyane"`, `"indien"`, `"nouvelle-caledonie"`, `"polynesie"`
+- `MFWAM`: Météo-France wave model. Runs: last few days.
+  - `domain`: **`"global"`**, `"france"`
 
 #### AI models
 
@@ -392,8 +417,11 @@ These are all classes of `herbie.v2`, with the values of their options. The valu
   - `product`: **`"anl"`**, `"ges"`
 - `URMA`: NOAA Un-Restricted Mesoscale Analysis. Runs: since 2014-01.
   - `domain`: **`"conus"`**, `"alaska"`, `"hawaii"`, `"puertorico"`
-  - `product`: **`"anl"`**, `"err"`, `"ges"`, `"pcp_01h"`, `"pcp_06h"`, `"minRH"`, `"maxRH"`
+  - `product`: **`"anl"`**, `"err"`, `"ges"`, `"pcp_01h"`, `"pcp_06h"`, `"snow_06h"`, `"snow_24h"`, `"minRH"`, `"maxRH"`
   - `pcp_type`: **`"wexp"`**, `"mask"` (Area with precipitation; only for pcp_01h and pcp_06h of CONUS)
+- `CDAS`: Analysis of the Climate Forecast System. Runs: since 2023-04.
+  - `product`: **`"pgrb"`**, `"pgrb.anl"`, `"ipvgrb"`, `"ipvgrb.anl"`, `"ocngrb"`, `"ocngrb.mean"`, `"sfluxgrb"`, `"splgrb"`, `"splgrb.anl"`
+  - `grid`: `"h"`, `"f"`, `"l"` (Resolution; h if the product has it, else f)
 - `CORe`: Conventional Observation Reanalysis. Runs: last few days.
   - `product`: **`"pgb"`**, `"spgb"`, `"flx"`
   - `member`: `1` to `80`, **`"avg"`**, `"stats"` (Ensemble member, or a statistic of all)
@@ -418,6 +446,7 @@ These are all classes of `herbie.v2`, with the values of their options. The valu
   - `domain`: **`"conus"`**, `"alaska"`
 - `SPCPost`: Thunder and severe weather guidance of the SPC. Runs: last few days.
   - `product`: **`"grefs_4hr"`**, `"grefs_day"`, `"refsct_1hr"`, `"refsct_4hr"`, `"refsct_full"`, `"gefsct"`, `"gefsmlp_severe_std"`, `"gefsmlp_severe_sig"`, `"gefsmlp_tor_std"`, `"gefsmlp_tor_sig"`, `"gefsmlp_hail_std"`, `"gefsmlp_hail_sig"`, `"gefsmlp_wind_std"`, `"gefsmlp_wind_sig"`
+  - `lag`: **`0`**, `6` (6 for the file named after the ensemble run 6 hours earlier; only for products grefs_4hr and grefs_day, not at 18 UTC)
 - `UVI`: Global forecast of the UV index. Runs: last few days.
   - `product`: **`"uv"`**, `"uvucs"`, `"uv.noontime"`, `"uvucs.noontime"`
 
@@ -459,8 +488,11 @@ These are all classes of `herbie.v2`, with the values of their options. The valu
   - `product`: **`"storm.atm"`**, `"storm.sat"`, `"parent.atm"`, `"parent.sat"`, `"parent.swath"`
 - `HWRF`: Hurricane Weather Research and Forecasting system. Runs: last few days.
   - `storm` (Name, number and basin of the storm, such as "zita08p"; required)
-  - `product`: **`"prs"`**, `"sat"`, `"swath"`
-  - `domain`: `"core"`, **`"storm"`**, `"synoptic"`, `"global"` (Area and grid; not used for product swath)
+  - `product`: **`"prs"`**, `"sat"`, `"swath"`, `"ww3"`
+  - `domain`: `"core"`, **`"storm"`**, `"synoptic"`, `"global"` (Area and grid; not used for products swath and ww3)
+- `HMON`: Hurricanes in a Multi-scale Ocean-coupled Non-hydrostatic model. Runs: last few days.
+  - `storm` (Name, number and basin of the storm, such as "zita08p"; required)
+  - `domain`: `"d1"`, `"d2"`, **`"d3"`** (Area and grid)
 
 #### Air quality
 
@@ -473,6 +505,7 @@ These are all classes of `herbie.v2`, with the values of their options. The valu
   - `domain`: **`"conus"`**, `"alaska"`, `"hawaii"`
 - `Dust`: Forecast of wind-blown dust from HYSPLIT. Runs: since 2020-01.
   - `product`: **`"surface"`**, `"column"`
+  - `grid`: **`"227"`**, `"latlon"`
 
 #### Waves
 

@@ -978,17 +978,23 @@ class HerbieModel(ABC):
         raise error
 
     def _read_headers(self, url: str) -> pl.DataFrame:
-        """List the fields of a remote file without an index."""
-        size = self._known(url).size
-        if size is None:
+        """List the fields of a remote file without an index, and remember them."""
+        known = self._known(url)
+        if known.size is None:
             raise DataNotFoundError("The server does not tell the size of the file.")
+        read = functools.partial(
+            read_remote_headers,
+            url,
+            known.size,
+            save_to=self.local_path.with_name(f"{self.local_path.name}.scan.index"),
+            modified=known.modified,
+            overwrite=self.overwrite,
+        )
         if not self.verbose:
-            return read_remote_headers(url, size)
+            return read()
         text = f"[dim]No index is published; reading the headers in {self!r}"
         with console.status(text) as status:
-            return read_remote_headers(
-                url,
-                size,
+            return read(
                 progress=lambda count, part: status.update(
                     f"{text}: {count} messages, {part:.0%}"
                 ),
