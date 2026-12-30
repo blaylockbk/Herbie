@@ -29,11 +29,11 @@ FAMILIES = {
     "AI models": "AIGFS AIGEFS HGEFS GraphCastGFS FourCastNetGFS",
     "Regional": "HRRR HRRRAK RRFS RRFSFireWx REFS RAP RAPHistorical NAM HIRESW HREF",
     "Analyses, blends and guidance": (
-        "RTMA RTMA_AK RTMA_RU URMA CORe NLDAS NBM NBMQMD LAMP NDFD DAFS SPCPost UVI"
+        "RTMA RTMA_AK RTMA_RU URMA CDAS CORe NLDAS NBM NBMQMD LAMP NDFD DAFS SPCPost UVI"
     ),
     "Gridded observations": "MRMS StageIV CCPA NSST SeaIce CIP GTGN",
     "Canada": "GDPS RDPS HRDPS",
-    "Hurricanes": "HAFSA HAFSB HWRF",
+    "Hurricanes": "HAFSA HAFSB HWRF HMON",
     "Air quality": "AQM Smoke Dust",
     "Waves": "GFSWave GDASWave GEFSWaveReforecast FENSWave GLWU NWPS",
     "Ocean and storm surge": "RTOFS STOFS2D STOFS3D ETSS PETSS",
@@ -56,6 +56,7 @@ REQUIRED = {
     "HAFSA": {"storm": "13l"},
     "HAFSB": {"storm": "13l"},
     "HWRF": {"storm": "zita08p"},
+    "HMON": {"storm": "zita08p"},
     "NWPS": {"office": "box"},
 }
 NO_FILES_LEFT = ("HREF",)

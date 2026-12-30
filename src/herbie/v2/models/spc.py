@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
+from datetime import timedelta
 from typing import Literal, Unpack
 
 from herbie.v2._base import HerbieModel
@@ -36,6 +37,9 @@ class SPCPost(HerbieModel):
         ``'gefsmlp_{severe,tor,hail,wind}_{std,sig}'``  Machine learning from
         GEFS: any severe weather for days 4–8, or one hazard for days 1–3;
         ``std`` for severe and ``sig`` for significant severe weather.
+    lag : {0, 6}, default 0
+        ``6`` for the file named after the ensemble run 6 hours earlier. Only for
+        ``'grefs_4hr'`` and ``'grefs_day'``, and not for the 18 UTC run.
 
     References
     ----------
@@ -88,6 +92,12 @@ class SPCPost(HerbieModel):
                 "gefsmlp_wind_sig": "The same, significant",
             },
         },
+        "lag": {
+            "help": "6 for the file named after the ensemble run 6 hours earlier; "
+            "only for products grefs_4hr and grefs_day, not at 18 UTC",
+            "default": 0,
+            "valid": [0, 6],
+        },
     }
 
     def __init__(
@@ -112,9 +122,18 @@ class SPCPost(HerbieModel):
             "gefsmlp_wind_sig",
         ]
         | None = None,
+        lag: int | None = None,
         **common: Unpack[Common],
     ) -> None:
-        super().__init__(date, step, product=product, **common)
+        super().__init__(date, step, product=product, lag=lag, **common)
+
+    def _validate_params(self) -> None:
+        product = self.params["product"]
+        if self.params["lag"] and not product.startswith("grefs"):
+            raise ValueError(
+                f"SPCPost product={product!r} has no lag, only 'grefs_4hr' and "
+                "'grefs_day'."
+            )
 
     # Lead time of each day's file, and the hours it covers.
     _DAYS = {
@@ -125,6 +144,8 @@ class SPCPost(HerbieModel):
     }
 
     def _cycles(self) -> Sequence[int]:
+        if self.params["lag"]:
+            return (0, 6, 12)
         return (0, 12) if self.params["product"].startswith("gefs") else self.CYCLES
 
     def _steps(self) -> Sequence[int]:
@@ -145,10 +166,12 @@ class SPCPost(HerbieModel):
         d, step, product = self.date, self.step, self.params["product"]
         folder = "gefs_mlp" if "mlp" in product else product.partition("_")[0]
         if folder == "grefs":
-            hours = 4
+            hours, lag = 4, self.params["lag"]
             if product == "grefs_day":
                 hours = self._DAYS.get(d.hour, {}).get(step, 24)
-            product = f"grefs_{d:%H}.{hours}hr"
+                if lag and (d.hour, step) == (12, 24):
+                    hours = 20
+            product = f"grefs_{d - timedelta(hours=lag):%H}.{hours}hr"
         name = f"spc_post.t{d:%H}z.{product}.f{step:03d}.grib2"
         return mirrors(
             f"spc_post.{d:%Y%m%d}/{folder}/{name}",

@@ -57,12 +57,14 @@ class NAEFS(HerbieModel):
         ``'an'``    Climate percentile of the mean forecast.
         ``'anv'``   Mean forecast minus the climate average.
         ``'efi'``   Extreme forecast index.
+        ``'dv'``    Downscaling vectors: what is added to the global forecast to
+        get the regional ones. Only for the regional grids; one file per run.
     member : str, default 'avg'
         Statistic of the ensemble: ``'avg'``, ``'spr'``, ``'mode'``,
         ``'10pt'``, ``'50pt'`` or ``'90pt'``. Only used for ``'bc'``.
     grid : {'0p50', 'conus', 'alaska'}, default '0p50'
         Global grid, or downscaled to a region. The regions are only
-        available for ``'bc'``.
+        available for ``'bc'`` and ``'dv'``.
 
     References
     ----------
@@ -73,18 +75,18 @@ class NAEFS(HerbieModel):
     MODEL_DESCRIPTION = "North American Ensemble Forecast System"
     MODEL_WEBSITES = _WEBSITES
 
-    FIRST_STEP = 3
     STEPS = _FROM_3
 
     PARAMS = {
         "product": {
             "default": "bc",
-            "valid": ["bc", "an", "anv", "efi"],
+            "valid": ["bc", "an", "anv", "efi", "dv"],
             "descriptions": {
                 "bc": "Bias-corrected forecast",
                 "an": "Climate percentile of the mean forecast",
                 "anv": "Mean forecast minus the climate average",
                 "efi": "Extreme forecast index",
+                "dv": "Downscaling vectors; only for grids conus and alaska",
             },
         },
         "member": {
@@ -106,7 +108,7 @@ class NAEFS(HerbieModel):
         date: DateLike,
         step: StepLike = None,
         *,
-        product: Literal["bc", "an", "anv", "efi"] | None = None,
+        product: Literal["bc", "an", "anv", "efi", "dv"] | None = None,
         member: Literal[
             "avg", "spr", "mode", "10pt", "50pt", "90pt", "mean", "spread", "median"
         ]
@@ -119,8 +121,18 @@ class NAEFS(HerbieModel):
         )
 
     def _validate_params(self) -> None:
-        if self.params["grid"] != "0p50" and self.params["product"] != "bc":
-            raise ValueError("The regional grids of NAEFS only exist for product='bc'.")
+        regional = self.params["grid"] != "0p50"
+        if regional and self.params["product"] not in ("bc", "dv"):
+            raise ValueError(
+                "The regional grids of NAEFS only exist for product='bc' and 'dv'."
+            )
+        if self.params["product"] == "dv" and not regional:
+            raise ValueError(
+                "NAEFS product='dv' only exists for grid='conus' and grid='alaska'."
+            )
+
+    def _steps(self) -> Sequence[int] | None:
+        return None if self.params["product"] == "dv" else self.STEPS
 
     def _cycles(self) -> Sequence[int]:
         return (0, 12) if self.params["grid"] == "0p50" else range(0, 24, 6)
@@ -129,7 +141,9 @@ class NAEFS(HerbieModel):
         d, step, member = self.date, self.step, self.params["member"]
         product, grid = self.params["product"], self.params["grid"]
         run = f"t{d:%H}z"
-        if grid != "0p50":
+        if product == "dv":
+            path = f"ndgd_gb2/dvrtma.{run}.{_GRID_NAMES[grid]}.grib2"
+        elif grid != "0p50":
             name = f"naefs.{run}.ge{member}.f{step:03d}.{_GRID_NAMES[grid]}.grib2"
             path = f"ndgd_gb2/{name}"
         else:
@@ -158,7 +172,7 @@ class GEFS_BC(HerbieModel):
     step : int
         Forecast lead time in hours (3–192 every 3, 198–384 every 6). The
         members also have hour 0. Precipitation has 6–384 every 6, starting at
-        24 for the 24-hour amounts. Default: the first one of the product.
+        24 for everything about 24 hours. Default: the first one of the product.
     product : str, default 'bc'
         ``'bc'``           Bias-corrected forecast.
         ``'an'``           Climate percentile of the forecast.
@@ -168,6 +182,9 @@ class GEFS_BC(HerbieModel):
         ``'pqpf_24h'``     Chance of precipitation amounts in 24 hours.
         ``'qpf_06h'``      Precipitation in 6 hours.
         ``'qpf_24h'``      Precipitation in 24 hours.
+        ``'pqpf_24h_raw'`` ``'pqpf_24h'`` without the bias correction.
+        ``'qpf_anv'``      Precipitation in 24 hours minus the climate average.
+        ``'qpf_efi'``      Extreme forecast index of precipitation in 24 hours.
     member : int or str, default 0
         ``0`` is the control run, ``1``–``30`` are the perturbed members and
         ``'gfs'`` is the bias-corrected GFS (to 180 h). Statistics are
@@ -176,7 +193,8 @@ class GEFS_BC(HerbieModel):
         ``'an'`` (which also has ``'avg'``).
     grid : {'0p50', 'conus', 'alaska'}, default '0p50'
         Global grid, or downscaled to a region. The regions have the
-        statistics of ``'bc'``, and ``'conus'`` also has precipitation.
+        statistics of ``'bc'``, and ``'conus'`` also has the first four products
+        of precipitation.
 
     References
     ----------
@@ -201,6 +219,9 @@ class GEFS_BC(HerbieModel):
                 "pqpf_24h",
                 "qpf_06h",
                 "qpf_24h",
+                "pqpf_24h_raw",
+                "qpf_anv",
+                "qpf_efi",
             ],
             "descriptions": {
                 "bc": "Bias-corrected forecast",
@@ -211,6 +232,9 @@ class GEFS_BC(HerbieModel):
                 "pqpf_24h": "Chance of precipitation amounts in 24 hours",
                 "qpf_06h": "Precipitation in 6 hours",
                 "qpf_24h": "Precipitation in 24 hours",
+                "pqpf_24h_raw": "pqpf_24h without the bias correction",
+                "qpf_anv": "Precipitation in 24 hours minus the climate average",
+                "qpf_efi": "Extreme forecast index of precipitation in 24 hours",
             },
         },
         "member": {
@@ -237,7 +261,17 @@ class GEFS_BC(HerbieModel):
         step: StepLike = None,
         *,
         product: Literal[
-            "bc", "an", "anv", "efi", "pqpf_06h", "pqpf_24h", "qpf_06h", "qpf_24h"
+            "bc",
+            "an",
+            "anv",
+            "efi",
+            "pqpf_06h",
+            "pqpf_24h",
+            "qpf_06h",
+            "qpf_24h",
+            "pqpf_24h_raw",
+            "qpf_anv",
+            "qpf_efi",
         ]
         | None = None,
         member: int
@@ -265,7 +299,7 @@ class GEFS_BC(HerbieModel):
     def _validate_params(self) -> None:
         product, member = self.params["product"], self.params["member"]
         grid = self.params["grid"]
-        rain = "qpf" in product
+        rain = product in ("pqpf_06h", "pqpf_24h", "qpf_06h", "qpf_24h")
         if product == "an" and member in _STATISTICS and member != "avg":
             raise ValueError(f"GEFS_BC product='an' has no member={member!r}.")
         if grid == "0p50" or (rain and grid == "conus"):
@@ -281,7 +315,7 @@ class GEFS_BC(HerbieModel):
     def _steps(self) -> Sequence[int]:
         product, member = self.params["product"], self.params["member"]
         if "qpf" in product:
-            return range(24 if product.endswith("24h") else 6, 385, 6)
+            return range(6 if product.endswith("06h") else 24, 385, 6)
         if product == "bc" and member not in _STATISTICS:
             return range(0, 181, 3) if member == "gfs" else _FROM_0
         return range(3, 181, 3) if member == "gfs" and product == "an" else _FROM_3
@@ -293,7 +327,13 @@ class GEFS_BC(HerbieModel):
             member = f"p{member:02d}" if member else "c00"
         run = f"t{d:%H}z"
         index: list[str] = []
-        if "qpf" in product:
+        if name := {
+            "pqpf_24h_raw": f"prcp_gb2/gepqpf.{run}.pgrb2a.0p50.24hf",
+            "qpf_anv": f"prcp_bc_gb2/geprcp.{run}.pgrb2a.0p50.anvf",
+            "qpf_efi": f"prcp_bc_gb2/geprcp.{run}.pgrb2a.0p50.efif",
+        }.get(product):
+            path = f"{name}{step:03d}"
+        elif "qpf" in product:
             kind = "gepqpf" if product.startswith("p") else "geprcp"
             hours = product[-3:-1]
             if grid == "conus":

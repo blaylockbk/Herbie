@@ -16,7 +16,7 @@ def test_rrfs_deterministic_sources_use_operational_urls():
         f"https://noaa-rrfs-ops-pds.s3.amazonaws.com/{expected_path}"
     )
     assert model.SOURCES["nomads"].url == (
-        f"https://nomads.ncep.noaa.gov/pub/data/nccf/com/rrfs/v1.0/{expected_path}"
+        f"https://nomads.ncep.noaa.gov/pub/data/nccf/com/rrfs/prod/{expected_path}"
     )
 
 
@@ -52,7 +52,7 @@ def test_rrfs_ensemble_member_sources():
         f"https://noaa-rrfs-ops-pds.s3.amazonaws.com/{expected_path}"
     )
     assert model.SOURCES["nomads"].url == (
-        f"https://nomads.ncep.noaa.gov/pub/data/nccf/com/rrfs/v1.0/{expected_path}"
+        f"https://nomads.ncep.noaa.gov/pub/data/nccf/com/rrfs/prod/{expected_path}"
     )
 
 

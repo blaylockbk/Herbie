@@ -7,7 +7,7 @@ from datetime import datetime
 from typing import Literal, Unpack
 
 from herbie.v2._base import HerbieModel
-from herbie.v2._hosts import NOMADS, aws, mirrors
+from herbie.v2._hosts import NOMADS, aws, google, mirrors
 from herbie.v2._sources import Source
 from herbie.v2._typing import Common, DateLike, StepLike
 
@@ -97,13 +97,18 @@ class NBM(HerbieModel):
 
     def _build_sources(self) -> Mapping[str, Source]:
         d, product = self.date, self.params["product"]
-        name = f"blend.t{d:%H}z.core.f{self.step:03d}.{product}.grib2"
+        # Version 4.0 gave the files other names, and an index.
+        old = d < datetime(2020, 9, 29, 12)
+        folder, kind = ("grib2", "master") if old else ("core", "core")
+        name = f"blend.t{d:%H}z.{kind}.f{self.step:03d}.{product}.grib2"
         return mirrors(
-            f"blend.{d:%Y%m%d/%H}/core/{name}",
+            f"blend.{d:%Y%m%d/%H}/{folder}/{name}",
             {
                 "nomads": f"{NOMADS}/blend/prod",
                 "aws": aws("noaa-nbm-grib2-pds"),
+                "google": google("national-blend-of-models"),
             },
+            index=[] if old else None,
         )
 
 
@@ -133,6 +138,7 @@ class NBMQMD(HerbieModel):
     FIRST_STEP = 1
 
     CYCLES = range(0, 24, 6)
+    FIRST_RUN = datetime(2020, 9, 29, 6)
 
     PARAMS = {
         "product": {
@@ -172,5 +178,6 @@ class NBMQMD(HerbieModel):
             {
                 "nomads": f"{NOMADS}/blend/prod",
                 "aws": aws("noaa-nbm-grib2-pds"),
+                "google": google("national-blend-of-models"),
             },
         )

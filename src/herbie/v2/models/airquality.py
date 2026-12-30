@@ -237,9 +237,17 @@ class Smoke(HerbieModel):
             folder, start = "RAP_Smoke", "rap"
             kind = f"1hr_{kind}"
         name = f"{start}.t{d:%H}z.{kind}.{d:%Y%m%d}.{grid}.grib2"
-        return mirrors(
+        sources = mirrors(
             f"{folder}/{area}/{d:%Y%m%d/%H}/{name}", {"aws": _BUCKET}, index=[]
         )
+        if not self._from_hysplit():
+            layer = "sfc" if self.params["product"] == "surface" else "pbl"
+            sources |= mirrors(
+                f"rap.{d:%Y%m%d}/rap_smoke{area}.t{d:%H}z.{layer}.1hr_{grid}.grib2",
+                {"nomads": f"{NOMADS}/rap/prod"},
+                index=[],
+            )
+        return sources
 
 
 class Dust(HerbieModel):
@@ -256,6 +264,9 @@ class Dust(HerbieModel):
     product : {'surface', 'column'}, default 'surface'
         Mean of each hour in the lowest 100 m, or in the lowest 5 km. The unit
         is the logarithm (base 10) of µg/m³.
+    grid : {'227', 'latlon'}, default '227'
+        NCEP's grid 227 (5 km, Lambert), or latitude and longitude (0.1°), which
+        only NOMADS has.
 
     References
     ----------
@@ -282,6 +293,14 @@ class Dust(HerbieModel):
                 "column": "Dust in the lowest 5 km",
             },
         },
+        "grid": {
+            "default": "227",
+            "valid": ["227", "latlon"],
+            "descriptions": {
+                "227": "Lambert, 5 km",
+                "latlon": "Latitude and longitude, 0.1°; only on NOMADS",
+            },
+        },
     }
 
     def __init__(
@@ -290,21 +309,27 @@ class Dust(HerbieModel):
         step: StepLike = None,
         *,
         product: Literal["surface", "column"] | None = None,
+        grid: Literal["227", "latlon"] | None = None,
         **common: Unpack[Common],
     ) -> None:
-        super().__init__(date, step, product=product, **common)
+        super().__init__(date, step, product=product, grid=grid, **common)
 
     def _build_sources(self) -> Mapping[str, Source]:
         d, surface = self.date, self.params["product"] == "surface"
         kind, layer = ("SfcDust", "sfc") if surface else ("ColDust", "pbl")
+        lambert = self.params["grid"] == "227"
+        nomads = mirrors(
+            f"dustcs.{d:%Y%m%d}/dustcs.t{d:%H}z.{layer}.1hr"
+            f"{'_227' if lambert else ''}.grib2",
+            {"nomads": f"{NOMADS}/hysplit/prod"},
+            index=[],
+        )
+        if not lambert:
+            return nomads
         name = f"hsp.t{d:%H}z.ave_1hr_{kind}.{d:%Y%m%d}.227.grib2"
         return {
             **mirrors(
                 f"HYSPLIT_Dust/CS/{d:%Y%m%d/%H}/{name}", {"aws": _BUCKET}, index=[]
             ),
-            **mirrors(
-                f"dustcs.{d:%Y%m%d}/dustcs.t{d:%H}z.{layer}.1hr_227.grib2",
-                {"nomads": f"{NOMADS}/hysplit/prod"},
-                index=[],
-            ),
+            **nomads,
         }

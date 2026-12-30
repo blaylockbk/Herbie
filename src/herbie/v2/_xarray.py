@@ -311,9 +311,6 @@ def _better_cfgrib() -> Generator[set[str]]:
 
     grids: Any = getattr(dataset, "GRID_TYPES_2D_NON_DIMENSION_COORDS", None)
     keys: Any = import_module("cfgrib.cfmessage").COMPUTED_KEYS
-    read_attributes = dataset.read_data_var_attrs
-    build_coordinates = dataset.build_geography_coordinates
-    build_variable = dataset.build_variable_components
     hidden: set[str] = set()
 
     def attributes(first: Any, extra_keys: list[str]) -> dict[str, Any]:
@@ -332,6 +329,10 @@ def _better_cfgrib() -> Generator[set[str]]:
         return parts
 
     with _cfgrib_lock:
+        # Not before the lock: another thread may have replaced them just now.
+        read_attributes = dataset.read_data_var_attrs
+        build_coordinates = dataset.build_geography_coordinates
+        build_variable = dataset.build_variable_components
         before = dict(keys)
         add_grid = isinstance(grids, set) and "mercator" not in grids
         if add_grid:

@@ -56,7 +56,7 @@ def folder(url: str, limit: int, depth: int) -> list[str]:
     todo = [(url, depth)]
     while todo and len(names) < limit:
         here, left = todo.pop(0)
-        for link in dict.fromkeys(re.findall(r'href="([^"?#]+)"', get_text(here))):
+        for link in dict.fromkeys(re.findall(r'(?i)href="([^"?#]+)"', get_text(here))):
             full = urljoin(here, link)
             if not full.startswith(here) or full == here:
                 continue  # Links to other places, such as the parent folder.

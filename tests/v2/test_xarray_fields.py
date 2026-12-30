@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import threading
 import warnings
 from pathlib import Path
 
@@ -10,7 +11,7 @@ import pytest
 
 from herbie.v2._inventory import generate_local_index, read_index
 from herbie.v2._variables import abbreviation
-from herbie.v2._xarray import load_xarray
+from herbie.v2._xarray import _better_cfgrib, load_xarray
 
 eccodes = pytest.importorskip("eccodes")
 
@@ -249,3 +250,21 @@ def test_fields_on_other_levels_become_branches(tmp_path):
     assert set(tree.children) == {"heightAboveGround_2", "surface_0", "isobaricInhPa"}
     assert tree["isobaricInhPa"].to_dataset().sizes["isobaricInhPa"] == 2
     assert float(tree["surface_0/t"].mean()) == 1
+
+
+def test_two_threads_leave_cfgrib_as_it_was():
+    """A thread that waits must not take the changes of the other for the original."""
+    dataset = pytest.importorskip("cfgrib.dataset")
+    original = dataset.build_geography_coordinates
+
+    def use() -> None:
+        with _better_cfgrib():
+            pass
+
+    waiting = threading.Thread(target=use)
+    with _better_cfgrib():
+        waiting.start()
+        waiting.join(0.3)  # Long enough to arrive at the lock.
+        assert waiting.is_alive()
+    waiting.join()
+    assert dataset.build_geography_coordinates is original

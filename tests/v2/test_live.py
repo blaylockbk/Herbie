@@ -42,7 +42,7 @@ LATE = {"NLDAS": 96, "CORe": 36, "URMA": 9, "CCPA": 18}
 # Runs to try for each product. NOMADS blocks clients that ask too much.
 TRIES = 6
 # Hurricane models only run while there is a storm.
-STORMS = ("HAFSA", "HAFSB", "HWRF")
+STORMS = ("HAFSA", "HAFSB", "HMON", "HWRF")
 
 CASES = [
     (name, product)

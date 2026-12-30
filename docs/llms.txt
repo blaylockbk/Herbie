@@ -298,7 +298,7 @@ These are all classes of `herbie.v2`, with the values of their options. The valu
   - `member`: **`1`**, `2`, `3`, `4` (Ensemble member)
   - `kind`: `"flxf"`, **`"pgbf"`**, `"ocnh"`, `"ocnf"`, `"ipvf"` (Kind of file; not used for time_series)
   - `variable`: **`"tmp2m"`**, ... (Name of the file; only for time_series)
-  - `month`: **`1`** to `10` (1 is the month of the run, 2 the next; a run has about 7; only for monthly_means)
+  - `month`: **`1`** to `11` (1 is the month of the run, 2 the next; a run has about 7; only for monthly_means)
   - `hour`: `0`, `6`, `12`, `18` (Mean at this hour (UTC) only, instead of all hours; only for monthly_means)
 - `GALWEM`: US Air Force global model (557th Weather Wing). Runs: last few days.
 - `NAVGEM`: Navy Global Environment Model, NOMADS (recent). Runs: last few days.
@@ -308,7 +308,7 @@ These are all classes of `herbie.v2`, with the values of their options. The valu
 
 - `GEFS`: NOAA Global Ensemble Forecast System. Runs: since 2017-01.
   - `product`: **`"atmos.5"`**, `"atmos.5b"`, `"atmos.25"`, `"wave"`, `"chem.5"`, `"chem.25"`
-  - `member`: **`0`** to `30`, `"avg"`, `"spr"` (Ensemble member, or a statistic of all; not used for chem)
+  - `member`: **`0`** to `30`, `"avg"`, `"spr"`, `"prob"` (Ensemble member, or a statistic of all; not used for chem)
 - `GEFS_BC`: Bias-corrected GEFS, as used in NAEFS. Runs: last few days.
   - `product`: **`"bc"`**, `"an"`, `"anv"`, `"efi"`, `"pqpf_06h"`, `"pqpf_24h"`, `"qpf_06h"`, `"qpf_24h"`
   - `member`: **`0`** to `30`, `"gfs"`, `"avg"`, `"spr"`, `"mode"`, `"10pt"`, `"50pt"`, `"90pt"` (Ensemble member, or a statistic of all; for products bc and an)
@@ -401,7 +401,7 @@ These are all classes of `herbie.v2`, with the values of their options. The valu
   - `product`: `"force-a"`, `"force-b"`, **`"noah"`**, `"mosaic"`, `"sac"`, `"vic"`, `"noah.STRM"`, `"mosaic.STRM"`, `"sac.STRM"`, `"vic.STRM"`
 - `NBM`: NOAA National Blend of Models. Runs: since 2020-05.
   - `product`: **`"co"`**, `"ak"`, `"hi"`, `"gu"`, `"pr"`, `"oc"`, `"global"`
-- `NBMQMD`: NOAA National Blend of Models, QMD. Runs: archive.
+- `NBMQMD`: NOAA National Blend of Models, QMD. Runs: since 2020-09.
   - `product`: **`"co"`**, `"ak"`, `"hi"`, `"gu"`, `"pr"`, `"oc"`
 - `LAMP`: Localized Aviation MOS Program. Runs: last few days.
   - `product`: **`"hourly"`**, `"subh"`, `"fcsts"`, `"hr00"`, `"ltg_prb"`, `"ltg_pot"`, `"cnv_prb"`, `"cnv_pot"`
