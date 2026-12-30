@@ -170,7 +170,7 @@ def test_a_collection_is_as_quiet_as_its_objects(
 ):
     """``verbose`` of the objects also counts for all of them together."""
     several = HerbieCollection([fake.ncep(verbose=verbose)])
-    several.download("TMP", write_to=tmp_path / "out.grib2")
+    several.write_grib(tmp_path / "out.grib2", "TMP")
     assert bool(capsys.readouterr().out) is verbose
 
 

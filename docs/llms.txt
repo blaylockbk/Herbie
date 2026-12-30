@@ -84,15 +84,15 @@ H = HRRR(["2026-12-20", "2026-12-21"], step=[0, 6, 12])         # 6 files
 paths = H.download(":TMP:2 m above")                            # list of 6 paths
 ds = H.xarray(":TMP:2 m above")                                 # one Dataset
 
-H.download(":TMP:2 m above", write_to="t2m.grib2")              # one GRIB file
-H.download(":TMP:2 m above", write_to="t2m.grib2", partition_by="step")
+H.write_grib("t2m.grib2", ":TMP:2 m above")                     # one new GRIB file
+H.write_grib("t2m.grib2", ":TMP:2 m above", partition_by="step")
 # one file for each step: t2m__step-0.grib2, t2m__step-6.grib2, ...
 # If such a file already exists this is an error, unless you add overwrite=True.
 
 members = GEFS("2026-12-20", step=24, member=range(5))          # 5 files
 ```
 
-Missing files are left out with a warning. Use `errors="raise"` in `inventory()`, `download()` or `xarray()` if all are needed. `H[0]` and `for one in H` give the objects of single files.
+Missing files are left out with a warning. `write_grib()` downloads what it needs, so do not call `download()` first. Use `errors="raise"` in `inventory()`, `download()`, `write_grib()` or `xarray()` if all are needed. `H[0]` and `for one in H` give the objects of single files.
 
 `xarray()` returns a `Dataset` if all fields fit in one, and otherwise a `DataTree` with a node for each kind of level:
 
@@ -169,7 +169,7 @@ If a search finds nothing, look at `H.contents()` instead of guessing another na
 | `H.tell_me_everything()` | `H.status()` |
 | `H.terrain()` | `H.xarray(":(HGT\|LAND):surface")`, then mask with `lsm` |
 | `searchString=":TMP:2 m"` | the first argument, or `search=":TMP:2 m"` |
-| `H.download(search, save_dir=folder)` | `HRRR(date, save_dir=folder).download(search)`, or `write_to="name.grib2"` |
+| `H.download(search, save_dir=folder)` | `HRRR(date, save_dir=folder).download(search)`, or `H.write_grib("name.grib2", search)` to choose the name |
 | `H.xarray(...)` returns a list, `ds_list[1]` | a `DataTree`, `tree["heightAboveGround_10"].to_dataset()` |
 | `inv.query("variable == 'TMP'")` | `inv.filter(pl.col("variable") == "TMP")` |
 | `inv.iloc[0].level` | `inv["level"][0]` |

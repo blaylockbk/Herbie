@@ -344,7 +344,7 @@ With several dates or lead times, `H.resolve()` checks all files at the same tim
 
 `FastHerbie` is gone. Give the model class several dates, lead times, members or other options instead, and use the result like any other Herbie object.
 
-It also enables **building custom GRIB files** by combining fields from many model files.
+`write_grib()` **builds your own GRIB file** from the fields of many model files.
 
 ```python
 from herbie.v2 import HRRR
@@ -352,8 +352,8 @@ from herbie.v2 import HRRR
 H = HRRR(["2025-01-01", "2025-01-02"], step=[0, 6, 12])
 
 H.download(":TMP:2 m")                              # 6 files
-H.download(":TMP:2 m", write_to="t2m.grib2")        # everything in one file
-H.download(":TMP:2 m", write_to="t2m.grib2", partition_by="step")
+H.write_grib("t2m.grib2", ":TMP:2 m")               # everything in one new file
+H.write_grib("t2m.grib2", ":TMP:2 m", partition_by="step")
 # one file for each lead time: t2m__step-0.grib2, t2m__step-6.grib2, ...
 H.xarray(":TMP:2 m")                                # one dataset
 ```
@@ -362,7 +362,7 @@ H.xarray(":TMP:2 m")                                # one dataset
 
 1. The inventories of all files become one table
 2. The fields you choose are downloaded in parallel
-3. They are written to a file for each original, or to one new GRIB file
+3. `download()` keeps a file for each original, and `write_grib()` writes one new GRIB file. You need not call `download()` first
 
 See [Many files at once](many-files.ipynb).
 

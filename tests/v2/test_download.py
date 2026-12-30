@@ -194,7 +194,7 @@ def test_one_file_per_field_models(fake, server):
     several = Folder(
         ["2026-12-22", "2026-12-23"], save_dir=fake.save_dir, verbose=False
     )
-    joined = several.download(":RH:", write_to=True, verbose=False)
+    joined = several.write_grib(fake.save_dir / "x.grib2", ":RH:", verbose=False)
     assert joined.read_bytes().count(b"GRIB") == 1
 
 
@@ -293,9 +293,8 @@ def test_source_is_one_of_the_names(fake, ncep_file, tmp_path):
     """And it cannot be combined with joining files."""
     with pytest.raises(ValueError, match="Available"):
         fake.ncep().download(source="mian")
-    for call in (fake.ncep().download, fake.ncep().xarray):
-        with pytest.raises(ValueError, match="priority="):
-            call("TMP", source="main", write_to=tmp_path / "x.grib2")
+    with pytest.raises(ValueError, match="priority="):
+        fake.ncep().xarray("TMP", source="main", write_to=tmp_path / "x.grib2")
 
 
 def grib(length: int, *, says: int | None = None, end: bytes = b"7777") -> bytes:
