@@ -94,6 +94,7 @@ def origin(model: Any) -> dict:
 def list_models(_: dict) -> dict:
     """Describe every model and its options."""
     import ensemble
+    import products
 
     import herbie
     from herbie.v2 import Herbie
@@ -122,7 +123,7 @@ def list_models(_: dict) -> dict:
                 "description": model.MODEL_DESCRIPTION,
                 **origin(model),
                 "about": summary(model),
-                "options": options,
+                "options": [products.option_of(name, option) for option in options],
                 "websites": dict(model.MODEL_WEBSITES),
                 "lastRun": f"{model.LAST_RUN:%Y-%m-%d}" if model.LAST_RUN else None,
                 "firstRun": f"{model.FIRST_RUN:%Y-%m-%d}" if model.FIRST_RUN else None,
@@ -216,8 +217,11 @@ def minutes_of(model: Any) -> list[int]:
 
 def make(p: dict, run: datetime | str, step: int | None, **more: Any) -> Any:
     """Return the Herbie object for a request."""
+    import products
+
     from herbie.v2 import Herbie
 
+    p = products.home(p)
     if p.get("saveDir"):
         more.setdefault("save_dir", p["saveDir"])
     if p.get("member") is not None:
@@ -677,6 +681,9 @@ class Grid:
 
 def one_file(p: dict, **more: Any) -> Any:
     """Return the Herbie object for the file the user clicked."""
+    import products
+
+    p = products.home(p)
     if p.get("provider") and p["provider"] != "any":
         more["priority"] = [p["provider"]]
     model = make(p, p["run"], p["step"], **more)
@@ -761,6 +768,18 @@ def find_leads(p: dict, runs: list[datetime]) -> None:
 
 def describe(p: dict) -> dict:
     """Return the addresses of a file. This does not use the network."""
+    import products
+
+    if names := products.joined(p):
+        # Those of each product, one after the other.
+        every = [describe(one) for one in products.each(p)]
+        both = list(zip(names, every, strict=True))
+        paths = [one["localPath"] for one in every if one["isLocal"]]
+        return every[0] | {
+            "sources": [s | {"product": n} for n, one in both for s in one["sources"]],
+            "localPath": "\n".join(paths),
+            "isLocal": bool(paths),
+        }
     model = make(p, p["run"], p["step"])
     return {
         "valid": f"{model.date + timedelta(hours=p['step']):%Y-%m-%d %H:%M}",
@@ -1006,10 +1025,37 @@ def inventory(p: dict) -> dict:
     """List the fields of a file, and those that can be derived from them."""
     if p.get("member") is not None:
         return member_inventory(p)
+    import products
+
+    if products.joined(p):
+        return joined_inventory(p)
     known = with_derived(list(field_rows(rows_of(p))), p.get("options"))
     if p["model"] in PACKED:
         known["steps"] = _leads[_leads_key(p, p["run"])]
     return known
+
+
+def joined_inventory(p: dict) -> dict:
+    """List the fields of several products of a model together."""
+    import products
+
+    from herbie.v2._errors import DataNotFoundError
+
+    def read(one: dict) -> list[dict] | DataNotFoundError:
+        try:
+            return list(field_rows(rows_of(one)))
+        except DataNotFoundError as error:
+            return error
+
+    names = products.joined(p)
+    with ThreadPoolExecutor(len(names)) as pool:
+        lists = list(pool.map(read, products.each(p)))
+    # One of them can come later, or be missing in old runs.
+    there = [(n, x) for n, x in zip(names, lists, strict=True) if isinstance(x, list)]
+    if not there:
+        raise next(x for x in lists if not isinstance(x, list))
+    known = with_derived(products.merge(there), p.get("options"))
+    return known | {"specials": products.name_homes(known["specials"])}
 
 
 #: Products and members whose numbers are no temperatures or winds, but how unusual or how
@@ -1260,17 +1306,24 @@ def download_field(model: Any, p: dict, field: dict) -> Path:
     import polars as pl
 
     name = f"{_file_key(p)} {field['column']} {field['value']}"
-    with _downloads[hash(name) % len(_downloads)]:
+    with download_lock(name):
         return model.download(pl.col(field["column"]) == field["value"])
+
+
+def download_lock(name: str) -> threading.Lock:
+    """Return the lock for a download, so that the same one never runs twice at once."""
+    return _downloads[hash(name) % len(_downloads)]
 
 
 def read_layer(p: dict, field: dict) -> Any:
     """Get one field of a file, as a layer on a map."""
     import maps
     import polars as pl
+    import products
 
     from herbie.v2._xarray import _CFGRIB_READ_KEYS
 
+    p = products.home(p, field)
     model = for_reading(p)
     search = pl.col(field["column"]) == field["value"]
     download_field(model, p, field)
@@ -1309,7 +1362,10 @@ def _layer_key(p: dict, field: dict) -> str:
     names = ("model", "options", "provider", "run", "step", "member")
     wanted = [
         field.get(k)
-        for k in ("column", "value", "sub", "variable", "limits", "special")
+        for k in (
+            *("column", "value", "sub", "variable", "limits", "special"),
+            "product",
+        )
     ]
     return json.dumps([{k: p.get(k) for k in names}, wanted], sort_keys=True)
 
@@ -1385,16 +1441,19 @@ def inventories(p: dict) -> Iterator[tuple[dict, list[dict]]]:
 
     Some models have the levels, the surface or the pressure in another product.
     """
+    import products
+
     from herbie.v2 import Herbie
     from herbie.v2._errors import HerbieError
 
-    choices = [p]
+    choices = products.each(p)
+    own = products.joined(p)
     params = Herbie[p["model"]].PARAMS
     chosen = p.get("options") or {}
     for option in ("level_type", "product"):
         current = chosen.get(option, params.get(option, {}).get("default"))
         for value in params.get(option, {}).get("valid", ()):
-            if value != current and len(choices) < 8:
+            if value != current and value not in own and len(choices) < 8:
                 choices.append(p | {"options": chosen | {option: value}})
     for choice in choices:
         try:
@@ -1863,9 +1922,12 @@ def search_for(file: dict, field: dict) -> str:
 def source_of(p: dict, field: dict) -> Any:
     """Return where a field of a map comes from, for the code that makes the same map."""
     import ensemble
+    import products
     import script
 
     whole = _layers.get(p, field)
+    if p.get("member") is None:
+        p = products.one_home(p, field)
     parts = field["parts"] if "derived" in field else [field]
 
     def searches(file: dict, parts: list[dict]) -> list[tuple[str, str]]:
@@ -2008,6 +2070,7 @@ def series_code(p: dict) -> str:
     the point, and ``units`` are those of each plot.
     """
     import maps
+    import products
     import script
     import script_points
 
@@ -2041,7 +2104,7 @@ def series_code(p: dict) -> str:
         found = same_field(known["fields"] + known["specials"], field)
         if found is None:
             return None
-        file = member_file(choice)[0] if one else choice
+        file = member_file(choice)[0] if one else products.one_home(choice, found)
         return {k: v for k, v in file.items() if k != "member"}, found
 
     def searches(found: tuple[dict, dict] | None) -> list | None:
@@ -2167,7 +2230,16 @@ def values(p: dict) -> dict:
     import maps
 
     one, look, title = map_of(p)
-    return maps.interactive(one, look) | {"title": title}
+    return maps.interactive(one, look) | {"title": title, "other": other_file(p)}
+
+
+def other_file(p: dict) -> dict | None:
+    """Return the run and lead time of an analysis, or of what a map is compared with."""
+    show = p.get("show")
+    if p.get("minus") or show not in ("analysis", "change", "error"):
+        return None
+    choice, _ = analysis_of(p, p["field"]) if show == "analysis" else compared(p)
+    return {"run": choice["run"], "step": choice["step"]}
 
 
 def base(p: dict) -> dict:
@@ -2507,14 +2579,15 @@ def at_points(p: dict, field: dict) -> dict:
     import maps
     import numpy as np
     import points
+    import products
     import special
 
     if field.get("spatial"):
         raise ValueError(f"{field['variable']} compares neighbors, so it needs a map.")
-    model = for_reading(p)
     read = []
     for part in field.get("parts", [field]):
-        path = download_field(model, p, part)
+        file = products.home(p, part)
+        path = download_field(for_reading(file), file, part)
         messages = _picker(path, [(at["lat"], at["lon"]) for at in p["points"]])
         read.append(messages[min(part.get("sub", 1), len(messages)) - 1])
     units = read[0].units
@@ -2787,6 +2860,7 @@ def bulk_files(p: dict) -> dict:
 def parts_of(p: dict, field: dict) -> Iterator[tuple[dict, dict]]:
     """Yield the file and the fields in it that a field is made of."""
     import ensemble
+    import products
 
     from herbie.v2._errors import HerbieError
 
@@ -2807,7 +2881,7 @@ def parts_of(p: dict, field: dict) -> Iterator[tuple[dict, dict]]:
     if member is not None:
         p, field = member_field(p, field)
     if "derived" not in field:
-        yield p, field
+        yield products.home(p, field), field
         return
     for part in field["parts"]:
         yield from parts_of(p, part)
@@ -3712,10 +3786,11 @@ def read_profile(p: dict, tell: Callable[[dict], None]) -> Any:
     size = sum({f["value"]: f.get("size") or 0 for f in wanted}.values())
     tell({"size": size, "fields": len(wanted)})
     column = wanted[0]["column"]
-    path = for_reading(choice).download(
-        pl.col(column).is_in(list(dict.fromkeys(f["value"] for f in wanted))),
-        max_workers=12,
-    )
+    values = list(dict.fromkeys(f["value"] for f in wanted))
+    with download_lock(f"{_file_key(choice)} {column} {values}"):
+        path = for_reading(choice).download(
+            pl.col(column).is_in(values), max_workers=12
+        )
     messages = _picker(path, place)
     if messages and not any(m.places_inside for m in messages):
         raise ValueError(f"This point is outside of the area of {p['model']}.")
@@ -3726,7 +3801,7 @@ def read_profile(p: dict, tell: Callable[[dict], None]) -> Any:
         model = for_reading(choice)
 
         def read(part: dict) -> Any:
-            path = model.download(pl.col(part["column"]) == part["value"])
+            path = download_field(model, choice, part)
             found = _picker(path, place)
             return found[min(part.get("sub", 1), len(found)) - 1]
 
@@ -3940,7 +4015,6 @@ def read_air(
 ) -> Any | None:
     """Read the levels along a line, or return None if nobody waits for them."""
     import numpy as np
-    import polars as pl
     import section
 
     known = levels_of(p)
@@ -3955,9 +4029,7 @@ def read_air(
         if name not in _rows:
             if not wanted():
                 return None
-            path = for_reading(choice).download(
-                pl.col(field["column"]) == field["value"]
-            )
+            path = download_field(for_reading(choice), choice, field)
             messages = _picker(path, way, True)
             _rows[name] = messages[min(field.get("sub", 1), len(messages)) - 1]
             while len(_rows) > 1500:

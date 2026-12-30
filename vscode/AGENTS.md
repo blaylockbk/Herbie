@@ -199,6 +199,9 @@ belong in `DEVELOPING.md`.
   large ones only where they are needed. The `herbie` command that users copy or run in the terminal only gets `[v2]`.
 - NumPy stays below 2.6 for now, as Windows blocks 2.6.0 on some computers. The limit is `LIMITS` in `src/uvx.ts`
   and `python/metadata.py`, and in the test commands. Remove it when a later release works.
+- Several products of one model can be used together, such as "prs+sfc" (`python/products.py`). A field of such a request has its own
+  `product`. Before you open a file for a field, get the request for that file with `products.home`. Only add products to `JOINS` that have the
+  same grid and the same times in real files. Never join different models.
 - Use Polars, not pandas, and the v2 interface of Herbie (`herbie.v2`).
 - Requests run in several threads. ecCodes, Cartopy and Matplotlib need the `_drawing` lock.
 - Do not load many whole grids at once. Read points with `points.Picker`.

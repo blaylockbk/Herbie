@@ -987,6 +987,7 @@ async function showPreview(panel, file, field, winds, guide, current) {
         if (!wanted()) return;
         // The forecast must not stay there as if it were the analysis.
         map.change = null;
+        tellOther();
         if (!blank) {
           map.setBlank(error.message);
           const valid = utc(validTime(file.run, field.lead ?? file.step));
@@ -1536,7 +1537,7 @@ async function showPreview(panel, file, field, winds, guide, current) {
     const { original } = map;
     const { cmap, vmin, vmax, hideBelow, suggested } = original;
     // With the same colors, the maps can be compared. The map before may have shown something else.
-    const isSame = map.change === mode();
+    const isSame = map.change === mode() && !original.flat;
     const data = isSame ? { ...next.data, cmap, vmin, vmax, hideBelow, suggested } : next.data;
     if (!isSame) colorMapsOf().then((kinds) => palette.fillColors(kinds, data.cmap, data.suggested));
     map.change = mode();
@@ -1567,8 +1568,18 @@ async function showPreview(panel, file, field, winds, guide, current) {
   /** @type {any} */ let mapView;
   const parts = scaleParts();
 
+  /** The grid marks the file of the analysis too, or that of the run before. */
+  function tellOther() {
+    if (!leads(panel)) return;
+    const { other } = map.original;
+    const names = { analysis: "Analysis", error: "Analysis", change: "Previous run" };
+    const name = names[mode()];
+    guide.useOther(name && !blank && map.change !== null ? (other ?? null) : null, name ?? "");
+  }
+
   /** Color the interactive map. */
   async function paint() {
+    tellOther();
     const colorMaps = await colorMapsOf();
     const { cmap, reverse, vmin, vmax } = colorsOf();
     const style = { reverse, vmin: numberOf(vmin), vmax: numberOf(vmax) };

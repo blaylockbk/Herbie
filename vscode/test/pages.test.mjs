@@ -199,7 +199,7 @@ async function open(app, now = "", other = sidebarPage, changed = {}) {
     if (type !== "ready") return;
     if (!app) return post({ type: "apps", apps: APPS, pinned: [] }, { type: "about", herbie: "1", extension: "2", saveDir: "/data" }, { type: "started" });
     return post({
-      ...{ type: "models", models: MODELS, apps: APPS, own: {}, units: {} },
+      ...{ type: "models", models: changed.models ?? MODELS, apps: APPS, own: {}, units: {} },
       ...{ start: { shared: { model: "GFS", points: [{ name: "Test", lat: 40, lon: -111 }] } }, places: [], pinned: [] },
     });
   });
@@ -563,6 +563,36 @@ test("a file can be hidden in a movie", async () => {
   await page.close();
 });
 
+test("products that fit together are used together", async () => {
+  const words = { a: "Pressure levels", b: "Surface", c: "Another grid" };
+  const product = { name: "product", default: "a+b", single: "b", joins: [["a", "b"]], values: ["a", "b", "c"], descriptions: words, help: "" };
+  const joinedModels = [{ ...MODELS[0], options: [product] }];
+  const inventory = { ...variables, fields: [{ ...field, product: "b" }] };
+  const { page, problems, sent } = await open(APPS.find(({ id }) => id === "explore"), "", sidebarPage, { events: {}, answers: { inventory }, models: joinedModels });
+  const chip = (name) => page.getByRole("checkbox", { name, exact: true });
+  const used = async () => Promise.all(["a", "b", "c"].map((name) => chip(name).isChecked()));
+  if (!(await page.locator(".files").isVisible())) await page.locator(".fold").click();
+  // Both are used at first, and each request says so.
+  assert.deepEqual(await used(), [true, true, false]);
+  assert.equal(await page.locator(".model-text .chosen-option").count(), 1, "both share a badge");
+  assert.equal(await page.locator(".model-text .chosen-option svg").count(), 1);
+  assert.equal(sent.filter(({ method }) => method === "grid").at(-1).params.options.product, "a+b");
+  await chip("a").click();
+  assert.deepEqual(await used(), [false, true, false]);
+  await chip("b").click(); // One is always used.
+  assert.deepEqual(await used(), [false, true, false]);
+  await chip("c").click(); // It has another grid, so it is alone.
+  assert.deepEqual(await used(), [false, false, true]);
+  await chip("a").click();
+  await chip("b").click();
+  assert.deepEqual(await used(), [true, true, false]);
+  await page.locator("td.available").first().click();
+  await page.locator("canvas[role=img]").waitFor();
+  assert.equal(sent.filter(({ method }) => method === "values").at(-1).params.field.product, "b");
+  assert.deepEqual(problems, []);
+  await page.close();
+});
+
 test("the table of an index can be searched and sorted", async () => {
   const { page, problems, post, sent } = await open(null, "", indexPage);
   const row = (value, variable, size) => ({ ...field, value, variable, size, start: value * 1000 });
@@ -829,6 +859,26 @@ test("a map can show the analysis, or how much the forecast differs from it", as
     for (let i = 0; i < 50 && !asked().includes(show); i++) await page.waitForTimeout(50);
     assert.ok(asked().includes(show), name);
   }
+  assert.deepEqual(problems, []);
+  await page.close();
+});
+
+test("the grid marks the analysis that a map needs", async () => {
+  const other = { run: RUN, step: 0 };
+  const answers = { values: { ...values(), other } };
+  const { page, problems } = await open(APPS.find(({ id }) => id === "explore"), "", sidebarPage, { answers });
+  await page.locator("td.available").nth(2).click();
+  await page.locator("canvas[role=img]").waitFor();
+  await page.getByRole("button", { name: "Done" }).click();
+  const list = page.getByLabel("Forecast, analysis or difference");
+  const marked = (count) => page.waitForFunction((n) => document.querySelectorAll("td.other").length === n, count);
+  for (const [name, text] of [["Analysis", "Analysis on the map"], ["Change since previous run", "Previous run on the map"]]) {
+    await list.selectOption(name);
+    await page.waitForFunction((words) => document.querySelector(".legend .other")?.parentElement?.textContent === words, text);
+    await marked(1);
+  }
+  await list.selectOption("Forecast");
+  await marked(1 - 1);
   assert.deepEqual(problems, []);
   await page.close();
 });

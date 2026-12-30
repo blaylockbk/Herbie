@@ -7,6 +7,8 @@ First version.
 - Ten apps in the side bar, each in its own tab: Explore & Map, Compare Models, Ensemble Maps,
   Ensemble Time Series, Time Series, Gridded Point Forecast, Skew-T, Cross-Section, Wildfires, Hurricanes & Typhoons and Bulk Download. They share the model, the date and the points.
 - Grid of the available runs and lead times for each model, at any provider or at the one you choose
+- The grid marks the analysis or the previous run that a map needs
+- Products of a model with the same grid are used together, such as the pressure levels and the surface of the HRRR or RRFS, so that all variables are in one list
 - Calendar to go to any date of the archive
 - The files that are used in orange, and an outline around those that are valid closest to now
 - One menu to search, pin and choose variables and specialized plots

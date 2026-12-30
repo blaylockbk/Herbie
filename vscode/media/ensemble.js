@@ -23,7 +23,8 @@ function ensemblesOf(models) {
         .filter(({ name }) => name !== "member")
         .map((option) => ({
           ...option,
-          default: fixed[option.name] ?? option.default,
+          joins: undefined,
+          default: fixed[option.name] ?? option.single ?? option.default,
           values: option.name === "product" && products ? products : option.values,
         }));
       return { ...item, options };

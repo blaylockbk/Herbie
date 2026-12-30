@@ -731,7 +731,7 @@ class Script:
                 "",
                 f"# The closest value of the first model for each of the {shape} cells.",
                 "own = closest(own, own_crs, own_extent, data_crs, extent, values.shape)",
-                "values = own - values",
+                f"values = {self.less('own')}",
             )
         else:
             one, two = (
@@ -740,11 +740,18 @@ class Script:
             self.field(p.main, "H", converted)
             self.add(f"{one} = values", "")
             self.field(other, two, base)
-            self.add("", f"values = {one} - values")
+            self.add("", f"values = {self.less(one)}")
         if p.map.units == "°" and "direction" in p.main.field["variable"].lower():
             self.add("values = (values + 180) % 360 - 180  # From 350° to 10° is 20°.")
         if factor != 1:
             self.add(f"values = values * {number(factor)}")
+
+    def less(self, name: str) -> str:
+        """Return the code that subtracts the values from others."""
+        if self.picture.map.units != "dBZ":
+            return f"{name} - values"
+        # Without an echo it is -10 or less.
+        return f"np.ma.maximum({name}, 0) - np.ma.maximum(values, 0)  # No echo is 0"
 
     def canvas(self, same: bool) -> None:
         """Add the axes and the values."""

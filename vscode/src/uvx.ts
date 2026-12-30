@@ -133,8 +133,20 @@ export function environment(source: Source): NodeJS.ProcessEnv {
   return env;
 }
 
+/** The products of a file, if several are used together, such as "prs+sfc". */
+export function productsOf({ options }: FileChoice): string[] {
+  const { product } = options;
+  return typeof product === "string" && product.includes("+") ? product.split("+") : [];
+}
+
 /** Arguments of `herbie` that download a file, or one field of it. */
 export function downloadArguments(file: FileChoice, saveDir: string, field?: Field): string[] {
+  if (productsOf(file).length > 0) {
+    if (!field?.product) {
+      throw new Error("This needs fields of several products. Use Download Data… below the map.");
+    }
+    file = { ...file, options: { ...file.options, product: field.product } };
+  }
   const words = ["download", "-m", file.model, "-d", file.run];
   if (!file.packed) {
     words.push("-f", String(file.step));

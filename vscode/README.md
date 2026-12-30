@@ -112,6 +112,15 @@ acronym or words of its name, such as `hrrr`, `hurricane` or `canadian ensemble`
 first one. Click the pin of a model to keep it at the top of the list. Another model in one app does
 not change the apps that are already open.
 
+**Analysis and differences:** if a map shows the analysis, or a difference from it or from the previous run, the box of that other
+run has an orange edge, and the legend and the text on the button say which run it is.
+
+**Products that belong together:** some models put their variables in several files on the same grid, such as `prs` (pressure
+levels) and `sfc` (surface) of the HRRR. The extension uses both at once, so you can search all variables without knowing
+which file has them; a small label says which one it is. Click a product to turn it off or on. This works for the HRRR, RRFS,
+AIGFS, AIGEFS and HGEFS. For the GFS and GEFS, you can turn on the file with less common variables. Models are never mixed, and
+products with another grid or other times, such as `subh`, are used alone. Bulk Download gets one product at a time.
+
 ### Pinned variables
 
 Click the pin of a variable or a specialized plot to keep it at the top of every list. Temperature,

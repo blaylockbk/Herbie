@@ -59,7 +59,7 @@ function fieldItems(fields, specials) {
       ...{ key, name: head, words: rest.join(", "), title: label, value: field },
       // Several levels of a variable can be pinned, so that the level is needed.
       short: text ?? [field.derived || !field.name ? field.variable : field.name, field.level, field.lead !== undefined && `F${pad(field.lead)}`].filter(Boolean).join(", "),
-      ...{ group: "", find: `${label} ${field.name} ${field.time}` },
+      ...{ group: "", find: `${label} ${field.name} ${field.time} ${field.product ?? ""}`, badge: field.product },
     };
   });
   const more = (item) => specials.filter((other) => other.special === item.special && other.level === item.level).length > 1;
@@ -68,7 +68,7 @@ function fieldItems(fields, specials) {
     return {
       ...{ key: sameKey(item), name: item.variable, words, title: item.about, value: item },
       short: [item.variable, item.level].filter(Boolean).join(", "),
-      ...{ group: item.group, find: `${item.variable} ${words} ${item.group} specialized` },
+      ...{ group: item.group, find: `${item.variable} ${words} ${item.group} specialized`, badge: item.product },
     };
   });
   // Those without a name are for experts.

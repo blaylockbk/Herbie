@@ -60,6 +60,11 @@ export async function run() {
   );
 
   // Windows blocks NumPy 2.6.0 on some computers.
+  // Several products together: a field is in one of them, and the command names that one.
+  const both = { model: "HRRR", options: { product: "prs+sfc" }, provider: "any", run: "2026-12-20 00:00", step: 6 };
+  const there = { column: "grib_message", value: 5, variable: "TMP", level: "500 mb", product: "prs" };
+  assert(downloadArguments(both, "", there).includes("--product=prs"));
+  assert.throws(() => downloadArguments(both, ""), /several products/);
   // The helper gets the packages of the extension too, and the command does not.
   for (const [spec, local, wanted] of [
     ["herbie-data[v2]>=2026.12.0", false, "herbie-data[v2,vscode]>=2026.12.0"],

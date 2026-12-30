@@ -506,6 +506,33 @@ def test_colors_of_satellites():
         assert np.allclose(maps.color_map(f"{name}_r")(at), wanted)
 
 
+def test_the_page_has_all_colors_that_are_suggested():
+    """The page cannot show a color map that is not in its table."""
+    import section
+
+    values = np.ma.masked_invalid(np.array([[280, 290], [285, 281]], "float32"))
+    one = maps.Layer(values, (0, 2, 0, 2), maps.PLATE, "K", {})
+    before = maps.replace(one, values=values - values.mean())
+    names = {name for others in maps.SUGGESTED.values() for name in others}
+    names |= set(maps.SUGGESTED)
+    for variable in ("TMP", "RH"):  # These have opposite colors.
+        about = {"variable": variable, "name": "", "level": "", "time": ""}
+        _, look = maps.change(one, before, about, None)
+        names |= {look.cmap, *look.others}
+    for look in vars(section).values():
+        if isinstance(look, maps.Style):
+            names |= {look.cmap, *look.others}
+    there = {name for kind in maps.color_maps()["kinds"].values() for name in kind}
+    assert {name.removesuffix("_r") for name in names} <= there
+
+
+def test_both_sides_of_a_difference_can_be_told_apart():
+    """The ends are blue and red, and not nearly black."""
+    low, high = (maps.color_map("coolwarm")(at)[:3] for at in (0.0, 1.0))
+    assert low[2] - low[0] > 0.4
+    assert high[0] - high[2] > 0.4
+
+
 def test_suggested_colors():
     """All color maps that are suggested exist, and the page has their colors."""
     known = {n for names in maps.color_maps()["kinds"].values() for n in names}

@@ -11,6 +11,7 @@ from __future__ import annotations
 import base64
 import functools
 import io
+import math
 import re
 import sys
 from ast import literal_eval
@@ -925,6 +926,9 @@ def color_maps() -> dict[str, Any]:
         "Cyclic (Crameri)": {},
         "cmocean": {f"cmo.{name}": "" for name in cmocean.cm.cmapnames},
         "Matplotlib": dict.fromkeys(("viridis", "cividis", "plasma", "magma"), ""),
+        "Diverging (Matplotlib)": dict.fromkeys(
+            ("coolwarm", "RdBu", "PuOr", "BrBG"), ""
+        ),
     }
     for name in sorted(cm.cmaps):
         if name.endswith(("_r", "S")) or name[-1].isdigit():
@@ -1183,6 +1187,47 @@ def difference(
     return _subtract(replace(one, units=base.units), base, look, about[1], units)
 
 
+SMALLEST = {
+    "temperature": 3,
+    "speed": 3,
+    "water": 2,
+    "rate": 2,
+    "snow": 2,
+    "height": 100,
+    "geopotential": 10,
+    "visibility": 5,
+    "pressure": 2,
+    "dBZ": 30,
+    "%": 10,
+    "°": 45,
+    "J kg-1": 200,
+}
+"""
+The smallest range of a difference, by kind in its first unit, or by unit.
+
+Without these, tiny differences would have the strongest colors.
+"""
+ROUND = (1, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10)
+
+
+def range_of(values: np.ma.MaskedArray, kind: str, units: str) -> float:
+    """Return the largest difference that still has its own color, as a round number."""
+    every = max(1, int((values.size / 1e6) ** 0.5))
+    away = np.abs(values[::every, ::every].compressed())
+    # Rain or snow is in few places, and the zeros of all others say nothing about it.
+    away = away[away > 1e-3 * away.max(initial=0)]
+    # A few extreme places must not make all else pale.
+    most = float(np.percentile(away, 99)) if away.size else 0.0
+    factor = UNITS.get(kind, {}).get(units, (1, 0))[0]
+    most = max(most, SMALLEST.get(kind, SMALLEST.get(units, 0)) * factor)
+    if not most:
+        return float(np.ma.abs(values).max()) or 1.0
+    size = 10.0 ** math.floor(math.log10(most))
+    # The last digits of a computed number must not lead to the next step.
+    step = next(step for step in ROUND if step * size >= most * (1 - 1e-6))
+    return float(f"{step * size:.6g}")
+
+
 def _subtract(
     one: Layer,
     before: Layer,
@@ -1194,6 +1239,11 @@ def _subtract(
     painted = PAINTS.get(look.cmap)
     if painted and painted.names:
         raise ValueError("These are categories, so there is no difference to show.")
+    if one.units == "dBZ":
+        # Nothing on the radar is -10 or -20 in the files, which is no difference.
+        one, before = (
+            replace(x, values=np.ma.maximum(x.values, 0)) for x in (one, before)
+        )
     values = one.values - before.values
     if not values.count():
         raise ValueError("The two have no values at the same places.")
@@ -1208,14 +1258,11 @@ def _subtract(
         "humid|rain|snow|precip|dew|moist",
         f"{about['variable']} {about['name']}".lower(),
     )
-    most = float(np.ma.abs(values).max())
-    if most:
-        # A few extreme places must not make all else pale.
-        far = np.abs(values[::4, ::4].compressed())
-        most = float(np.percentile(far, 99.5)) or most if far.size else most
+    most = range_of(values, kind, name)
+    # Both ends of others, such as vik, are so dark that they look the same.
     look = Style(
-        "vik_r" if wet else "vik",
-        limits=(-(most or 1), most or 1),
+        "coolwarm_r" if wet else "coolwarm",
+        limits=(-most, most),
         others=("RdBu" if wet else "RdBu_r", "BrBG", "PuOr"),
         kind=kind,
         difference=True,
@@ -1905,6 +1952,8 @@ def interactive(one: Layer, look: Style) -> dict[str, Any]:
         "cmap": look.cmap,
         "vmin": first,
         "vmax": last,
+        # Its range means nothing for other times, such as that of no difference.
+        "flat": low == high,
         "hideBelow": look.hide_below,
         "least": least(look.cmap),
         "showsLand": look.shows_land,

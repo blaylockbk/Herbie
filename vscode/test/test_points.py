@@ -315,9 +315,45 @@ def test_change_of_temperature():
     one, look = maps.change(new, old, about, {"temperature": "°F"})
     assert one.units == "°F"
     assert one.values.ravel().tolist() == pytest.approx([18, 0, -9, 1.8], abs=1e-3)
-    assert look.cmap == "vik"
+    assert look.cmap == "coolwarm"
     assert look.limits[0] == -look.limits[1]
     assert maps.choices(look)["°F"] == (1.8, 0)
+
+
+def test_range_of_a_difference():
+    """It is a round number, never too small, and not that of the empty places."""
+    about = field("TMP", name="Temperature")
+    old = layer([280, 280, 290, 280], "K")
+    # Nothing has changed, as for the first file of a run and its own analysis.
+    one, look = maps.change(old, old, about)
+    assert look.limits == (-3, 3)
+    assert maps.interactive(one, look)["flat"]
+    assert maps.change(old, old, about, {"temperature": "°F"})[1].limits == (-6, 6)
+    rain = np.zeros((400, 400))
+    rain[:20] = 7
+    assert maps.range_of(np.ma.array(rain), "rate", "mm h-1") == 8
+    assert maps.range_of(np.ma.array(rain * 1e-5), "", "s-1") == 8e-5
+    assert maps.range_of(np.ma.array(rain * 0), "", "") == 1
+
+
+def test_no_echo_is_no_difference_of_reflectivity():
+    """One model has -10 dBZ without an echo, and another one has -20."""
+    about = field("REFC", name="Composite reflectivity")
+    new, old = layer([-10, 20, -10, 5], "dBZ"), layer([-20, -20, 40, 5], "dBZ")
+    one, look = maps.change(new, old, about)
+    assert one.values.ravel().tolist() == [0, 20, -40, 0]
+    assert look.limits == (-40, 40)
+
+
+def test_other_file(monkeypatch):
+    """The page marks the file of the analysis, or what is subtracted."""
+    choice = HRRR | {"run": "2026-01-02 06:00", "step": 0}
+    monkeypatch.setattr(server, "analysis_of", lambda p, f: (choice, f))
+    p = HRRR | {"run": "2026-01-02 00:00", "step": 6, "field": field("TMP")}
+    assert server.other_file(p | {"show": ""}) is None
+    for show in ("analysis", "error"):
+        other = server.other_file(p | {"show": show})
+        assert other == {"run": "2026-01-02 06:00", "step": 0}
 
 
 def test_change_of_direction_and_categories():

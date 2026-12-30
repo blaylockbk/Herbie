@@ -8,6 +8,9 @@ export interface ModelOption {
   values: Value[] | null;
   descriptions: Record<string, string>;
   help: string;
+  /** Products that can be used together, as "prs+sfc", and the one that Herbie uses alone. */
+  joins?: string[][];
+  single?: Value;
 }
 
 export interface Model {
@@ -40,6 +43,8 @@ export interface Field {
   variable: string;
   /** Empty for a specialized plot. */
   level: string;
+  /** Where it is, if several products are used together. */
+  product?: string;
 }
 
 /** What the page may ask of Herbie. */

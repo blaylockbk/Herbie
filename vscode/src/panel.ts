@@ -7,6 +7,7 @@ import type { Pins } from "./pins";
 import type { Places } from "./places";
 import { type Field, type FileChoice, METHODS } from "./protocol";
 import { StartError } from "./server";
+import { productsOf } from "./uvx";
 
 type Message =
   | { type: "ready" }
@@ -342,17 +343,28 @@ export class Panel {
         }
         return;
       }
-      case "download":
-        return this.download(message.file, message.field);
+      case "download": {
+        const file = message.field ? message.file : await oneProduct(message.file, "download");
+        return file && this.download(file, message.field);
+      }
       case "bulk":
         return this.bulk(message.params, message.files, message.size);
       case "stopBulk":
         await this.herbie.ask("stop", { what: "bulk" });
         return;
-      case "copyCommand":
-        await vscode.env.clipboard.writeText(this.herbie.downloadText(message.file, message.field));
-        vscode.window.setStatusBarMessage("Command copied", 2000);
+      case "copyCommand": {
+        const file = message.field ? message.file : await oneProduct(message.file, "download");
+        if (!file) {
+          return;
+        }
+        try {
+          await vscode.env.clipboard.writeText(this.herbie.downloadText(file, message.field));
+          vscode.window.setStatusBarMessage("Command copied", 2000);
+        } catch (error) {
+          void vscode.window.showErrorMessage(`Herbie: ${text(error)}`);
+        }
         return;
+      }
       case "remember":
         this.mine = message.shared;
         this.share(message.shared);
@@ -429,10 +441,14 @@ export class Panel {
           await vscode.commands.executeCommand(`herbie.${message.name}`);
         }
         return;
-      case "openIndex":
-        return Panel.indexes.show(message.file);
-      case "indexTable":
-        return Panel.indexes.showTable(message.file);
+      case "openIndex": {
+        const file = await oneProduct(message.file, "look at");
+        return file && Panel.indexes.show(file);
+      }
+      case "indexTable": {
+        const file = await oneProduct(message.file, "look at");
+        return file && Panel.indexes.showTable(file);
+      }
       case "python":
         if (message.wrong) {
           void vscode.window.showErrorMessage(`Herbie: ${message.wrong}`);
@@ -707,6 +723,19 @@ export class Panel {
       }
     }
   }
+}
+
+/** Ask which file is meant, if several products are used together. */
+async function oneProduct(file: FileChoice, verb: string): Promise<FileChoice | undefined> {
+  const products = productsOf(file);
+  if (products.length === 0) {
+    return file;
+  }
+  const product = await vscode.window.showQuickPick(products, {
+    title: `${file.model} ${file.run} F${String(file.step).padStart(3, "0")}`,
+    placeHolder: `Choose the product to ${verb}. Each one is a file of its own.`,
+  });
+  return product === undefined ? undefined : { ...file, options: { ...file.options, product } };
 }
 
 /** How the data of an image can be downloaded: the words of each command, and its text. */

@@ -2,7 +2,7 @@
 /* global LAYERS, look, datePicker, moveDay, showBulk, bulkTold, count, fieldName, usual, COMMON, pointsChanged, samePlace, usePlaces */
 /* global space, panels, active:writable, chooser:writable, openPanels, panelTabs, startPanel, continuePanel, fieldIn, loseFields */
 /* global canPick, nextPick, pickedFiles, pickKind, pickKinds, askSave, saveChoice */
-/* global modelList, fieldMenu, fieldItems, usePins */
+/* global modelList, fieldMenu, fieldItems, usePins, icon, LINKED */
 /* global useModels, fillCompareBar, compareBar, rivalMenus, startRivals */
 /* global ensemblesOf, useMembers, fillMemberBar, memberBar */
 /* global showStorms, stormPlace, fillStrip, whyNoFiles, stormOption, stormAt, describeStorm */
@@ -203,9 +203,29 @@ const pad = (number) => String(number).padStart(3, "0");
 function optionsOf(name) {
   const usual = isEnsemble ? state.models.find((item) => item.name === name)?.ensemble.options : {};
   const chosen = { ...usual, ...state.options[name] };
+  const product = state.models.find((item) => item.name === name)?.options.find((option) => option.joins);
+  if (product) chosen.product = productOf(product, chosen.product);
   return Object.fromEntries(
     Object.entries(chosen).filter(([, value]) => value !== "" && value !== null),
   );
+}
+
+/**
+ * The product that is used, such as "prs+sfc" for two that are used together. A bulk
+ * download has the files of one product.
+ */
+function productOf(option, chosen) {
+  const value = chosen || option.default;
+  if (state.view !== "bulk" || !String(value).includes("+")) return value;
+  return chosen ? value.split("+")[0] : option.single;
+}
+
+/** The products after a click on one of them. Only those that fit together can be used at once. */
+function toggleProduct(joins, now, value) {
+  const used = now.split("+");
+  if (used.includes(value)) return used.length > 1 ? used.filter((one) => one !== value).join("+") : now;
+  const join = joins.find((group) => [value, ...used].every((one) => group.includes(one)));
+  return join ? join.filter((one) => one === value || used.includes(one)).join("+") : value;
 }
 
 const options = () => optionsOf(state.model);
@@ -427,6 +447,13 @@ const shownNow = () => state.chosen?.at ?? state.chosen?.file;
 
 /** The same for the files that were clicked in the grid. */
 function tellUsed() {
+  tellFiles();
+  const { other } = state;
+  if (other && state.chosen) usedText.textContent += ` · ${other.name.toLowerCase()}: ${other.run} F${pad(other.step)}`;
+  usedText.title = usedText.textContent ?? ""; // It can be too long for the button.
+}
+
+function tellFiles() {
   tellClicks();
   const file = shownNow();
   const list = framesOf();
@@ -621,6 +648,7 @@ function legend() {
     item("unknown", "Could not check", true),
     item("available chosen", "Used here", true),
     item("available chosen now", "On the map now", true),
+    item("available other", "", true),
     item("missing chosen gone", "Used here, but not available", true),
     item("valid-now", "Closest to now", true),
   ));
@@ -675,6 +703,7 @@ function optionControls({ name: model, options }, change) {
         return [about ? `${item} — ${about}` : String(item), item, about];
       });
       if (option.default === null) choices.unshift(["(automatic)", null, ""]);
+      for (const join of [...(option.joins ?? [])].reverse()) choices.unshift([`${join.join(" + ")} — Together`, join.join("+"), ""]);
       const list = select(choices, value, (i) => change(option.name, choices[i][1]));
       const names = choices.map(([, item]) => (item === null ? "automatic" : String(item)));
       controls.push(labeled(text, shortSelect(list, names), title));
@@ -710,7 +739,9 @@ function optionRow(option, chosen, change) {
     return control;
   }
   const wordsOf = (value) => (value === null ? "Herbie chooses it" : (option.descriptions[String(value)] ?? ""));
-  const now = () => chosen[option.name] ?? option.default;
+  const now = () => (option.joins ? productOf(option, chosen[option.name]) : (chosen[option.name] ?? option.default));
+  // Several products can be used at once, except for a bulk download.
+  if (option.joins && state.view !== "bulk") return productRow(option, name, values, now, change);
   const about = el("span", { className: "dim" }, wordsOf(now()));
   const chips = values.map((value) => {
     const input = el("input", { type: "radio", name: `option-${option.name}`, checked: value === now(), onchange: () => (change(option.name, value), (about.textContent = wordsOf(value))) });
@@ -721,12 +752,43 @@ function optionRow(option, chosen, change) {
   return el("div", { className: "option" }, name, el("div", {}, el("div", { className: "kinds", role: "radiogroup", ariaLabel: words }, ...chips), about));
 }
 
+/** The products of a model, of which some can be used together. */
+function productRow(option, name, values, now, change) {
+  const wordsOf = (value) => value.split("+").map((one) => `${one}: ${option.descriptions[one] ?? ""}`).join(" · ");
+  const about = el("span", { className: "dim" });
+  const chips = values.map((value) => {
+    const input = el("input", { type: "checkbox", onchange: () => (change(option.name, toggleProduct(option.joins, now(), value)), tell()) });
+    const chip = el("label", { onpointerenter: () => (about.textContent = wordsOf(value)), onpointerleave: () => tell() }, input, value);
+    return { value, input, chip };
+  });
+  const tell = () => {
+    const used = now().split("+");
+    about.textContent = wordsOf(now());
+    for (const { value, input, chip } of chips) {
+      input.checked = used.includes(value);
+      const fits = !input.checked && toggleProduct(option.joins, now(), value).includes("+");
+      chip.title = fits ? `${wordsOf(value)}. Click to use it too` : wordsOf(value);
+    }
+  };
+  tell();
+  const pairs = option.joins.map((join) => join.join(" and ")).join(", or ");
+  const hint = el("span", { className: "dim" }, `You can use ${pairs} together. Their variables are then in one list.`);
+  return el("div", { className: "option" }, name, el("div", {}, el("div", { className: "kinds", role: "group", ariaLabel: "product" }, ...chips.map(({ chip }) => chip)), about, hint));
+}
+
 /** Write the model and what is chosen of it on the button in the banner. */
 function tellModel() {
   const { name, description, options } = model();
   const chosen = state.options[name] ?? {};
-  const values = options.map((option) => chosen[option.name] ?? option.default).filter((value) => ![null, undefined, ""].includes(value));
-  modelText.replaceChildren(el("strong", {}, name), ...values.map((value) => el("span", { className: "chosen-option" }, String(value))), el("span", { className: "dim" }, description));
+  const badges = options.flatMap((option) => {
+    const value = option.joins ? productOf(option, chosen[option.name]) : (chosen[option.name] ?? option.default);
+    if ([null, undefined, ""].includes(value)) return [];
+    // Products that are used together share one badge, with a link between them.
+    const parts = option.joins ? value.split("+") : [String(value)];
+    const title = parts.length > 1 ? `${parts.join(" and ")} are used together` : "";
+    return [el("span", { className: "chosen-option", title }, ...parts.flatMap((part, i) => (i ? [icon(LINKED), part] : [part])))];
+  });
+  modelText.replaceChildren(el("strong", {}, name), ...badges, el("span", { className: "dim" }, description));
 }
 
 function buildForm() {
@@ -1132,6 +1194,16 @@ function markNow() {
 // The time goes on while the grid is open.
 setInterval(() => files.hidden || !files.isConnected || markNow(), 60_000);
 
+/** Mark the box of the other file that the map needs, such as the analysis. */
+function markOther() {
+  const { other } = state;
+  const box = other && state.rows.get(other.run)?.elements.get(other.step);
+  for (const cell of scroller.querySelectorAll("td.other")) if (cell !== box) cell.classList.remove("other");
+  box?.classList.add("other");
+  if (other) key.querySelector(".other").nextSibling.textContent = `${other.name} on the map`;
+  key.querySelector(".other").parentElement.hidden = !box;
+}
+
 /** Highlight the selected box, and the others that are used with it. */
 function markCells(chosen) {
   const isOne = !hasGrid || state.stage === "one";
@@ -1142,6 +1214,7 @@ function markCells(chosen) {
       cell.classList.toggle("now", !isOne && cell === chosen);
     }
   }
+  markOther();
   fillLegend();
 }
 
@@ -1322,6 +1395,7 @@ function megabytes(size) {
 async function showDetail(file, cell, ready = null) {
   /** What is on the map now; a movie changes it without making this part of the page again. */
   const chosen = (state.chosen = { file, tell: () => tellTime(), ...(ready ?? {}) });
+  if (!ready) state.other = null;
   if (!ready) {
     guide.movie = null;
     // The page does not move while this is empty, so that the next click finds the same boxes.
@@ -1547,6 +1621,7 @@ function sourceItem(source, file, current) {
     },
     (error) => (result.textContent = error.message),
   );
+  if (source.product) file = { ...file, options: { ...file.options, product: source.product } };
   const used = source.name === file.provider;
   return el(
     "div",
@@ -1555,6 +1630,7 @@ function sourceItem(source, file, current) {
       "div",
       { className: "source" },
       el("strong", {}, source.name),
+      source.product ? el("span", { className: "chosen-option" }, source.product) : null,
       result,
       used ? el("span", { className: "dim" }, "used here") : null,
       link("Copy", copy, "Copy the URL"),
@@ -1570,6 +1646,16 @@ function sourceItem(source, file, current) {
 
 /** What the buttons on the map need to go to another file of the grid. */
 const guide = {
+  /**
+   * Mark the file of an analysis in the grid, or the one that is subtracted for a difference.
+   * @param {{ run: string, step: number } | null} file
+   * @param {string} name what it is, such as "Analysis"
+   */
+  useOther(file, name) {
+    state.other = file && { ...file, name };
+    markOther();
+    tellUsed();
+  },
   /** The preview that is shown, if it can go to other files. */
   /** @type {null | { choose: (anchor: { run: string, step: number }) => void, update: () => void }} */ movie: null,
   frames: () => framesOf(),
