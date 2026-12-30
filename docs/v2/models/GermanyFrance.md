@@ -80,7 +80,7 @@ hour = pl.col("forecast_time") == timedelta(hours=9)
 ds = H.xarray(["TMP:2 m above ground", hour])
 ```
 
-The files have no index. Herbie finds the fields by reading only the beginning of each one, so the first search takes some seconds, and up to a minute for the largest files of pressure levels. The list of fields is then kept in your save folder, and the next search in the same file is quick.
+The files have no index. Herbie finds the fields by reading only the beginning of each one, so the first search takes some seconds, and up to a few minutes for the largest files of pressure levels. The list of fields is then kept in your save folder, and the next search in the same file is quick.
 
 `AROME` with `resolution="0p01"` and `AROME_OM` have one hour in each file, and need no filter.
 
