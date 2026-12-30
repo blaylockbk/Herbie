@@ -184,6 +184,13 @@ export class Panel {
     }
   }
 
+  /** Show all files in the movies of a page again. */
+  static showAllFrames(menu: FileMenu | undefined) {
+    if (menu) {
+      Panel.open.get(menu.app)?.post({ type: "hideFrame", frame: null, hide: false });
+    }
+  }
+
   /** Ask the page which file a box of its grid is. It answers with the message `then`. */
   static fileOf(menu: FileMenu | undefined, then: "openIndex" | "indexTable" | "download") {
     if (menu) {

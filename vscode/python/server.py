@@ -129,6 +129,7 @@ def list_models(_: dict) -> dict:
                 "firstRun": f"{model.FIRST_RUN:%Y-%m-%d}" if model.FIRST_RUN else None,
                 "replacedBy": model.REPLACED_BY,
                 "rowsPerDay": rows_per_day(model),
+                "runsPerDay": runs_per_day(model),
                 "packed": name in PACKED,
                 "ensemble": (one := ensemble.layout(name, model.PARAMS))
                 and {
@@ -175,6 +176,13 @@ def rows_per_day(model: Any) -> int:
         and model.__name__ != "MRMS"
     ):
         return 1
+    return len(model.CYCLES) * len(model.MINUTES)
+
+
+def runs_per_day(model: Any) -> int:
+    """Return about how many runs a day has, to tell how few hours are worth showing."""
+    if model.__name__ == "MRMS":
+        return 24 * 30  # Most products have a scan every two minutes.
     return len(model.CYCLES) * len(model.MINUTES)
 
 
@@ -498,6 +506,27 @@ def scans(
     return {}, set()
 
 
+def time_frame(p: dict, now: datetime) -> tuple[list[datetime], datetime, datetime]:
+    """
+    Return the days of the grid, the newest first, and the times it is between.
+
+    It has whole days, or some *hours* until *end*. Without an *end*, that is now, or the
+    end of a day in the past. The first time is not in the grid itself, the last one is.
+    """
+    day = datetime.strptime(p["date"], "%Y-%m-%d")
+    last = min(now, day + timedelta(days=1) - timedelta(seconds=1))
+    if not (hours := int(p.get("hours") or 0)):
+        days = [day - timedelta(days=back) for back in range(max(1, int(p["days"])))]
+        return days, days[-1] - timedelta(seconds=1), last
+    if p.get("end"):
+        last = min(now, datetime.strptime(p["end"], "%Y-%m-%d %H:%M"))
+    # A day in the past ends one second early, and its first hour is still a whole one.
+    first = last - timedelta(hours=hours)
+    midnight = last.replace(hour=0, minute=0, second=0, microsecond=0)
+    back = range((midnight.date() - first.date()).days + 1)
+    return [midnight - timedelta(days=i) for i in back], first, last
+
+
 class Grid:
     """Shows which runs and lead times of a model are available."""
 
@@ -511,9 +540,8 @@ class Grid:
 
     def __call__(self, p: dict, tell: Callable[[dict], None]) -> dict:
         """Check a few days of runs, and tell about each run as it is done."""
-        end = datetime.strptime(p["date"], "%Y-%m-%d")
-        days = [end - timedelta(days=back) for back in range(max(1, int(p["days"])))]
         now = datetime.now(UTC).replace(tzinfo=None)
+        days, after, until = time_frame(p, now)
         chosen = parse_steps(p["steps"]) if p.get("steps") else None
 
         first = make(p, days[0], chosen[0] if chosen else None)
@@ -522,14 +550,20 @@ class Grid:
         order = providers if provider == "any" else [provider]
         if (listed := scans(p, order, days[0], now)) is not None:
             others = [scans(p, order, day, now) or ({}, set()) for day in days[1:]]
-            self._tell_scans([listed, *others], providers, provider, tell)
+            inside = [
+                ({run: at for run, at in found.items() if after < run <= until}, saved)
+                for found, saved in [listed, *others]
+            ]
+            self._tell_scans(
+                inside, providers, provider, tell, whole=int(p.get("hours") or 48) > 24
+            )
             return {"stopped": self._newest != p["token"]}
         runs = [
             run
             for day in days
             for hour in sorted(first.cycles, reverse=True)
             for minute in sorted(minutes_of(first), reverse=True)
-            if (run := day + timedelta(hours=hour, minutes=minute)) <= now
+            if after < (run := day + timedelta(hours=hour, minutes=minute)) <= until
         ]
         if p["model"] in PACKED and not chosen:
             find_leads(p | {"provider": provider}, runs)
@@ -541,14 +575,14 @@ class Grid:
         guessed = any(value is None for value in steps.values())
         steps = {run: value or [first.step] for run, value in steps.items()}
         columns = {s for value in steps.values() for s in value}
-        if p["model"] in PACKED and usual_leads(p) is None and not chosen:
+        if columns and p["model"] in PACKED and usual_leads(p) is None and not chosen:
             # Other runs have other hours, which are known when their file is read.
             columns = set(range(min(columns), max(columns) + 3))
         thinned = False
         if p.get("until") and not chosen:
             # Forecasts for after a storm are of no use, and long ones have many files.
-            until = datetime.strptime(p["until"], "%Y-%m-%d") + timedelta(days=1)
-            steps, thinned = until_time(steps, until)
+            over = datetime.strptime(p["until"], "%Y-%m-%d") + timedelta(days=1)
+            steps, thinned = until_time(steps, over)
         tell(
             {
                 "providers": providers,
@@ -584,11 +618,17 @@ class Grid:
         providers: list[str],
         provider: str,
         tell: Callable[[dict], None],
+        *,
+        whole: bool = True,
     ) -> None:
-        """Tell about radar scans. Those of several days would be thousands of rows."""
+        """
+        Tell about radar scans. Those of several days would be thousands of rows.
+
+        Up to 24 hours, which are not *whole* days, always have every scan.
+        """
         where = {run: source for found, _ in days for run, source in found.items()}
         local = set().union(*(saved for _, saved in days))
-        thinned = len(days) > 1 and len(where) > 300 * len(days)
+        thinned = whole and len(days) > 1 and len(where) > 300 * len(days)
         kept: dict[Any, datetime] = {}
         for run in sorted(where):
             kept.setdefault(

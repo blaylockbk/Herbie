@@ -137,7 +137,7 @@ available and gray ones are not. A dashed box means that the server could not be
 so the file may exist. A white dot marks files you already downloaded in full. Point at a
 box to see when the run started, when the forecast is valid, and how far that is from now.
 A model with a single lead time, such as RTMA or the radar of MRMS, has the hours of a day side by side instead. Scans that come every two
-minutes are thinned to one of every 10 minutes when the grid shows several days.
+minutes are thinned to one of every 10 minutes when the grid shows several days. To see the last hours only, choose them under **Time shown**.
 **Use the file closest to now** above the grid starts without a search.
 The box you click turns orange. Boxes with an outline, white in dark themes, have the valid time that is closest to now.
 
@@ -170,7 +170,7 @@ through four choices. The buttons above the grid show which one it is, and choos
 3. Every run in the grid with a forecast for the same valid time, to see how that forecast has
    changed.
 4. The same lead time of every run in the grid. Begin with a box in the column of hour 0 to see all
-   analyses of the days in the grid, and choose more days with **Days shown**.
+   analyses of the days in the grid, and choose more or less time with **Time shown**.
 
 For the last three, the maps load by themselves, and **▶** below the map plays them as a movie. You can pause it, change the speed, and
 turn off **Loop**. Below it is a box for each file, with its lead time and hour. A gray box is
@@ -184,8 +184,8 @@ If a file is not available, or does not have the variable, the map is empty for 
 **No data**, so the movie leaves nothing out.
 
 **Hide a file that you do not need:** right-click its box and choose **Hide in Movie**, or press H on it. It gets a crossed-out eye,
-and the movie, its downloads and a saved GIF or MP4 leave it out. A click on the box still shows it. **Show in Movie** brings it back, and
-the button **1 hidden** next to **Loop** brings back all of them. This is only kept while the tab is open.
+and the movie, its downloads and a saved GIF or MP4 leave it out. A click on the box still shows it. **Show in Movie** brings it back.
+**Show All Hidden in Movie**, in the menu of every box, brings back all of them, and so does the button **1 hidden** next to **Loop**. This is only kept while the tab is open.
 
 **Right-click a map, a time series or a cross-section** to copy the value under the mouse, or its latitude and longitude.
 
@@ -206,8 +206,9 @@ crosshair at the same place, with their own value. Click **Sync** on a map to mo
 and click it again to bring it back to the others. **Save Figure…** saves the panel whose tab is
 open.
 
-Click the date to open a calendar, where you can jump to any month and year. **Days shown** and **Lead times** say how much
-the grid shows. At first, it has enough days to fill the grid: two for a model that runs every hour, and more for one that runs less often. In apps that find their files themselves, such as Time Series and Cross-Section, these do not change the files
+Click the date to open a calendar, where you can jump to any month and year. **Time shown** and **Lead times (h)** say how much
+the grid shows. **Time shown** has whole days, and also 1 to 48 hours. Hours too short for a run of the model are left out, so the GFS begins with 6.
+**Until (UTC)** says when the hours end: now, or an hour of the chosen date. A movie of all times then has only those hours. At first, it has enough days to fill the grid: two for a model that runs every hour, and more for one that runs less often. In apps that find their files themselves, such as Time Series and Cross-Section, these do not change the files
 that are used until you click a box. The grid takes each file from the first provider that has it. To see what one provider has, choose it under **Provider**; many only keep the last days.
 
 The version of Herbie that is running is shown at the bottom of the side bar, with the version of the extension

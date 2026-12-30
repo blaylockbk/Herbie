@@ -24,7 +24,7 @@ const field = {
 const model = (name, ensemble = null) => ({
   ...{ name, description: name, about: [name], options: [], websites: {}, ensemble },
   ...{ origin: name === "GEFS" ? "NOAA" : "", originName: name === "GEFS" ? "National Oceanic" : "" },
-  ...{ rowsPerDay: 4, firstRun: null, lastRun: null, replacedBy: "" },
+  ...{ rowsPerDay: 4, runsPerDay: 4, firstRun: null, lastRun: null, replacedBy: "" },
 });
 const MODELS = [model("GFS"), model("GEFS", { members: [0, 1, 2], options: {}, products: null, together: false })];
 MODELS[1].options = [{ name: "product", default: "a", values: ["a", "b"], descriptions: { a: "First", b: "Second" }, help: "" }];
@@ -375,12 +375,50 @@ test("a model that runs less often has more days in the grid", async () => {
   await page.locator("td.available").first().waitFor();
   const days = () => sent.filter(({ method }) => method === "grid").at(-1).params.days;
   assert.equal(days(), 3); // Runs every six hours.
-  await page.getByLabel("Days shown").selectOption("1");
+  await page.getByLabel("Time shown").selectOption("1 day");
   await page.locator(".models .model", { hasText: "GEFS" }).click();
   await page.waitForTimeout(200);
   assert.equal(days(), 1, "The choice of the user stays.");
   assert.deepEqual(problems, []);
   await page.close();
+});
+
+test("the grid can show some hours, until now or until an hour of the date", async () => {
+  // One app with its own grid, and one that finds its files itself.
+  for (const id of ["explore", "series"]) {
+    const models = [{ ...model("GFS"), rowsPerDay: 24, runsPerDay: 720 }, model("GEFS")];
+    const { page, problems, sent } = await open(APPS.find((app) => app.id === id), "2026-12-20T15:12Z", sidebarPage, { models });
+    if (!(await page.locator(".files").isVisible())) await page.locator(".fold").click();
+    await page.locator("td.available").first().waitFor();
+    /** Wait until the grid is asked for these hours. */
+    const asked = async (hours, end) => {
+      const last = () => sent.filter(({ method }) => method === "grid").at(-1).params;
+      for (let i = 0; i < 50 && (last().hours !== hours || last().end !== end); i++) await page.waitForTimeout(50);
+      assert.deepEqual([last().hours, last().end], [hours, end], id);
+    };
+    const until = page.getByLabel("Until (UTC)");
+    assert(!(await until.isVisible()), "Whole days end by themselves.");
+    await page.getByLabel("Time shown").selectOption("12 hours");
+    await asked(12, "");
+    const names = await until.locator("option").allInnerTexts();
+    assert.deepEqual([names[0], names[1], names.length], ["Now", "15:00", 16]);
+    await until.selectOption("06:00");
+    await asked(12, "2026-12-20 06:00");
+    await page.locator(".files").getByRole("button", { name: "The day before" }).click();
+    await asked(12, "2026-12-19 06:00");
+    assert.equal(await until.locator("option").first().innerText(), "End of day");
+    if (id === "explore") {
+      await page.locator(".models .model", { hasText: "GEFS" }).click();
+      await asked(12, "2026-12-19 06:00");
+      const spans = await page.getByLabel("Time shown").locator("optgroup").first().locator("option").allInnerTexts();
+      assert.deepEqual(spans, ["6 hours", "12 hours", "24 hours", "36 hours", "48 hours"], "It runs every six hours.");
+      await page.getByLabel("Time shown").selectOption("1 day");
+      await asked(undefined, undefined);
+      assert(!(await until.isVisible()));
+    }
+    assert.deepEqual(problems, []);
+    await page.close();
+  }
 });
 
 test("Enter in the menu of variables closes it", async () => {
@@ -535,9 +573,11 @@ test("a file can be hidden in a movie", async () => {
   const menu = async (i) => JSON.parse((await boxes.nth(i).getAttribute("data-vscode-context")) ?? "{}");
   const { webviewSection, run, step } = await menu(1);
   assert.deepEqual([webviewSection, run, step], ["frame", RUN, 1]);
+  assert.equal((await menu(0)).someHidden, false);
   await post({ type: "hideFrame", frame: { run, step }, hide: true });
   await page.locator(".frames .hidden svg").waitFor();
   assert.equal((await menu(1)).webviewSection, "hiddenFrame");
+  assert.equal((await menu(0)).someHidden, true, "the menu of every box can show all again");
   await page.getByText("1 hidden").waitFor();
   // The arrow keys and the movie pass over it, and a saved movie does not have it.
   await boxes.first().click();
@@ -559,6 +599,12 @@ test("a file can be hidden in a movie", async () => {
   await page.keyboard.press("h");
   await page.getByText("2 hidden").click();
   assert.equal(await page.locator(".frames .hidden").count(), 0);
+  // So does the menu of any box.
+  await post({ type: "hideFrame", frame: { run, step }, hide: true });
+  await page.getByText("1 hidden").waitFor();
+  await post({ type: "hideFrame", frame: null, hide: false });
+  await page.locator(".frames .hidden").waitFor({ state: "detached" });
+  assert.equal((await menu(0)).someHidden, false);
   assert.deepEqual(problems, []);
   await page.close();
 });
@@ -975,12 +1021,12 @@ test("the grid has the same controls in every app", async () => {
     const { page, problems: own, sent } = await open(app);
     if (!(await page.locator(".files").isVisible())) await page.locator(".fold").click();
     await page.locator("td.available").first().waitFor();
-    const names = await page.locator(".files .controls .group > * > span").allInnerTexts();
-    assert.deepEqual(names.slice(0, 4), ["Date (UTC)", "Days shown", "Lead times", "Provider"], app.title);
+    const names = await page.locator(".files .controls .group > * > span:visible").allInnerTexts();
+    assert.deepEqual(names.slice(0, 4), ["Date (UTC)", "Time shown", "Lead times (h)", "Provider"], app.title);
     const used = await page.locator(".used-text").innerText();
-    await page.getByLabel("Days shown").selectOption("5");
-    await page.getByRole("textbox", { name: "Lead times" }).fill("0-6");
-    await page.getByRole("textbox", { name: "Lead times" }).press("Enter");
+    await page.getByLabel("Time shown").selectOption("5 days");
+    await page.getByRole("textbox", { name: "Lead times (h)" }).fill("0-6");
+    await page.getByRole("textbox", { name: "Lead times (h)" }).press("Enter");
     const last = () => sent.filter(({ method }) => method === "grid").at(-1);
     for (let i = 0; i < 50 && !last().params.steps; i++) await page.waitForTimeout(50);
     const { params } = last();

@@ -177,6 +177,8 @@ def test_rows_of_a_day():
     from herbie.v2 import GFS, MRMS, RTMA
 
     assert [server.rows_per_day(model) for model in (GFS, RTMA, MRMS)] == [4, 1, 24]
+    runs = [server.runs_per_day(model) for model in (GFS, RTMA, MRMS)]
+    assert runs == [4, 24, 720]
 
 
 def test_a_run_that_is_not_there_costs_few_requests(web):
@@ -489,6 +491,51 @@ def test_radar_scans_are_those_of_the_server(monkeypatch):
     assert len(found) == 30  # None is from the future.
     assert local == {day + timedelta(minutes=2)}
     assert server.scans({"model": "HRRR", "options": {}}, ["aws"], day, day) is None
+
+
+@pytest.mark.parametrize(
+    ("asked", "first", "last", "days"),
+    [
+        ({"days": 2}, "19 00:00", "20 05:10", 2),
+        ({"hours": 3}, "20 02:12", "20 05:10", 1),
+        ({"hours": 12}, "19 17:12", "20 05:10", 2),
+        ({"hours": 3, "end": "2026-12-20 04:00"}, "20 01:02", "20 04:00", 1),
+        # An end in the future is now, and a past day ends at midnight.
+        ({"hours": 1, "end": "2026-12-20 23:00"}, "20 04:12", "20 05:10", 1),
+        ({"hours": 6, "date": "2026-12-19"}, "19 18:00", "19 23:58", 1),
+    ],
+)
+def test_the_grid_can_have_some_hours(asked, first, last, days):
+    """Those of the radar have a scan every two minutes."""
+    now = datetime(2026, 12, 20, 5, 11)
+    dates, after, until = server.time_frame(
+        {"date": "2026-12-20", "days": 1} | asked, now
+    )
+    scans = (datetime(2026, 12, 18) + timedelta(minutes=2 * i) for i in range(2160))
+    found = [f"{time:%d %H:%M}" for time in scans if after < time <= until]
+    assert (found[0], found[-1], len(dates)) == (first, last, days)
+
+
+def test_the_hours_of_radar_scans_are_all_there(monkeypatch):
+    """They are not thinned, also if they begin on the day before."""
+
+    def scans(p, order, day, now):
+        times = [day + timedelta(minutes=2 * i) for i in range(720)]
+        return dict.fromkeys(times, "aws"), set()
+
+    monkeypatch.setattr(server, "scans", scans)
+    grid, told = server.Grid(), []
+    p = {"model": "MRMS", "date": "2026-10-20", "days": 1, "provider": "any"}
+    p |= {"hours": 12, "end": "2026-10-20 06:00"}
+    grid(p | {"token": grid.begin()}, told.append)
+    runs = told[0]["runs"]
+    assert (runs[0], runs[-1]) == ("2026-10-20 06:00", "2026-10-19 18:02")
+    assert len(runs) == 360
+    assert not told[0]["thinned"]
+    told.clear()
+    grid(p | {"hours": 36, "token": grid.begin()}, told.append)
+    assert told[0]["thinned"] == "scans"
+    assert len(told[0]["runs"]) == pytest.approx(36 * 6, abs=1)
 
 
 def test_many_radar_scans_are_thinned():

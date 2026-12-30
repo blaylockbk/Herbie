@@ -58,6 +58,7 @@ First version.
 - Menu of a right click on a box of the grid, to download the whole file, and to view its index as text or as a table to search and sort
 - Index files in **Sources & Info**, crossed out where a server has none
 - The hours of a day side by side for models with a single lead time, such as RTMA and the radar of MRMS
+- Only the last 1 to 48 hours in the grid, or some hours until a time in the past
 - A box for each hour of Smoke, AQM, Dust, NDFD, ETSS, PETSS, GLWU and NWPS, which have all lead times in one file
 - Bulk downloads list the files that are downloading, downloaded or failed, with their progress and the time that is left
 - A button to change the storm

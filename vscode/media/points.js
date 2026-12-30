@@ -1488,7 +1488,7 @@ function moviePlayer({ frames, now, load, show, isMissing, isReady, isLoading, b
       const hides = isHidden(list[i]);
       box.classList.toggle("hidden", hides);
       const { app } = /** @type {HTMLElement} */ (document.getElementById("app")).dataset;
-      const menu = { webviewSection: hides ? "hiddenFrame" : "frame", app, run: list[i].run, step: list[i].step, preventDefaultContextMenuItems: true };
+      const menu = { webviewSection: hides ? "hiddenFrame" : "frame", app, run: list[i].run, step: list[i].step, someHidden: !showAll.hidden, preventDefaultContextMenuItems: true };
       box.dataset.vscodeContext = JSON.stringify(menu);
       const waiting = i !== at && !isHere;
       box.classList.toggle("missing", missing);

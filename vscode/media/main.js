@@ -65,6 +65,8 @@ const state = {
   picked: false,
   /** How many days the grid shows, or 0 for as many as suit the model. */
   daysShown: 0,
+  /** How many hours the grid shows instead of days, or 0; and the hour of the day when they end, or null for the newest. */
+  ...{ hoursShown: 0, /** @type {number | null} */ hourEnd: null },
   /** The day and the number of days in the grid of an application that finds its files itself, if the user has chosen them. */
   ...{ gridDate: "", gridDays: 0 },
   steps: "",
@@ -130,7 +132,7 @@ const remember = () =>
     // Most other models have no members, so the next application keeps its own.
     shared: isEnsemble ? { ...shared(), model: undefined } : shared(),
     own: {
-      ...{ daysShown: state.daysShown, gridDays: state.gridDays, field: state.field, limits: state.limits, layers: state.layers },
+      ...{ daysShown: state.daysShown, hoursShown: state.hoursShown, gridDays: state.gridDays, field: state.field, limits: state.limits, layers: state.layers },
       // The valid times are for today, so they start anew.
       series: { ...state.series, start: "", end: "" },
       ...(isFires ? { points: state.points, fireYear: state.fireYear } : {}),
@@ -607,11 +609,20 @@ const pointView = el("section", { className: "points" });
 let gridKey = "";
 /** Days with about 12 rows, so that a model that runs every six hours fills the grid too. */
 const usualDays = () => (isStorms ? 3 : ([2, 3, 5].find((days) => days * model().rowsPerDay >= 12) ?? MOST_DAYS));
-/** The days and lead times in the grid: those the user chose, or those around the used files. */
-const gridSpan = () =>
-  hasGrid
-    ? { date: state.date, days: state.daysShown || usualDays(), steps: state.steps }
-    : { date: state.gridDate || (used?.date ?? state.date), days: state.gridDays || (used?.days ?? 1), steps: state.view === "bulk" ? "" : state.steps };
+/** The numbers of hours that the grid can show, without those too short for a run of the model. */
+const hoursOffered = () => [1, 3, 6, 12, 24, 36, 48].filter((hours) => hours * model().runsPerDay >= 24);
+/** Some hours until a time, if the user chose them for a model that has them. */
+function hoursOf(date) {
+  if (state.view === "bulk" || !hoursOffered().includes(state.hoursShown)) return {};
+  const end = state.hourEnd === null ? "" : `${date} ${String(state.hourEnd).padStart(2, "0")}:00`;
+  return { days: Math.ceil(state.hoursShown / 24), hours: state.hoursShown, end: end && Date.parse(`${end.replace(" ", "T")}Z`) <= Date.now() ? end : "" };
+}
+/** The time frame and lead times in the grid: those the user chose, or those around the used files. */
+function gridSpan() {
+  const date = hasGrid ? state.date : state.gridDate || (used?.date ?? state.date);
+  const days = hasGrid ? state.daysShown || usualDays() : state.gridDays || (used?.days ?? 1);
+  return { date, days, steps: state.view === "bulk" ? "" : state.steps, ...hoursOf(date) };
+}
 const gridNow = () => JSON.stringify([state.model, options(), state.provider, gridSpan()]);
 
 /**
@@ -843,16 +854,22 @@ function fillGridControls() {
   controlled = JSON.stringify(now);
   /** Change what the grid shows. The files that are used stay, if a click in the grid does not choose them. */
   const change = (more) => {
+    Object.assign(state, { hoursShown: more.hoursShown ?? state.hoursShown });
+    if (more.hourEnd !== undefined) state.hourEnd = more.hourEnd;
     if (hasGrid) {
       if (more.date) setDate(more.date);
       if (more.date && isStorms) fillStrip();
       Object.assign(state, { daysShown: more.days ?? state.daysShown, steps: more.steps ?? state.steps });
+      now.date = state.date;
+      tellUntil();
+      controlled = JSON.stringify(gridSpan());
       refresh();
       return;
     }
     Object.assign(state, { gridDate: more.date ?? now.date, gridDays: more.days ?? state.gridDays, steps: more.steps ?? state.steps });
     now.date = state.gridDate;
     remember();
+    tellUntil();
     controlled = JSON.stringify(gridSpan()); // The controls have it already, and keep the keyboard.
     loadGrid();
   };
@@ -860,7 +877,35 @@ function fillGridControls() {
     ...{ text: "Date (UTC)", value: now.date, min: firstDay(), max: lastDay() },
     onchange: (day) => change({ date: day }),
   });
+  const hours = hoursOffered();
   const days = [...new Set([1, 2, 3, 5, 7, now.days])].sort((a, b) => a - b);
+  const spans = el("select", {
+    onchange: () => {
+      const [unit, n] = spans.value.split(" ");
+      change(unit === "hours" ? { hoursShown: Number(n) } : { days: Number(n), hoursShown: 0, hourEnd: null });
+    },
+  });
+  spans.append(
+    el("optgroup", { label: "Hours" }, ...hours.map((n) => el("option", { value: `hours ${n}` }, count(n, "hour")))),
+    el("optgroup", { label: "Whole days (UTC)" }, ...days.map((n) => el("option", { value: `days ${n}` }, count(n, "day")))),
+  );
+  spans.value = now.hours ? `hours ${now.hours}` : `days ${now.days}`;
+  const ends = el("select", { onchange: () => change({ hourEnd: ends.value === "" ? null : Number(ends.value) }) });
+  const until = labeled("Until (UTC)", ends, "When the hours end, on the chosen date");
+  /** Offer the hours of the chosen date that have begun, if the grid shows hours. */
+  const tellUntil = () => {
+    const { date: day, hours: some, end } = gridSpan();
+    until.hidden = !some;
+    const isToday = day === today();
+    const begun = isToday ? new Date().getUTCHours() : 23;
+    const names = Array.from({ length: begun }, (_, i) => String(begun - i));
+    ends.replaceChildren(
+      el("option", { value: "" }, isToday ? "Now" : "End of day"),
+      ...names.map((hour) => el("option", { value: hour }, `${hour.padStart(2, "0")}:00`)),
+    );
+    ends.value = end ? String(Number(end.slice(11, 13))) : "";
+  };
+  tellUntil();
   const steps = el("input", {
     ...{ value: now.steps, placeholder: "all", size: 10 },
     onchange: () => change({ steps: steps.value.trim() }),
@@ -869,11 +914,12 @@ function fillGridControls() {
     "Files to show",
     date,
     labeled(
-      "Days shown",
-      select(days.map((n) => [String(n), n]), now.days, (i) => change({ days: days[i] })),
-      "How many days to show: the chosen date and those before it",
+      "Time shown",
+      spans,
+      "How much to show: some hours until now or another time, or the chosen date and the days before it",
     ),
-    labeled("Lead times", steps, "For example 0-48/3 or 0, 6, 12"),
+    until,
+    labeled("Lead times (h)", steps, "Hours, for example 0-48/3 or 0, 6, 12"),
     labeled("Provider", el("select", { id: "provider" })),
   ));
   if (state.providers.length) fillProviders(state.providers);
@@ -1013,12 +1059,13 @@ function finish() {
     (model().packed
       ? `${count(rows.length, "file")} available${from}. Each has all lead times of its run, with a box for each.`
       : `${found.toLocaleString()} of ${cells.length.toLocaleString()} files are available${from}.`) +
+    (cells.length || !gridSpan().hours ? "" : " There is none in these hours; choose more under Time shown.") +
     (unsure ? ` ${unsure.toLocaleString()} could not be checked.` : "") +
     (state.unknownSteps
       ? " The lead times of this file are not known in advance; enter some under Lead times to see more."
       : "");
   if (state.thinned === "scans") {
-    status.append(" One of every 10 minutes; choose 1 under Days shown to see all.");
+    status.append(" One of every 10 minutes; choose 1 day or less under Time shown to see all.");
   } else if (state.thinned) {
     status.append(" Every 6 hours until the storm ended; enter others under Lead times.");
   }
