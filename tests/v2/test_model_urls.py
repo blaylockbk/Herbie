@@ -982,6 +982,15 @@ def test_files_of_meteo_france(H, path):
     assert H.SOURCES["meteofrance"].url.endswith(f"/pnt/{run}/{path}__{run}.grib2")
 
 
+def test_overseas_reflectivity_begins_at_the_first_hour():
+    """Two packages of ``AROME_OM`` have no file for step 0."""
+    assert AROME_OM(RUN).step == 0
+    for product in ("HP3", "IP4"):
+        H = AROME_OM(RUN, product=product)
+        assert H.step == 1
+        assert f"__{product}__001H__" in H.SOURCES["meteofrance"].url
+
+
 def test_a_file_that_meteo_france_does_not_have_is_explained():
     """A step after the last file is not looked for in another one."""
     H = AROME(RUN, step=60)

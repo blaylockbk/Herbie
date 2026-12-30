@@ -224,7 +224,8 @@ class AROME_OM(HerbieModel):
     date : str or datetime
         Model initialization datetime (UTC): 00, 06, 12 or 18 UTC.
     step : int, default 0
-        Forecast lead time in hours (0–48).
+        Forecast lead time in hours (0–48). ``'HP3'`` and ``'IP4'``, which have
+        the radar reflectivity, begin at step 1.
     product : str, default 'SP1'
         Package of variables: ``'SP1'`` to ``'SP3'`` for the surface, ``'HP1'`` to
         ``'HP3'`` for heights and ``'IP1'`` to ``'IP5'`` for pressure levels, as for
@@ -303,6 +304,9 @@ class AROME_OM(HerbieModel):
         **common: Unpack[Common],
     ) -> None:
         super().__init__(date, step, product=product, domain=domain, **common)
+
+    def _steps(self) -> Sequence[int]:
+        return range(1 if self.params["product"] in {"HP3", "IP4"} else 0, 49)
 
     def _build_sources(self) -> Mapping[str, Source]:
         folder = {
