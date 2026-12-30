@@ -1,6 +1,6 @@
 # Herbie
 
-> Herbie is a Python package that finds, downloads and opens weather model data (GRIB2) from NOAA, ECMWF, Canada and others. It has two APIs in one package: v1 (`from herbie import Herbie`) and v2 (`from herbie.v2 import HRRR`). This file tells language models which one to use, how to write v2 code, and how to convert v1 code to v2.
+> Herbie is a Python package that finds, downloads and opens weather model data (GRIB2) from NOAA, ECMWF, Canada, Germany, France and others. It has two APIs in one package: v1 (`from herbie import Herbie`) and v2 (`from herbie.v2 import HRRR`). This file tells language models which one to use, how to write v2 code, and how to convert v1 code to v2.
 
 Most examples of Herbie on the internet are v1. Do not mix the two: `model=`, `fxx=` and `FastHerbie` are v1 only, and an error in v2.
 

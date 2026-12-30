@@ -43,10 +43,14 @@ class Herbie:
 
     # Imported here so that editors know every model and its options.
     from herbie.v2.models import (
+        AICON,
         AIFS,
         AIGEFS,
         AIGFS,
         AQM,
+        AROME,
+        AROME_OM,
+        ARPEGE,
         CCPA,
         CDAS,
         CFS,
@@ -73,8 +77,10 @@ class Herbie:
         HRRR,
         HRRRAK,
         HWRF,
+        ICON,
         IFS,
         LAMP,
+        MFWAM,
         MRMS,
         NAEFS,
         NAM,

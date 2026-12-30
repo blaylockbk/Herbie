@@ -38,10 +38,14 @@ Models
    :nosignatures:
    :template: autosummary/model.rst
 
+   AICON
    AIFS
    AIGEFS
    AIGFS
    AQM
+   AROME
+   AROME_OM
+   ARPEGE
    CCPA
    CDAS
    CFS
@@ -77,8 +81,10 @@ Models
    HRRR
    HRRRAK
    HWRF
+   ICON
    IFS
    LAMP
+   MFWAM
    MRMS
    NAEFS
    NAM
