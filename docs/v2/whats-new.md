@@ -21,7 +21,8 @@ Herbie v2 introduces:
 - support for **Zarr model sources**
 - **NetCDF models**: ERA5 and the models of the Met Office
 - more flexible **inventory filtering**
-- templates for **72 models and observation products**, from HRRR to radar mosaics (MRMS), checked against the real servers every night
+- models of the **weather services of Germany and France**: [ICON, AICON, ARPEGE, AROME and MFWAM](models/GermanyFrance.md)
+- templates for **80 models and observation products**, from HRRR to radar mosaics (MRMS), checked against the real servers every night
 
 ## Performance
 
@@ -41,33 +42,33 @@ The same fields, from the same server (HRRR on AWS), with v1 and v2:
 
 | Task | Size | v1 | v2 | Speed-up |
 |---|--:|--:|--:|--:|
-| One field: 2 m temperature | 1 MB | 1.7 s | 0.95 s | 1.8× |
-| 117 fields: temperature and wind on all pressure levels | 69 MB | 70 s | 12 s | 6.1× |
-| A whole file: HRRR surface fields | 140 MB | 45 s | 33 s | 1.4× |
-| A day: 2 m temperature of 24 runs | 30 MB | 9.1 s | 5.0 s | 1.8× |
-| The index files of 24 runs, as one table | small text files | 8.1 s | 0.48 s | 16.9× |
+| One field: 2 m temperature | 1 MB | 2.4 s | 1.0 s | 2.3× |
+| 117 fields: temperature and wind on all pressure levels | 69 MB | 67 s | 14 s | 4.8× |
+| A whole file: HRRR surface fields | 140 MB | 72 s | 33 s | 2.2× |
+| A day: 2 m temperature of 24 runs | 30 MB | 8.5 s | 5.5 s | 1.6× |
+| The index files of 24 runs, as one table | small text files | 9.7 s | 0.55 s | 17.6× |
 
-v2 gains most when there are many pieces to fetch: it asks for several at a time over connections that stay open, while v1 fetches the parts of a file one after the other. For a whole file the internet connection sets the limit, so the gain is smaller. Your numbers will differ.
+v2 gains most when there are many pieces to fetch: it asks for several at a time over connections that stay open, while v1 fetches the parts of a file one after the other. A whole file depends most on the internet connection, and its times varied a lot: from 30 to 144 s with v1, and from 26 to 62 s with v2. Your numbers will differ.
 
 ### Import time
 
 ```{image} ../_static/benchmarks/import-light.svg
 :class: only-light
-:alt: Bar chart of import times: v1 0.68 s, v2 0.37 s
+:alt: Bar chart of import times: v1 0.62 s, v2 0.34 s
 ```
 
 ```{image} ../_static/benchmarks/import-dark.svg
 :class: only-dark
-:alt: Bar chart of import times: v1 0.68 s, v2 0.37 s
+:alt: Bar chart of import times: v1 0.62 s, v2 0.34 s
 ```
 
-`from herbie.v2 import HRRR` takes 0.37 s, about half as long as `from herbie import Herbie` in v1 (0.68 s). Most of it is Polars. pandas, xarray and cfgrib are only loaded when you use them, for example with `H.xarray()`.
+`from herbie.v2 import HRRR` takes 0.34 s, about half as long as `from herbie import Herbie` in v1 (0.62 s). Most of it is Polars. pandas, xarray and cfgrib are only loaded when you use them, for example with `H.xarray()`.
 
 The v1 API is now loaded when it is first used, so `import herbie` alone is quick too. The `ds.herbie` accessor is there as soon as xarray is imported.
 
 ### How this was measured
 
-On 2026-12-24, with Python 3.13.18 on Windows and a home internet connection. Each measurement ran in a new Python process with an empty download folder, v1 and v2 took turns, and both had to return the same number of GRIB messages. Shown are the medians of 3 (117 fields, whole file), 9 (other downloads) and 10 (imports) repeats. To measure on your own computer, get the source code and run:
+On 2026-12-31, with Python 3.13.18 on Windows and a home internet connection. Each measurement ran in a new Python process with an empty download folder, v1 and v2 took turns, and both had to return the same number of GRIB messages. Shown are the medians of 3 (117 fields), 9 (other downloads) and 10 (imports) repeats. To measure on your own computer, get the source code and run:
 
 ```bash
 uv run python scripts/benchmark_v1_v2.py
@@ -75,9 +76,9 @@ uv run python scripts/benchmark_v1_v2.py
 
 ## Supported Models
 
-Herbie v2 has a class for each of these 72 models and products. `herbie list` shows them in a terminal, and `herbie list gefs` shows every option of one model.
+Herbie v2 has a class for each of these 80 models and products. `herbie list` shows them in a terminal, and `herbie list gefs` shows every option of one model.
 
-*Runs* are the dates that can be downloaded. NOMADS and the MSC Datamart delete files after a few days; the cloud archives keep them.
+*Runs* are the dates that can be downloaded. NOMADS and the weather services of Canada, Germany and France delete files after some days; the cloud archives keep them.
 
 ```{include} model_table.inc
 ```
@@ -101,6 +102,7 @@ They are not part of a plain `pip install herbie-data`, which keeps the v1 API a
 | `pip install "herbie-data[v2,cfgrib]"` | xarray with cfgrib |
 | `pip install "herbie-data[v2,gribberish]"` | xarray with gribberish (Python 3.12+) |
 | `pip install "herbie-data[v2,zarr]"` | Zarr stores |
+| `pip install "herbie-data[vscode]"` | what the VS Code extension needs in your own environment (it includes `v2`) |
 
 `herbie show-versions` in a terminal, or `herbie.show_versions()` in Python, lists every package with its version, grouped by these extras, and the command that installs what is missing. Please include it when you report a problem.
 
@@ -195,11 +197,15 @@ In a notebook, a Herbie object shows what you would want to know about it:
 - code to copy for the next step
 - links to pages about the model, behind the ⓘ in the corner
 
+A label tells what kind of object it is: `HerbieModel` for one file, and `HerbieCollection` for several. A collection also has the sources, links and local files of each of its files. Open "Sources and files", and go from one file to the next with the arrows.
+
 ## Model Template System
 
 Model templates have been redesigned.
 
 Each model is now a class of its own, a subclass of `HerbieModel`. Your editor therefore suggests the products and options of that model, and unknown options are an error that names the right ones.
+
+`MODEL_ORIGIN` says who makes a model: `HRRR.MODEL_ORIGIN` is `"NOAA"`, and `IFS.MODEL_ORIGIN` is `"ECMWF"`.
 
 [Adding a model](add-a-model.md) takes one short class, and a plugin can add models to Herbie from another package.
 
@@ -224,6 +230,18 @@ H.inventory(["TMP|RH", pl.col("level").str.ends_with("mb")])
 ```
 
 NOAA and ECMWF have different names for the same field. If a search string finds nothing, Herbie **translates** it and says so: `:TMP:2 m above ground` finds `2t` in IFS files. See [Finding fields](search.ipynb).
+
+An inventory is also a place to start from. **Filter the table and download what is left**, or open it, without repeating the search:
+
+```python
+few = H.inventory().filter(pl.col("level") == "500 mb").head(3)
+
+few.download()
+few.write_grib("few.grib2")
+ds = few.xarray()
+```
+
+It is a real Polars DataFrame, so you can choose rows in any way. `H.download(table)` does the same for a table that you made with other tools.
 
 Additionally, inventory records now include:
 
@@ -283,13 +301,43 @@ H.contents(":500 mb:")     # a search string
 H.contents().to_polars()   # as a DataFrame
 ```
 
+`H.scan()` lists the fields by reading the GRIB file itself, even if it has an index. Use it to see what is really in a file, or to check its index. It reads only the beginning of each field, which usually takes some seconds, and a few minutes for files with thousands of fields.
+
+```python
+H.scan()                   # a DataFrame, like H.inventory()
+
+# Fields that are missing in the index
+H.scan().join(H.inventory(), on="start_byte", how="anti")
+```
+
+The function `scan` does the same for any file, also if Herbie has no template for its model:
+
+```python
+from herbie.v2 import scan
+
+scan("my_file.grib2")
+scan("s3://noaa-hrrr-bdp-pds/hrrr.20261220/conus/hrrr.t12z.wrfsfcf06.grib2")
+```
+
 In a notebook, `H` by itself shows the run, where it is available, its contents once they have been read, the model's options, and code to copy for the next step. Displaying an object never uses the network. An object for [many files](many-files.ipynb) has the same view, with a table of the runs and lead times that were found.
+
+## The Herbie Logo on Your Figures
+
+The new logo comes with Herbie. `add_logo` puts it above the upper right corner of a Matplotlib plot:
+
+```python
+from herbie.v2.logo import add_logo
+
+add_logo(ax)
+```
+
+It is drawn as shapes, so it stays sharp at any size and in PDF files. You can change the place, the height and the words before it.
 
 ## Where Is My File?
 
 Herbie looks for a file when you ask for data, not when you make the object. You can also ask where it is. See [Where is my file?](example_status.ipynb)
 
-Some files, such as those of NAVGEM and STOFS, are published without an index. Herbie then reads only the start of each field in the remote file, which takes a few seconds, so `H.contents()`, searches and subset downloads work for them as well.
+Some files, such as those of NAVGEM, STOFS and Météo-France, are published without an index. Herbie then reads only the start of each field in the remote file, which takes some seconds, or a few minutes for files of some GB, so `H.contents()`, searches and subset downloads work for them as well. It keeps the result in your save folder, so each file is read this way only once.
 
 ECMWF data on Azure needs a temporary token. Herbie gets it for you. See [Data sources](sources.md).
 
@@ -326,7 +374,7 @@ With several dates or lead times, `H.resolve()` checks all files at the same tim
 
 `FastHerbie` is gone. Give the model class several dates, lead times, members or other options instead, and use the result like any other Herbie object.
 
-It also enables **building custom GRIB files** by combining fields from many model files.
+`write_grib()` **builds your own GRIB file** from the fields of many model files.
 
 ```python
 from herbie.v2 import HRRR
@@ -334,17 +382,28 @@ from herbie.v2 import HRRR
 H = HRRR(["2025-01-01", "2025-01-02"], step=[0, 6, 12])
 
 H.download(":TMP:2 m")                              # 6 files
-H.download(":TMP:2 m", write_to="t2m.grib2")        # everything in one file
-H.download(":TMP:2 m", write_to="t2m.grib2", partition_by="step")
+H.write_grib("t2m.grib2", ":TMP:2 m")               # everything in one new file
+H.write_grib("t2m.grib2", ":TMP:2 m", partition_by="step")
 # one file for each lead time: t2m__step-0.grib2, t2m__step-6.grib2, ...
 H.xarray(":TMP:2 m")                                # one dataset
+
+H[:3].download(":TMP:2 m")                          # only the first 3 files
 ```
 
 **How it works**
 
 1. The inventories of all files become one table
 2. The fields you choose are downloaded in parallel
-3. They are written to a file for each original, or to one new GRIB file
+3. `download()` keeps a file for each original, and `write_grib()` writes one new GRIB file. You need not call `download()` first
+
+**Several products, each field once.** The files of a model often have fields in common: the surface and pressure files of the HRRR share about 160. The inventory has a `product` column that shows where a field is from, and `unique_fields=True` leaves the repeats out. The product that you name first keeps the field. Only true copies are left out: products on other grids, or with other values under the same name, keep all their fields.
+
+```python
+H = HRRR("2025-01-01", product=["sfc", "prs"])
+
+H.inventory(unique_fields=True)                     # also for contents(), download() and xarray()
+H.write_grib("both.grib2", ":500 mb:", unique_fields=True)
+```
 
 See [Many files at once](many-files.ipynb).
 
@@ -371,7 +430,7 @@ UKV("2026-12-28", step=6).xarray(":temperature_at_screen_level:")
 
 They need the `[netcdf]` extra: `pip install 'herbie-data[v2,netcdf]'`. See [NetCDF models](netcdf.md).
 
-The names `H.file` and `H.file_source` work for all models, and are the same as `H.grib` and `H.grib_source`. The option `remove_grib=` of `H.xarray()` is now `remove_file=`.
+The names `H.file` and `H.file_source` work for all models, and are the same as `H.grib` and `H.grib_source`. The option `remove_grib=` of `H.xarray()` is now called `remove_file=`; the old name still works.
 
 ## The Newest Run
 

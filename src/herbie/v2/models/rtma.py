@@ -50,6 +50,7 @@ class RTMA(HerbieModel):
 
     MODEL_NAME = "RTMA"
     MODEL_DESCRIPTION = "Real-Time Mesoscale Analysis"
+    MODEL_ORIGIN = "NOAA"
     MODEL_WEBSITES = {
         "NCEP products": "https://www.nco.ncep.noaa.gov/pmb/products/rtma/",
         "NCEP model page": "https://www.emc.ncep.noaa.gov/emc/pages/numerical_forecast_systems/rtma.php",
@@ -175,6 +176,7 @@ class RTMA_RU(HerbieModel):
 
     MODEL_NAME = "RTMA_RU"
     MODEL_DESCRIPTION = "Real-Time Mesoscale Analysis every 15 minutes"
+    MODEL_ORIGIN = "NOAA"
     MODEL_WEBSITES = RTMA.MODEL_WEBSITES
 
     MINUTES = (0, 15, 30, 45)
@@ -219,6 +221,7 @@ class RTMA_AK(HerbieModel):
 
     MODEL_NAME = "RTMA_AK"
     MODEL_DESCRIPTION = "Alaska Real-Time Mesoscale Analysis"
+    MODEL_ORIGIN = "NOAA"
     MODEL_WEBSITES = {
         "NCEP products": "https://www.nco.ncep.noaa.gov/pmb/products/rtma/",
         "NCEP model page": "https://www.emc.ncep.noaa.gov/emc/pages/numerical_forecast_systems/rtma.php",
@@ -280,11 +283,15 @@ class URMA(HerbieModel):
         ``'pcp_01h'``  1-hour precipitation; CONUS and Puerto Rico.
         ``'pcp_06h'``  6-hour precipitation at 00, 06, 12 and 18 UTC; not for
         Hawaii.
+        ``'snow_06h'``  6-hour snowfall at 00, 06, 12 and 18 UTC, since
+        19 July 2020; only CONUS.
+        ``'snow_24h'``  24-hour snowfall at 12 UTC; only CONUS. Snowfall is made
+        once a day at about 19 UTC, for the day before, and corrected for a week.
         ``'minRH'``  Minimum relative humidity (08 UTC run only).
         ``'maxRH'``  Maximum relative humidity (20 UTC run only).
     pcp_type : {'wexp', 'mask'}, default 'wexp'
-        Precipitation on the expanded domain, or masked. Only used for the
-        precipitation products of CONUS.
+        Precipitation on the expanded domain, or masked. Only used for
+        ``'pcp_01h'`` and ``'pcp_06h'`` of CONUS.
     domain : {'conus', 'alaska', 'hawaii', 'puertorico'}, default 'conus'
         Analysis domain.
 
@@ -296,6 +303,7 @@ class URMA(HerbieModel):
 
     MODEL_NAME = "URMA"
     MODEL_DESCRIPTION = "NOAA Un-Restricted Mesoscale Analysis"
+    MODEL_ORIGIN = "NOAA"
     MODEL_WEBSITES = {
         "NCEP products": "https://www.nco.ncep.noaa.gov/pmb/products/rtma/",
         "NCEP model page": "https://www.emc.ncep.noaa.gov/emc/pages/numerical_forecast_systems/rtma.php",
@@ -318,7 +326,17 @@ class URMA(HerbieModel):
         },
         "product": {
             "default": "anl",
-            "valid": ["anl", "err", "ges", "pcp_01h", "pcp_06h", "minRH", "maxRH"],
+            "valid": [
+                "anl",
+                "err",
+                "ges",
+                "pcp_01h",
+                "pcp_06h",
+                "snow_06h",
+                "snow_24h",
+                "minRH",
+                "maxRH",
+            ],
             "aliases": {
                 "analysis": "anl",
                 "error": "err",
@@ -331,6 +349,8 @@ class URMA(HerbieModel):
                 "ges": "First guess (short forecast)",
                 "pcp_01h": "1-hour precipitation; CONUS and Puerto Rico",
                 "pcp_06h": "6-hour precipitation, every 6 hours; not for Hawaii",
+                "snow_06h": "6-hour snowfall, every 6 hours; only CONUS",
+                "snow_24h": "24-hour snowfall, 12 UTC only; only CONUS",
                 "minRH": "Minimum relative humidity; 08 UTC only",
                 "maxRH": "Maximum relative humidity; 20 UTC only",
             },
@@ -357,6 +377,8 @@ class URMA(HerbieModel):
             "ges",
             "pcp_01h",
             "pcp_06h",
+            "snow_06h",
+            "snow_24h",
             "minRH",
             "maxRH",
             "analysis",
@@ -391,6 +413,8 @@ class URMA(HerbieModel):
         domains = {
             "pcp_01h": ("conus", "puertorico"),
             "pcp_06h": ("conus", "alaska", "puertorico"),
+            "snow_06h": ("conus",),
+            "snow_24h": ("conus",),
         }.get(product, (domain,))
         if domain not in domains:
             raise ValueError(
@@ -399,7 +423,13 @@ class URMA(HerbieModel):
             )
 
     def _cycles(self) -> Sequence[int]:
-        hours = {"minRH": [8], "maxRH": [20], "pcp_06h": range(0, 24, 6)}
+        hours = {
+            "minRH": [8],
+            "maxRH": [20],
+            "pcp_06h": range(0, 24, 6),
+            "snow_06h": range(0, 24, 6),
+            "snow_24h": [12],
+        }
         return hours.get(self.params["product"], self.CYCLES)
 
     def _build_sources(self) -> Mapping[str, Source]:
@@ -410,6 +440,9 @@ class URMA(HerbieModel):
             name = f"{prefix}.t{d:%H}z.2dvar{product}{suffix}"
         elif product in ("minRH", "maxRH"):
             name = f"{prefix}.t{d:%H}z.{product}{suffix}"
+        elif product.startswith("snow"):
+            prefix = "pcpurma"
+            name = f"snowfall_wexp.{d:%Y%m%d%H}.{product.removeprefix('snow_')}.grb2"
         elif domain != "conus":
             area = {"alaska": "ak", "puertorico": "pr"}[domain]
             hours = product.removeprefix("pcp_")

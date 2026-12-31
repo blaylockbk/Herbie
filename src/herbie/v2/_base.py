@@ -14,8 +14,8 @@ Design principles
 
 A model subclass must define ``MODEL_NAME``, ``MODEL_DESCRIPTION``, ``PARAMS``
 and ``_build_sources()``, and should have an ``__init__`` that names its options
-so that editors can suggest them. It may define ``MODEL_WEBSITES`` (links shown
-in notebooks), ``ZARR_SOURCES``, ``_validate_params()``, and what is known about
+so that editors can suggest them. It may define ``MODEL_ORIGIN`` (who makes the
+model), ``MODEL_WEBSITES`` (links shown in notebooks), ``ZARR_SOURCES``, ``_validate_params()``, and what is known about
 its schedule: ``CYCLES``, ``MINUTES``, ``STEPS``, ``FIRST_RUN``, ``LAST_RUN``
 and ``REPLACED_BY``. The schedule explains why a file was not found; it never stops
 anyone from trying, so an outdated value does no harm.
@@ -31,12 +31,11 @@ from collections.abc import Iterable, Iterator, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, ClassVar, Literal, overload
+from typing import TYPE_CHECKING, Any, ClassVar, Literal, Never, overload
 from urllib.parse import urlparse
 
 import polars as pl
 from rich import box
-from rich.markup import escape
 from rich.table import Table
 
 from herbie.v2 import _config, _http
@@ -52,17 +51,29 @@ from herbie.v2._inventory import (
     has_wrong_ranges,
     read_directory,
     read_index,
-    read_remote_headers,
     search_key,
     show_search,
-    style_of,
 )
-from herbie.v2._search_map import Translation, suggest
+from herbie.v2._scan import (
+    choose_fields,
+    hints_for,
+    report_translations,
+    scan_file,
+    scan_remote,
+)
+from herbie.v2._search_map import Translation
 from herbie.v2._sources import (
     DirectorySource,
     GribSource,
     Source,
     ZarrCatalogEntry,
+)
+from herbie.v2._table import (
+    Fields,
+    Inventory,
+    as_search,
+    check_table,
+    refuse_others,
 )
 from herbie.v2._times import is_several, parse_date, parse_duration, parse_step
 from herbie.v2._typing import DateLike, Option, StepLike
@@ -107,6 +118,19 @@ def spans(steps: Sequence[int]) -> str:
 # ---------------------------------------------------------------------------
 
 
+ORIGINS = {
+    "DWD": "Deutscher Wetterdienst, the weather service of Germany",
+    "ECCC": "Environment and Climate Change Canada",
+    "ECMWF": "European Centre for Medium-Range Weather Forecasts",
+    "Météo-France": "Météo-France, the weather service of France",
+    "Met Office": "Met Office, the weather service of the United Kingdom",
+    "NOAA": "National Oceanic and Atmospheric Administration (United States)",
+    "US Air Force": "United States Air Force, 557th Weather Wing",
+    "US Navy": "United States Navy, Fleet Numerical Meteorology and Oceanography Center",
+}
+"""Full names of those in ``MODEL_ORIGIN``, which joins several with " + "."""
+
+
 class HerbieModel(ABC):
     """
     One model file: a run, a lead time, and the model's own options.
@@ -148,6 +172,8 @@ class HerbieModel(ABC):
     # --- Subclasses define these ---
     MODEL_NAME: ClassVar[str] = ""
     MODEL_DESCRIPTION: ClassVar[str] = ""
+    MODEL_ORIGIN: ClassVar[str] = ""
+    """Who makes the model, in short, such as "NOAA"; see also ``ORIGINS``."""
     MODEL_WEBSITES: ClassVar[dict[str, str]] = {}
     PARAMS: ClassVar[Mapping[str, Option]] = {}
     """The model's own options, with their defaults and possible values."""
@@ -761,6 +787,21 @@ class HerbieModel(ABC):
         )
         return self._checks[url].exists is True
 
+    def _grib_size(self) -> int | None:
+        """Return the size of the file that the inventory is about, if known."""
+        location = str(self._index_df["source"][0])
+        if not _http.is_remote(location):
+            path = Path(location)
+            return path.stat().st_size if path.is_file() else None
+        if _http.is_packed(location):
+            return None
+        if self._known(location).size is None:
+            answer = _http.check(location)
+            if answer.size is None:
+                return None
+            self._checks[location] = answer
+        return self._known(location).size
+
     def _find_grib(self) -> tuple[str, str] | None:
         """Return ``(source, url or path)`` of the first file that exists."""
         self._locate()
@@ -822,7 +863,7 @@ class HerbieModel(ABC):
         reasons = " ".join(self._reasons())
         if unsure:
             return SourceUnavailableError(
-                f"No {what} was found for {self!r}, but some servers could not be "
+                f"No {what} found for {self!r}, but some servers could not be "
                 "checked, so it may exist:\n" + "\n".join([*unsure, reasons]).rstrip()
             )
         return DataNotFoundError(
@@ -1018,21 +1059,20 @@ class HerbieModel(ABC):
         raise error
 
     def _read_headers(self, url: str) -> pl.DataFrame:
-        """List the fields of a remote file without an index."""
-        size = self._known(url).size
-        if size is None:
-            raise DataNotFoundError("The server does not tell the size of the file.")
-        if not self.verbose:
-            return read_remote_headers(url, size)
-        text = f"[dim]No index is published; reading the headers in {self!r}"
-        with console.status(text) as status:
-            return read_remote_headers(
-                url,
-                size,
-                progress=lambda count, part: status.update(
-                    f"{text}: {count} messages, {part:.0%}"
-                ),
-            )
+        """List the fields of a remote file without an index, and remember them."""
+        return scan_remote(
+            url,
+            self._known(url),
+            text=f"No index is published; reading the headers in {self!r}",
+            verbose=self.verbose,
+            save_to=self._scan_path,
+            overwrite=self.overwrite,
+        )
+
+    @property
+    def _scan_path(self) -> Path:
+        """Where the fields of a file without an index are remembered."""
+        return self.local_path.with_name(f"{self.local_path.name}.scan.index")
 
     def _has_local_file(self) -> bool:
         return self.local_path.is_file() and not self.overwrite
@@ -1052,10 +1092,20 @@ class HerbieModel(ABC):
         raise self._not_found("files", [folder.url for folder in folders])
 
     def inventory(
-        self, search: Search | None = None, *, translate: bool = True
-    ) -> pl.DataFrame:
+        self,
+        search: Fields | None = None,
+        *,
+        unique_fields: bool = False,
+        translate: bool = True,
+    ) -> Inventory:
         """
         Return the fields in the file as a Polars DataFrame.
+
+        It can do everything that Polars can. Besides, the fields that are left
+        in it can be used directly::
+
+            few = H.inventory().filter(pl.col("level") == "500 mb")
+            few.download()  # or few.write_grib(path), few.xarray(), few.contents()
 
         Parameters
         ----------
@@ -1079,29 +1129,104 @@ class HerbieModel(ABC):
                 Several of either kind; a field must match all of them::
 
                     ["TMP|RH", pl.col("level").str.ends_with("mb")]
+
+            ``pl.DataFrame``
+                Rows of an inventory of this file, chosen in any way you like.
+        unique_fields
+            Has no effect on one file. With several products, as in
+            ``HRRR(date, product=["sfc", "prs"])``, it leaves out fields that are
+            the same in the file of another product.
         translate
             If a search string matches nothing, try it with the names used by
             the other centre, so ``"TMP:2 m above ground"`` also works for
             ECMWF and ``":2t:"`` for NOAA models. A notice says when this
             happens. Polars filters are never translated.
         """
-        df = self._index_df
-        found, translations = filter_inventory(df, search, translate=translate)
-        self._report(translations)
-        if found.is_empty() and not df.is_empty() and self.verbose:
-            what = escape(show_search(search))
-            console.print(f"[yellow]⚠ No fields matched {what}[/yellow]")
-            hints = self._hints(search)
-            for hint in hints:
-                console.print(f"  {hint}", markup=False)
-            if not hints:
-                from herbie.v2._search_help import print_search_help
+        found = choose_fields(
+            self._index_df,
+            self._as_search(search),
+            translate=translate,
+            name=self.MODEL_NAME,
+            verbose=self.verbose,
+        )
+        return Inventory(found, files=self)
 
-                print_search_help(style_of(df))
-        return found
+    def _as_search(self, search: Fields | None) -> Search | None:
+        """Return a search for the same fields if *search* is a table."""
+        if not isinstance(search, pl.DataFrame):
+            return search
+        check_table(search)
+        self._locate()
+        refuse_others(search, [self])
+        return as_search(search, self)
+
+    def scan(
+        self, search: Search | None = None, *, translate: bool = True
+    ) -> pl.DataFrame:
+        """
+        List the fields by reading the GRIB file itself, even if it has an index.
+
+        Use it to see what is really in a file, or to check its index. Only the
+        beginning of each field is read, so nothing is downloaded, but it takes
+        longer than :meth:`inventory`: usually some seconds, and a few minutes
+        for thousands of fields. If the whole file is saved on your computer,
+        that one is read.
+
+        The file is read again each time. :meth:`inventory`, :meth:`download` and
+        :meth:`xarray` still use the index if there is one.
+
+        Parameters
+        ----------
+        search, translate
+            Same as for :meth:`inventory`.
+
+        Returns
+        -------
+        polars.DataFrame
+            One row for each field. ``param`` and ``levtype`` are the names of
+            ecCodes; ``variable`` and ``level`` are written as in the index files
+            of NOAA.
+
+        See Also
+        --------
+        herbie.v2.scan : The same for any file, by its path or address.
+
+        Examples
+        --------
+        >>> H.scan()
+        >>> H.resolve("nomads").scan()  # the copy on another server
+        >>> # Fields that are missing in the index
+        >>> H.scan().join(H.inventory(), on="start_byte", how="anti")
+        """
+        grib = self._find_grib()
+        if grib is None:
+            raise self._not_found("GRIB file", [s.url for s in self.SOURCES.values()])
+        if isinstance(self.SOURCES.get(grib[0]), DirectorySource):
+            raise DataNotFoundError(
+                f"{self.MODEL_NAME} has a folder with a file for each field, and no "
+                "single file to scan. H.inventory() lists the files."
+            )
+        df = scan_file(
+            grib[1],
+            self._known(grib[1]),
+            name=repr(self),
+            verbose=self.verbose,
+            save_to=None if self._has_index else self._scan_path,
+        )
+        return choose_fields(
+            df,
+            search,
+            translate=translate,
+            name=self.MODEL_NAME,
+            verbose=self.verbose,
+        )
 
     def contents(
-        self, search: Search | None = None, *, translate: bool = True
+        self,
+        search: Fields | None = None,
+        *,
+        unique_fields: bool = False,
+        translate: bool = True,
     ) -> Contents:
         """
         List the variables in the file, with readable names, levels and sizes.
@@ -1111,7 +1236,7 @@ class HerbieModel(ABC):
 
         Parameters
         ----------
-        search, translate
+        search, unique_fields, translate
             Same as for :meth:`inventory`.
 
         Examples
@@ -1133,81 +1258,39 @@ class HerbieModel(ABC):
         self, translations: list[Translation], *, verbose: bool | None = None
     ) -> None:
         """Tell the user which other names were used for a search."""
-        for item in translations:
-            if self.verbose if verbose is None else verbose:
-                names = ", ".join(item.names[:6]) + (" …" if item.names[6:] else "")
-                console.print(f"[dim]Search translated to[/dim] {names}")
-            for note in item.notes:
-                # Different units can spoil results, so say so even if quiet.
-                warnings.warn(f"{self.MODEL_NAME}: {note}.", UserWarning, stacklevel=3)
-
-    def _hints(self, search: Search | None) -> list[str]:
-        items = [search] if isinstance(search, str) else search
-        if items is None or isinstance(items, pl.Expr):
-            return []
-        return [
-            hint
-            for item in items
-            if isinstance(item, str)
-            for hint in suggest(self._index_df, item)
-        ]
+        report_translations(
+            translations,
+            name=self.MODEL_NAME,
+            verbose=self.verbose if verbose is None else verbose,
+            stacklevel=4,
+        )
 
     # ── Download ───────────────────────────────────────────────────────────
 
-    @overload
     def download(
         self,
-        search: Search | None = ...,
+        search: Fields | None = None,
         *,
-        write_to: Path | str | bool | None = ...,
-        partition_by: None = ...,
-        source: str | None = ...,
-        max_workers: int = ...,
-        overwrite: bool | None = ...,
-        verbose: bool | None = ...,
-        translate: bool = ...,
-    ) -> Path: ...
-    @overload
-    def download(
-        self,
-        search: Search | None = ...,
-        *,
-        write_to: Path | str | bool | None = ...,
-        partition_by: str | Sequence[str],
-        source: str | None = ...,
-        max_workers: int = ...,
-        overwrite: bool | None = ...,
-        verbose: bool | None = ...,
-        translate: bool = ...,
-    ) -> list[Path]: ...
-    def download(
-        self,
-        search: Search | None = None,
-        *,
-        write_to: Path | str | bool | None = None,
-        partition_by: str | Sequence[str] | None = None,
+        unique_fields: bool = False,
         source: str | None = None,
         max_workers: int = 5,
         overwrite: bool | None = None,
         verbose: bool | None = None,
         translate: bool = True,
-    ) -> Path | list[Path]:
+        **unknown: Never,
+    ) -> Path:
         """
         Download the file, or only the fields that match *search*.
+
+        It is saved in ``save_dir``, and used again the next time. To choose the
+        name of the file, see :meth:`write_grib`.
 
         Parameters
         ----------
         search
             Same as for :meth:`inventory`.
-        write_to
-            Save to this file instead of in ``save_dir``. An existing file is
-            only replaced with ``overwrite=True``.
-        partition_by
-            Make one file for each value of these inventory columns, such as
-            ``"variable"`` or ``["variable", "level"]``. The value is added to
-            the name: ``write_to="sfc.grib2"`` with ``partition_by="variable"``
-            makes ``sfc__variable-TMP.grib2``, ``sfc__variable-RH.grib2`` and so
-            on.
+        unique_fields
+            Has no effect on one file; see :meth:`inventory`.
         source
             Download from this source, for example ``'aws'``.
         max_workers
@@ -1219,30 +1302,14 @@ class HerbieModel(ABC):
 
         Returns
         -------
-        Path or list[Path]
-            The local file, or a list of them with ``partition_by``.
+        Path
+            The local file.
         """
+        from herbie.v2._collection import refuse_unknown
         from herbie.v2._contents import plural
         from herbie.v2._download import download_file, download_groups
 
-        if write_to or partition_by is not None:
-            from herbie.v2._collection import HerbieCollection
-
-            if source is not None:
-                raise ValueError(
-                    "Use priority= instead of source= with write_to= or partition_by=."
-                )
-            return HerbieCollection([self]).download(
-                search,
-                write_to=write_to,
-                partition_by=partition_by,
-                errors="raise",
-                translate=translate,
-                max_workers=max_workers,
-                overwrite=overwrite,
-                verbose=self.verbose if verbose is None else verbose,
-            )
-
+        refuse_unknown(unknown)
         if overwrite is None:
             overwrite = self.overwrite
         if verbose is None:
@@ -1253,6 +1320,7 @@ class HerbieModel(ABC):
             )
 
         self._locate()
+        search = self._as_search(search)
         dest = self._subset_path(search)
         if dest.is_file() and not overwrite:
             if verbose:
@@ -1283,7 +1351,7 @@ class HerbieModel(ABC):
         if df.is_empty():
             raise DataNotFoundError(
                 f"No fields matched {show_search(search)} in {self!r}. "
-                + "".join(f"{hint}. " for hint in self._hints(search))
+                + "".join(f"{hint}. " for hint in hints_for(self._index_df, search))
                 + "Use H.inventory() to see what is available."
             )
         if source is not None and one_file:
@@ -1303,6 +1371,95 @@ class HerbieModel(ABC):
                     "in the same GRIB messages.[/dim]"
                 )
         return download_groups(groups, dest, max_workers=max_workers, verbose=verbose)
+
+    @overload
+    def write_grib(
+        self,
+        path: Path | str,
+        search: Fields | None = ...,
+        *,
+        unique_fields: bool = ...,
+        partition_by: None = ...,
+        max_workers: int = ...,
+        overwrite: bool | None = ...,
+        verbose: bool | None = ...,
+        translate: bool = ...,
+    ) -> Path: ...
+    @overload
+    def write_grib(
+        self,
+        path: Path | str,
+        search: Fields | None = ...,
+        *,
+        unique_fields: bool = ...,
+        partition_by: str | Sequence[str],
+        max_workers: int = ...,
+        overwrite: bool | None = ...,
+        verbose: bool | None = ...,
+        translate: bool = ...,
+    ) -> list[Path]: ...
+    def write_grib(
+        self,
+        path: Path | str,
+        search: Fields | None = None,
+        *,
+        unique_fields: bool = False,
+        partition_by: str | Sequence[str] | None = None,
+        max_workers: int = 5,
+        overwrite: bool | None = None,
+        verbose: bool | None = None,
+        translate: bool = True,
+    ) -> Path | list[Path]:
+        """
+        Write the fields that match *search* to a new GRIB file.
+
+        You do not have to call :meth:`download` first: only the fields that are
+        needed are downloaded, and those that are already here are used again.
+
+        Parameters
+        ----------
+        path
+            The file to write. An existing file is only replaced with
+            ``overwrite=True``.
+        search
+            Same as for :meth:`inventory`.
+        unique_fields
+            Has no effect on one file; see :meth:`inventory`.
+        partition_by
+            Write one file for each value of these inventory columns, such as
+            ``"variable"`` or ``["variable", "level"]``. The value is added to
+            the name: ``"sfc.grib2"`` with ``partition_by="variable"`` makes
+            ``sfc__variable-TMP.grib2``, ``sfc__variable-RH.grib2`` and so on.
+        max_workers
+            Maximum simultaneous requests.
+        overwrite, verbose
+            Override the settings of this object.
+        translate
+            Same as for :meth:`inventory`.
+
+        Returns
+        -------
+        Path or list[Path]
+            The new file, or a list of them with ``partition_by``.
+
+        Examples
+        --------
+        >>> H.write_grib("wind.grib2", ":[UV]GRD:10 m")
+        >>> H.write_grib("sfc.grib2", ":2 m above", partition_by="variable")
+        """
+        from herbie.v2._collection import HerbieCollection
+
+        return HerbieCollection([self]).write_grib(
+            path,
+            search,
+            unique_fields=unique_fields,
+            partition_by=partition_by,
+            errors="raise",
+            translate=translate,
+            max_workers=max_workers,
+            overwrite=overwrite,
+            verbose=verbose,
+        )
 
     def _grib_to_download(self, source: str | None) -> tuple[str, str]:
         """Return ``(source, URL)`` of the remote file to download."""
@@ -1334,8 +1491,9 @@ class HerbieModel(ABC):
     @overload
     def xarray(
         self,
-        search: Search | None = ...,
+        search: Fields | None = ...,
         *,
+        unique_fields: bool = ...,
         write_to: Path | str | bool | None = ...,
         partition_by: None = ...,
         engine: Literal["cfgrib", "gribberish"] = ...,
@@ -1348,8 +1506,9 @@ class HerbieModel(ABC):
     @overload
     def xarray(
         self,
-        search: Search | None = ...,
+        search: Fields | None = ...,
         *,
+        unique_fields: bool = ...,
         write_to: Path | str | bool | None = ...,
         partition_by: str | Sequence[str],
         engine: Literal["cfgrib", "gribberish"] = ...,
@@ -1361,8 +1520,9 @@ class HerbieModel(ABC):
     ) -> list[xr.Dataset | xr.DataTree]: ...
     def xarray(
         self,
-        search: Search | None = None,
+        search: Fields | None = None,
         *,
+        unique_fields: bool = False,
         write_to: Path | str | bool | None = None,
         partition_by: str | Sequence[str] | None = None,
         engine: Literal["cfgrib", "gribberish"] = "cfgrib",
@@ -1370,6 +1530,7 @@ class HerbieModel(ABC):
         remove_file: bool = True,
         overwrite: bool | None = None,
         translate: bool = True,
+        remove_grib: bool | None = None,
         **download_kwargs: Any,
     ) -> xr.Dataset | xr.DataTree | list[xr.Dataset | xr.DataTree]:
         """
@@ -1379,10 +1540,13 @@ class HerbieModel(ABC):
         ----------
         search
             Same as for :meth:`inventory`.
+        unique_fields
+            Has no effect on one file; see :meth:`inventory`.
         write_to
-            Same as for :meth:`download`. The file is always kept.
+            Keep the GRIB file here. An existing file is only replaced with
+            ``overwrite=True``.
         partition_by
-            Same as for :meth:`download`. The result is a list, with one item
+            Same as for :meth:`write_grib`. The result is a list, with one item
             for each file.
         engine
             ``'cfgrib'`` returns a Dataset, or a DataTree if the fields do not
@@ -1392,7 +1556,8 @@ class HerbieModel(ABC):
             Passed to the engine.
         remove_file
             Delete the subset file once it is in memory. Full files, and files
-            that were already here, are always kept.
+            that were already here, are always kept. The old name, ``remove_grib``,
+            still works.
         overwrite
             Download again even if the file is already here. Default: as for
             this object.
@@ -1404,6 +1569,8 @@ class HerbieModel(ABC):
         from herbie.v2 import _xarray
 
         _xarray.check_engine(engine)
+        if remove_grib is not None:
+            remove_file = remove_grib
         if overwrite is None:
             overwrite = self.overwrite
         if write_to or partition_by is not None:
@@ -1427,6 +1594,7 @@ class HerbieModel(ABC):
             )
 
         self._locate()
+        search = self._as_search(search)
         local = self._subset_path(search)
         existed = local.is_file()
         if overwrite or not existed:

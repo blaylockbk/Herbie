@@ -19,6 +19,7 @@ import requests
 
 from herbie import v2
 from herbie.v2 import Herbie, HerbieModel, _namespace, models
+from herbie.v2._base import ORIGINS
 
 from .conftest import STORM
 
@@ -75,6 +76,7 @@ def test_template_is_complete(model):
     """Names, texts and the schedule make sense."""
     assert model.MODEL_NAME == model.__name__
     assert model.MODEL_DESCRIPTION
+    assert set(model.MODEL_ORIGIN.split(" + ")) <= ORIGINS.keys()
     assert model.MODEL_WEBSITES
     assert all(u.startswith("https://") for u in model.MODEL_WEBSITES.values())
     assert inspect.getdoc(model) != inspect.getdoc(HerbieModel)

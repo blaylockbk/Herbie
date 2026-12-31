@@ -34,8 +34,22 @@ def HerbieLatest(
     **kwargs
         Any other input you want passed to the Herbie class.
     """
-    if model.lower() in ["hrrr", "rap", "rrfs"]:
+    # URMA is hourly too, but it is published about 6 hours late, so the default
+    # number of periods would not reach a file that exists.
+    if model.lower() in [
+        "hrrr",
+        "nbm",
+        "rap",
+        "rrfs",
+        "rtma",
+        "rtma_ak",
+        "rtma_gu",
+        "rtma_hi",
+        "rtma_pr",
+    ]:
         freq = "1h"
+    elif model.lower() in ["hrrrak"]:
+        freq = "3h"
     elif model.lower() in ["rtma_ru"]:
         freq = "15min"
     else:
@@ -76,7 +90,6 @@ def HerbieLatest(
             periods=periods,
             freq=f"-{freq}",
         )
-        print(dates)
 
         # Find first existing Herbie object
         for date in dates:

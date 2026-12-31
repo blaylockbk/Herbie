@@ -15,6 +15,7 @@ _ABOUT_EXTRAS = {
     "gribberish": "read GRIB with gribberish",
     "netcdf": "read NetCDF models",
     "zarr": "read Zarr stores",
+    "vscode": "the VS Code extension",
     "plot": "maps and figures",
     "metpy": "derived variables",
     "scikit-learn": "nearest points",

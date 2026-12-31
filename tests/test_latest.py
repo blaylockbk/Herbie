@@ -1,6 +1,6 @@
-"""Tests HerbieWait."""
+"""Tests HerbieLatest and HerbieWait."""
 
-from herbie import HerbieWait
+from herbie import HerbieLatest, HerbieWait
 import pandas as pd
 import pytest
 
@@ -106,3 +106,40 @@ def test_HerbieWait_default_run_is_the_hour_of_the_call(monkeypatch):
     HerbieWait(model="gfs")
 
     assert runs == [pd.Timestamp("2030-01-02 03:00")]
+
+
+@pytest.mark.parametrize(
+    "model, freq",
+    [
+        ("hrrr", "1h"),
+        ("hrrrak", "3h"),
+        ("nbm", "1h"),
+        ("rtma", "1h"),
+        ("rtma_ak", "1h"),
+        ("rtma_ru", "15min"),
+        ("gfs", "6h"),
+    ],
+)
+@pytest.mark.parametrize("valid_date", [None, "2030-01-01"])
+def test_HerbieLatest_tries_every_run_of_the_model(
+    monkeypatch, capsys, model, freq, valid_date
+):
+    """HerbieLatest steps back one run at a time, so it cannot skip the newest one."""
+    import herbie.latest
+
+    runs = []
+
+    class MissingHerbie:
+        def __init__(self, date, **kwargs):
+            runs.append(date)
+            self.grib = None
+
+    monkeypatch.setattr(herbie.latest, "Herbie", MissingHerbie)
+    options = {} if valid_date is None else {"valid_date": valid_date}
+    with pytest.raises(TimeoutError):
+        HerbieLatest(model=model, periods=3, **options)
+
+    assert len(runs) == 3
+    assert runs[0] == runs[0].floor(freq)
+    assert {a - b for a, b in zip(runs, runs[1:])} == {pd.Timedelta(freq)}
+    assert capsys.readouterr().out == ""

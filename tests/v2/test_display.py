@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import io
 import re
 import warnings
 from html import escape
@@ -11,6 +12,7 @@ import polars as pl
 import pytest
 
 from herbie.v2 import AIFS, GFS, HRRR, IFS, models
+from herbie.v2._console import console
 from herbie.v2._contents import (
     Contents,
     _level,
@@ -406,6 +408,48 @@ def test_contents_of_a_collection(fast):
     assert contents.to_polars().filter(pl.col("variable") == "TMP")["fields"][0] == 4
 
 
+def test_each_file_of_a_collection_can_be_looked_at(fast, server):
+    """The sources, links and local files are there for every file."""
+    with pytest.warns(UserWarning, match="1 of 3 files"):
+        fast.inventory(":TMP:", verbose=False)
+    fast[:1].download(":TMP:")
+    server.requests.clear()
+    html = fast._repr_html_()
+    page = check_page(html)
+    assert not server.requests
+    slides = html.split('class="hb-slide"')[1:]
+    assert len(slides) == 3
+    for i, (slide, one) in enumerate(zip(slides, fast, strict=True)):
+        assert f"<b>{i + 1} of 3</b> · <code>H[{i}]</code>" in slide
+        assert f"lead time <b>{one.step} h</b>" in slide
+        for source in one.SOURCES.values():
+            assert f'href="{source.url}"' in slide
+    assert "Available from main" in slides[0]
+    assert "__subset-" in slides[0]
+    assert "Not found" in slides[2]
+    assert ("tabindex", "0") in page.attributes  # The arrow keys work.
+
+
+def test_the_options_that_differ_are_shown_for_each_file():
+    """Otherwise the files of two products look the same."""
+    html = HRRR("2026-12-23", product=["sfc", "prs"])._repr_html_()
+    first, second = html.split('class="hb-slide"')[1:]
+    assert "product <b>sfc</b>" in first
+    assert "product <b>prs</b>" in second
+
+
+def test_the_kind_of_object_is_shown(capsys):
+    """One file and several have different methods and results."""
+    for H, kind in (
+        (HRRR("2026-12-23"), "HerbieModel · 1 file"),
+        (HRRR(["2026-12-23"]), "HerbieCollection · 1 file"),
+        (HRRR("2026-12-23", step=[0, 1]), "HerbieCollection · 2 files"),
+    ):
+        assert kind in check_page(H._repr_html_()).text
+        H.status()
+        assert kind in capsys.readouterr().out
+
+
 def test_a_large_collection_stays_small():
     """A year of hourly runs does not fill the notebook."""
     days = pl.datetime_range(
@@ -419,3 +463,18 @@ def test_a_large_collection_stays_small():
     html = fast._repr_html_()
     assert "more runs not shown" in check_page(html).text
     assert len(html) < 700_000
+    assert "<code>H[50:100]</code> shows the next ones" in html
+
+
+@pytest.mark.parametrize("encoding", ["cp1252", "ascii", "utf-8"])
+def test_console_prints_to_any_stream(monkeypatch, encoding):
+    """A ✓ that the stream cannot hold does not stop a script."""
+    raw = io.BytesIO()
+    stream = io.TextIOWrapper(raw, encoding=encoding)
+    monkeypatch.setattr("sys.stdout", stream)
+    console.print("[bold green]✓ Done[/bold green] 2 files → here")
+    stream.flush()
+    mark, arrow = "✓→" if encoding == "utf-8" else "??"
+    assert (
+        raw.getvalue().decode(encoding).strip() == f"{mark} Done 2 files {arrow} here"
+    )

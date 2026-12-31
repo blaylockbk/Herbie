@@ -1,6 +1,6 @@
 # Herbie
 
-> Herbie is a Python package that finds, downloads and opens weather model data (GRIB2) from NOAA, ECMWF, Canada and others. It has two APIs in one package: v1 (`from herbie import Herbie`) and v2 (`from herbie.v2 import HRRR`). This file tells language models which one to use, how to write v2 code, and how to convert v1 code to v2.
+> Herbie is a Python package that finds, downloads and opens weather model data (GRIB2) from NOAA, ECMWF, Canada, Germany, France and others. It has two APIs in one package: v1 (`from herbie import Herbie`) and v2 (`from herbie.v2 import HRRR`). This file tells language models which one to use, how to write v2 code, and how to convert v1 code to v2.
 
 Most examples of Herbie on the internet are v1. Do not mix the two: `model=`, `fxx=` and `FastHerbie` are v1 only, and an error in v2.
 
@@ -9,6 +9,8 @@ The package is named `herbie-data` on PyPI and conda-forge, and is imported as `
 ```bash
 pip install "herbie-data[v2,cfgrib]"     # or: uv add "herbie-data[v2,cfgrib]"
 ```
+
+The conda package includes v2 and cfgrib, and has no extras: `conda install -c conda-forge "herbie-data>=2026.12.0"`.
 
 ### When to use v1 or v2
 
@@ -84,15 +86,21 @@ H = HRRR(["2026-12-20", "2026-12-21"], step=[0, 6, 12])         # 6 files
 paths = H.download(":TMP:2 m above")                            # list of 6 paths
 ds = H.xarray(":TMP:2 m above")                                 # one Dataset
 
-H.download(":TMP:2 m above", write_to="t2m.grib2")              # one GRIB file
-H.download(":TMP:2 m above", write_to="t2m.grib2", partition_by="step")
+H.write_grib("t2m.grib2", ":TMP:2 m above")                     # one new GRIB file
+H.write_grib("t2m.grib2", ":TMP:2 m above", partition_by="step")
 # one file for each step: t2m__step-0.grib2, t2m__step-6.grib2, ...
 # If such a file already exists this is an error, unless you add overwrite=True.
 
 members = GEFS("2026-12-20", step=24, member=range(5))          # 5 files
+
+both = HRRR("2026-12-20", product=["sfc", "prs"])               # 2 files
+both.inventory(":TMP:")                                         # the column "product" tells which file
+both.write_grib("t.grib2", ":TMP:", unique_fields=True)         # each field once
 ```
 
-Missing files are left out with a warning. Use `errors="raise"` in `inventory()`, `download()` or `xarray()` if all are needed. `H[0]` and `for one in H` give the objects of single files.
+`unique_fields=True` leaves out fields that are the same in the file of another product. It works in `inventory()`, `contents()`, `download()`, `write_grib()` and `xarray()`; with a single product it has no effect. The product named first keeps the field. Products with other grids or other values keep all their fields.
+
+Missing files are left out with a warning. `write_grib()` downloads what it needs, so do not call `download()` first. Use `errors="raise"` in `inventory()`, `download()`, `write_grib()` or `xarray()` if all are needed. `H[0]` and `for one in H` give the objects of single files, and `H[:3]` is a collection of the first three.
 
 `xarray()` returns a `Dataset` if all fields fit in one, and otherwise a `DataTree` with a node for each kind of level:
 
@@ -147,11 +155,28 @@ H.inventory(pl.col("variable") == "TMP")
 H.inventory([":(TMP|RH):", pl.col("level").str.ends_with("mb")])
 ```
 
+An inventory is a Polars DataFrame that can be downloaded or opened after choosing rows in it:
+
+```python
+import polars as pl
+
+from herbie.v2 import HRRR
+
+H = HRRR("2026-12-20 12:00", step=6)
+table = H.inventory().filter(pl.col("level") == "500 mb")
+path = table.download()                    # also table.write_grib(path), table.xarray(), table.contents()
+path = H.download(table)                   # the same; also for a plain DataFrame, as from group_by() or lazy()
+```
+
+The table must keep the columns `source` and `start_byte`. A table cannot be combined with another search, so filter the table instead. If the search is already known, `H.download(search)` is shorter.
+
 Columns for NOAA models: `variable`, `level`, `forecast_time`, `reference_time`, `grib_message`, `start_byte`, `end_byte`, `source`. ECMWF models (`IFS`, `AIFS`) have `param`, `levtype`, `levelist` and `number` instead of `variable` and `level`. The Canadian models have `variable` and `level` with the names in their files, such as `AirTemp` and `AGL-2m`. A collection also has `model_init_time`, `step`, and each option with several values.
 
 ECMWF has other names than NOAA, such as `:2t:` for the temperature at 2 m. Search strings are translated in both directions if they match nothing, so `":TMP:2 m above ground"` also works for `IFS`. Polars expressions are not translated.
 
 If a search finds nothing, look at `H.contents()` instead of guessing another name.
+
+`H.scan()` lists the fields like `H.inventory()`, but reads the GRIB file itself instead of its index. It is slower, so use it only to check an index. `scan("path or address")` from `herbie.v2` does this for any GRIB file.
 
 ### Convert v1 to v2
 
@@ -175,7 +200,7 @@ If a search finds nothing, look at `H.contents()` instead of guessing another na
 | `H.tell_me_everything()` | `H.status()` |
 | `H.terrain()` | `H.xarray(":(HGT\|LAND):surface")`, then mask with `lsm` |
 | `searchString=":TMP:2 m"` | the first argument, or `search=":TMP:2 m"` |
-| `H.download(search, save_dir=folder)` | `HRRR(date, save_dir=folder).download(search)`, or `write_to="name.grib2"` |
+| `H.download(search, save_dir=folder)` | `HRRR(date, save_dir=folder).download(search)`, or `H.write_grib("name.grib2", search)` to choose the name |
 | `H.xarray(...)` returns a list, `ds_list[1]` | a `DataTree`, `tree["heightAboveGround_10"].to_dataset()` |
 | `inv.query("variable == 'TMP'")` | `inv.filter(pl.col("variable") == "TMP")` |
 | `inv.iloc[0].level` | `inv["level"][0]` |
@@ -298,15 +323,15 @@ These are all classes of `herbie.v2`, with the values of their options. The valu
 #### Global
 
 - `GFS`: Global Forecast System, NCEP deterministic global NWP. Runs: archive.
-  - `product`: **`"pgrb2.0p25"`**, `"pgrb2.0p50"`, `"pgrb2.1p00"`, `"pgrb2b.0p25"`, `"pgrb2b.0p50"`, `"pgrb2b.1p00"`, `"pgrb2full.0p50"`, `"sfluxgrb"`, `"goessimpgrb2.0p25"`
+  - `product`: **`"pgrb2.0p25"`**, `"pgrb2.0p50"`, `"pgrb2.1p00"`, `"pgrb2b.0p25"`, `"pgrb2b.0p50"`, `"pgrb2b.1p00"`, `"pgrb2full.0p50"`, `"sfluxgrb"`, `"goessimpgrb2.0p25"`, `"goessimpgrb2.grd221"`, `"pgrb2.0p25.anl"`, `"pgrb2.0p50.anl"`, `"pgrb2.1p00.anl"`, `"pgrb2b.0p25.anl"`
 - `GDAS`: Global Data Assimilation System, NCEP analysis. Runs: archive.
-  - `product`: **`"pgrb2.0p25"`**, `"pgrb2.1p00"`, `"sfluxgrb"`
+  - `product`: **`"pgrb2.0p25"`**, `"pgrb2.1p00"`, `"sfluxgrb"`, `"pgrb2.1p00.anl"`
 - `CFS`: NOAA Climate Forecast System. Runs: since 2018-10.
   - `product`: `"time_series"`, **`"6_hourly"`**, `"monthly_means"`
   - `member`: **`1`**, `2`, `3`, `4` (Ensemble member)
   - `kind`: `"flxf"`, **`"pgbf"`**, `"ocnh"`, `"ocnf"`, `"ipvf"` (Kind of file; not used for time_series)
   - `variable`: **`"tmp2m"`**, ... (Name of the file; only for time_series)
-  - `month`: **`1`** to `10` (1 is the month of the run, 2 the next; a run has about 7; only for monthly_means)
+  - `month`: **`1`** to `11` (1 is the month of the run, 2 the next; a run has about 7; only for monthly_means)
   - `hour`: `0`, `6`, `12`, `18` (Mean at this hour (UTC) only, instead of all hours; only for monthly_means)
 - `GALWEM`: US Air Force global model (557th Weather Wing). Runs: last few days.
 - `NAVGEM`: Navy Global Environment Model, NOMADS (recent). Runs: last few days.
@@ -316,9 +341,9 @@ These are all classes of `herbie.v2`, with the values of their options. The valu
 
 - `GEFS`: NOAA Global Ensemble Forecast System. Runs: since 2017-01.
   - `product`: **`"atmos.5"`**, `"atmos.5b"`, `"atmos.25"`, `"wave"`, `"chem.5"`, `"chem.25"`
-  - `member`: **`0`** to `30`, `"avg"`, `"spr"` (Ensemble member, or a statistic of all; not used for chem)
+  - `member`: **`0`** to `30`, `"avg"`, `"spr"`, `"prob"` (Ensemble member, or a statistic of all; not used for chem)
 - `GEFS_BC`: Bias-corrected GEFS, as used in NAEFS. Runs: last few days.
-  - `product`: **`"bc"`**, `"an"`, `"anv"`, `"efi"`, `"pqpf_06h"`, `"pqpf_24h"`, `"qpf_06h"`, `"qpf_24h"`
+  - `product`: **`"bc"`**, `"an"`, `"anv"`, `"efi"`, `"pqpf_06h"`, `"pqpf_24h"`, `"qpf_06h"`, `"qpf_24h"`, `"pqpf_24h_raw"`, `"qpf_anv"`, `"qpf_efi"`
   - `member`: **`0`** to `30`, `"gfs"`, `"avg"`, `"spr"`, `"mode"`, `"10pt"`, `"50pt"`, `"90pt"` (Ensemble member, or a statistic of all; for products bc and an)
   - `grid`: **`"0p50"`**, `"conus"`, `"alaska"`
 - `GEFSReforecast`: GEFS version 12 reforecast, 2000–2019. Runs: 2000-01 to 2019-12.
@@ -326,7 +351,7 @@ These are all classes of `herbie.v2`, with the values of their options. The valu
   - `days`: **`"1-10"`**, `"10-16"`, `"10-35"`
   - `member`: **`0`** to `10` (Ensemble member; 5–10 only on Wednesdays)
 - `NAEFS`: North American Ensemble Forecast System. Runs: last few days.
-  - `product`: **`"bc"`**, `"an"`, `"anv"`, `"efi"`
+  - `product`: **`"bc"`**, `"an"`, `"anv"`, `"efi"`, `"dv"`
   - `member`: **`"avg"`**, `"spr"`, `"mode"`, `"10pt"`, `"50pt"`, `"90pt"` (Statistic of the ensemble; only for product bc)
   - `grid`: **`"0p50"`**, `"conus"`, `"alaska"`
 - `CMCE`: Canadian global ensemble, as used in NAEFS. Runs: last few days.
@@ -353,6 +378,31 @@ These are all classes of `herbie.v2`, with the values of their options. The valu
 - `UKMOGlobal`: Met Office Global Deterministic Model. Runs: last 2 years.
 - `UKV`: Met Office UK Deterministic Model. Runs: last 2 years.
   - `minute`: **`0`**, `15`, `30`, `45` (Minutes after the lead time; only a few variables have them.)
+
+#### Germany and France
+
+- `ICON`: German (DWD) global and regional model, with ensembles. Runs: last 24 hours.
+  - `product`: **`"global"`**, `"eu"`, `"d2"`, `"d2-ruc"`, `"art"`, `"art-eu"`
+  - `variable`: **`"T_2M"`**, ... (DWD's name of the variable)
+  - `level` (Pressure in hPa, number of the model level, or depth in m)
+  - `level_type`: `"pressure"`, `"model"`, `"soil"`, `"height"`, `"echo"` (Only needed if a variable has two types of levels)
+  - `member`: `1` to `40` (Member of the ensemble; the single forecast if not set)
+  - `minute`: **`0`**, ... (Minutes after the step, for some variables: every 15 minutes for d2, every 5 minutes for d2-ruc)
+- `AICON`: German (DWD) global machine learning model. Runs: last 24 hours.
+  - `variable`: **`"T_2M"`**, ... (DWD's name of the variable)
+  - `level` (Model level, 1 to 13; only for T, U, V, QV and P)
+- `ARPEGE`: Météo-France global model. Runs: last few days.
+  - `product`: **`"SP1"`**, `"SP2"`, `"SP3"`, `"HP1"`, `"HP2"`, `"IP1"`, `"IP2"`, `"IP3"`, `"IP4"`
+  - `resolution`: **`"0p25"`**, `"0p1"`
+- `AROME`: Météo-France high-resolution model for France. Runs: last few days.
+  - `product`: **`"SP1"`**, `"SP2"`, `"SP3"`, `"HP1"`, `"HP2"`, `"HP3"`, `"IP1"`, `"IP2"`, `"IP3"`, `"IP4"`, `"IP5"`
+  - `resolution`: **`"0p025"`**, `"0p01"`
+  - `boundary`: **`"arpege"`**, `"ifs"`
+- `AROME_OM`: Météo-France AROME for the French overseas territories. Runs: last few days.
+  - `product`: **`"SP1"`**, `"SP2"`, `"SP3"`, `"HP1"`, `"HP2"`, `"HP3"`, `"IP1"`, `"IP2"`, `"IP3"`, `"IP4"`, `"IP5"`
+  - `domain`: **`"antilles"`**, `"guyane"`, `"indien"`, `"nouvelle-caledonie"`, `"polynesie"`
+- `MFWAM`: Météo-France wave model. Runs: last few days.
+  - `domain`: **`"global"`**, `"france"`
 
 #### AI models
 
@@ -408,8 +458,11 @@ These are all classes of `herbie.v2`, with the values of their options. The valu
   - `product`: **`"anl"`**, `"ges"`
 - `URMA`: NOAA Un-Restricted Mesoscale Analysis. Runs: since 2014-01.
   - `domain`: **`"conus"`**, `"alaska"`, `"hawaii"`, `"puertorico"`
-  - `product`: **`"anl"`**, `"err"`, `"ges"`, `"pcp_01h"`, `"pcp_06h"`, `"minRH"`, `"maxRH"`
+  - `product`: **`"anl"`**, `"err"`, `"ges"`, `"pcp_01h"`, `"pcp_06h"`, `"snow_06h"`, `"snow_24h"`, `"minRH"`, `"maxRH"`
   - `pcp_type`: **`"wexp"`**, `"mask"` (Area with precipitation; only for pcp_01h and pcp_06h of CONUS)
+- `CDAS`: Analysis of the Climate Forecast System. Runs: since 2023-04.
+  - `product`: **`"pgrb"`**, `"pgrb.anl"`, `"ipvgrb"`, `"ipvgrb.anl"`, `"ocngrb"`, `"ocngrb.mean"`, `"sfluxgrb"`, `"splgrb"`, `"splgrb.anl"`
+  - `grid`: `"h"`, `"f"`, `"l"` (Resolution; h if the product has it, else f)
 - `CORe`: Conventional Observation Reanalysis. Runs: last few days.
   - `product`: **`"pgb"`**, `"spgb"`, `"flx"`
   - `member`: `1` to `80`, **`"avg"`**, `"stats"` (Ensemble member, or a statistic of all)
@@ -417,7 +470,7 @@ These are all classes of `herbie.v2`, with the values of their options. The valu
   - `product`: `"force-a"`, `"force-b"`, **`"noah"`**, `"mosaic"`, `"sac"`, `"vic"`, `"noah.STRM"`, `"mosaic.STRM"`, `"sac.STRM"`, `"vic.STRM"`
 - `NBM`: NOAA National Blend of Models. Runs: since 2020-05.
   - `product`: **`"co"`**, `"ak"`, `"hi"`, `"gu"`, `"pr"`, `"oc"`, `"global"`
-- `NBMQMD`: NOAA National Blend of Models, QMD. Runs: archive.
+- `NBMQMD`: NOAA National Blend of Models, QMD. Runs: since 2020-09.
   - `product`: **`"co"`**, `"ak"`, `"hi"`, `"gu"`, `"pr"`, `"oc"`
 - `LAMP`: Localized Aviation MOS Program. Runs: last few days.
   - `product`: **`"hourly"`**, `"subh"`, `"fcsts"`, `"hr00"`, `"ltg_prb"`, `"ltg_pot"`, `"cnv_prb"`, `"cnv_pot"`
@@ -434,6 +487,7 @@ These are all classes of `herbie.v2`, with the values of their options. The valu
   - `domain`: **`"conus"`**, `"alaska"`
 - `SPCPost`: Thunder and severe weather guidance of the SPC. Runs: last few days.
   - `product`: **`"grefs_4hr"`**, `"grefs_day"`, `"refsct_1hr"`, `"refsct_4hr"`, `"refsct_full"`, `"gefsct"`, `"gefsmlp_severe_std"`, `"gefsmlp_severe_sig"`, `"gefsmlp_tor_std"`, `"gefsmlp_tor_sig"`, `"gefsmlp_hail_std"`, `"gefsmlp_hail_sig"`, `"gefsmlp_wind_std"`, `"gefsmlp_wind_sig"`
+  - `lag`: **`0`**, `6` (6 for the file named after the ensemble run 6 hours earlier; only for products grefs_4hr and grefs_day, not at 18 UTC)
 - `UVI`: Global forecast of the UV index. Runs: last few days.
   - `product`: **`"uv"`**, `"uvucs"`, `"uv.noontime"`, `"uvucs.noontime"`
 
@@ -475,8 +529,11 @@ These are all classes of `herbie.v2`, with the values of their options. The valu
   - `product`: **`"storm.atm"`**, `"storm.sat"`, `"parent.atm"`, `"parent.sat"`, `"parent.swath"`
 - `HWRF`: Hurricane Weather Research and Forecasting system. Runs: last few days.
   - `storm` (Name, number and basin of the storm, such as "zita08p"; required)
-  - `product`: **`"prs"`**, `"sat"`, `"swath"`
-  - `domain`: `"core"`, **`"storm"`**, `"synoptic"`, `"global"` (Area and grid; not used for product swath)
+  - `product`: **`"prs"`**, `"sat"`, `"swath"`, `"ww3"`
+  - `domain`: `"core"`, **`"storm"`**, `"synoptic"`, `"global"` (Area and grid; not used for products swath and ww3)
+- `HMON`: Hurricanes in a Multi-scale Ocean-coupled Non-hydrostatic model. Runs: last few days.
+  - `storm` (Name, number and basin of the storm, such as "zita08p"; required)
+  - `domain`: `"d1"`, `"d2"`, **`"d3"`** (Area and grid)
 
 #### Air quality
 
@@ -489,6 +546,7 @@ These are all classes of `herbie.v2`, with the values of their options. The valu
   - `domain`: **`"conus"`**, `"alaska"`, `"hawaii"`
 - `Dust`: Forecast of wind-blown dust from HYSPLIT. Runs: since 2020-01.
   - `product`: **`"surface"`**, `"column"`
+  - `grid`: **`"227"`**, `"latlon"`
 
 #### Waves
 

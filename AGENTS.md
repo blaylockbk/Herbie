@@ -33,6 +33,8 @@ CI runs the same checks. The v1 tests (`tests/test_*.py`) download large files a
 | `src/herbie/v2/_sources.py`, `_hosts.py` | Kinds of sources; addresses of servers |
 | `src/herbie/v2/_listing.py` | `ListedModel`, for file names that cannot be predicted |
 | `src/herbie/v2/_inventory.py`, `_headers.py` | Reading indexes, and files without one |
+| `src/herbie/v2/_unique.py` | Finding fields that several products have in common |
+| `src/herbie/v2/_table.py` | `Inventory`: the table of `H.inventory()`, and rows of it as a search |
 | `src/herbie/v2/_http.py`, `_download.py` | All network access |
 | `src/herbie/v2/_search_map.py` | Search translation |
 | `src/herbie/v2/_variables.py`, `_variables.tsv` | Names of variables |
@@ -94,6 +96,7 @@ class MyModel(HerbieModel):
 
     MODEL_NAME = "MyModel"  # The same as the name of the class.
     MODEL_DESCRIPTION = "One line about the model"
+    MODEL_ORIGIN = "NOAA"  # Who makes it.
     MODEL_WEBSITES = {"NCEP products": "https://..."}
 
     CYCLES = (0, 6, 12, 18)
@@ -132,6 +135,7 @@ Required, and checked by `tests/v2/test_templates.py`:
 |---|---|
 | `MODEL_NAME` | Equal to the class name |
 | `MODEL_DESCRIPTION`, docstring | Not empty; the docstring explains the options |
+| `MODEL_ORIGIN` | Who makes the model, not whose server has it. Its full name is in `ORIGINS` in `_base.py`; join several with ` + ` |
 | `MODEL_WEBSITES` | At least one `https://` link |
 | `PARAMS` | Each text in `valid` has a description. `default` and `aliases` lead to a valid value. An option without `valid` has a `help` text |
 | `__init__` | Names every option in `PARAMS`. The `Literal` holds exactly the texts of `valid` and `aliases` |

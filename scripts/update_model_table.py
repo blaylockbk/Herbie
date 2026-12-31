@@ -27,14 +27,15 @@ FAMILIES = {
     "Global ensembles": "GEFS GEFS_BC GEFSReforecast NAEFS CMCE FENS",
     "ECMWF": "IFS AIFS ERA5",
     "Met Office": "UKMOGlobal UKV",
+    "Germany and France": "ICON AICON ARPEGE AROME AROME_OM MFWAM",
     "AI models": "AIGFS AIGEFS HGEFS GraphCastGFS FourCastNetGFS",
     "Regional": "HRRR HRRRAK RRFS RRFSFireWx REFS RAP RAPHistorical NAM HIRESW HREF",
     "Analyses, blends and guidance": (
-        "RTMA RTMA_AK RTMA_RU URMA CORe NLDAS NBM NBMQMD LAMP NDFD DAFS SPCPost UVI"
+        "RTMA RTMA_AK RTMA_RU URMA CDAS CORe NLDAS NBM NBMQMD LAMP NDFD DAFS SPCPost UVI"
     ),
     "Gridded observations": "MRMS StageIV CCPA NSST SeaIce CIP GTGN",
     "Canada": "GDPS RDPS HRDPS",
-    "Hurricanes": "HAFSA HAFSB HWRF",
+    "Hurricanes": "HAFSA HAFSB HWRF HMON",
     "Air quality": "AQM Smoke Dust",
     "Waves": "GFSWave GDASWave GEFSWaveReforecast FENSWave GLWU NWPS",
     "Ocean and storm surge": "RTOFS STOFS2D STOFS3D ETSS PETSS",
@@ -52,11 +53,16 @@ SOURCES = {
     "ftpprd": "NCEP FTPPRD",
     "pando": "Utah",
     "godae": "GODAE",
+    "dwd": "DWD",
+    "meteofrance": "Météo-France",
 }
+DAYS_ONLY = ("NOMADS", "MSC Datamart", "Météo-France")
+"""Servers that delete files after some days."""
 REQUIRED = {
     "HAFSA": {"storm": "13l"},
     "HAFSB": {"storm": "13l"},
     "HWRF": {"storm": "zita08p"},
+    "HMON": {"storm": "zita08p"},
     "NWPS": {"office": "box"},
 }
 NO_FILES_LEFT = ("HREF",)
@@ -73,7 +79,11 @@ def dates(model: type, sources: list[str]) -> str:
         return f"{first} to {model.LAST_RUN:%Y-%m}"
     if first:
         return f"Since {first}"
-    return "Last few days" if sources in (["NOMADS"], ["MSC Datamart"]) else "Archive"
+    if sources == ["DWD"]:
+        return "Last 24 hours"
+    if len(sources) == 1 and sources[0] in DAYS_ONLY:
+        return "Last few days"
+    return "Archive"
 
 
 def sources_and_dates(name: str) -> tuple[list[str], str]:

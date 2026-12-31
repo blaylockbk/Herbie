@@ -32,6 +32,7 @@ LIVE = "/live/2D/MergedReflectivityQCComposite"
 def buckets(server, monkeypatch):
     """Let both models use the fake server."""
     monkeypatch.setattr(mrms, "BUCKET", f"{server.url}/mrms")
+    monkeypatch.setattr(mrms, "GOOGLE", f"{server.url}/google")
     monkeypatch.setattr(mrms, "SERVER", f"{server.url}/live")
     monkeypatch.setattr(ndfd, "BUCKET", f"{server.url}/ndfd")
 
@@ -112,8 +113,8 @@ def test_a_saved_scan_that_may_not_be_the_nearest(server, scans, options, monkey
     MRMS("2024-05-07 01:00", **options).download()
     monkeypatch.setattr(_listing._http, "ATTEMPTS", 1)
     path = f"{FOLDER.rpartition('/CONUS')[0]}/"
-    server.faults[path] = ["503"]
-    server.faults[f"{LIVE}/"] = ["503"]
+    for folder in (path, f"{LIVE}/", "/google/"):
+        server.faults[folder] = ["503"]
     H = MRMS("2024-05-07 01:02", **options)
     with pytest.warns(UserWarning, match="No server could be asked"):
         assert H
@@ -137,12 +138,22 @@ def test_the_server_with_the_newest_scans(server, scans, options):
     assert names[1] in H.grib
 
 
+def test_the_copy_on_google(server, options):
+    """It is asked if the other servers do not have the scan."""
+    path = f"{FOLDER.replace('/mrms/', '/google/')}/20240507/{NAME}_20240507-010042"
+    server.files[f"{path}.grib2.gz"] = gzip.compress(message(step=0))
+    H = MRMS("2024-05-07 01:00", **options)
+    assert H
+    assert H.grib_source == "google"
+
+
 def test_latest_when_nothing_is_there(server, options, monkeypatch):
     """A server that is down is not the same as a missing file."""
     with pytest.raises(DataNotFoundError, match="last 2 days"):
         MRMS.latest(**options)
     monkeypatch.setattr(_listing._http, "ATTEMPTS", 1)
-    server.faults["/mrms/"] = server.faults[f"{LIVE}/"] = ["503"] * 9
+    for path in ("/mrms/", f"{LIVE}/", "/google/"):
+        server.faults[path] = ["503"] * 9
     with pytest.raises(SourceUnavailableError):
         MRMS.latest(**options)
 

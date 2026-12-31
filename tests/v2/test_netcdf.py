@@ -8,6 +8,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any, ClassVar
 
+import polars as pl
 import pytest
 
 np = pytest.importorskip("numpy")
@@ -404,6 +405,53 @@ def test_a_projected_grid_gets_latitude_and_longitude(server, tmp_path, options)
     crs = ds.herbie.crs
     x, y = crs.transform_point(-2.5, 54.9, crs.as_geodetic())
     assert (x, y) == pytest.approx((0, 0), abs=1e-3)
+
+
+def test_the_same_name_on_other_levels_is_kept_apart(server, tmp_path, options):
+    """As the geopotential of ERA5, which two products have."""
+
+    class Products(NetCDFModel):
+        """Two products with the same variable."""
+
+        MODEL_NAME = "PRODUCTS"
+        PARAMS: ClassVar[dict] = {"product": {"default": "a", "valid": ["a", "b"]}}
+
+        def _build_sources(self):
+            product = self.params["product"]
+            return {
+                "main": BucketSource(
+                    f"{server.url}/bucket",
+                    f"{product}/",
+                    r"(?P<variable>\w+)\.nc",
+                    lambda groups: groups | {"level": product},
+                )
+            }
+
+    for number, product in enumerate("ab"):
+        ds = field("z", np.full((2, 2), number), ("latitude", "longitude"), {})
+        ds = ds.assign_coords(latitude=[0, 1], longitude=[0, 1])
+        server.files[f"/bucket/{product}/z.nc"] = as_bytes(ds, tmp_path)
+    tree = Products(RUN, product=["a", "b"], **options).xarray(":z:")
+    assert [float(node["z"].max()) for node in tree.leaves] == [0, 1]
+
+
+def test_rows_of_the_inventory_choose_files(grid, options):
+    """As for the other models."""
+    H = grid(RUN, step=[0, 1], **options)
+    few = H.inventory().filter(pl.col("variable") == "t2m")
+    assert few.height == 2
+    assert len(few.download()) == 2
+    assert set(few.xarray().data_vars) == {"t2m"}
+    assert set(H[0].inventory(":t2m:").xarray().data_vars) == {"t2m"}
+
+
+def test_grib_only_methods_say_so(grid, options, tmp_path):
+    """There is nothing to scan and nothing to join."""
+    H = grid(RUN, **options)
+    with pytest.raises(ValueError, match="NetCDF"):
+        H.scan()
+    with pytest.raises(ValueError, match="to_netcdf"):
+        H.write_grib(tmp_path / "x.grib2", ":t2m:")
 
 
 def test_a_collection_of_objects_is_the_right_kind(grid, options):

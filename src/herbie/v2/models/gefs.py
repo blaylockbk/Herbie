@@ -7,7 +7,7 @@ from datetime import datetime
 from typing import Literal, Unpack
 
 from herbie.v2._base import HerbieModel
-from herbie.v2._hosts import NOMADS, aws, google, mirrors
+from herbie.v2._hosts import NOMADS, aws, azure, google, mirrors
 from herbie.v2._sources import GribSource, Source
 from herbie.v2._typing import Common, DateLike, StepLike
 
@@ -38,8 +38,9 @@ class GEFS(HerbieModel):
 
     member : int or str, default 0
         Ensemble member.  ``0`` = control run; ``1``–``30`` = perturbation
-        members; ``'avg'`` = ensemble mean; ``'spr'`` = spread. Not used for
-        the aerosols, which have one forecast.
+        members; ``'avg'`` = ensemble mean; ``'spr'`` = spread; ``'prob'`` =
+        chance of high waves, only for ``'wave'``. Not used for the aerosols,
+        which have one forecast.
 
     References
     ----------
@@ -49,6 +50,7 @@ class GEFS(HerbieModel):
 
     MODEL_NAME = "GEFS"
     MODEL_DESCRIPTION = "NOAA Global Ensemble Forecast System"
+    MODEL_ORIGIN = "NOAA"
     MODEL_WEBSITES = {
         "NCEP products": "https://www.nco.ncep.noaa.gov/pmb/products/gens/",
         "NCEP model page": "https://www.emc.ncep.noaa.gov/emc/pages/numerical_forecast_systems/gefs.php",
@@ -76,12 +78,13 @@ class GEFS(HerbieModel):
         "member": {
             "help": "Ensemble member, or a statistic of all; not used for chem",
             "default": 0,
-            "valid": list(range(31)) + ["avg", "spr"],
+            "valid": list(range(31)) + ["avg", "spr", "prob"],
             "aliases": {"control": 0, "mean": "avg", "spread": "spr"},
             "descriptions": {
                 0: "Control run",
                 "avg": "Ensemble mean",
                 "spr": "Ensemble spread",
+                "prob": "Probabilities; only for wave",
             },
         },
     }
@@ -93,10 +96,16 @@ class GEFS(HerbieModel):
         *,
         product: Literal["atmos.5", "atmos.5b", "atmos.25", "wave", "chem.5", "chem.25"]
         | None = None,
-        member: int | Literal["avg", "spr", "control", "mean", "spread"] | None = None,
+        member: int
+        | Literal["avg", "spr", "prob", "control", "mean", "spread"]
+        | None = None,
         **common: Unpack[Common],
     ) -> None:
         super().__init__(date, step, product=product, member=member, **common)
+
+    def _validate_params(self) -> None:
+        if self.params["member"] == "prob" and self.params["product"] != "wave":
+            raise ValueError("GEFS member='prob' only exists for product='wave'.")
 
     def _steps(self) -> Sequence[int]:
         product = self.params["product"]
@@ -113,7 +122,7 @@ class GEFS(HerbieModel):
         if isinstance(member, int):
             member = f"p{member:02d}" if member else "c00"
         elif product == "wave":
-            member = {"avg": "mean", "spr": "spread"}[member]
+            member = {"avg": "mean", "spr": "spread"}.get(member, member)
 
         folder = f"gefs.{d:%Y%m%d/%H}"
         run = f"t{d:%H}z"
@@ -150,6 +159,7 @@ class GEFS(HerbieModel):
                 "aws": aws("noaa-gefs-pds"),
                 "nomads": f"{NOMADS}/gens/prod",
                 "google": google("gfs-ensemble-forecast-system"),
+                "azure": azure("noaagefs", "gefs"),
             },
         )
 
@@ -317,6 +327,7 @@ class GEFSReforecast(HerbieModel):
 
     MODEL_NAME = "GEFSReforecast"
     MODEL_DESCRIPTION = "GEFS version 12 reforecast, 2000–2019"
+    MODEL_ORIGIN = "NOAA"
     MODEL_WEBSITES = {
         "AWS Open Data": "https://registry.opendata.aws/noaa-gefs-reforecast/",
         "Description": "https://noaa-gefs-retrospective.s3.amazonaws.com/Description_of_reforecast_data.pdf",
@@ -417,6 +428,7 @@ class GEFSWaveReforecast(HerbieModel):
 
     MODEL_NAME = "GEFSWaveReforecast"
     MODEL_DESCRIPTION = "GEFS version 12 wave reforecast, 2000–2019"
+    MODEL_ORIGIN = "NOAA"
     MODEL_WEBSITES = {
         "AWS Open Data": "https://registry.opendata.aws/noaa-wave-ensemble-reforecast/",
         "NCEP waves": "https://polar.ncep.noaa.gov/waves/",

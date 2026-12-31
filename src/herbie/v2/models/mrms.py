@@ -7,13 +7,15 @@ from collections.abc import Mapping, Sequence
 from datetime import datetime, timedelta
 from typing import Literal, Unpack, get_args
 
-from herbie.v2._hosts import aws, mirrors
+from herbie.v2._hosts import aws, google, mirrors
 from herbie.v2._listing import ListedModel, Listing, list_bucket, list_page
 from herbie.v2._sources import Source
 from herbie.v2._typing import Common, DateLike, StepLike
 from herbie.v2._variables import name_of
 
 BUCKET = aws("noaa-mrms-pds")
+GOOGLE = google("noaa-mrms")
+"""A copy of the bucket on AWS, since 21 July 2022."""
 SERVER = "https://mrms.ncep.noaa.gov/data"
 
 Product = Literal[
@@ -265,6 +267,7 @@ class MRMS(ListedModel):
 
     MODEL_NAME = "MRMS"
     MODEL_DESCRIPTION = "Multi-Radar/Multi-Sensor observations"
+    MODEL_ORIGIN = "NOAA"
     MODEL_WEBSITES = {
         "About MRMS": "https://www.nssl.noaa.gov/projects/mrms/",
         "Products": "https://www.nssl.noaa.gov/projects/mrms/operational/tables.php",
@@ -377,9 +380,12 @@ class MRMS(ListedModel):
         name = f"{name.removesuffix('.gz')}.gz"
         day = self.file_time or self.date
         region = _REGIONS[self.params["domain"]]
-        return mirrors(
-            f"{region}/{self._folder}/{day:%Y%m%d}/{name}", {"aws": BUCKET}, index=[]
-        ) | mirrors(f"{self._live_folder}/{name}", {"ncep": SERVER}, index=[])
+        path = f"{region}/{self._folder}/{day:%Y%m%d}/{name}"
+        return {
+            **mirrors(path, {"aws": BUCKET}, index=[]),
+            **mirrors(f"{self._live_folder}/{name}", {"ncep": SERVER}, index=[]),
+            **mirrors(path, {"google": GOOGLE}, index=[]),
+        }
 
     def _reasons(self) -> list[str]:
         reasons = super()._reasons()
@@ -410,7 +416,7 @@ class MRMS(ListedModel):
         start = self.date - (span or timedelta(minutes=self._every))
         folder = f"{_REGIONS[self.params['domain']]}/{self._folder}/"
         files = list_bucket(
-            BUCKET,
+            GOOGLE if source == "google" else BUCKET,
             folder,
             after=f"{folder}{start:%Y%m%d}/MRMS_{self._folder}_{start:%Y%m%d-%H%M%S}",
             limit=1000 if span else 10,

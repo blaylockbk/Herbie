@@ -30,6 +30,15 @@ Main classes
    HerbieModel
    HerbieCollection
 
+Functions
+---------
+
+.. autosummary::
+   :toctree: _autosummary
+   :nosignatures:
+
+   scan
+
 Models
 ------
 
@@ -38,11 +47,16 @@ Models
    :nosignatures:
    :template: autosummary/model.rst
 
+   AICON
    AIFS
    AIGEFS
    AIGFS
    AQM
+   AROME
+   AROME_OM
+   ARPEGE
    CCPA
+   CDAS
    CFS
    CIP
    CMCE
@@ -71,13 +85,16 @@ Models
    HAFSB
    HGEFS
    HIRESW
+   HMON
    HRDPS
    HREF
    HRRR
    HRRRAK
    HWRF
+   ICON
    IFS
    LAMP
+   MFWAM
    MRMS
    NAEFS
    NAM
@@ -121,6 +138,18 @@ Errors
    DataNotFoundError
    SourceUnavailableError
    DownloadError
+
+For figures
+-----------
+
+.. currentmodule:: herbie.v2.logo
+
+.. autosummary::
+   :toctree: _autosummary
+   :template: autosummary/api.rst
+
+   add_logo
+   logo_width
 
 For writing templates
 ---------------------

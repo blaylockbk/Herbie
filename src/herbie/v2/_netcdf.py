@@ -35,9 +35,11 @@ from herbie.v2._collection import HerbieCollection, OnError
 from herbie.v2._console import console
 from herbie.v2._contents import format_size, plural
 from herbie.v2._errors import DataNotFoundError, HerbieError, SourceUnavailableError
-from herbie.v2._inventory import Search, filter_inventory, show_search
+from herbie.v2._inventory import show_search
 from herbie.v2._listing import list_all
+from herbie.v2._scan import hints_for
 from herbie.v2._sources import BucketSource
+from herbie.v2._table import Fields
 
 if TYPE_CHECKING:
     import xarray as xr
@@ -226,15 +228,23 @@ class NetCDFModel(HerbieModel):
 
     # ── Results ────────────────────────────────────────────────────────────
 
+    def scan(self, *_args: Any, **_options: Any) -> pl.DataFrame:
+        """Not for NetCDF models, which have no GRIB files to scan."""
+        raise ValueError(
+            f"{self.MODEL_NAME} has NetCDF files, and only GRIB files can be scanned. "
+            "H.inventory() lists the variables."
+        )
+
     def download(  # ty: ignore[incompatible-method-override]
         self,
-        search: Search | None = None,
+        search: Fields | None = None,
         *,
         sel: Selection | None = None,
         whole: bool = False,
         max_workers: int = 5,
         overwrite: bool | None = None,
         verbose: bool | None = None,
+        unique_fields: bool = False,
         translate: bool = True,
         **unknown: Any,
     ) -> list[Path]:
@@ -258,8 +268,8 @@ class NetCDFModel(HerbieModel):
             Maximum simultaneous requests.
         overwrite, verbose
             Override the settings of this object.
-        translate
-            Has no effect on NetCDF models.
+        unique_fields, translate
+            Have no effect on NetCDF models.
 
         Returns
         -------
@@ -280,12 +290,13 @@ class NetCDFModel(HerbieModel):
 
     def xarray(  # ty: ignore[incompatible-method-override]
         self,
-        search: Search | None = None,
+        search: Fields | None = None,
         *,
         sel: Selection | None = None,
         max_workers: int = 5,
         overwrite: bool | None = None,
         verbose: bool | None = None,
+        unique_fields: bool = False,
         translate: bool = True,
         **unknown: Any,
     ) -> xr.Dataset | xr.DataTree:
@@ -362,49 +373,52 @@ class NetCDFCollection(HerbieCollection):
     # ── Choosing files ─────────────────────────────────────────────────────
 
     def _wanted(
-        self, search: Search | None, errors: OnError, max_workers: int
+        self, search: Fields | None, errors: OnError, max_workers: int
     ) -> list[tuple[dict[str, Any], list[NetCDFModel]]]:
         """Return each remote file once, with the objects whose times it holds."""
-        self._share_listings(max_workers)
-        varying = self._varying()
-        files: dict[str, tuple[dict[str, Any], list[NetCDFModel]]] = {}
-        failed: list[tuple[HerbieModel, HerbieError]] = []
-        for model in self.objects:
-            extra = {
-                "model_init_time": pl.lit(model.date, pl.Datetime("us")),
-                "step": pl.lit(model.step, pl.Int32),
-                **{n: pl.lit(model.params.get(n)) for n in varying},
-            }
-            try:
-                rows, _ = filter_inventory(
-                    model._index_df, search, translate=False, extra=extra
+        if len(self) == 1:
+            # The errors of one object say more.
+            model = self.objects[0]
+            rows = model.inventory(search, translate=False)
+            if rows.is_empty():
+                chosen = model._as_search(search)
+                hints = hints_for(model._index_df, chosen)
+                raise DataNotFoundError(
+                    f"No fields matched {show_search(search)} in {model!r}. "
+                    + "".join(f"{h}. " for h in hints)
+                    + "Use H.inventory() to see what is available."
                 )
-                if rows.is_empty() and len(self) == 1:
-                    hints = model._hints(search)
-                    raise DataNotFoundError(
-                        f"No fields matched {show_search(search)} in {model!r}. "
-                        + "".join(f"{hint}. " for hint in hints)
-                        + "Use H.inventory() to see what is available."
-                    )
-            except HerbieError as error:
-                if len(self) == 1:
-                    raise
-                failed.append((model, error))
-                continue
+            found = [(model, rows)]
+        else:
+            self._share_listings(max_workers)
+            parts = self._select(
+                search,
+                unique_fields=False,
+                errors=errors,
+                translate=False,
+                max_workers=max_workers,
+                verbose=False,
+            )
+            if not parts:
+                raise self._no_fields(search)
+            found = [(part.model, part.rows) for part in parts]
+        files: dict[str, tuple[dict[str, Any], list[NetCDFModel]]] = {}
+        for model, rows in found:
+            assert isinstance(model, NetCDFModel)
             for row in rows.iter_rows(named=True):
                 files.setdefault(row["source"], (row, []))[1].append(model)
-        if failed:
-            self._report(failed, "found", stop=errors == "raise" or not files)
-        if not files:
-            raise DataNotFoundError(
-                f"No fields matched {show_search(search)} in {self!r}."
-            )
         return list(files.values())
+
+    def _join(self, *_args: Any, **_options: Any) -> Any:
+        raise ValueError(
+            f"{self.model_cls.MODEL_NAME} has NetCDF files, which are not written as "
+            "GRIB. Use H.xarray(...).to_netcdf(path) to write one file."
+        )
 
     def _refuse_too_much(
         self,
         files: Sequence[tuple[dict[str, Any], list[NetCDFModel]]],
-        search: Search | None,
+        search: Fields | None,
         *,
         whole: bool,
     ) -> None:
@@ -425,7 +439,7 @@ class NetCDFCollection(HerbieCollection):
 
     def download(
         self,
-        search: Search | None = None,
+        search: Fields | None = None,
         *,
         sel: Selection | None = None,
         whole: bool = False,
@@ -433,6 +447,7 @@ class NetCDFCollection(HerbieCollection):
         max_workers: int = 10,
         overwrite: bool | None = None,
         verbose: bool | None = None,
+        unique_fields: bool = False,
         translate: bool = True,
         **unknown: Any,
     ) -> list[Path]:
@@ -562,13 +577,14 @@ class NetCDFCollection(HerbieCollection):
 
     def xarray(
         self,
-        search: Search | None = None,
+        search: Fields | None = None,
         *,
         sel: Selection | None = None,
         errors: OnError = "warn",
         max_workers: int = 10,
         overwrite: bool | None = None,
         verbose: bool | None = None,
+        unique_fields: bool = False,
         translate: bool = True,
         **unknown: Any,
     ) -> xr.Dataset | xr.DataTree:
@@ -593,7 +609,7 @@ class NetCDFCollection(HerbieCollection):
                 item for item in files if first._whole_path(item[0]["source"]) in here
             ]
 
-        pieces: dict[str, list[xr.Dataset]] = {}
+        pieces: dict[tuple, list[xr.Dataset]] = {}
         problems: list[str] = []
 
         def get(item: tuple[dict[str, Any], list[NetCDFModel]]) -> Any:
@@ -613,7 +629,9 @@ class NetCDFCollection(HerbieCollection):
                 if isinstance(result, HerbieError):
                     problems.append(f"{row['filename']}: {result}")
                 else:
-                    pieces.setdefault(row["variable"], []).append(result)
+                    # The same name can be on other levels in another product.
+                    key = (row["variable"], row.get("level"))
+                    pieces.setdefault(key, []).append(result)
         self._say_missing(problems, list(pieces))
         return merge([join_times(parts) for parts in pieces.values()])
 
@@ -633,7 +651,7 @@ def refuse_unknown(options: Mapping[str, Any]) -> None:
             f"{name}= is for GRIB files, which can be joined. NetCDF files cannot; "
             "use H.xarray(...).to_netcdf(path) to write one file."
         )
-    if name in ("engine", "backend_kwargs", "remove_file"):
+    if name in ("engine", "backend_kwargs", "remove_file", "remove_grib"):
         raise ValueError(f"{name}= is only for models with GRIB files.")
     raise TypeError(f"Unknown option {name!r}.")
 
@@ -809,7 +827,8 @@ def merge(parts: Sequence[xr.Dataset]) -> xr.Dataset | xr.DataTree:
     for ds in parts:
         for number, group in enumerate(groups):
             shared = [name for name in ds.dims if name in group.dims]
-            if all(ds[name].equals(group[name]) for name in shared):
+            same_grid = all(ds[name].equals(group[name]) for name in shared)
+            if same_grid and not set(ds.data_vars) & set(group.data_vars):
                 groups[number] = xr.merge(
                     [group, ds], compat="override", combine_attrs="drop_conflicts"
                 )
@@ -819,8 +838,12 @@ def merge(parts: Sequence[xr.Dataset]) -> xr.Dataset | xr.DataTree:
     done = [finish(group) for group in groups]
     if len(done) == 1:
         return done[0]
+    names = ["__".join(str(n) for n in list(ds.data_vars)[:3]) for ds in done]
     return xr.DataTree.from_dict(
-        {"__".join(str(n) for n in list(ds.data_vars)[:3]): ds for ds in done}
+        {
+            name if names.count(name) == 1 else f"{name}_{number}": ds
+            for number, (name, ds) in enumerate(zip(names, done, strict=True), 1)
+        }
     )
 
 

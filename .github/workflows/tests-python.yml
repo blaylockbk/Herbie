@@ -40,6 +40,9 @@ jobs:
           - os: windows-latest
             python-version: "3.13"
             continue-on-error: true
+          - os: windows-latest
+            python-version: "3.14"
+            continue-on-error: true
 
     name: Python ${{ matrix.python-version }} • ${{ matrix.os }}${{ matrix.resolution && format(' • {0}', matrix.resolution) || '' }}
 

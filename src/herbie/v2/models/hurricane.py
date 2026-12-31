@@ -104,6 +104,7 @@ class HAFSA(HerbieModel):
 
     MODEL_NAME = "HAFSA"
     MODEL_DESCRIPTION = "Hurricane Analysis and Forecast System — A"
+    MODEL_ORIGIN = "NOAA"
     MODEL_WEBSITES = {
         "NCEP products": "https://www.nco.ncep.noaa.gov/pmb/products/hafs/",
         "AWS Open Data": "https://registry.opendata.aws/noaa-nws-hafs/",
@@ -247,6 +248,7 @@ class HAFSB(HAFSA):
 
     MODEL_NAME = "HAFSB"
     MODEL_DESCRIPTION = "Hurricane Analysis and Forecast System — B"
+    MODEL_ORIGIN = "NOAA"
     _FLAVOR = "b"
 
     PARAMS = {
@@ -308,18 +310,23 @@ class HWRF(HerbieModel):
         ``'zita08p'``. Only the name (``'zita'``) or only the number and basin
         (``'08p'``) works too, but then Herbie asks the server for the other.
         ``HWRF.storms(date)`` lists the storms of a run.
-    product : {'prs', 'sat', 'swath'}, default 'prs'
+    product : {'prs', 'sat', 'swath', 'ww3'}, default 'prs'
         ``'prs'``    Pressure levels and surface.
         ``'sat'``    Simulated satellite images.
         ``'swath'``  Strongest wind and total rain; one file per run.
+        ``'ww3'``    Waves (WAVEWATCH III); one file per run, not for all storms.
     domain : {'core', 'storm', 'synoptic', 'global'}, default 'storm'
-        Area and grid. Not used for ``'swath'``.
+        Area and grid. Not used for ``'swath'`` and ``'ww3'``.
 
     Examples
     --------
     >>> HWRF.storms("2026-12-23")
     ['zita08p']
     >>> H = HWRF("2026-12-23", step=6, storm="zita08p", domain="core")
+
+    See Also
+    --------
+    HMON : The other model before HAFS.
 
     References
     ----------
@@ -328,12 +335,14 @@ class HWRF(HerbieModel):
 
     MODEL_NAME = "HWRF"
     MODEL_DESCRIPTION = "Hurricane Weather Research and Forecasting system"
+    MODEL_ORIGIN = "NOAA"
     MODEL_WEBSITES = {
         "NCEP products": "https://www.nco.ncep.noaa.gov/pmb/products/hur/",
         "NCEP model page": "https://www.emc.ncep.noaa.gov/emc/pages/numerical_forecast_systems/hwrf.php",
     }
 
     CYCLES = range(0, 24, 6)
+    _SYSTEM = "hwrf"
 
     PARAMS = {
         "storm": {
@@ -342,15 +351,16 @@ class HWRF(HerbieModel):
         },
         "product": {
             "default": "prs",
-            "valid": ["prs", "sat", "swath"],
+            "valid": ["prs", "sat", "swath", "ww3"],
             "descriptions": {
                 "prs": "Pressure levels and surface",
                 "sat": "Simulated satellite images",
                 "swath": "Strongest wind and total rain; one file per run",
+                "ww3": "Waves (WAVEWATCH III); one file per run, not for all storms",
             },
         },
         "domain": {
-            "help": "Area and grid; not used for product swath",
+            "help": "Area and grid; not used for products swath and ww3",
             "default": "storm",
             "valid": ["core", "storm", "synoptic", "global"],
             "descriptions": {
@@ -368,7 +378,7 @@ class HWRF(HerbieModel):
         step: StepLike = None,
         *,
         storm: str | None = None,
-        product: Literal["prs", "sat", "swath"] | None = None,
+        product: Literal["prs", "sat", "swath", "ww3"] | None = None,
         domain: Literal["core", "storm", "synoptic", "global"] | None = None,
         **common: Unpack[Common],
     ) -> None:
@@ -379,16 +389,16 @@ class HWRF(HerbieModel):
     @classmethod
     def storms(cls, date: DateLike) -> list[str]:
         """List the storms of a run, as values for ``storm``."""
-        d = parse_date(date)
-        folder = f"{NOMADS}/hwrf/prod/hwrf.{d:%Y%m%d/%H}/"
+        d, system = parse_date(date), cls._SYSTEM
+        folder = f"{NOMADS}/{system}/prod/{system}.{d:%Y%m%d/%H}/"
         return sorted(set(_list_storms([folder], r'"([a-z]+\d\d[a-z])\.\d{10}\.')))
 
     def _resolve_storm(self, storm: str | None) -> str:
-        when = f"{self.date:%Y-%m-%d %H:%M}"
+        when, model = f"{self.date:%Y-%m-%d %H:%M}", self.MODEL_NAME
         if storm is None:
             raise ValueError(
-                "HWRF requires a 'storm' parameter: its name, number and basin "
-                f"(storm='zita08p'). HWRF.storms('{when}') lists them."
+                f"{model} requires a 'storm' parameter: its name, number and basin "
+                f"(storm='zita08p'). {model}.storms('{when}') lists them."
             )
         storm = storm.lower()
         if re.fullmatch(r"[a-z]+\d\d[a-z]", storm):
@@ -398,7 +408,7 @@ class HWRF(HerbieModel):
             if storm in (full[:-3], full[-3:]):
                 return full
         raise ValueError(
-            f"HWRF has no storm {storm!r} in the run of {when}. "
+            f"{model} has no storm {storm!r} in the run of {when}. "
             f"Available: {', '.join(known) or 'none'}."
         )
 
@@ -410,8 +420,8 @@ class HWRF(HerbieModel):
     def _build_sources(self) -> Mapping[str, Source]:
         d, product = self.date, self.params["product"]
         name = f"{self._resolve_storm(self.params.get('storm'))}.{d:%Y%m%d%H}"
-        if product == "swath":
-            name += ".swath.grb2"
+        if product in ("swath", "ww3"):
+            name += f".{product}.grb2"
         else:
             grid = {
                 "core": "core.0p015",
@@ -421,3 +431,81 @@ class HWRF(HerbieModel):
             }[self.params["domain"]]
             name += f".hwrf{product}.{grid}.f{self.step:03d}.grb2"
         return mirrors(f"hwrf.{d:%Y%m%d/%H}/{name}", {"nomads": f"{NOMADS}/hwrf/prod"})
+
+
+class HMON(HWRF):
+    """
+    Hurricanes in a Multi-scale Ocean-coupled Non-hydrostatic model (HMON).
+
+    Like ``HWRF`` a model from before HAFS that still runs for some storms. Only
+    on NOMADS, for the last two days.
+
+    Parameters
+    ----------
+    date : str or datetime
+        Model initialization datetime (UTC).
+    step : int, default 0
+        Forecast lead time in hours (0–126 every 3).
+    storm : str
+        Name, number and basin of the storm, as for ``HWRF``.
+        ``HMON.storms(date)`` lists the storms of a run.
+    domain : {'d1', 'd2', 'd3'}, default 'd3'
+        Area and grid: the whole region (0.2°), the surroundings of the storm
+        (0.06°), or the storm (0.02°).
+
+    Examples
+    --------
+    >>> HMON.storms("2026-12-28")
+    ['invest95l']
+    >>> H = HMON("2026-12-28", step=6, storm="invest95l")
+
+    References
+    ----------
+    * https://www.nco.ncep.noaa.gov/pmb/products/hur/
+    """
+
+    MODEL_NAME = "HMON"
+    MODEL_DESCRIPTION = (
+        "Hurricanes in a Multi-scale Ocean-coupled Non-hydrostatic model"
+    )
+    MODEL_WEBSITES = {
+        "NCEP products": "https://www.nco.ncep.noaa.gov/pmb/products/hur/",
+    }
+
+    STEPS = range(0, 127, 3)
+    _SYSTEM = "hmon"
+
+    PARAMS = {
+        "storm": HWRF.PARAMS["storm"],
+        "domain": {
+            "help": "Area and grid",
+            "default": "d3",
+            "valid": ["d1", "d2", "d3"],
+            "descriptions": {
+                "d1": "The whole region, 0.2°",
+                "d2": "The surroundings of the storm, 0.06°",
+                "d3": "The storm, 0.02°",
+            },
+        },
+    }
+
+    def __init__(
+        self,
+        date: DateLike,
+        step: StepLike = None,
+        *,
+        storm: str | None = None,
+        domain: Literal["d1", "d2", "d3"] | None = None,
+        **common: Unpack[Common],
+    ) -> None:
+        super(HWRF, self).__init__(date, step, storm=storm, domain=domain, **common)
+
+    def _steps(self) -> Sequence[int] | None:
+        return self.STEPS
+
+    def _build_sources(self) -> Mapping[str, Source]:
+        d, domain = self.date, self.params["domain"]
+        storm = self._resolve_storm(self.params.get("storm"))
+        grid = {"d1": "0p20", "d2": "0p06", "d3": "0p02"}[domain]
+        name = f"{storm}.{d:%Y%m%d%H}.hmonprs.{domain}.{grid}.f{self.step:03d}.grb2"
+        return mirrors(f"hmon.{d:%Y%m%d/%H}/{name}", {"nomads": f"{NOMADS}/hmon/prod"})

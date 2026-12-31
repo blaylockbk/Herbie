@@ -31,6 +31,7 @@ directory (one file per field)
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import json
 import logging
@@ -41,6 +42,7 @@ from pathlib import Path
 from shutil import which
 from threading import Lock
 from typing import Any, Literal
+from uuid import uuid4
 
 import polars as pl
 
@@ -304,8 +306,16 @@ def search_text(df: pl.DataFrame) -> pl.Expr:
 def _as_list(search: Search | None) -> list[str | pl.Expr]:
     if search is None:
         return []
-    items = [search] if isinstance(search, (str, pl.Expr)) else list(search)
+    one = isinstance(search, (str, pl.Expr, pl.DataFrame, pl.LazyFrame))
+    items: list[Any] = [search] if one else list(search)
     for item in items:
+        if isinstance(item, pl.DataFrame):
+            raise TypeError(
+                "A table of fields cannot be used here, or together with another "
+                "search. Filter the table itself: table.filter(...)."
+            )
+        if isinstance(item, pl.LazyFrame):
+            raise TypeError("Use collect() to make a DataFrame of the LazyFrame.")
         if not isinstance(item, (str, pl.Expr)):
             raise TypeError(
                 "search must be a string, a Polars expression, or a list of them, "
@@ -353,8 +363,10 @@ def filter_inventory(
     return df.with_columns(**more).filter(keep), translations
 
 
-def show_search(search: Search | None) -> str:
+def show_search(search: Search | pl.DataFrame | None) -> str:
     """Return a search as text for a message."""
+    if isinstance(search, pl.DataFrame):
+        return "the table"
     items = [i if isinstance(i, str) else str(i) for i in _as_list(search)]
     return repr(items[0]) if len(items) == 1 else repr(items)
 
@@ -531,44 +543,92 @@ def _step_text(get: Callable[[str], str | None]) -> str | None:
     return f"{first}-{first + int(length)}" if length else f"{first}"
 
 
+_MISSING = {-127, 255, 2**31 - 1, 1 - 2**31, 2**32 - 1}
+"""Numbers that mean "no value" in GRIB2, in one byte or four."""
+
+
 _LEVELS = {
     "isobaricInhPa": "{} mb",
-    "isobaricInPa": "{} Pa",
+    "isobaricInPa": "{} mb",
+    "isobaricLayer": "{}-{} mb",
+    "pressureFromGroundLayer": "{}-{} mb above ground",
     "heightAboveGround": "{} m above ground",
+    "heightAboveGroundLayer": "{}-{} m above ground",
     "heightAboveSea": "{} m above mean sea level",
     "depthBelowSea": "{} m below sea level",
     "depthBelowLand": "{} m below ground",
+    "depthBelowLandLayer": "{}-{} m below ground",
     "hybrid": "{} hybrid level",
     "sigma": "{} sigma level",
+    "sigmaLayer": "{}-{} sigma layer",
     "theta": "{} K isentropic level",
+    "isothermal": "{} K level",
+    "potentialVorticity": "PV={} (Km^2/kg/s) surface",
+    "surface": "surface",
     "meanSea": "mean sea level",
     "nominalTop": "top of atmosphere",
     "isothermZero": "0C isotherm",
     "atmosphere": "entire atmosphere",
     "atmosphereSingleLayer": "entire atmosphere (considered as a single layer)",
-    "heightAboveGroundLayer": "{}-{} m above ground",
-    "pressureFromGroundLayer": "{}-{} mb above ground",
-    "isobaricLayer": "{}-{} mb",
-    "depthBelowLandLayer": "{}-{} m below ground",
+    "highestTroposphericFreezing": "highest tropospheric freezing level",
+    "lowestLevelWetBulb0": "lowest level of the wet bulb zero",
+    "adiabaticCondensation": "level of adiabatic condensation from sfc",
+    "freeConvection": "level of free convection",
+    "equilibrium": "equilibrium level",
 }
 """How wgrib2 writes the levels of ecCodes."""
+_IN_PASCAL = {
+    "isobaricInhPa",
+    "isobaricInPa",
+    "isobaricLayer",
+    "pressureFromGroundLayer",
+}
+"""Levels that GRIB2 has in Pa, and wgrib2 writes in mb."""
+
+
+def _surface(get: Callable[[str], str | None], which: str) -> float | None:
+    """
+    Return the exact value of the ``First`` or ``Second`` surface of a level.
+
+    ecCodes rounds ``level`` to whole numbers. GRIB1 does not have these keys.
+    """
+    value, factor = (
+        get(f"{key}Of{which}FixedSurface") for key in ("scaledValue", "scaleFactor")
+    )
+    if value is None or int(value) in _MISSING:
+        return None
+    number, power = int(value), int(factor or 0)
+    if number < -(2**30):
+        # GRIB marks a negative number with its first bit, which ecCodes reads as
+        # part of the number.
+        number = -(number + 2**31)
+    return number / 10 ** (0 if power in _MISSING else power)
 
 
 def _level_text(get: Callable[[str], str | None], kind: str | None) -> str | None:
     """Return the level as in a wgrib2 index, such as ``2 m above ground``."""
     if kind is None:
         return None
-    if kind.endswith("Layer") and kind in _LEVELS:
-        return _LEVELS[kind].format(get("topLevel"), get("bottomLevel"))
-    if kind in _LEVELS:
-        return _LEVELS[kind].format(get("level"))
-    words = re.sub(r"(?<=[a-z])(?=[A-Z])", " ", kind).lower()
-    value = get("level")
-    return words if value in (None, "0") else f"{words} {value}"
+    if kind not in _LEVELS:
+        words = re.sub(r"(?<=[a-z])(?=[A-Z])", " ", kind).lower()
+        if " cloud " in words and not words.endswith("layer"):
+            words += " level"
+        value = get("level")
+        return words if value in (None, "0") else f"{words} {value}"
 
-
-_MISSING = {-127, 255, 2**31 - 1, 1 - 2**31, 2**32 - 1}
-"""Numbers that mean "no value" in GRIB2, in one byte or four."""
+    values = [_surface(get, "First"), _surface(get, "Second")]
+    if kind in _IN_PASCAL:
+        values = [None if value is None else value / 100 for value in values]
+    exact = [None if value is None else f"{value:g}" for value in values]
+    if kind == "depthBelowLand" and exact[0] == "0":
+        return "0 m underground"
+    keys = ("topLevel", "bottomLevel") if kind.endswith("Layer") else ("level",)
+    whole = [get(key) for key in keys]
+    if kind == "isobaricInPa" and exact[0] is None and whole[0]:
+        whole = [f"{float(whole[0]) / 100:g}"]
+    return _LEVELS[kind].format(
+        *(a or b for a, b in zip(exact, whole, strict=False)),
+    )
 
 
 def threshold(get: Callable[[str], str | None]) -> str | None:
@@ -630,10 +690,65 @@ def _eccodes_index(grib_path: Path) -> str:
     return "\n".join(lines) + "\n"
 
 
+_SCAN_FORMAT = 2
+"""Raise this if saved scans must be made again, as their content has changed."""
+
+
+def _read_scan(path: Path, key: dict[str, Any], url: str) -> pl.DataFrame | None:
+    """Return the fields found by an earlier scan, if the file is still the same."""
+    try:
+        first, _, rest = path.read_text(encoding="utf-8").partition("\n")
+        return _read_eccodes(rest, url) if json.loads(first) == key else None
+    except (OSError, ValueError, pl.exceptions.PolarsError):
+        return None  # There is none, or it is damaged.
+
+
+def _save_scan(path: Path, text: str) -> None:
+    """Save the result of a scan; it is only a convenience, so it may fail."""
+    part = path.with_name(f"{path.name}.{uuid4().hex[:8]}.part")
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        part.write_text(text, encoding="utf-8", newline="\n")
+        part.replace(path)
+    except OSError as error:
+        log.debug("Could not save %s: %s", path, error)
+        with contextlib.suppress(OSError):
+            part.unlink(missing_ok=True)
+
+
 def read_remote_headers(
-    url: str, size: int, *, progress: Callable[[int, float], None] | None = None
+    url: str,
+    size: int,
+    *,
+    progress: Callable[[int, float], None] | None = None,
+    save_to: Path | None = None,
+    modified: str = "",
+    overwrite: bool = False,
 ) -> pl.DataFrame:
-    """Return the inventory of a remote file that has no index."""
+    """
+    Return the inventory of a remote file that has no index.
+
+    Parameters
+    ----------
+    url, size
+        Address and size of the file.
+    progress
+        Called with the number of messages read and the part of the file done.
+    save_to
+        Where the result is kept, so that the file is scanned only once. It is
+        not used if the size or *modified* are no longer the same.
+    modified
+        When the file was last changed, according to the server.
+    overwrite
+        Scan the file even if there is a saved result.
+    """
+    key = {"format": _SCAN_FORMAT, "size": size, "modified": modified}
+    if save_to and not overwrite:
+        saved = _read_scan(save_to, key, url)
+        if saved is not None:
+            log.debug("Used the saved scan %s", save_to)
+            return saved
+
     eccodes = _import_eccodes()
     lines: list[str] = []
     fields = read_headers(url, size, progress=progress)
@@ -645,7 +760,16 @@ def read_remote_headers(
                 lines.append(json.dumps(_describe(eccodes, handle) | span))
             finally:
                 eccodes.codes_release(handle)
-    return _read_eccodes("\n".join(lines), url)
+    text = "\n".join(lines)
+    # With a single field, reading the file again is as quick as asking for it.
+    if save_to and len(lines) > 1:
+        _save_scan(save_to, f"{json.dumps(key)}\n{text}\n")
+    return _read_eccodes(text, url)
+
+
+def read_local_headers(path: Path) -> pl.DataFrame:
+    """Return the inventory of a local file, without making an index for it."""
+    return _read_eccodes(_eccodes_index(path), str(path))
 
 
 def generate_local_index(

@@ -26,7 +26,10 @@
 [![PyPI - Downloads](https://img.shields.io/pypi/dm/herbie-data?label=pypi|downloads)](https://pypistats.org/packages/herbie-data)
 ![PyPI - License](https://img.shields.io/pypi/l/herbie-data)
 
-## 📚 [Documentation](https://herbie.readthedocs.io/) | 💬 [Discussions](https://github.com/blaylockbk/Herbie/discussions) | ❔ [Get Help](https://github.com/blaylockbk/Herbie/discussions/categories/q-a)
+[![VS Code Marketplace](https://img.shields.io/badge/VS_Code_Marketplace-Herbie_Data-1E69CC)](https://marketplace.visualstudio.com/items?itemName=brian-blaylock.herbie-data)
+[![Open VSX](https://img.shields.io/badge/Open_VSX-Herbie_Data-A60EE5)](https://open-vsx.org/extension/brian-blaylock/herbie-data)
+
+## 📚 [Documentation](https://herbie.readthedocs.io/) | 💬 [Discussions](https://github.com/blaylockbk/Herbie/discussions) | ❔ [Get Help](https://github.com/blaylockbk/Herbie/discussions/categories/q-a) | 🧩 [VS Code Extension](#vs-code-extension)
 
 See also the [DeepWiki](https://deepwiki.com/blaylockbk/Herbie) generated docs.
 
@@ -36,7 +39,7 @@ See also the [DeepWiki](https://deepwiki.com/blaylockbk/Herbie) generated docs.
 
 > ### 🧪 The Herbie v2 API is available as a preview
 >
-> It has a class for each of 72 models and observation products, faster downloads, and many files at once. Try it next to your v1 code, which keeps working:
+> It has a class for each of 80 models and observation products, faster downloads, and many files at once. Try it next to your v1 code, which keeps working:
 >
 > ```bash
 > pip install "herbie-data[v2,cfgrib]"
@@ -66,6 +69,7 @@ Herbie is a Python package that makes downloading and working with numerical wea
 - 📊 **Built-in data reading** - Load data directly into xarray for analysis
 - 🛠️ **CLI and Python API** - Use from command line or in your Python scripts
 - 🗺️ **Visualization aids** - Includes Cartopy integration for mapping
+- 🧩 **[VS Code extension](#vs-code-extension)** - Find, map and download model data without writing code
 
 **Keywords:** weather data download, GRIB2, python, numerical weather prediction, meteorological data, weather forecast API, xarray, atmospheric data, research, academia, data science, machine learning,visualization
 
@@ -264,6 +268,21 @@ Herbie automatically searches for data at multiple data sources:
 - [ECMWF Open Data Forecasts](https://www.ecmwf.int/en/forecasts/datasets/open-data)
 - University of Utah CHPC Pando archive
 - Local file system
+
+---
+
+## VS Code Extension
+
+[![VS Code Marketplace](https://img.shields.io/badge/VS_Code_Marketplace-Herbie_Data-1E69CC)](https://marketplace.visualstudio.com/items?itemName=brian-blaylock.herbie-data)
+[![Open VSX](https://img.shields.io/badge/Open_VSX-Herbie_Data-A60EE5)](https://open-vsx.org/extension/brian-blaylock/herbie-data)
+
+**Herbie Data** brings Herbie into Visual Studio Code. Choose a model, a run and a variable, and see it on an interactive map, without writing any code. It also makes time series, skew-T diagrams, cross-sections, model comparisons and movies, downloads the data, and shows the Python code for its maps.
+
+[![Wind of the HRRR on an interactive map in the Herbie Data extension](https://raw.githubusercontent.com/blaylockbk/Herbie/main/vscode/images/interactive-map.jpg)](https://github.com/blaylockbk/Herbie/blob/main/vscode/README.md)
+
+Search for **Herbie Data** in the Extensions view of VS Code, or install it from the [VS Code Marketplace](https://marketplace.visualstudio.com/items?itemName=brian-blaylock.herbie-data). For VSCodium, Cursor and other editors based on VS Code, it is also on [Open VSX](https://open-vsx.org/extension/brian-blaylock/herbie-data). It needs [uv](https://docs.astral.sh/uv/getting-started/installation/), but you do not have to install Python or Herbie.
+
+**[Read more about the extension →](https://github.com/blaylockbk/Herbie/blob/main/vscode/README.md)**
 
 ---
 

@@ -5,6 +5,7 @@ import pandas as pd
 import pytest
 import xarray as xr
 
+import herbie
 from herbie import Herbie
 
 # Test datasets
@@ -94,7 +95,9 @@ class TestPickPointsBasic:
 
         # Data variables should NOT have k dimension (they're averaged)
         for var in result.data_vars:
-            assert "k" not in result[var].dims, f"Data variable {var} should not have k dimension"
+            assert "k" not in result[var].dims, (
+                f"Data variable {var} should not have k dimension"
+            )
 
         # But coordinates should have k dimension to show which points were used
         assert "k" in result.coords["latitude"].dims
@@ -130,6 +133,7 @@ class TestPickPointsBasic:
                 atol=1.0,
                 rtol=0,
             )
+
     @pytest.mark.parametrize("ds", [ds1, ds2, ds3, ds4])
     def test_nearest_with_k(self, ds):
         """Test nearest with multiple k values."""
@@ -380,6 +384,121 @@ class TestPickPointsEdgeCases:
         # Should still work, just pick nearest valid point
         assert not np.isnan(result.a.item())
 
+    def test_weighted_with_nans_in_grid(self):
+        """Test weighted interpolation skips NaN neighbors and preserves all-NaN."""
+        ds = xr.Dataset(
+            {
+                "partial": (
+                    ["latitude", "longitude"],
+                    [[100.0, 100.0], [np.nan, np.nan]],
+                ),
+                "all_nan": (
+                    ["latitude", "longitude"],
+                    [[np.nan, np.nan], [np.nan, np.nan]],
+                ),
+                "exact_nan": (
+                    ["latitude", "longitude"],
+                    [[np.nan, 20.0], [30.0, 40.0]],
+                ),
+            },
+            coords={
+                "latitude": (["latitude"], [45.0, 46.0]),
+                "longitude": (["longitude"], [100.0, 101.0]),
+            },
+        )
+
+        # Interior point: partial has 2 valid neighbors of 100.0 and 2 NaN neighbors
+        center = pd.DataFrame({"latitude": [45.5], "longitude": [100.5]})
+        res_center = ds.herbie.pick_points(
+            center, method="weighted", k=4, use_cached_tree=False
+        )
+        np.testing.assert_allclose(res_center.partial.item(), 100.0)
+        assert np.isnan(res_center.all_nan.item())
+
+        # Exact match on a NaN cell should stay NaN, not return 0
+        corner = pd.DataFrame({"latitude": [45.0], "longitude": [100.0]})
+        res_corner = ds.herbie.pick_points(
+            corner, method="weighted", k=4, use_cached_tree=False
+        )
+        assert np.isnan(res_corner.exact_nan.item())
+        np.testing.assert_allclose(res_corner.partial.item(), 100.0)
+
+    @pytest.mark.parametrize("method", ["nearest", "weighted"])
+    def test_max_distance_removes_some_neighbors(self, method):
+        """Points can have different numbers of neighbors within max_distance."""
+        ds = xr.Dataset(
+            {"a": (["latitude", "longitude"], [[1.0, 2.0], [3.0, 4.0]])},
+            coords={"latitude": [40.0, 41.0], "longitude": [250.0, 251.0]},
+        )
+        # All 4 grid points are within 75 km of the second point, 1 of the third,
+        # and none of the first.
+        points = pd.DataFrame(
+            {
+                "latitude": [60.0, 40.5, 40.05],
+                "longitude": [250.5, 250.5, 250.05],
+                "stid": ["far", "center", "corner"],
+            }
+        )
+        result = ds.herbie.pick_points(
+            points, method=method, k=4, max_distance=75, use_cached_tree=False
+        )
+
+        assert result.point_stid.dims == ("point",)
+        assert result.point_stid.values.tolist() == ["center", "corner"]
+        np.testing.assert_array_equal(result.point_latitude, [40.5, 40.05])
+        used = result.point_grid_distance.notnull().sum("k")
+        np.testing.assert_array_equal(used, [4, 1])
+        if method == "weighted":
+            np.testing.assert_allclose(result.a, [2.501365, 1.0], rtol=1e-6)
+        else:
+            np.testing.assert_array_equal(result.a.count("k"), [4, 1])
+            assert result.a.isel(point=1, k=0) == 1.0
+
+    def test_weighted_equals_independent_calculation(self):
+        """Compare with a direct calculation, on a grid with missing values."""
+        rng = np.random.default_rng(0)
+        lat, lon = np.arange(30, 45, 0.5), np.arange(250, 270, 0.5)
+        values = rng.normal(280, 10, (lat.size, lon.size))
+        values[rng.random(values.shape) < 0.2] = np.nan
+        ds = xr.Dataset(
+            {"t": (["latitude", "longitude"], values)},
+            coords={"latitude": lat, "longitude": lon},
+        )
+        points = pd.DataFrame(
+            {
+                "latitude": rng.uniform(31, 43, 40),
+                "longitude": rng.uniform(252, 268, 40),
+            }
+        )
+        max_distance = 45
+        result = ds.herbie.pick_points(
+            points,
+            method="weighted",
+            k=4,
+            max_distance=max_distance,
+            use_cached_tree=False,
+        )
+
+        grid_lat, grid_lon = np.meshgrid(
+            np.deg2rad(lat), np.deg2rad(lon), indexing="ij"
+        )
+        expected = []
+        for y, x in np.deg2rad(points.to_numpy()):
+            angle = np.arccos(
+                np.sin(y) * np.sin(grid_lat)
+                + np.cos(y) * np.cos(grid_lat) * np.cos(x - grid_lon)
+            )
+            distance = 6371 * angle.ravel()
+            near = np.argsort(distance)[:4]
+            near = near[distance[near] <= max_distance]
+            near = near[~np.isnan(values.ravel()[near])]
+            expected.append(
+                np.average(values.ravel()[near], weights=1 / distance[near])
+                if near.size
+                else np.nan
+            )
+        np.testing.assert_allclose(result.t, expected, rtol=1e-6)
+
     def test_dataframe_index_independence(self):
         """Test that non-standard DataFrame indices don't break things."""
         ds = xr.Dataset(
@@ -612,19 +731,49 @@ class TestPickPointsCaching:
             np.testing.assert_equal(
                 result1[var_name].values,
                 result2[var_name].values,
-                err_msg=f"Results differ for variable {var_name}"
+                err_msg=f"Results differ for variable {var_name}",
             )
 
             # Also check that coordinates match
             np.testing.assert_equal(result1.latitude.values, result2.latitude.values)
             np.testing.assert_equal(result1.longitude.values, result2.longitude.values)
             np.testing.assert_equal(
-                result1.point_grid_distance.values,
-                result2.point_grid_distance.values
+                result1.point_grid_distance.values, result2.point_grid_distance.values
             )
 
         finally:
             herbie.config["default"]["save_dir"] = original_save_dir
+
+    @pytest.mark.parametrize(
+        "latitude, longitude, n_trees",
+        [(20, 260, 2), (10, -100, 1)],
+        ids=["another area", "same area"],
+    )
+    def test_cache_is_for_one_grid(
+        self, tmp_path, monkeypatch, capsys, latitude, longitude, n_trees
+    ):
+        """Test that grids of the same model and size only share a tree if equal."""
+        monkeypatch.setitem(herbie.config["default"], "save_dir", tmp_path)
+
+        def grid(latitude, longitude):
+            return xr.Dataset(
+                {"a": (("latitude", "longitude"), np.arange(25.0).reshape(5, 5))},
+                coords={
+                    "latitude": latitude + np.arange(5.0),
+                    "longitude": longitude + np.arange(5.0),
+                },
+                attrs={"model": "moving"},
+            )
+
+        points = pd.DataFrame({"latitude": [latitude], "longitude": [longitude]})
+        grid(latitude, longitude).herbie.pick_points(points)
+
+        points = pd.DataFrame({"latitude": [12], "longitude": [263]})
+        result = grid(10, 260).herbie.pick_points(points)
+
+        assert result.a.item() == 13
+        assert result.point_grid_distance.item() < 0.01
+        assert capsys.readouterr().out.count("Growing new BallTree") == n_trees
 
     def test_replant_option(self, tmp_path):
         """Test that replant forces recreation of cache."""

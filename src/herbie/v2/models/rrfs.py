@@ -77,6 +77,7 @@ class RRFS(HerbieModel):
 
     MODEL_NAME = "RRFS"
     MODEL_DESCRIPTION = "Rapid Refresh Forecast System"
+    MODEL_ORIGIN = "NOAA"
     MODEL_WEBSITES = {
         "NCEP products": "https://www.nco.ncep.noaa.gov/pmb/products/rrfs/",
         "AWS Open Data": "https://registry.opendata.aws/noaa-rrfs-ops/",
@@ -229,7 +230,7 @@ class RRFS(HerbieModel):
             f"{folder}/{name}.{product}.{grid}.f{step:03d}.{domain}.grib2",
             {
                 "aws": aws("noaa-rrfs-ops-pds"),
-                "nomads": f"{NOMADS}/rrfs/v1.0",
+                "nomads": f"{NOMADS}/rrfs/prod",
             },
         )
 
@@ -259,6 +260,7 @@ class RRFSFireWx(HerbieModel):
 
     MODEL_NAME = "RRFSFireWx"
     MODEL_DESCRIPTION = "Rapid Refresh Forecast System — Fire Weather"
+    MODEL_ORIGIN = "NOAA"
     MODEL_WEBSITES = {
         "NCEP products": "https://www.nco.ncep.noaa.gov/pmb/products/rrfs/",
         "AWS Open Data": "https://registry.opendata.aws/noaa-rrfs-ops/",
@@ -338,6 +340,7 @@ class REFS(HerbieModel):
 
     MODEL_NAME = "REFS"
     MODEL_DESCRIPTION = "RRFS Ensemble Forecast System"
+    MODEL_ORIGIN = "NOAA"
     MODEL_WEBSITES = {
         "NCEP products": "https://www.nco.ncep.noaa.gov/pmb/products/refs/",
         "AWS Open Data": "https://registry.opendata.aws/noaa-rrfs-ops/",

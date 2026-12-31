@@ -19,8 +19,8 @@ Examples
 >>> H = HRRR(["2024-06-01", "2024-06-02"], step=[0, 1, 3, 6])
 >>> H.inventory("TMP:2 m above ground")
 >>> H.download("TMP:2 m above ground")
->>> H.download("TMP:2 m above ground", write_to="june.grib2")
->>> H.download("TMP|RH", partition_by=["variable", "model_init_time"])
+>>> H.write_grib("june.grib2", "TMP:2 m above ground")
+>>> H.write_grib("june.grib2", "TMP|RH", partition_by=["variable", "date"])
 >>> H.xarray("TMP:2 m above ground")
 """
 
@@ -30,12 +30,13 @@ import hashlib
 import itertools
 import re
 import warnings
+from collections import Counter
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Literal, TypeVar
+from typing import TYPE_CHECKING, Any, Literal, Never, TypeVar, overload
 
 import polars as pl
 from rich.progress import track
@@ -54,7 +55,16 @@ from herbie.v2._inventory import (
     search_key,
     show_search,
 )
+from herbie.v2._table import (
+    Fields,
+    Inventory,
+    as_search,
+    check_table,
+    is_about,
+    refuse_others,
+)
 from herbie.v2._times import is_several
+from herbie.v2._unique import find_repeats
 
 if TYPE_CHECKING:
     from typing import Self
@@ -76,6 +86,16 @@ class _Selection:
     example: str | None
 
 
+@dataclass(frozen=True)
+class _Part:
+    """The fields that were selected in one file."""
+
+    model: HerbieModel
+    rows: pl.DataFrame
+    search: Search | None
+    """What selects exactly these fields in the file."""
+
+
 class HerbieCollection:
     """
     Several files of one model, made by giving a model several values.
@@ -85,10 +105,11 @@ class HerbieCollection:
         H = HRRR("2024-06-15", step=range(19))
         H.inventory("TMP:2 m")  # one table
         H.download("TMP:2 m")  # 19 files
-        H.download("TMP:2 m", write_to="t2m.grib2")  # one file
+        H.write_grib("t2m.grib2", "TMP:2 m")  # one file
         H.xarray("TMP:2 m")  # one Dataset
 
-    Go through it, or use ``H[0]``, for the objects themselves.
+    Go through it, or use ``H[0]``, for the objects themselves. ``H[:3]`` is a
+    collection of the first three files.
     """
 
     def __new__(cls, objects: Sequence[HerbieModel]) -> Self:
@@ -120,8 +141,25 @@ class HerbieCollection:
         """Return a short description."""
         return f"HerbieCollection({self.model_cls.MODEL_NAME}, {len(self)} files)"
 
-    def __getitem__(self, position: int) -> HerbieModel:
-        """Return one of the model objects."""
+    @overload
+    def __getitem__(self, position: int) -> HerbieModel: ...
+    @overload
+    def __getitem__(self, position: slice) -> HerbieCollection: ...
+    def __getitem__(self, position: int | slice) -> HerbieModel | HerbieCollection:
+        """
+        Return one of the files, or a smaller collection.
+
+        ``H[0]`` is the object for the first file. ``H[:3]`` is a collection of
+        the first three, also if there is only one left. What is already known
+        about the files, such as their inventories, is not looked up again.
+        """
+        if isinstance(position, slice):
+            chosen = self.objects[position]
+            if not chosen:
+                raise IndexError(
+                    f"There are no files in this part of {self!r}, so nothing is left."
+                )
+            return HerbieCollection(chosen)
         return self.objects[position]
 
     # ── Display ────────────────────────────────────────────────────────────
@@ -189,7 +227,12 @@ class HerbieCollection:
             )
 
     def _report(
-        self, failed: list[tuple[HerbieModel, HerbieError]], what: str, *, stop: bool
+        self,
+        failed: list[tuple[HerbieModel, HerbieError]],
+        what: str,
+        *,
+        stop: bool,
+        stacklevel: int = 3,
     ) -> None:
         """Warn about files that could not be had, or raise the first error."""
         text = _summary(
@@ -198,7 +241,7 @@ class HerbieCollection:
         )
         if stop:
             raise type(failed[0][1])(text) from failed[0][1]
-        warnings.warn(text, UserWarning, stacklevel=3)
+        warnings.warn(text, UserWarning, stacklevel=stacklevel)
 
     def resolve(self, *sources: str, max_workers: int = 20) -> Self:
         """
@@ -231,26 +274,40 @@ class HerbieCollection:
 
     def inventory(
         self,
-        search: Search | None = None,
+        search: Fields | None = None,
         *,
+        unique_fields: bool = False,
         errors: OnError = "warn",
         translate: bool = True,
         max_workers: int = 20,
         verbose: bool | None = None,
-    ) -> pl.DataFrame:
+    ) -> Inventory:
         """
         Read all index files in parallel and return them as one DataFrame.
 
         Besides the columns of a single inventory it has ``model_init_time``
-        and ``step``, and the options that differ, such as ``member``. Rows are
-        in the order of the files.
+        and ``step``, and the options that differ, such as ``product`` or
+        ``member``, so you can see which file a field is from. Rows are in the
+        order of the files.
+
+        The fields that are left after filtering the table can be used directly,
+        as in ``H.inventory().filter(...).download()``.
 
         Parameters
         ----------
         search
             Same as for a single model object: a search string, a Polars
-            expression, or a list of them. Expressions can also use the columns
-            ``model_init_time``, ``step`` and those of the options that differ.
+            expression, a list of them, or rows of an inventory. Expressions can
+            also use the columns ``model_init_time``, ``step`` and those of the
+            options that differ.
+        unique_fields
+            Leave out fields that are the same in the file of another product,
+            for the same run, lead time and other options. The product that you
+            named first keeps the field.
+
+            Fields are the same if they have the same description and the same
+            size in bytes. Products with other grids or other data keep all their
+            fields, and so do those that never say how large a field is.
         errors
             What to do if a file cannot be read. ``"warn"`` leaves it out and
             always says so; ``"raise"`` stops.
@@ -260,7 +317,50 @@ class HerbieCollection:
             Maximum simultaneous requests.
         verbose
             Show a progress bar. Default: as for the model objects.
+
+        Examples
+        --------
+        >>> H = HRRR("2024-06-15", product=["sfc", "prs"])
+        >>> H.inventory(":TMP:")["product", "variable", "level"]
+        >>> H.inventory(":TMP:", unique_fields=True)
         """
+        parts = self._select(
+            search,
+            unique_fields=unique_fields,
+            errors=errors,
+            translate=translate,
+            max_workers=max_workers,
+            verbose=verbose,
+        )
+        return Inventory(self._table(parts, search), files=self)
+
+    def _table(self, parts: Sequence[_Part], search: Fields | None) -> pl.DataFrame:
+        """Join the selected fields of every file, and remember how many there are."""
+        frames = [part.rows for part in parts]
+        # The lead time is a text in some indexes and a duration in others.
+        types = {frame.schema.get("forecast_time") for frame in frames} - {None}
+        if len(types) > 1:
+            frames = [
+                frame.with_columns(pl.col("forecast_time").dt.to_string("polars"))
+                if frame.schema.get("forecast_time") == pl.Duration
+                else frame
+                for frame in frames
+            ]
+        df = pl.concat(frames, how="diagonal_relaxed") if frames else pl.DataFrame()
+        self._selection = self._describe(df, search)
+        return df
+
+    def _select(
+        self,
+        search: Fields | None,
+        *,
+        unique_fields: bool,
+        errors: OnError,
+        translate: bool,
+        max_workers: int = 20,
+        verbose: bool | None = None,
+    ) -> list[_Part]:
+        """Return the matching fields of each file that has any."""
         if verbose is None:
             verbose = self.objects[0].verbose
         notices: dict[str, None] = {}
@@ -272,8 +372,40 @@ class HerbieCollection:
             if len({type(m.params.get(name)) for m in self.objects}) > 1
         }
 
+        table = search if isinstance(search, pl.DataFrame) else None
+        if table is not None:
+            check_table(table)
+        searches: dict[int, Search | None] = {}
+        # Some models have all lead times in one file.
+        addresses = Counter(_address(model) for model in self.objects)
+
+        def rows_for(model: HerbieModel, table: pl.DataFrame) -> pl.DataFrame:
+            model._locate()
+            rows = table.filter(is_about(model))
+            if addresses[_address(model)] == 1:
+                return rows
+            values = {"model_init_time": model.date, "step": model.step} | {
+                name: str(value) if name in mixed else value
+                for name in varying
+                for value in [model.params.get(name)]
+            }
+            return rows.filter(
+                pl.col(name).eq_missing(pl.lit(value))
+                for name, value in values.items()
+                if name in rows.columns
+            )
+
         def read(model: HerbieModel) -> pl.DataFrame | HerbieError:
+            this: Search | None
             try:
+                if isinstance(search, pl.DataFrame):
+                    rows = rows_for(model, search)
+                    if rows.is_empty():
+                        return rows
+                    this = as_search(rows, model)
+                else:
+                    this = search
+                searches[id(model)] = this
                 df = model._index_df
             except HerbieError as error:
                 return error
@@ -286,7 +418,7 @@ class HerbieCollection:
                 if name not in df.columns:
                     extra[name] = pl.lit(str(value) if name in mixed else value)
             found, translations = filter_inventory(
-                df, search, translate=translate, extra=extra
+                df, this, translate=translate, extra=extra
             )
             for item in translations:
                 # Said once below instead of once for every file.
@@ -299,10 +431,10 @@ class HerbieCollection:
 
         for note in notices:
             warnings.warn(
-                f"{self.model_cls.MODEL_NAME}: {note}.", UserWarning, stacklevel=2
+                f"{self.model_cls.MODEL_NAME}: {note}.", UserWarning, stacklevel=3
             )
 
-        frames: list[pl.DataFrame] = []
+        parts: list[_Part] = []
         failed: list[tuple[HerbieModel, HerbieError]] = []
         empty: list[HerbieModel] = []
         for model, result in zip(self.objects, results, strict=True):
@@ -311,12 +443,14 @@ class HerbieCollection:
             elif result.is_empty():
                 empty.append(model)
             else:
-                frames.append(result)
+                parts.append(_Part(model, result, searches[id(model)]))
 
         if failed:
-            self._report(failed, "read", stop=errors == "raise")
+            self._report(failed, "read", stop=errors == "raise", stacklevel=4)
+        elif table is not None:
+            refuse_others(table, self.objects)
         # A search for some runs or steps leaves files out on purpose.
-        if empty and frames and not _chooses_files(search, varying):
+        if empty and parts and not _chooses_files(search, varying):
             warnings.warn(
                 _summary(
                     f"{len(empty)} of {len(self)} files have no field that matches "
@@ -324,14 +458,60 @@ class HerbieCollection:
                     [repr(model) for model in empty],
                 ),
                 UserWarning,
-                stacklevel=2,
+                stacklevel=3,
             )
-        df = pl.concat(frames, how="diagonal_relaxed") if frames else pl.DataFrame()
-        self._selection = self._describe(df, search)
-        return df
+        if not unique_fields or "product" not in self._varying():
+            return parts
+        unique = self._without_repeats(parts, max_workers=max_workers)
+        if verbose:
+            count = sum(p.rows.height for p in parts) - sum(
+                p.rows.height for p in unique
+            )
+            console.print(
+                f"[dim]Left out {plural(count, 'field')} that "
+                f"{'is' if count == 1 else 'are'} also in the file of another "
+                "product.[/dim]"
+            )
+        return unique
+
+    def _without_repeats(
+        self, parts: Sequence[_Part], *, max_workers: int
+    ) -> list[_Part]:
+        """Leave out the fields that the file of an earlier product has as well."""
+        same: dict[tuple, list[_Part]] = {}
+        for part in parts:
+            model = part.model
+            options = (v for name, v in model.params.items() if name != "product")
+            same.setdefault((model.date, model.step, *options), []).append(part)
+
+        def compare(group: list[_Part]) -> list[_Part]:
+            if len(group) == 1:
+                return group
+            repeats = find_repeats(
+                [(part.model._index_df, part.rows) for part in group],
+                lambda i: group[i].model._grib_size(),
+            )
+            kept = []
+            for part, repeated in zip(group, repeats, strict=True):
+                rows = part.rows.filter(~repeated)
+                if rows.height == part.rows.height:
+                    kept.append(part)
+                elif rows.height:
+                    starts = rows["start_byte"].unique().sort().to_list()
+                    search = pl.col("start_byte").is_in(starts)
+                    kept.append(_Part(part.model, rows, search))
+            return kept
+
+        with ThreadPoolExecutor(max_workers=max_workers) as pool:
+            kept = {
+                id(part.model): part
+                for group in pool.map(compare, same.values())
+                for part in group
+            }
+        return [kept[id(part.model)] for part in parts if id(part.model) in kept]
 
     @staticmethod
-    def _describe(df: pl.DataFrame, search: Search | None) -> _Selection | None:
+    def _describe(df: pl.DataFrame, search: Fields | None) -> _Selection | None:
         if df.is_empty():
             return None
         sizes = df.unique(["source", "start_byte"]).select(
@@ -349,8 +529,9 @@ class HerbieCollection:
 
     def contents(
         self,
-        search: Search | None = None,
+        search: Fields | None = None,
         *,
+        unique_fields: bool = False,
         errors: OnError = "warn",
         translate: bool = True,
         max_workers: int = 20,
@@ -364,6 +545,7 @@ class HerbieCollection:
         """
         df = self.inventory(
             search,
+            unique_fields=unique_fields,
             errors=errors,
             translate=translate,
             max_workers=max_workers,
@@ -375,40 +557,35 @@ class HerbieCollection:
 
     def download(
         self,
-        search: Search | None = None,
+        search: Fields | None = None,
         *,
-        write_to: Path | str | bool | None = None,
-        partition_by: str | Sequence[str] | None = None,
+        unique_fields: bool = False,
         errors: OnError = "warn",
         translate: bool = True,
         max_workers: int = 10,
         overwrite: bool | None = None,
         verbose: bool | None = None,
-    ) -> Path | list[Path]:
+        **unknown: Never,
+    ) -> list[Path]:
         """
         Download every file, or the fields in them that match *search*.
+
+        Each file stays on its own. :meth:`write_grib` joins them.
 
         Parameters
         ----------
         search
             Same as for :meth:`inventory`.
-        write_to
-            Join everything into this one GRIB file. An existing file is only
-            replaced with ``overwrite=True``. ``True`` makes up a name, in
-            ``save_dir``, that is unique to the search and the files.
-        partition_by
-            Join into one file for each value of these inventory columns, such
-            as ``"step"``, ``"date"`` or ``["variable", "member"]``. The value
-            is added to the name: ``write_to="t2m.grib2"`` with
-            ``partition_by="step"`` makes ``t2m__step-0.grib2``,
-            ``t2m__step-6.grib2`` and so on.
+        unique_fields
+            Do not download a field again that is the same in the file of another
+            product. See :meth:`inventory`.
         errors
             What to do if a file cannot be had. ``"warn"`` leaves it out and
             always says so; ``"raise"`` stops.
         translate
             Same as for :meth:`inventory`.
         max_workers
-            Maximum files, or with ``write_to`` byte ranges, at the same time.
+            Maximum files at the same time.
         overwrite
             Download again what is already here.
         verbose
@@ -416,31 +593,33 @@ class HerbieCollection:
 
         Returns
         -------
-        list[Path] or Path
-            One path with only ``write_to``, otherwise a list.
+        list[Path]
+            The local files.
         """
+        refuse_unknown(unknown)
         if verbose is None:
             verbose = self.objects[0].verbose
-        if write_to or partition_by is not None:
-            if overwrite is None:
-                overwrite = self.objects[0].overwrite
-            written = self._join(
+        searches: dict[int, Search | None]
+        if not unique_fields and not isinstance(search, pl.DataFrame):
+            searches = {id(model): search for model in self.objects}
+        else:
+            parts = self._select(
                 search,
-                target=self._target(write_to, partition_by, overwrite=overwrite),
-                partition_by=partition_by,
+                unique_fields=unique_fields,
                 errors=errors,
                 translate=translate,
-                max_workers=max_workers,
-                overwrite=overwrite,
                 verbose=verbose,
             )
-            paths = [path for path, _ in written]
-            return paths[0] if partition_by is None else paths
+            if not parts:
+                raise self._no_fields(search)
+            searches = {id(part.model): part.search for part in parts}
 
-        def get(model: HerbieModel) -> Path | HerbieError:
+        def get(model: HerbieModel) -> Path | HerbieError | None:
+            if id(model) not in searches:
+                return None
             try:
                 return model.download(
-                    search,
+                    searches[id(model)],
                     # Files share the work; a large one is still split a little.
                     max_workers=3,
                     overwrite=overwrite,
@@ -468,10 +647,119 @@ class HerbieCollection:
             )
         return paths
 
+    @overload
+    def write_grib(
+        self,
+        path: Path | str,
+        search: Fields | None = ...,
+        *,
+        unique_fields: bool = ...,
+        partition_by: None = ...,
+        errors: OnError = ...,
+        translate: bool = ...,
+        max_workers: int = ...,
+        overwrite: bool | None = ...,
+        verbose: bool | None = ...,
+    ) -> Path: ...
+    @overload
+    def write_grib(
+        self,
+        path: Path | str,
+        search: Fields | None = ...,
+        *,
+        unique_fields: bool = ...,
+        partition_by: str | Sequence[str],
+        errors: OnError = ...,
+        translate: bool = ...,
+        max_workers: int = ...,
+        overwrite: bool | None = ...,
+        verbose: bool | None = ...,
+    ) -> list[Path]: ...
+    def write_grib(
+        self,
+        path: Path | str,
+        search: Fields | None = None,
+        *,
+        unique_fields: bool = False,
+        partition_by: str | Sequence[str] | None = None,
+        errors: OnError = "warn",
+        translate: bool = True,
+        max_workers: int = 10,
+        overwrite: bool | None = None,
+        verbose: bool | None = None,
+    ) -> Path | list[Path]:
+        """
+        Join the fields that match *search* from every file into a new GRIB file.
+
+        You do not have to call :meth:`download` first: only the fields that are
+        needed are downloaded, and those that are already here are used again.
+
+        Parameters
+        ----------
+        path
+            The file to write. An existing file is only replaced with
+            ``overwrite=True``.
+        search
+            Same as for :meth:`inventory`.
+        unique_fields
+            Write a field only once if it is the same in the files of several
+            products. See :meth:`inventory`.
+        partition_by
+            Write one file for each value of these inventory columns, such as
+            ``"step"``, ``"date"`` or ``["variable", "member"]``. The value is
+            added to the name: ``"t2m.grib2"`` with ``partition_by="step"`` makes
+            ``t2m__step-0.grib2``, ``t2m__step-6.grib2`` and so on.
+        errors
+            What to do if a file cannot be had. ``"warn"`` leaves it out and
+            always says so; ``"raise"`` stops.
+        translate
+            Same as for :meth:`inventory`.
+        max_workers
+            Maximum byte ranges at the same time.
+        overwrite
+            Replace existing files, and download again what is already here.
+        verbose
+            Show progress. Default: as for the model objects.
+
+        Returns
+        -------
+        Path or list[Path]
+            The new file, or a list of them with ``partition_by``.
+
+        Examples
+        --------
+        >>> H.write_grib("t2m.grib2", ":TMP:2 m")
+        >>> H.write_grib("t2m.grib2", ":TMP:2 m", partition_by="step")
+        """
+        if isinstance(search, str) and search.lower().endswith(_GRIB_ENDINGS):
+            raise ValueError(
+                f"{search!r} is not a search. The file comes first: "
+                "H.write_grib(path, search)."
+            )
+        if verbose is None:
+            verbose = self.objects[0].verbose
+        if overwrite is None:
+            overwrite = self.objects[0].overwrite
+        written = self._join(
+            search,
+            unique_fields=unique_fields,
+            target=self._target(Path(path), partition_by, overwrite=overwrite),
+            partition_by=partition_by,
+            errors=errors,
+            translate=translate,
+            max_workers=max_workers,
+            overwrite=overwrite,
+            verbose=verbose,
+        )
+        paths = [path for path, _ in written]
+        return paths[0] if partition_by is None else paths
+
     def _join(
         self,
-        search: Search | None,
+        search: Fields | None,
         *,
+        parts: list[_Part] | None = None,
+        unique_fields: bool = False,
         target: Path | None = None,
         partition_by: str | Sequence[str] | None = None,
         errors: OnError,
@@ -483,27 +771,28 @@ class HerbieCollection:
         """
         Join matching fields from every file into one file, or a few.
 
+        *parts* are the fields to join, if they were selected before.
+
         Returns ``(path, True if this call made the file)`` for each output.
         """
         from herbie.v2._download import download_groups
 
-        df = self.inventory(
-            search,
-            errors=errors,
-            translate=translate,
-            verbose=verbose,
-        )
-        if df.is_empty():
-            raise DataNotFoundError(
-                f"No fields matched {show_search(search)} in {len(self)} "
-                f"{self.model_cls.MODEL_NAME} files. Use .inventory() without a "
-                "search to see what is available."
+        if parts is None:
+            parts = self._select(
+                search,
+                unique_fields=unique_fields,
+                errors=errors,
+                translate=translate,
+                verbose=verbose,
             )
+        df = self._table(parts, search)
+        if df.is_empty():
+            raise self._no_fields(search)
 
         folder = self.objects[0].save_dir
-        stem = self._stem(df, search)
+        stem = self._stem(df, search, parts)
         if not overwrite:
-            df = self._use_saved(df, search)
+            df = self._use_saved(df, parts)
         outputs: list[tuple[Path, pl.DataFrame]]
         if partition_by is None:
             outputs = [(target or folder / f"{stem}.grib2", df)]
@@ -561,16 +850,20 @@ class HerbieCollection:
             written.append((path, True))
         return written
 
-    def _use_saved(self, df: pl.DataFrame, search: Search | None) -> pl.DataFrame:
-        """Take fields from the files that ``download(search)`` made, if any."""
+    def _no_fields(self, search: Fields | None) -> DataNotFoundError:
+        return DataNotFoundError(
+            f"No fields matched {show_search(search)} in {len(self)} "
+            f"{self.model_cls.MODEL_NAME} files. Use .inventory() without a "
+            "search to see what is available."
+        )
+
+    def _use_saved(self, df: pl.DataFrame, parts: Sequence[_Part]) -> pl.DataFrame:
+        """Take fields from the files that :meth:`download` made, if any."""
         saved: list[pl.DataFrame] = []
         done: set[str] = set()
-        for model in self.objects:
-            index = model.__dict__.get("_index_df")
-            if index is None:
-                continue
-            sources = set(index["source"])
-            path = model._subset_path(search)
+        for part in parts:
+            sources = set(part.rows["source"])
+            path = part.model._subset_path(part.search)
             if sources & done or not path.is_file():
                 continue
             if places := _places_in_subset(
@@ -611,8 +904,9 @@ class HerbieCollection:
 
     def xarray(
         self,
-        search: Search | None = None,
+        search: Fields | None = None,
         *,
+        unique_fields: bool = False,
         write_to: Path | str | bool | None = None,
         partition_by: str | Sequence[str] | None = None,
         engine: Engine = "cfgrib",
@@ -623,22 +917,29 @@ class HerbieCollection:
         max_workers: int = 10,
         overwrite: bool | None = None,
         verbose: bool | None = None,
+        remove_grib: bool | None = None,
     ) -> xr.Dataset | xr.DataTree | list[xr.Dataset | xr.DataTree]:
         """
         Download matching fields from every file and open them as one.
 
         Parameters
         ----------
+        unique_fields
+            Open a field only once if it is the same in the files of several
+            products. See :meth:`inventory`.
         write_to
-            Same as for :meth:`download`; the file is kept. Without it a
-            temporary file is used.
+            Keep the joined file here. An existing file is only replaced with
+            ``overwrite=True``. ``True`` makes up a name, in ``save_dir``, that is
+            unique to the search and the files. Without it a temporary file is
+            used.
         engine, backend_kwargs
             Same as for a single model object.
         remove_file
             Delete files made by this call once they are in memory. Files that
-            were already here are always kept.
+            were already here are always kept. The old name, ``remove_grib``,
+            still works.
         search, partition_by, errors, translate, max_workers, overwrite, verbose
-            Same as for :meth:`download`.
+            Same as for :meth:`write_grib`.
 
         Returns
         -------
@@ -651,6 +952,8 @@ class HerbieCollection:
         from herbie.v2 import _xarray
 
         _xarray.check_engine(engine)
+        if remove_grib is not None:
+            remove_file = remove_grib
         if verbose is None:
             verbose = self.objects[0].verbose
         if overwrite is None:
@@ -667,6 +970,7 @@ class HerbieCollection:
             return self._xarray_by_option(
                 mixed,
                 search,
+                unique_fields=unique_fields,
                 engine=engine,
                 backend_kwargs=backend_kwargs,
                 errors=errors,
@@ -679,6 +983,7 @@ class HerbieCollection:
 
         written = self._join(
             search,
+            unique_fields=unique_fields,
             target=target,
             partition_by=partition_by,
             errors=errors,
@@ -697,8 +1002,9 @@ class HerbieCollection:
     def _xarray_by_option(
         self,
         names: list[str],
-        search: Search | None,
+        search: Fields | None,
         *,
+        unique_fields: bool,
         engine: Engine,
         backend_kwargs: dict[str, Any] | None,
         errors: OnError,
@@ -712,28 +1018,25 @@ class HerbieCollection:
         from herbie.v2 import _xarray
 
         # Reads every index at once, and reports what is missing in one go.
-        found = self.inventory(
+        found = self._select(
             search,
+            unique_fields=unique_fields,
             errors=errors,
             translate=translate,
             verbose=verbose,
         )
-        parts: dict[tuple, list[HerbieModel]] = {}
-        sources = set() if found.is_empty() else set(found["source"])
-        for model in self.objects:
-            index = model.__dict__.get("_index_df")
-            if index is not None and not sources.isdisjoint(index["source"]):
-                key = tuple(model.params.get(name) for name in names)
-                parts.setdefault(key, []).append(model)
+        self._table(found, search)
+        parts: dict[tuple, list[_Part]] = {}
+        for part in found:
+            key = tuple(part.model.params.get(name) for name in names)
+            parts.setdefault(key, []).append(part)
         if not parts:
-            raise DataNotFoundError(
-                f"No fields matched search={search!r} in {len(self)} "
-                f"{self.model_cls.MODEL_NAME} files."
-            )
+            raise self._no_fields(search)
 
-        def get(models: list[HerbieModel]) -> tuple[Path, bool]:
-            return HerbieCollection(models)._join(
+        def get(several: list[_Part]) -> tuple[Path, bool]:
+            return HerbieCollection([part.model for part in several])._join(
                 search,
+                parts=several,
                 errors=errors,
                 translate=translate,
                 max_workers=3,
@@ -751,10 +1054,21 @@ class HerbieCollection:
 
     # ── File names ─────────────────────────────────────────────────────────
 
-    def _stem(self, df: pl.DataFrame, search: Search | None) -> str:
+    def _stem(
+        self, df: pl.DataFrame, search: Fields | None, parts: Sequence[_Part]
+    ) -> str:
         """Return a file name that is unique to the search and the source files."""
         sources = "|".join(df["source"].unique().sort())
-        key = ("" if search is None else search_key(search)) + "|" + sources
+        table = isinstance(search, pl.DataFrame)
+        key = "" if search is None or table else search_key(search)
+        key += "|" + sources
+        # A table chooses other fields in each file, and fields can be left out
+        # because another file has them too.
+        for part in parts:
+            if part.search is None:
+                key += "|" if table else ""
+            elif part.search is not search:
+                key += "|" + search_key(part.search)
         code = hashlib.blake2b(key.encode(), digest_size=6).hexdigest()
         return f"{self.model_cls.MODEL_NAME}__bulk_n{len(self)}__{code}"
 
@@ -770,7 +1084,7 @@ class HerbieCollection:
             return None
         path = Path(write_to).expanduser()
         if path.is_dir():
-            raise IsADirectoryError(f"write_to={str(path)!r} is a folder, not a file.")
+            raise IsADirectoryError(f"{str(path)!r} is a folder, not a file.")
         # The names with partition_by are only known after reading the indexes.
         if partition_by is None and not overwrite:
             _refuse_existing([path])
@@ -818,6 +1132,17 @@ def _places_in_subset(
                 )
                 position += length
     return places if path.stat().st_size == position else []
+
+
+def refuse_unknown(arguments: Mapping[str, Any]) -> None:
+    """Raise an error for arguments that ``download()`` does not have."""
+    if not arguments:
+        return
+    name = next(iter(arguments))
+    hint = ""
+    if name in ("write_to", "partition_by"):
+        hint = ". Use H.write_grib(path, search) to write a new GRIB file"
+    raise TypeError(f"download() got an unexpected keyword argument {name!r}{hint}.")
 
 
 def _refuse_existing(paths: Sequence[Path]) -> None:
@@ -870,6 +1195,11 @@ def _open(
 _INDEXES = (".idx", ".index")
 
 
+def _address(model: HerbieModel) -> str:
+    """Return the first address of the file, which no other file has."""
+    return next(iter(model._all_sources.values())).url
+
+
 def _name_part(value: object) -> str:
     """Return a value as text that is safe in a file name on every system."""
     if value is None:
@@ -907,8 +1237,10 @@ def expand(model: type[HerbieModel], options: Mapping[str, Any]) -> list[HerbieM
     return list(objects.values())
 
 
-def _chooses_files(search: Search | None, options: Sequence[str]) -> bool:
+def _chooses_files(search: Fields | None, options: Sequence[str]) -> bool:
     """Return True if an expression in *search* is about the run, step or options."""
+    if isinstance(search, pl.DataFrame):
+        return True
     items = [search] if isinstance(search, (str, pl.Expr)) else search or []
     return any(
         not {"model_init_time", "step", *options}.isdisjoint(item.meta.root_names())

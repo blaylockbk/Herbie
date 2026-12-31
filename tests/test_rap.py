@@ -88,7 +88,8 @@ def test_rap_file_size_subset1():
     H = Herbie("2023-12-01", model="rap", save_dir=save_dir, overwrite=True)
     H.download(var)
 
-    idx = H.inventory(var)
+    # U and V are in one message, so the inventory has its range twice.
+    idx = H.inventory(var).drop_duplicates("start_byte")
     stated_size = ((idx.end_byte + 1) - idx.start_byte).sum()
 
     assert stated_size == H.get_localFilePath(var).stat().st_size

@@ -210,6 +210,8 @@ def _model_options(model: type[HerbieModel], extra: Sequence[str]) -> dict[str, 
 
 def _convert(model: type[HerbieModel], name: str, value: str) -> Any:
     option = model.PARAMS.get(name, {})
+    if value.lower() in ("true", "false") and option.get("default") in (True, False):
+        return value.lower() == "true"
     if value in option.get("valid", ()) or not value.isdigit():
         return value
     # Without a list of values, only names such as "variable" are text.
@@ -331,14 +333,27 @@ def _save(args: argparse.Namespace) -> int:
         raise _UsageError("--combine and --partition-by need --subset or --where")
 
     try:
-        paths = HerbieCollection(_objects(args)).download(
-            search,
-            write_to=args.combine,
-            partition_by=args.partition_by,
-            overwrite=args.overwrite,
-            # A file that lacks some of the requested runs must not look complete.
-            errors="raise",
-        )
+        files = HerbieCollection(_objects(args))
+        # A file that lacks some of the requested runs must not look complete.
+        if args.combine is not None:
+            paths = files.write_grib(
+                args.combine,
+                search,
+                partition_by=args.partition_by,
+                overwrite=args.overwrite,
+                errors="raise",
+            )
+        else:
+            written = files._join(  # With names that are unique to the request.
+                search,
+                partition_by=args.partition_by,
+                overwrite=args.overwrite,
+                errors="raise",
+                translate=True,
+                max_workers=10,
+                verbose=files[0].verbose,
+            )
+            paths = [path for path, _ in written]
     except FileExistsError as error:
         text = str(error).replace("overwrite=True", "--overwrite")
         raise _UsageError(text) from None

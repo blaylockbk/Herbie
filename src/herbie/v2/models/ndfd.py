@@ -360,6 +360,7 @@ class NDFD(ListedModel):
 
     MODEL_NAME = "NDFD"
     MODEL_DESCRIPTION = "National Digital Forecast Database"
+    MODEL_ORIGIN = "NOAA"
     MODEL_WEBSITES = {
         "About NDFD": "https://vlab.noaa.gov/web/mdl/ndfd",
         "Data on AWS": "https://registry.opendata.aws/noaa-ndfd/",

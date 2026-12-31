@@ -42,6 +42,7 @@ class NLDAS(HerbieModel):
 
     MODEL_NAME = "NLDAS"
     MODEL_DESCRIPTION = "North American Land Data Assimilation System"
+    MODEL_ORIGIN = "NOAA"
     MODEL_WEBSITES = {
         "NCEP products": "https://www.nco.ncep.noaa.gov/pmb/products/nldas/",
         "NCEP model page": "https://www.emc.ncep.noaa.gov/mmb/nldas/",

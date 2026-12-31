@@ -11,7 +11,7 @@ H = Herbie.GFS("2026-12-20", step=24)  # the same
 
 *Options* are arguments of the class. Your editor suggests their values, `help(GFS)` explains them, and the notebook view of an object lists them. In a terminal, `herbie list` lists all models and `herbie list gfs` the options of one.
 
-*Runs* are the dates that can be downloaded. NOMADS and the MSC Datamart delete files after a few days; the cloud archives keep them. [Data sources](sources.md) describes each server.
+*Runs* are the dates that can be downloaded. NOMADS and the weather services of Canada, Germany and France delete files after some days; the cloud archives keep them. [Data sources](sources.md) describes each server.
 
 `UKMOGlobal`, `UKV` and `ERA5` have NetCDF files, which work a little differently: see [NetCDF models](netcdf.md).
 
