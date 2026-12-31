@@ -68,6 +68,13 @@ from herbie.v2._sources import (
     Source,
     ZarrCatalogEntry,
 )
+from herbie.v2._table import (
+    Fields,
+    Inventory,
+    as_search,
+    check_table,
+    refuse_others,
+)
 from herbie.v2._times import is_several, parse_date, parse_duration, parse_step
 from herbie.v2._typing import DateLike, Option, StepLike
 
@@ -757,6 +764,21 @@ class HerbieModel(ABC):
         )
         return self._checks[url].exists is True
 
+    def _grib_size(self) -> int | None:
+        """Return the size of the file that the inventory is about, if known."""
+        location = str(self._index_df["source"][0])
+        if not _http.is_remote(location):
+            path = Path(location)
+            return path.stat().st_size if path.is_file() else None
+        if _http.is_packed(location):
+            return None
+        if self._known(location).size is None:
+            answer = _http.check(location)
+            if answer.size is None:
+                return None
+            self._checks[location] = answer
+        return self._known(location).size
+
     def _find_grib(self) -> tuple[str, str] | None:
         """Return ``(source, url or path)`` of the first file that exists."""
         self._locate()
@@ -1029,10 +1051,20 @@ class HerbieModel(ABC):
         raise self._not_found("files", [folder.url for folder in folders])
 
     def inventory(
-        self, search: Search | None = None, *, translate: bool = True
-    ) -> pl.DataFrame:
+        self,
+        search: Fields | None = None,
+        *,
+        unique_fields: bool = False,
+        translate: bool = True,
+    ) -> Inventory:
         """
         Return the fields in the file as a Polars DataFrame.
+
+        It can do everything that Polars can. Besides, the fields that are left
+        in it can be used directly::
+
+            few = H.inventory().filter(pl.col("level") == "500 mb")
+            few.download()  # or few.write_grib(path), few.xarray(), few.contents()
 
         Parameters
         ----------
@@ -1056,19 +1088,36 @@ class HerbieModel(ABC):
                 Several of either kind; a field must match all of them::
 
                     ["TMP|RH", pl.col("level").str.ends_with("mb")]
+
+            ``pl.DataFrame``
+                Rows of an inventory of this file, chosen in any way you like.
+        unique_fields
+            Has no effect on one file. With several products, as in
+            ``HRRR(date, product=["sfc", "prs"])``, it leaves out fields that are
+            the same in the file of another product.
         translate
             If a search string matches nothing, try it with the names used by
             the other centre, so ``"TMP:2 m above ground"`` also works for
             ECMWF and ``":2t:"`` for NOAA models. A notice says when this
             happens. Polars filters are never translated.
         """
-        return choose_fields(
+        found = choose_fields(
             self._index_df,
-            search,
+            self._as_search(search),
             translate=translate,
             name=self.MODEL_NAME,
             verbose=self.verbose,
         )
+        return Inventory(found, files=self)
+
+    def _as_search(self, search: Fields | None) -> Search | None:
+        """Return a search for the same fields if *search* is a table."""
+        if not isinstance(search, pl.DataFrame):
+            return search
+        check_table(search)
+        self._locate()
+        refuse_others(search, [self])
+        return as_search(search, self)
 
     def scan(
         self, search: Search | None = None, *, translate: bool = True
@@ -1132,7 +1181,11 @@ class HerbieModel(ABC):
         )
 
     def contents(
-        self, search: Search | None = None, *, translate: bool = True
+        self,
+        search: Fields | None = None,
+        *,
+        unique_fields: bool = False,
+        translate: bool = True,
     ) -> Contents:
         """
         List the variables in the file, with readable names, levels and sizes.
@@ -1142,7 +1195,7 @@ class HerbieModel(ABC):
 
         Parameters
         ----------
-        search, translate
+        search, unique_fields, translate
             Same as for :meth:`inventory`.
 
         Examples
@@ -1175,8 +1228,9 @@ class HerbieModel(ABC):
 
     def download(
         self,
-        search: Search | None = None,
+        search: Fields | None = None,
         *,
+        unique_fields: bool = False,
         source: str | None = None,
         max_workers: int = 5,
         overwrite: bool | None = None,
@@ -1194,6 +1248,8 @@ class HerbieModel(ABC):
         ----------
         search
             Same as for :meth:`inventory`.
+        unique_fields
+            Has no effect on one file; see :meth:`inventory`.
         source
             Download from this source, for example ``'aws'``.
         max_workers
@@ -1223,6 +1279,7 @@ class HerbieModel(ABC):
             )
 
         self._locate()
+        search = self._as_search(search)
         dest = self._subset_path(search)
         if dest.is_file() and not overwrite:
             if verbose:
@@ -1278,8 +1335,9 @@ class HerbieModel(ABC):
     def write_grib(
         self,
         path: Path | str,
-        search: Search | None = ...,
+        search: Fields | None = ...,
         *,
+        unique_fields: bool = ...,
         partition_by: None = ...,
         max_workers: int = ...,
         overwrite: bool | None = ...,
@@ -1290,8 +1348,9 @@ class HerbieModel(ABC):
     def write_grib(
         self,
         path: Path | str,
-        search: Search | None = ...,
+        search: Fields | None = ...,
         *,
+        unique_fields: bool = ...,
         partition_by: str | Sequence[str],
         max_workers: int = ...,
         overwrite: bool | None = ...,
@@ -1301,8 +1360,9 @@ class HerbieModel(ABC):
     def write_grib(
         self,
         path: Path | str,
-        search: Search | None = None,
+        search: Fields | None = None,
         *,
+        unique_fields: bool = False,
         partition_by: str | Sequence[str] | None = None,
         max_workers: int = 5,
         overwrite: bool | None = None,
@@ -1322,6 +1382,8 @@ class HerbieModel(ABC):
             ``overwrite=True``.
         search
             Same as for :meth:`inventory`.
+        unique_fields
+            Has no effect on one file; see :meth:`inventory`.
         partition_by
             Write one file for each value of these inventory columns, such as
             ``"variable"`` or ``["variable", "level"]``. The value is added to
@@ -1349,6 +1411,7 @@ class HerbieModel(ABC):
         return HerbieCollection([self]).write_grib(
             path,
             search,
+            unique_fields=unique_fields,
             partition_by=partition_by,
             errors="raise",
             translate=translate,
@@ -1387,8 +1450,9 @@ class HerbieModel(ABC):
     @overload
     def xarray(
         self,
-        search: Search | None = ...,
+        search: Fields | None = ...,
         *,
+        unique_fields: bool = ...,
         write_to: Path | str | bool | None = ...,
         partition_by: None = ...,
         engine: Literal["cfgrib", "gribberish"] = ...,
@@ -1401,8 +1465,9 @@ class HerbieModel(ABC):
     @overload
     def xarray(
         self,
-        search: Search | None = ...,
+        search: Fields | None = ...,
         *,
+        unique_fields: bool = ...,
         write_to: Path | str | bool | None = ...,
         partition_by: str | Sequence[str],
         engine: Literal["cfgrib", "gribberish"] = ...,
@@ -1414,8 +1479,9 @@ class HerbieModel(ABC):
     ) -> list[xr.Dataset | xr.DataTree]: ...
     def xarray(
         self,
-        search: Search | None = None,
+        search: Fields | None = None,
         *,
+        unique_fields: bool = False,
         write_to: Path | str | bool | None = None,
         partition_by: str | Sequence[str] | None = None,
         engine: Literal["cfgrib", "gribberish"] = "cfgrib",
@@ -1432,6 +1498,8 @@ class HerbieModel(ABC):
         ----------
         search
             Same as for :meth:`inventory`.
+        unique_fields
+            Has no effect on one file; see :meth:`inventory`.
         write_to
             Keep the GRIB file here. An existing file is only replaced with
             ``overwrite=True``.
@@ -1481,6 +1549,7 @@ class HerbieModel(ABC):
             )
 
         self._locate()
+        search = self._as_search(search)
         local = self._subset_path(search)
         existed = local.is_file()
         if overwrite or not existed:

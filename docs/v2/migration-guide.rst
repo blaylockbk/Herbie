@@ -282,7 +282,30 @@ one:
    # temperature__step-0.grib2 and temperature__step-6.grib2
    files = H.write_grib("temperature.grib2", ":TMP:2 m", partition_by="step")
 
+v2 also takes several products at once, which v1 could not do. Products often have
+fields in common, and ``unique_fields=True`` gives you each of them only once:
+
+.. code-block:: python
+
+   H = HRRR("2025-01-01", product=["sfc", "prs"])
+   H.inventory(":TMP:", unique_fields=True)  # the column "product" tells which file
+   H.write_grib("temperature.grib2", ":TMP:", unique_fields=True)
+
 See :doc:`Many files at once <many-files>`.
+
+Download What You See
+---------------------
+
+In v2 you can filter an inventory with Polars, and use the rows that are left. In v1
+you had to turn them into a search string first:
+
+.. code-block:: python
+
+   H = HRRR("2025-01-01", step=6)
+   ds = H.inventory().filter(pl.col("level") == "500 mb").xarray()
+
+This works with ``download()``, ``write_grib()`` and ``contents()`` too. See
+:doc:`Finding fields <search>`.
 
 Stricter Than v1
 ----------------

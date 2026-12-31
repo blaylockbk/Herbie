@@ -364,6 +364,18 @@ def _code(
     )
 
 
+def _status(state: State, source: SourceView | None, size: int | None) -> str:
+    """Return the state in words, such as ``Available from aws, 142.3 MB``."""
+    amount = f", {format_size(size)}" if size else ""
+    return {
+        "saved": f"Downloaded{amount}",
+        "found": f"Available from {source.name if source else ''}{amount}",
+        "missing": "Not found",
+        "unsure": "Could not check every source",
+        "unchecked": "Not checked yet",
+    }[state]
+
+
 def view(model: HerbieModel) -> ModelView:
     """Gather what is known about a model object, without using the network."""
     state, source = file_state(model)
@@ -376,14 +388,6 @@ def view(model: HerbieModel) -> ModelView:
     if inventory is not None:
         contents = Contents(inventory, repr(model), file_size=size)
 
-    amount = f", {format_size(size)}" if size else ""
-    status = {
-        "saved": f"Downloaded{amount}",
-        "found": f"Available from {source.name if source else ''}{amount}",
-        "missing": "Not found",
-        "unsure": "Could not check every source",
-        "unchecked": "Not checked yet",
-    }[state]
     return ModelView(
         name=model.MODEL_NAME,
         description=model.MODEL_DESCRIPTION,
@@ -391,7 +395,7 @@ def view(model: HerbieModel) -> ModelView:
         step=model.step,
         valid=model.valid_date,
         state=state,
-        status=status,
+        status=_status(state, source, size),
         notes=() if state in ("saved", "found") else tuple(model._reasons()),
         options=_options(model),
         common=_common_options(model),
@@ -409,6 +413,49 @@ def view(model: HerbieModel) -> ModelView:
 # ---------------------------------------------------------------------------
 # Many files
 # ---------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class FileView:
+    """One of several files."""
+
+    position: int
+    """Its place in the collection, as in ``H[position]``."""
+    run: datetime
+    step: int
+    options: tuple[tuple[str, str], ...]
+    """The options that are not the same for every file."""
+    state: State
+    status: str
+    sources: tuple[SourceView, ...]
+    folder: Path
+    files: tuple[tuple[str, str, int], ...]
+    """Name, kind and size of each file on this computer."""
+
+
+def file_views(collection: HerbieCollection, limit: int) -> list[FileView]:
+    """Gather what is known about each of the first files, without the network."""
+    varying = collection._varying()
+    views = []
+    for position, model in enumerate(collection.objects[:limit]):
+        state, source = file_state(model)
+        size = source.size if source else None
+        if state == "saved":
+            size = model.local_path.stat().st_size
+        views.append(
+            FileView(
+                position=position,
+                run=model.date,
+                step=model.step,
+                options=tuple((n, str(model.params.get(n))) for n in varying),
+                state=state,
+                status=_status(state, source, size),
+                sources=tuple(_source_view(model, name) for name in model.SOURCES),
+                folder=model.local_path.parent,
+                files=_files(model),
+            )
+        )
+    return views
 
 
 @dataclass(frozen=True)
@@ -515,7 +562,13 @@ def collection_view(collection: HerbieCollection) -> CollectionView:
 # ---------------------------------------------------------------------------
 
 
-def _panel(title: str, description: str, content: Sequence[RenderableType]) -> Panel:
+def _panel(
+    title: str,
+    description: str,
+    content: Sequence[RenderableType],
+    kind: str,
+    files: int = 1,
+) -> Panel:
     logo = Text()
     logo.append("▌", style="bold red on white")
     logo.append("▌", style="bold blue on #f0ead2")
@@ -526,6 +579,8 @@ def _panel(title: str, description: str, content: Sequence[RenderableType]) -> P
         Group(*content),
         title=logo,
         title_align="left",
+        subtitle=f"[dim]{kind} · {plural(files, 'file')}[/dim]",
+        subtitle_align="right",
         border_style="cyan",
         box=box.ROUNDED,
     )
@@ -619,7 +674,7 @@ def print_status(model: HerbieModel) -> None:
             table.add_row(Text(name, "yellow"), kind, format_size(size))
         content.append(table)
     content.append(Text(f"Folder: {item.folder}", style="dim"))
-    console.print(_panel(item.name, item.description, content))
+    console.print(_panel(item.name, item.description, content, "HerbieModel"))
 
 
 def rich_panel(model: HerbieModel) -> Panel:
@@ -630,7 +685,7 @@ def rich_panel(model: HerbieModel) -> Panel:
         content.insert(1, Text(_inline(item.options), style="cyan"))
     if item.contents is not None:
         content.append(Text(f"Contents: {item.contents.summary}", style="dim"))
-    return _panel(item.name, item.description, content)
+    return _panel(item.name, item.description, content, "HerbieModel")
 
 
 def contents_table(contents: Contents) -> Table:
@@ -688,7 +743,7 @@ def collection_panel(collection: HerbieCollection, *, grid: bool = True) -> Pane
         key = "  ".join(f"{SYMBOLS[state]} {WORDS[state]}" for state, _ in item.counts)
         content.append(Text(key, style="dim"))
     return _panel(
-        f"{item.name}, {plural(len(item.files), 'file')}", item.description, content
+        item.name, item.description, content, "HerbieCollection", len(item.files)
     )
 
 

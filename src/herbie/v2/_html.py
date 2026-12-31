@@ -20,10 +20,12 @@ from herbie.v2._display import (
     SYMBOLS,
     WORDS,
     CollectionView,
+    FileView,
     ModelView,
     OptionView,
     State,
     collection_view,
+    file_views,
     view,
 )
 from herbie.v2.logo import LOGO
@@ -54,6 +56,8 @@ _CSS = f"""
 .herbie .hb-logo {{flex: none; line-height: 0; margin-top: 3px}}
 .herbie .hb-logo svg {{height: 20px; width: auto; max-width: none}}
 .herbie .hb-title {{flex: 1; margin: 0; font-size: 1.25em}}
+.herbie .hb-type {{flex: none; padding: 1px 9px; border: 1px solid {_LINE};
+  border-radius: 11px; background: rgba(128,128,128,.12); white-space: nowrap}}
 .herbie .hb-info {{flex: none; position: relative; margin: 0}}
 .herbie .hb-info summary {{list-style: none; width: 20px; height: 20px; padding: 0;
   border: 1px solid; border-radius: 50%; text-align: center; opacity: .72;
@@ -84,6 +88,24 @@ _CSS = f"""
 .herbie .hb-scroll th code {{display: inline-block; max-width: 12em;
   white-space: normal; overflow-wrap: anywhere}}
 .herbie code {{font-size: .95em; padding: 0; background: none; color: inherit}}
+.herbie .hb-files {{display: flex; flex-wrap: wrap; align-items: center;
+  gap: 4px 6px; margin: 4px 0}}
+.herbie .hb-slides {{order: 1; flex: 0 0 100%; display: flex; overflow-x: auto;
+  scroll-snap-type: x mandatory; scroll-behavior: smooth; box-sizing: border-box;
+  border: 1px solid {_LINE}; border-radius: 4px}}
+.herbie .hb-slide {{flex: 0 0 100%; min-width: 0; box-sizing: border-box;
+  padding: 6px 12px; overflow-x: auto; scroll-snap-align: start;
+  scroll-snap-stop: always}}
+.herbie .hb-slide p code {{overflow-wrap: anywhere}}
+.herbie .hb-slides::scroll-button(*) {{width: 34px; height: 26px; padding: 0;
+  border: 1px solid {_LINE}; border-radius: 4px; background: none; color: inherit;
+  font: 16px/1 system-ui, sans-serif; cursor: pointer}}
+.herbie .hb-slides::scroll-button(left) {{content: "←" / "Previous file"}}
+.herbie .hb-slides::scroll-button(right) {{content: "→" / "Next file"}}
+.herbie .hb-slides::scroll-button(*):disabled {{opacity: .3; cursor: default}}
+@supports selector(::scroll-button(left)) {{
+  .herbie .hb-slides {{scrollbar-width: none}}
+  .herbie .hb-sideways {{display: none}}}}
 .herbie pre {{margin: 4px 0; padding: 8px 10px; border: 1px solid {_LINE};
   border-radius: 4px; background: none; color: inherit; overflow: auto}}
 """
@@ -139,8 +161,15 @@ def _logo() -> str:
     return svg.replace("<svg ", '<svg role="img" aria-label="Herbie" ', 1).strip()
 
 
-def _header(name: str, about: str, links: Sequence[tuple[str, str]]) -> str:
-    """Return the logo and the name, with links about the model behind an icon."""
+def _header(
+    name: str, about: str, kind: str, files: int, links: Sequence[tuple[str, str]]
+) -> str:
+    """
+    Return the logo, the name, and what kind of object it is.
+
+    Links about the model are behind an icon.
+    """
+    label = _tag("span", f"<b>{kind}</b> · {plural(files, 'file')}", "hb-type")
     title = f'<b>{escape(name)}</b> <span class="hb-soft">{escape(about)}</span>'
     info = ""
     if links:
@@ -153,7 +182,8 @@ def _header(name: str, about: str, links: Sequence[tuple[str, str]]) -> str:
         )
     return _tag(
         "div",
-        f'<span class="hb-logo">{_logo()}</span>{_tag("p", title, "hb-title")}{info}',
+        f'<span class="hb-logo">{_logo()}</span>{_tag("p", title, "hb-title")}'
+        f"{label}{info}",
         "hb-head",
     )
 
@@ -248,7 +278,8 @@ def _options(
     return _fold(title, table)
 
 
-def _sources(item: ModelView) -> str:
+def _sources(item: ModelView | FileView) -> str:
+    """Return the links to every source, and the files on this computer."""
     rows = []
     for source in item.sources:
         name = escape(source.name)
@@ -277,9 +308,13 @@ def _sources(item: ModelView) -> str:
                 for name, kind, size in item.files
             ],
         )
+    return table + local
+
+
+def _sources_fold(item: ModelView) -> str:
     names = ", ".join(escape(source.name) for source in item.sources)
     saved = f" · {plural(len(item.files), 'local file')}" if item.files else ""
-    return _fold(f"<b>Sources and files</b> {names}{saved}", table + local)
+    return _fold(f"<b>Sources and files</b> {names}{saved}", _sources(item))
 
 
 def model_html(model: HerbieModel) -> str:
@@ -304,7 +339,7 @@ def model_html(model: HerbieModel) -> str:
             is_open=True,
         )
     return _page(
-        _header(item.name, item.description, item.links),
+        _header(item.name, item.description, "HerbieModel", 1, item.links),
         _tag(
             "p",
             f"Run <b>{item.run:%Y-%m-%d %H:%M} UTC</b> · "
@@ -315,7 +350,7 @@ def model_html(model: HerbieModel) -> str:
         *(_tag("p", escape(note)) for note in item.notes),
         contents,
         _options(item.options, item.common, item.schedule),
-        _sources(item),
+        _sources_fold(item),
         _code(item.code),
     )
 
@@ -349,6 +384,61 @@ def _grid(item: CollectionView) -> str:
     )
 
 
+_MAX_SLIDES = 50
+
+
+def _browse(collection: HerbieCollection) -> str:
+    """
+    Return the sources of each file, with one file in view at a time.
+
+    The files are next to each other in a box that scrolls sideways, and stops at
+    each of them. New browsers add buttons with arrows; in others there is a scroll
+    bar instead. The arrow keys work in all of them.
+    """
+    total = len(collection)
+    slides = []
+    for item in file_views(collection, _MAX_SLIDES):
+        options = "".join(
+            f" · {escape(name)} <b>{escape(value)}</b>" for name, value in item.options
+        )
+        slides.append(
+            _tag(
+                "div",
+                _tag(
+                    "p",
+                    f"File <b>{item.position + 1} of {total:,}</b> · "
+                    f"<code>H[{item.position}]</code>",
+                )
+                + _tag(
+                    "p",
+                    f"Run <b>{item.run:%Y-%m-%d %H:%M} UTC</b> · "
+                    f"lead time <b>{item.step} h</b>{options}",
+                )
+                + _status(item.state, item.status)
+                + _sources(item),
+                "hb-slide",
+            )
+        )
+    more = ""
+    if total > len(slides):
+        after = f"H[{len(slides)}:{min(total, 2 * len(slides))}]"
+        more = _tag(
+            "p",
+            f"These are the first {len(slides)} files. "
+            f"<code>{after}</code> shows the next ones.",
+            "hb-soft",
+        )
+    how = _tag("span", "Scroll sideways for the other files", "hb-soft hb-sideways")
+    box = (
+        '<div class="hb-slides" tabindex="0" role="region" '
+        f'aria-label="Sources of each file">{"".join(slides)}</div>'
+    )
+    return _fold(
+        f"<b>Sources and files</b> of each of the {plural(total, 'file')}",
+        _tag("div", (how if total > 1 else "") + box, "hb-files") + more,
+    )
+
+
 def collection_html(collection: HerbieCollection) -> str:
     """Return the notebook view of several files."""
     item = collection_view(collection)
@@ -357,8 +447,10 @@ def collection_html(collection: HerbieCollection) -> str:
     state: State = states[0] if len(states) == 1 else "unsure"
     return _page(
         _header(
-            f"{item.name}, {plural(len(item.files), 'file')}",
+            item.name,
             item.description,
+            "HerbieCollection",
+            len(item.files),
             item.links,
         ),
         _tag(
@@ -370,5 +462,6 @@ def collection_html(collection: HerbieCollection) -> str:
         _tag("p", escape(item.selection)) if item.selection else "",
         _fold("<b>Files</b>", _grid(item), is_open=True) if item.checked else "",
         _options(item.options, item.common),
+        _browse(collection),
         _code(item.code),
     )

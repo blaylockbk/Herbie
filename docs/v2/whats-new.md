@@ -196,6 +196,8 @@ In a notebook, a Herbie object shows what you would want to know about it:
 - code to copy for the next step
 - links to pages about the model, behind the ⓘ in the corner
 
+A label tells what kind of object it is: `HerbieModel` for one file, and `HerbieCollection` for several. A collection also has the sources, links and local files of each of its files. Open "Sources and files", and go from one file to the next with the arrows.
+
 ## Model Template System
 
 Model templates have been redesigned.
@@ -227,6 +229,18 @@ H.inventory(["TMP|RH", pl.col("level").str.ends_with("mb")])
 ```
 
 NOAA and ECMWF have different names for the same field. If a search string finds nothing, Herbie **translates** it and says so: `:TMP:2 m above ground` finds `2t` in IFS files. See [Finding fields](search.ipynb).
+
+An inventory is also a place to start from. **Filter the table and download what is left**, or open it, without repeating the search:
+
+```python
+few = H.inventory().filter(pl.col("level") == "500 mb").head(3)
+
+few.download()
+few.write_grib("few.grib2")
+ds = few.xarray()
+```
+
+It is a real Polars DataFrame, so you can choose rows in any way. `H.download(table)` does the same for a table that you made with other tools.
 
 Additionally, inventory records now include:
 
@@ -371,6 +385,8 @@ H.write_grib("t2m.grib2", ":TMP:2 m")               # everything in one new file
 H.write_grib("t2m.grib2", ":TMP:2 m", partition_by="step")
 # one file for each lead time: t2m__step-0.grib2, t2m__step-6.grib2, ...
 H.xarray(":TMP:2 m")                                # one dataset
+
+H[:3].download(":TMP:2 m")                          # only the first 3 files
 ```
 
 **How it works**
@@ -378,6 +394,15 @@ H.xarray(":TMP:2 m")                                # one dataset
 1. The inventories of all files become one table
 2. The fields you choose are downloaded in parallel
 3. `download()` keeps a file for each original, and `write_grib()` writes one new GRIB file. You need not call `download()` first
+
+**Several products, each field once.** The files of a model often have fields in common: the surface and pressure files of the HRRR share about 160. The inventory has a `product` column that shows where a field is from, and `unique_fields=True` leaves the repeats out. The product that you name first keeps the field. Only true copies are left out: products on other grids, or with other values under the same name, keep all their fields.
+
+```python
+H = HRRR("2025-01-01", product=["sfc", "prs"])
+
+H.inventory(unique_fields=True)                     # also for contents(), download() and xarray()
+H.write_grib("both.grib2", ":500 mb:", unique_fields=True)
+```
 
 See [Many files at once](many-files.ipynb).
 
