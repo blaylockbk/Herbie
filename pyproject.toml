@@ -2,17 +2,17 @@
 name = "herbie-data"
 description = "Download numerical weather prediction GRIB2 model data."
 readme = "README.md"
-requires-python = ">=3.10"
+requires-python = ">=3.11"
 license = { file = "LICENSE" }
 authors = [{ name = "Brian K. Blaylock", email = "blaylockbk@gmail.com" }]
 maintainers = [{ name = "Brian K. Blaylock", email = "blaylockbk@gmail.com" }]
 classifiers = [
     "Development Status :: 4 - Beta",
     "Programming Language :: Python :: 3",
-    "Programming Language :: Python :: 3.10",
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
     "Operating System :: MacOS",
     "Operating System :: Microsoft :: Windows",
     "Operating System :: POSIX :: Linux",
@@ -30,12 +30,18 @@ keywords = [
     "HRRR",
 ]
 dependencies = [
-    "cfgrib>=0.9.15",
-    "numpy>=2.2.1",
+    "cfgrib>=0.9.15.1",
+    # The ecCodes library is inside the package eccodes on Windows, and in the
+    # package eccodeslib on Linux and macOS. eccodes asks for the second one, but uv
+    # does not see that, as it reads the package for Windows.
+    # eccodes 2.49.0 is the first with a library for Python 3.14 on Windows, and
+    # eccodeslib 2.48.0.26 the last that also runs on macOS 13 and 14.
+    "eccodes>=2.49.0",
+    "eccodeslib>=2.48.0.26; sys_platform != 'win32'",
+    "numpy>=1.26.4",
     "pandas>=2.2.3",
     "pyproj>=3.7.0",
     "requests>=2.23.3",
-    "toml>=0.10.2",  # TODO: Drop in favor of tomllib when Python >=3.11 is required.
     "xarray>=2025.1.1",
 ]
 dynamic = ["version"]
@@ -47,38 +53,103 @@ dynamic = ["version"]
 "Changelog" = "https://github.com/blaylockbk/Herbie/releases"
 "Bug Tracker" = "https://github.com/blaylockbk/Herbie/issues"
 
-[project.optional-dependencies]
-extras = ["cartopy", "metpy", "scikit-learn"]
-test = ["pytest", "pytest-cov", "ruff"]
-pygrib = ["pygrib"]
+[build-system]
+requires = ["hatchling", "hatch-vcs"]
+build-backend = "hatchling.build"
+
+[dependency-groups]
+dev = [
+    "ipykernel>=7.2.0",
+    "pytest>=9.0.2",
+    "pytest-cov>=7.0.0",
+    "ruff>=0.14.14",
+    "scipy>=1.17.0",     # only needed for test writing netcdf file
+    "cartopy>=0.25.0",
+    "metpy>=1.7.1",
+    "polars>=2.2.0",
+    "pyarrow>=23.0.0",
+    "rich>=14.3.2",
+    "ty>=0.0.16",
+    "herbie-data[plot]",
+]
 docs = [
-    "autodocsumm",
-    "ipython",
-    "linkify-it-py",
-    "myst-parser",
-    "nbconvert",
-    "nbsphinx",
-    "sphinx-copybutton",
-    "pydata-sphinx-theme",
-    "recommonmark",
-    "sphinx",
-    "sphinx-autosummary-accessors",
-    "sphinx-design",
-    "sphinx-markdown-tables",
-    "sphinxcontrib-mermaid",
+    "autodocsumm>=0.2.14",
+    "ipython>=8.35.0",
+    "linkify-it-py>=2.0.3,<3", # markdown-it-py does not work with 3.0 yet
+    "myst-parser>=4.0.1",
+    "nbconvert>=7.16.6",
+    "nbsphinx>=0.9.7",
+    "pydata-sphinx-theme>=0.16.1",
+    "recommonmark>=0.7.1",
+    "sphinx>=8.1.3",
+    "sphinx-autosummary-accessors>=2025.3.1",
+    "sphinx-copybutton>=0.5.2",
+    "sphinx-design>=0.6.1",
+    "sphinx-markdown-tables>=0.0.17",
+    "sphinx-notfound-page>=1.1.0",
+    "sphinxcontrib-mermaid>=1.0.0",
 ]
 
-[build-system]
-requires = ["setuptools>=42", "wheel", "setuptools_scm[toml]>=3.4"]
-build-backend = "setuptools.build_meta"
 
-[tool.setuptools]
-packages = ["herbie"]
+[project.optional-dependencies]
+plot = [
+    "cartopy>=0.25.0",
+    "matplotlib>=3.10.0",
+    "metpy>=1.7.1",
+    "narwhals>=1.17.1",
+    "seaborn>=0.13.2",
+]
+metpy = ["metpy>=1.7.1"]
+scikit-learn = ["scikit-learn>=1.8.0"]
 
-[tool.setuptools_scm]
-version_scheme = "post-release"
-local_scheme = "no-local-version"
-write_to = "herbie/_version.py"
+pygrib = ["pygrib>=2.1.8"]
+
+extras = [
+    "herbie-data[plot,metpy,scikit-learn]", # Didn't include pygrib on purpose
+]
+# Everything needed for ``import herbie.v2`` on top of the core dependencies.
+v2 = [
+    "polars>=2.2.0",
+    "pyarrow>=23.0.0",
+    "rich[jupyter]>=14.3.3",
+]
+# GRIB decoders for ``H.xarray()``. cfgrib is currently also a core dependency
+# (the v1 API needs it), so this extra is here to make the opt-in explicit.
+cfgrib = [
+    "cfgrib>=0.9.15.1",
+    "eccodes>=2.49.0",
+    "eccodeslib>=2.48.0.26; sys_platform != 'win32'",
+]
+zarr = [
+    "aiohttp>=3.13.5",
+    "dask>=2026.3.0",
+    "fsspec>=2026.3.0",
+    "s3fs>=2026.3.0",
+    "zarr>=3.1.6",
+]
+gribberish = ["gribberish[xarray]>=1.13.0; python_version >= '3.12'"]
+
+[tool.hatch]
+
+[tool.hatch.version]
+source = "vcs"
+
+[tool.hatch.build.hooks.vcs]
+version-file = "src/herbie/_version.py"
+
+[tool.hatch.build.targets.sdist]
+exclude = [
+    "/.github",
+    "/docs",
+    "/notebooks",
+    "/.vscode",
+    "/sample_data",
+    "/tests",
+]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/herbie"]
+
 
 [tool.ruff]
 extend-include = ["*.ipynb"]
@@ -86,17 +157,29 @@ extend-include = ["*.ipynb"]
 [tool.ruff.lint]
 extend-select = [
     "UP", # pyupgrade
-    "D", # pydocstyle
+    "D",  # pydocstyle
 
 ]
 
 [tool.ruff.lint.pydocstyle]
 convention = "numpy"
 
+[tool.ruff.lint.per-file-ignores]
+# HerbieModel declares these attributes as ClassVar, once for all templates.
+"src/herbie/v2/models/*" = ["RUF012"]
+
 [tool.pytest.ini_options]
 minversion = "2.0"
-addopts = "-rsfEX -p pytester --strict-markers --verbosity=3 --cov=herbie"
+addopts = "-rsfEX -p pytester --strict-markers --verbosity=3 --cov=src/herbie -m 'not live'"
 log_level = "DEBUG"
 testpaths = ["tests"]
 xfail_strict = true
-markers = []
+markers = [
+    "live: talks to real data servers; run with `pytest -m live`",
+]
+
+[tool.uv.sources]
+herbie-data = { workspace = true }
+
+[project.scripts]
+herbie = "herbie.cli:main"

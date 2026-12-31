@@ -1,12 +1,11 @@
-name: Tests (Python)
+name: Tests (uv)
 
 on:
   push:
     branches: [main]
   pull_request:
     branches: [main]
-
-  # Allow job to be triggered manually.
+    types: [opened, synchronize, reopened, ready_for_review]
   workflow_dispatch:
 
 # Cancel in-progress jobs when pushing to the same branch.
@@ -18,77 +17,98 @@ jobs:
   tests:
     runs-on: ${{ matrix.os }}
     strategy:
-      fail-fast: true
+      fail-fast: false # One run shows the failures of all versions.
       matrix:
-        os: ["ubuntu-latest"]
-        python-version: ["3.10", "3.11", "3.12", "3.13"]
-        # In order to save resources, only run particular
-        # matrix slots on other OS than Linux.
         include:
-          - os: "macos-latest"
+          - os: ubuntu-latest
+            python-version: "3.11"
+          - os: ubuntu-latest
+            python-version: "3.11"
+            resolution: "lowest-direct"
+          - os: ubuntu-latest
             python-version: "3.12"
-          # TODO: Building on Windows fails because it fails to install pygrib; eccodes not found. Must use conda env.
-          #- os: "windows-latest"
-          #  python-version: "3.12"
+          - os: ubuntu-latest
+            python-version: "3.13"
+          - os: ubuntu-latest
+            python-version: "3.14"
+          - os: ubuntu-latest
+            python-version: "3.13"
+            resolution: "lowest-direct"
+          - os: macos-latest
+            python-version: "3.13"
+            continue-on-error: true
+          - os: windows-latest
+            python-version: "3.13"
+            continue-on-error: true
+          - os: windows-latest
+            python-version: "3.14"
+            continue-on-error: true
 
-    env:
-      OS: ${{ matrix.os }}
-      PYTHON: ${{ matrix.python-version }}
+    name: Python ${{ matrix.python-version }} • ${{ matrix.os }}${{ matrix.resolution && format(' • {0}', matrix.resolution) || '' }}
 
-    defaults:
-      run:
-        shell: bash -el {0}
-
-    name: Python ${{ matrix.python-version }} on OS ${{ matrix.os }}
     steps:
-      - name: Acquire sources
+      - name: Checkout repository
         uses: actions/checkout@v4
         with:
           fetch-depth: 2
 
-      - name: Setup Python
-        uses: actions/setup-python@v5
+      - name: Install uv
+        uses: astral-sh/setup-uv@v6
         with:
           python-version: ${{ matrix.python-version }}
-          architecture: x64
-          cache: "pip"
-          cache-dependency-path: "setup.cfg"
 
-      - name: Install prerequisites (Linux)
-        if: runner.os == 'Linux'
-        run: |
-          sudo apt -y install libgeos-dev libeccodes-dev
-
-      - name: Install prerequisites (macOS)
-        if: runner.os == 'macOS'
-        run: |
-          brew install pkg-config geos eccodes
-
-      - name: Install prerequisites (Windows)
-        if: runner.os == 'windows'
-        run: |
-          echo "Does anything need to be installed?"
-
-      - name: Install project (Linux)
-        if: runner.os == 'Linux'
-        run: |
-          pip3 install --requirement=requirements-test.txt
-          pip3 install --editable='.[extras]'
-
-      - name: Install project (macOS)
-        if: runner.os == 'macOS'
-        run: |
-          pip3 install --break-system-packages --requirement=requirements-test.txt
-          pip3 install --break-system-packages --editable='.[extras]'
-
-      - name: Install project (Windows)
-        if: runner.os == 'Windows'
-        run: |
-          pip3 install --requirement=requirements-test.txt
-          pip3 install --editable='.[extras]'
+      - name: Install the project
+        shell: bash -el {0}
+        run: uv sync --extra extras --extra v2 --extra gribberish ${{ matrix.resolution && format('--resolution {0}', matrix.resolution) || '' }}
 
       - name: Run tests
+        timeout-minutes: 25 # They take about 5.
+        shell: bash -el {0}
         env:
           TMPDIR: ${{ runner.temp }}
         run: |
-          pytest
+          set -o pipefail
+          uv run pytest -o faulthandler_timeout=300 2>&1 | tee pytest.log
+
+      - name: Name the failed tests
+        # Everyone can read these notes; the log is only for people who sign in.
+        if: failure()
+        shell: bash
+        # If a test took over 5 minutes, they also say where it was waiting.
+        run: |
+          {
+            grep -aE '^(FAILED|ERROR|Fatal)' pytest.log | head -n 6 || true
+            grep -a -A 60 '^Timeout' pytest.log | grep -aE 'herbie|tests' | head -n 4 || true
+          } | sed 's/^/::error::/'
+
+  v1-only:
+    # The v1 API must keep working for a plain `pip install herbie-data`.
+    runs-on: ubuntu-latest
+    name: v1 without the [v2] extra
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.13"
+      - name: Install only the core dependencies
+        run: |
+          uv venv
+          uv pip install --editable . pytest pytest-cov scipy  # scipy writes NetCDF
+      - name: polars and rich are absent, v1 imports, v2 explains itself
+        run: uv run --no-sync python tests/check_plain_install.py
+      - name: Run core v1 tests
+        run: >
+          uv run --no-sync pytest tests/test_hrrr.py tests/test_init.py
+          tests/test_end_byte_last_message.py
+          tests/test_subset_range_validation.py
+
+  lint:
+    runs-on: ubuntu-latest
+    name: Ruff and ty (v2)
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: uv sync --extra extras --extra v2 --extra gribberish
+      - run: uv run --no-sync ruff format --check src/herbie/v2 src/herbie/cli.py tests/v2
+      - run: uv run --no-sync ruff check src/herbie/v2 src/herbie/cli.py tests/v2
+      - run: uv run --no-sync ty check src/herbie/v2 src/herbie/cli.py

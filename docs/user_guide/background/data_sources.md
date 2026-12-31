@@ -1,5 +1,9 @@
 # ☁ Data Sources
 
+```{note}
+For Herbie v2, see [its data sources](../../v2/sources.md) and [supported models](../../v2/supported-models.md).
+```
+
 Thanks to the [NOAA Open Data Dissemination (NODD) Program](https://www.noaa.gov/nodd/about), meteorological data is made more easily accessible than ever before. Herbie enables you to discover and download NWP model output from different data sources. Because NWP data can be hosted on different remote servers with different availalbility, Herbie will look at different sources to find where a file you request exists. This is important when working with real-time versus archived data. For instance, model output on NOAMDS is only available for 2-14 days, depending on the model.
 
 Herbie sets a default "priority" that tells Herbie the order to search different sources for a file. The available data sources are defined for each model by the [model template file](https://github.com/blaylockbk/Herbie/tree/master/herbie/models) and additional sources can be added. The default search order is `aws`, `nomads`, `google`, `azure`, `pando`, `pando2`.

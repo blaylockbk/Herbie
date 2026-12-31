@@ -1,0 +1,154 @@
+=========
+herbie.v2
+=========
+
+Import a model directly, or use the ``Herbie`` namespace:
+
+.. code-block:: python
+
+   from herbie.v2 import HRRR, Herbie
+
+   H = HRRR("2025-01-01")
+   H = Herbie.HRRR("2025-01-01")  # the same
+
+All models have the same methods, which come from ``HerbieModel``. The options of
+each model are on its own page, and in the
+:doc:`list of supported models </v2/supported-models>`.
+
+.. toctree::
+    :maxdepth: 2
+
+.. currentmodule:: herbie.v2
+
+Main classes
+------------
+
+.. autosummary::
+   :toctree: _autosummary
+   :template: autosummary/api.rst
+
+   HerbieModel
+   HerbieCollection
+
+Functions
+---------
+
+.. autosummary::
+   :toctree: _autosummary
+   :nosignatures:
+
+   scan
+
+Models
+------
+
+.. autosummary::
+   :toctree: _autosummary
+   :nosignatures:
+   :template: autosummary/model.rst
+
+   AICON
+   AIFS
+   AIGEFS
+   AIGFS
+   AQM
+   AROME
+   AROME_OM
+   ARPEGE
+   CCPA
+   CDAS
+   CFS
+   CIP
+   CMCE
+   CORe
+   DAFS
+   Dust
+   ETSS
+   FENS
+   FENSWave
+   FourCastNetGFS
+   GALWEM
+   GDAS
+   GDASWave
+   GDPS
+   GEFS
+   GEFS_BC
+   GEFSReforecast
+   GEFSWaveReforecast
+   GFS
+   GFSWave
+   GLWU
+   GraphCastGFS
+   GTGN
+   HAFSA
+   HAFSB
+   HGEFS
+   HIRESW
+   HMON
+   HRDPS
+   HREF
+   HRRR
+   HRRRAK
+   HWRF
+   ICON
+   IFS
+   LAMP
+   MFWAM
+   MRMS
+   NAEFS
+   NAM
+   NAVGEM
+   NAVGEM_GODAE
+   NBM
+   NBMQMD
+   NDFD
+   NLDAS
+   NSST
+   NWPS
+   PETSS
+   RAP
+   RAPHistorical
+   RDPS
+   REFS
+   RRFS
+   RRFSFireWx
+   RTMA
+   RTMA_AK
+   RTMA_RU
+   RTOFS
+   SeaIce
+   Smoke
+   SPCPost
+   StageIV
+   STOFS2D
+   STOFS3D
+   URMA
+   UVI
+
+Errors
+------
+
+.. autosummary::
+   :toctree: _autosummary
+
+   HerbieError
+   DataNotFoundError
+   SourceUnavailableError
+   DownloadError
+
+For writing templates
+---------------------
+
+See :doc:`/v2/add-a-model`.
+
+.. currentmodule:: herbie.v2.templates
+
+.. autosummary::
+   :toctree: _autosummary
+   :template: autosummary/api.rst
+
+   GribSource
+   EccodesGribSource
+   DirectorySource
+
+.. autofunction:: mirrors

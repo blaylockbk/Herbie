@@ -1,0 +1,4276 @@
+centre	variable	name	units
+aifs	cp	Convective precipitation	kg m-2
+aifs	hcc	High cloud cover	%
+aifs	lcc	Low cloud cover	%
+aifs	mcc	Medium cloud cover	%
+aifs	sf	Snowfall	kg m-2
+aifs	tcc	Total cloud cover	%
+aifs	tp	Total precipitation	kg m-2
+ecmwf	100si	100 metre wind speed	m s-1
+ecmwf	100u	100 m wind, eastward	m s-1
+ecmwf	100v	100 m wind, northward	m s-1
+ecmwf	10fg	10 m wind gust, strongest since the previous output	m s-1
+ecmwf	10fgg10	10 metre wind gust of at least 10 m/s	%
+ecmwf	10fgg15	10 metre wind gust of at least 15 m/s	%
+ecmwf	10fgg25	10 metre wind gust of at least 25 m/s	%
+ecmwf	10si	10 metre wind speed	m s-1
+ecmwf	10spg10	10 metre wind speed of at least 10 m/s	%
+ecmwf	10spg15	10 metre wind speed of at least 15 m/s	%
+ecmwf	10u	10 m wind, eastward	m s-1
+ecmwf	10v	10 m wind, northward	m s-1
+ecmwf	2d	2 m dewpoint temperature	K
+ecmwf	2t	2 m temperature	K
+ecmwf	2tl273	2 metre temperature less than 273.15 K	%
+ecmwf	asn	Snow albedo	0-1
+ecmwf	cdww	Drag coefficient with waves	
+ecmwf	cp	Convective precipitation	m
+ecmwf	d	Divergence	s-1
+ecmwf	ewss	Eastward turbulent surface stress, summed over time	N m-2 s
+ecmwf	fscov	Snow cover	0-1
+ecmwf	gh	Geopotential height	gpm
+ecmwf	h1012	Height of waves with a period of 10-12 s	m
+ecmwf	h1214	Height of waves with a period of 12-14 s	m
+ecmwf	h1417	Height of waves with a period of 14-17 s	m
+ecmwf	h1721	Height of waves with a period of 17-21 s	m
+ecmwf	h2125	Height of waves with a period of 21-25 s	m
+ecmwf	h2530	Height of waves with a period of 25-30 s	m
+ecmwf	hcc	High cloud cover	0-1
+ecmwf	lcc	Low cloud cover	0-1
+ecmwf	lsm	Land-sea mask	0-1
+ecmwf	mcc	Medium cloud cover	0-1
+ecmwf	mn2t3	Minimum 2 m temperature in the last 3 hours	K
+ecmwf	mn2t6	Minimum 2 m temperature in the last 6 hours	K
+ecmwf	mp2	Mean zero-crossing wave period	s
+ecmwf	msl	Mean sea level pressure	Pa
+ecmwf	mucape	Most-unstable CAPE	J kg-1
+ecmwf	mwd	Mean wave direction	degrees
+ecmwf	mwp	Mean wave period	s
+ecmwf	mwpg10	Mean wave period of at least 10 s	%
+ecmwf	mwpg12	Mean wave period of at least 12 s	%
+ecmwf	mwpg15	Mean wave period of at least 15 s	%
+ecmwf	mwpg8	Mean wave period of at least 8 s	%
+ecmwf	mx2t3	Maximum 2 m temperature in the last 3 hours	K
+ecmwf	mx2t6	Maximum 2 m temperature in the last 6 hours	K
+ecmwf	nsss	Northward turbulent surface stress, summed over time	N m-2 s
+ecmwf	pp1d	Peak wave period	s
+ecmwf	ptsa_gt_1p5stdev	Temperature anomaly greater than 1.5 standard deviations	%
+ecmwf	ptsa_gt_1stdev	Temperature anomaly greater than 1 standard deviations	%
+ecmwf	ptsa_gt_2stdev	Temperature anomaly greater than 2 standard deviations	%
+ecmwf	ptsa_lt_1p5stdev	Temperature anomaly less than -1.5 standard deviations	%
+ecmwf	ptsa_lt_1stdev	Temperature anomaly less than -1 standard deviations	%
+ecmwf	ptsa_lt_2stdev	Temperature anomaly less than -2 standard deviations	%
+ecmwf	ptype	Precipitation type	
+ecmwf	q	Specific humidity	kg kg-1
+ecmwf	r	Relative humidity	%
+ecmwf	ro	Runoff	m
+ecmwf	rowe	Runoff, surface and subsurface	kg m-2
+ecmwf	rsn	Snow density	kg m-3
+ecmwf	sd	Snow depth	m of water
+ecmwf	sdor	Standard deviation of sub-grid orography	m
+ecmwf	sf	Snowfall	m of water
+ecmwf	sithick	Sea ice thickness	m
+ecmwf	skt	Skin temperature	K
+ecmwf	slor	Slope of sub-grid orography	
+ecmwf	sot	Soil temperature	K
+ecmwf	sp	Surface pressure	Pa
+ecmwf	ssr	Surface net solar radiation	J m-2
+ecmwf	ssrd	Surface downward solar radiation	J m-2
+ecmwf	st	Soil temperature	K
+ecmwf	str	Surface net thermal radiation	J m-2
+ecmwf	strd	Surface downward thermal radiation	J m-2
+ecmwf	sve	Surface sea water velocity, eastward	m s-1
+ecmwf	svn	Surface sea water velocity, northward	m s-1
+ecmwf	swh	Significant height of wind waves and swell	m
+ecmwf	swhg2	Significant wave height of at least 2 m	%
+ecmwf	swhg4	Significant wave height of at least 4 m	%
+ecmwf	swhg6	Significant wave height of at least 6 m	%
+ecmwf	swhg8	Significant wave height of at least 8 m	%
+ecmwf	t	Temperature	K
+ecmwf	tcc	Total cloud cover	0-1
+ecmwf	tciw	Total column cloud ice	kg m-2
+ecmwf	tclw	Total column cloud liquid water	kg m-2
+ecmwf	tcrw	Total column rain water	kg m-2
+ecmwf	tcw	Total column water	kg m-2
+ecmwf	tcwv	Total column water vapour	kg m-2
+ecmwf	tp	Total precipitation	m
+ecmwf	tpg1	Total precipitation of at least 1 mm	%
+ecmwf	tpg10	Total precipitation of at least 10 mm	%
+ecmwf	tpg100	Total precipitation of at least 100 mm	%
+ecmwf	tpg20	Total precipitation of at least 20 mm	%
+ecmwf	tpg25	Total precipitation of at least 25 mm	%
+ecmwf	tpg5	Total precipitation of at least 5 mm	%
+ecmwf	tpg50	Total precipitation of at least 50 mm	%
+ecmwf	tpl01	Total precipitation less than 0.1 mm	%
+ecmwf	tprate	Total precipitation rate	kg m-2 s-1
+ecmwf	tprg3	Total precipitation rate of at least 3 mm/day	%
+ecmwf	tprg5	Total precipitation rate of at least 5 mm/day	%
+ecmwf	tprl1	Total precipitation rate less than 1 mm/day	%
+ecmwf	ttr	Top net thermal radiation	J m-2
+ecmwf	u	Wind, eastward	m s-1
+ecmwf	v	Wind, northward	m s-1
+ecmwf	vo	Relative vorticity	s-1
+ecmwf	vsw	Volumetric soil moisture	m3 m-3
+ecmwf	w	Vertical velocity	Pa s-1
+ecmwf	wmb	Model bathymetry	m
+ecmwf	ws	Wind speed	m s-1
+ecmwf	z	Geopotential	m2 s-2
+ecmwf	zos	Sea surface height	m
+msc	AbsoluteVorticity	Absolute vorticity	s-1
+msc	AirTemp	Air temperature	K
+msc	Albedo	Albedo	%
+msc	CIN	Convective inhibition	J kg-1
+msc	CloudWater	Cloud water	kg m-2
+msc	ConvectivePrecip	Convective precipitation	kg m-2
+msc	DewPoint	Dew point temperature	K
+msc	DewPointDepression	Dew point depression	K
+msc	DownwardLongwaveRadiationFlux	Downward longwave radiation flux	W m-2
+msc	DownwardLongwaveRadiationFlux-Accum	Downward longwave radiation, accumulated	J m-2
+msc	DownwardShortwaveRadiationFlux	Downward shortwave radiation flux	W m-2
+msc	DownwardShortwaveRadiationFlux-Accum	Downward shortwave radiation, accumulated	J m-2
+msc	FreezingLevelHeight	Height of the freezing level	m
+msc	FreezingRain	Freezing rain	kg m-2
+msc	GeopotentialHeight	Geopotential height	gpm
+msc	Height	Height	m
+msc	HighLowPressure	Centres of high and low pressure	
+msc	Humidex	Humidex	
+msc	IcePellets	Ice pellets	kg m-2
+msc	KIndex	K index	K
+msc	LatentHeatNetFlux	Latent heat net flux	W m-2
+msc	LiftedIndex-MU-VT	Lifted index of the most unstable parcel	K
+msc	MU-VT-LI	Lifted index of the most unstable parcel	K
+msc	MeanRadiantTemp	Mean radiant temperature	
+msc	NetLongwaveRadiationFlux	Net longwave radiation flux	W m-2
+msc	NetLongwaveRadiationFlux-Accum	Net longwave radiation, accumulated	J m-2
+msc	NetShortwaveRadiationFlux	Net shortwave radiation flux	W m-2
+msc	NetShortwaveRadiationFlux-Accum	Net shortwave radiation, accumulated	J m-2
+msc	O3	Total column ozone	DU
+msc	O3MixingRatio	Ozone mixing ratio	kg kg-1
+msc	PlanetaryBoundaryLayerHeight	Planetary boundary layer height	m
+msc	Precip	Precipitation	kg m-2
+msc	PrecipRate	Precipitation rate	kg m-2 s-1
+msc	PrecipType	Precipitation type	
+msc	Pressure	Pressure	Pa
+msc	RadiativeTemp	Skin temperature	K
+msc	Rain	Rain	kg m-2
+msc	RelativeHumidity	Relative humidity	%
+msc	RelativeVorticity	Relative vorticity	s-1
+msc	Runoff	Surface water runoff	kg m-2
+msc	SWEAT	Severe weather threat (SWEAT) index	
+msc	SWEATIndex	Severe weather threat (SWEAT) index	
+msc	SeeingIndex	Astronomical seeing index	
+msc	SensibleHeatNetFlux	Sensible heat net flux	W m-2
+msc	ShowalterIndex	Showalter index	K
+msc	SkyTransparencyIndex	Sky transparency index	
+msc	Snow	Snow, as water	kg m-2
+msc	SnowDensity	Snow density	kg m-3
+msc	SnowDepth	Snow depth	m
+msc	SoilTemp	Soil temperature	K
+msc	SoilVolumetricIceContent	Volumetric ice content of the soil	m3 m-3
+msc	SoilVolumetricWaterContent	Volumetric water content of the soil	m3 m-3
+msc	SpecificHumidity	Specific humidity	kg kg-1
+msc	StormRelativeHelicity	Storm relative helicity	J kg-1
+msc	StormSeverityIndex	Storm severity index	
+msc	Thickness	Thickness	m
+msc	TotalCloudCover	Total cloud cover	%
+msc	TotalTotalsIndex	Total totals index	K
+msc	UTCI	Universal thermal climate index	
+msc	UVIndex	UV index	
+msc	UVIndex-ClearSky	UV index under a clear sky	
+msc	UVIndexClearSky	UV index under a clear sky	
+msc	UpwardLongwaveRadiationFlux	Upward longwave radiation flux	W m-2
+msc	UpwardShortwaveRadiationFlux	Upward shortwave radiation flux	W m-2
+msc	VI	Ventilation index	
+msc	VerticalVelocity	Vertical velocity (pressure)	Pa s-1
+msc	VerticalWindShear	Vertical speed shear	s-1
+msc	WCHIL	Wind chill	
+msc	WEAFR	Freezing rain accumulation	
+msc	WEAPE	Ice pellet accumulation	
+msc	WEARN	Rain accumulation	
+msc	WEASN	Snow accumulation	
+msc	WetBulbGlobeTemp	Wet bulb globe temperature	
+msc	WindChill	Wind chill	K
+msc	WindDir	Wind direction (from which blowing)	°
+msc	WindGust	Wind gust speed	m s-1
+msc	WindSpeed	Wind speed	m s-1
+msc	WindU	u-component of wind	m s-1
+msc	WindV	v-component of wind	m s-1
+wgrib2	0-6-202	Fog, as liquid water content	g kg-1
+wgrib2	0-7-204	Effective storm relative helicity	m2 s-2
+wgrib2	0-7-205	Enhanced stretching potential	
+wgrib2	0-7-206	Critical angle	°
+wgrib2	2-0-231	Seasonal minimum green vegetation fraction	%
+wgrib2	2-0-232	Seasonal maximum green vegetation fraction	%
+wgrib2	3-192-52	Simulated GOES-R brightness temperature, band 7	K
+wgrib2	3-192-53	Simulated GOES-R brightness temperature, band 8	K
+wgrib2	3-192-54	Simulated GOES-R brightness temperature, band 9	K
+wgrib2	3-192-55	Simulated GOES-R brightness temperature, band 10	K
+wgrib2	3-192-56	Simulated GOES-R brightness temperature, band 11	K
+wgrib2	3-192-57	Simulated GOES-R brightness temperature, band 12	K
+wgrib2	3-192-58	Simulated GOES-R brightness temperature, band 13	K
+wgrib2	3-192-59	Simulated GOES-R brightness temperature, band 14	K
+wgrib2	3-192-60	Simulated GOES-R brightness temperature, band 15	K
+wgrib2	3-192-61	Simulated GOES-R brightness temperature, band 16	K
+wgrib2	3-192-62	Simulated SSMIS F17 brightness temperature, channel 15	K
+wgrib2	3-192-63	Simulated SSMIS F17 brightness temperature, channel 16	K
+wgrib2	3-192-64	Simulated SSMIS F17 brightness temperature, channel 17	K
+wgrib2	3-192-65	Simulated SSMIS F17 brightness temperature, channel 18	K
+wgrib2	CLWMR	Cloud mixing ratio	kg kg-1
+wgrib2	RadarQualityIndex	Radar quality index	
+wgrib2	SOILM	Soil moisture content	kg m-2
+wgrib2	SOIL_M	Soil moisture	kg m-3
+mrms	NLDN_CG_001min_AvgDensity	CG Average Lightning Density 1-min - NLDN	km-2 min-1
+mrms	NLDN_CG_005min_AvgDensity	CG Average Lightning Density 5-min - NLDN	km-2 min-1
+mrms	NLDN_CG_015min_AvgDensity	CG Average Lightning Density 15-min - NLDN	km-2 min-1
+mrms	NLDN_CG_030min_AvgDensity	CG Average Lightning Density 30-min - NLDN	km-2 min-1
+mrms	LightningProbabilityNext30minGrid	Lightning Probability 0-30 minutes - NLDN	%
+mrms	LightningProbabilityNext60minGrid	Lightning Probability 0-60 minutes - NLDN	%
+mrms	LtgJumpGrid	Rapid lightning increases and decreases	1
+mrms	LtgJumpGrid_Max_005min	Rapid lightning increases and decreases over 5-minutes	1
+mrms	MergedAzShear_0-2kmAGL	Azimuth Shear 0-2km AGL	0.001 s-1
+mrms	MergedAzShear_3-6kmAGL	Azimuth Shear 3-6km AGL	0.001 s-1
+mrms	RotationTrack30min	Rotation Track 0-2km AGL 30-min	0.001 s-1
+mrms	RotationTrack60min	Rotation Track 0-2km AGL 60-min	0.001 s-1
+mrms	RotationTrack120min	Rotation Track 0-2km AGL 120-min	0.001 s-1
+mrms	RotationTrack240min	Rotation Track 0-2km AGL 240-min	0.001 s-1
+mrms	RotationTrack360min	Rotation Track 0-2km AGL 360-min	0.001 s-1
+mrms	RotationTrack1440min	Rotation Track 0-2km AGL 1440-min	0.001 s-1
+mrms	RotationTrackML30min	Rotation Track 3-6km AGL 30-min	0.001 s-1
+mrms	RotationTrackML60min	Rotation Track 3-6km AGL 60-min	0.001 s-1
+mrms	RotationTrackML120min	Rotation Track 3-6km AGL 120-min	0.001 s-1
+mrms	RotationTrackML240min	Rotation Track 3-6km AGL 240-min	0.001 s-1
+mrms	RotationTrackML360min	Rotation Track 3-6km AGL 360-min	0.001 s-1
+mrms	RotationTrackML1440min	Rotation Track 3-6km AGL 1440-min	0.001 s-1
+mrms	SHI	Severe Hail Index	1
+mrms	POSH	Probability of Severe Hail	%
+mrms	MESH	Maximum Estimated Size of Hail (MESH)	mm
+mrms	MESH_Max_30min	Hail swath (MESH), 30-min	mm
+mrms	MESH_Max_60min	Hail swath (MESH), 60-min	mm
+mrms	MESH_Max_120min	Hail swath (MESH), 120-min	mm
+mrms	MESH_Max_240min	Hail swath (MESH), 240-min	mm
+mrms	MESH_Max_360min	Hail swath (MESH), 360-min	mm
+mrms	MESH_Max_1440min	Hail swath (MESH), 1440-min	mm
+mrms	VIL_Max_120min	VIL Swath 120-min	kg m-2
+mrms	VIL_Max_1440min	VIL Swath 1440-min	kg m-2
+mrms	VIL	Vertically Integrated Liquid	kg m-2
+mrms	VIL_Density	Vertically Integrated Liquid Density	g m-3
+mrms	VII	Vertically Integrated Ice	kg m-2
+mrms	EchoTop_18	Echo Top - 18 dBZ, above sea level	km
+mrms	EchoTop_30	Echo Top - 30 dBZ, above sea level	km
+mrms	EchoTop_50	Echo Top - 50 dBZ, above sea level	km
+mrms	EchoTop_60	Echo Top - 60 dBZ, above sea level	km
+mrms	H50_Above_-20C	Thickness [50 dBZ top - (-20C)]	km
+mrms	H50_Above_0C	Thickness [50 dBZ top - 0C]	km
+mrms	H60_Above_-20C	Thickness [60 dBZ top - (-20C)]	km
+mrms	H60_Above_0C	Thickness [60 dBZ top - 0C]	km
+mrms	Reflectivity_0C	Isothermal Reflectivity at 0C	dBZ
+mrms	Reflectivity_-5C	Isothermal Reflectivity at -5C	dBZ
+mrms	Reflectivity_-10C	Isothermal Reflectivity at -10C	dBZ
+mrms	Reflectivity_-15C	Isothermal Reflectivity at -15C	dBZ
+mrms	Reflectivity_-20C	Isothermal Reflectivity at -20C	dBZ
+mrms	ReflectivityAtLowestAltitude	Reflectivity at Lowest Altitude	dBZ
+mrms	MergedReflectivityAtLowestAltitude	Non Quality Controlled Reflectivity At Lowest Altitude	dBZ
+mrms	PrecipFlag	Surface Precipitation Type (Convective, Stratiform, Tropical, Hail, Snow)	1
+mrms	PrecipRate	Radar Precipitation Rate	mm h-1
+mrms	RadarOnly_QPE_01H	Radar precipitation accumulation 1-hour	mm
+mrms	RadarOnly_QPE_03H	Radar precipitation accumulation 3-hour	mm
+mrms	RadarOnly_QPE_06H	Radar precipitation accumulation 6-hour	mm
+mrms	RadarOnly_QPE_12H	Radar precipitation accumulation 12-hour	mm
+mrms	RadarOnly_QPE_24H	Radar precipitation accumulation 24-hour	mm
+mrms	RadarOnly_QPE_48H	Radar precipitation accumulation 48-hour	mm
+mrms	RadarOnly_QPE_72H	Radar precipitation accumulation 72-hour	mm
+mrms	MultiSensor_QPE_01H_Pass1	Multi-sensor accumulation 1-hour (1-hour latency)	mm
+mrms	MultiSensor_QPE_03H_Pass1	Multi-sensor accumulation 3-hour (1-hour latency)	mm
+mrms	MultiSensor_QPE_06H_Pass1	Multi-sensor accumulation 6-hour (1-hour latency)	mm
+mrms	MultiSensor_QPE_12H_Pass1	Multi-sensor accumulation 12-hour (1-hour latency)	mm
+mrms	MultiSensor_QPE_24H_Pass1	Multi-sensor accumulation 24-hour (1-hour latency)	mm
+mrms	MultiSensor_QPE_48H_Pass1	Multi-sensor accumulation 48-hour (1-hour latency)	mm
+mrms	MultiSensor_QPE_72H_Pass1	Multi-sensor accumulation 72-hour (1-hour latency)	mm
+mrms	MultiSensor_QPE_01H_Pass2	Multi-sensor accumulation 1-hour (2-hour latency)	mm
+mrms	MultiSensor_QPE_03H_Pass2	Multi-sensor accumulation 3-hour (2-hour latency)	mm
+mrms	MultiSensor_QPE_06H_Pass2	Multi-sensor accumulation 6-hour (2-hour latency)	mm
+mrms	MultiSensor_QPE_12H_Pass2	Multi-sensor accumulation 12-hour (2-hour latency)	mm
+mrms	MultiSensor_QPE_24H_Pass2	Multi-sensor accumulation 24-hour (2-hour latency)	mm
+mrms	MultiSensor_QPE_48H_Pass2	Multi-sensor accumulation 48-hour (2-hour latency)	mm
+mrms	MultiSensor_QPE_72H_Pass2	Multi-sensor accumulation 72-hour (2-hour latency)	mm
+mrms	SyntheticPrecipRateID	Method IDs for blended single and dual-pol derived precip rates	1
+mrms	RadarOnly_QPE_15M	Radar precipitation accumulation 15-minute	mm
+mrms	RadarOnly_QPE_Since12Z	Radar precipitation accumulation since 12Z	mm
+mrms	Model_SurfaceTemp	Model Surface temperature	degC
+mrms	Model_WetBulbTemp	Model Surface wet bulb temperature	degC
+mrms	WarmRainProbability	Probability of warm rain	%
+mrms	Model_0degC_Height	Model Freezing Level Height, above sea level	m
+mrms	BrightBandTopHeight	Brightband Top Height, above ground	m
+mrms	BrightBandBottomHeight	Brightband Bottom Height, above ground	m
+mrms	RadarQualityIndex	Radar Quality Index	1
+mrms	GaugeInflIndex_01H_Pass1	Gauge Influence Index for 1-hour QPE (1-hour latency)	1
+mrms	GaugeInflIndex_03H_Pass1	Gauge Influence Index for 3-hour QPE (1-hour latency)	1
+mrms	GaugeInflIndex_06H_Pass1	Gauge Influence Index for 6-hour QPE (1-hour latency)	1
+mrms	GaugeInflIndex_12H_Pass1	Gauge Influence Index for 12-hour QPE (1-hour latency)	1
+mrms	GaugeInflIndex_24H_Pass1	Gauge Influence Index for 24-hour QPE (1-hour latency)	1
+mrms	GaugeInflIndex_48H_Pass1	Gauge Influence Index for 48-hour QPE (1-hour latency)	1
+mrms	GaugeInflIndex_72H_Pass1	Gauge Influence Index for 72-hour QPE (1-hour latency)	1
+mrms	SeamlessHSR	Seamless Hybrid Scan Reflectivity with VPR correction	dBZ
+mrms	SeamlessHSRHeight	Height of Seamless Hybrid Scan Reflectivity, above ground	km
+mrms	RadarAccumulationQualityIndex_01H	Radar 1-hour QPE Accumulation Quality	1
+mrms	RadarAccumulationQualityIndex_03H	Radar 3-hour QPE Accumulation Quality	1
+mrms	RadarAccumulationQualityIndex_06H	Radar 6-hour QPE Accumulation Quality	1
+mrms	RadarAccumulationQualityIndex_12H	Radar 12-hour QPE Accumulation Quality	1
+mrms	RadarAccumulationQualityIndex_24H	Radar 24-hour QPE Accumulation Quality	1
+mrms	RadarAccumulationQualityIndex_48H	Radar 48-hour QPE Accumulation Quality	1
+mrms	RadarAccumulationQualityIndex_72H	Radar 72-hour QPE Accumulation Quality	1
+mrms	GaugeInflIndex_01H_Pass2	Gauge Influence Index for 1-hour QPE (2-hour latency)	1
+mrms	GaugeInflIndex_03H_Pass2	Gauge Influence Index for 3-hour QPE (2-hour latency)	1
+mrms	GaugeInflIndex_06H_Pass2	Gauge Influence Index for 6-hour QPE (2-hour latency)	1
+mrms	GaugeInflIndex_12H_Pass2	Gauge Influence Index for 12-hour QPE (2-hour latency)	1
+mrms	GaugeInflIndex_24H_Pass2	Gauge Influence Index for 24-hour QPE (2-hour latency)	1
+mrms	GaugeInflIndex_48H_Pass2	Gauge Influence Index for 48-hour QPE (2-hour latency)	1
+mrms	GaugeInflIndex_72H_Pass2	Gauge Influence Index for 72-hour QPE (2-hour latency)	1
+mrms	MergedReflectivityQC	3D Reflectivity Mosaic - 33 CAPPIs (500-19000m)	dBZ
+mrms	MergedRhoHV	3D RhoHV Mosaic - 33 CAPPIs (500-19000m)	1
+mrms	MergedZdr	3D Zdr Mosaic - 33 CAPPIs (500-19000m)	dB
+mrms	MergedReflectivityQCComposite	Composite Reflectivity Mosaic (optimal method)	dBZ
+mrms	HeightCompositeReflectivity	Height of Composite Reflectivity Mosaic (optimal method), above sea level	m
+mrms	LowLevelCompositeReflectivity	Low-Level Composite Reflectivity Mosaic (0-4km)	dBZ
+mrms	HeightLowLevelCompositeReflectivity	Height of Low-Level Composite Reflectivity Mosaic (0-4km), above sea level	m
+mrms	LayerCompositeReflectivity_Low	Layer Composite Reflectivity Mosaic 0-24 kft (low altitude)	dBZ
+mrms	LayerCompositeReflectivity_High	Layer Composite Reflectivity Mosaic 24-60 kft (highest altitude)	dBZ
+mrms	LayerCompositeReflectivity_Super	Layer Composite Reflectivity Mosaic 33-60 kft (super high altitude)	dBZ
+mrms	CREF_1HR_MAX	Composite Reflectivity Hourly Maximum	dBZ
+mrms	LayerCompositeReflectivity_ANC	Layer Composite Reflectivity Mosaic (2-4.5km) (for ANC)	dBZ
+mrms	BREF_1HR_MAX	Base Reflectivity Hourly Maximum	dBZ
+mrms	MergedBaseReflectivityQC	Base Reflectivity Mosaic (optimal method)	dBZ
+mrms	MergedReflectivityComposite	Raw Composite Reflectivity Mosaic (max ref)	dBZ
+mrms	MergedReflectivityQComposite	Composite Reflectivity Mosaic (max ref)	dBZ
+mrms	MergedBaseReflectivity	Raw Base Reflectivity Mosaic (optimal method)	dBZ
+mrms	Merged_LVL3_BaseDHC	Level III Digital Hydrometeor Classification mosaic	1
+mrms	FLASH_CREST_MAXUNITSTREAMFLOW	FLASH QPE-CREST Unit Streamflow	m3 s-1 km-2
+mrms	FLASH_CREST_MAXSTREAMFLOW	FLASH QPE-CREST Streamflow	m3 s-1
+mrms	FLASH_CREST_MAXSOILSAT	FLASH QPE-CREST Soil Saturation	%
+mrms	FLASH_SAC_MAXUNITSTREAMFLOW	FLASH QPE-SAC Unit Streamflow	m3 s-1 km-2
+mrms	FLASH_SAC_MAXSTREAMFLOW	FLASH QPE-SAC Streamflow	m3 s-1
+mrms	FLASH_SAC_MAXSOILSAT	FLASH QPE-SAC Soil Saturation	%
+mrms	FLASH_QPE_ARI30M	FLASH QPE Average Recurrence Interval 30-min	years
+mrms	FLASH_QPE_ARI01H	FLASH QPE Average Recurrence Interval 01H	years
+mrms	FLASH_QPE_ARI03H	FLASH QPE Average Recurrence Interval 03H	years
+mrms	FLASH_QPE_ARI06H	FLASH QPE Average Recurrence Interval 06H	years
+mrms	FLASH_QPE_ARI12H	FLASH QPE Average Recurrence Interval 12H	years
+mrms	FLASH_QPE_ARI24H	FLASH QPE Average Recurrence Interval 24H	years
+mrms	FLASH_QPE_ARIMAX	FLASH QPE Average Recurrence Interval Maximum	years
+mrms	FLASH_QPE_FFG01H	FLASH QPE-to-FFG Ratio 01H	1
+mrms	FLASH_QPE_FFG03H	FLASH QPE-to-FFG Ratio 03H	1
+mrms	FLASH_QPE_FFG06H	FLASH QPE-to-FFG Ratio 06H	1
+mrms	FLASH_QPE_FFGMAX	FLASH QPE-to-FFG Ratio Maximum	1
+mrms	FLASH_HP_MAXUNITSTREAMFLOW	FLASH QPE-Hydrophobic Unit Streamflow	m3 s-1 km-2
+mrms	FLASH_HP_MAXSTREAMFLOW	FLASH QPE-Hydrophobic Streamflow	m3 s-1
+mrms	ANC_ConvectiveLikelihood	Likelihood of convection over the next 01H	1
+mrms	ANC_FinalForecast	01H reflectivity forecast	dBZ
+mrms	LVL3_HREET	Level III High Resolution Enhanced Echo Top mosaic	kft
+mrms	LVL3_HighResVIL	Level III High Resolution VIL mosaic	kg m-2
+ndfd	apt	Apparent temperature	K
+ndfd	wx	Weather, as a number for each text in the file	1
+ndfd	ppi	Probability of precipitation in one hour	%
+ndfd	minrh	Minimum relative humidity	%
+ndfd	conhazo	Severe thunderstorm outlook category	1
+ndfd	critfireo	Probability of critical fire weather	%
+ndfd	dryfireo	Probability of dry thunderstorms	%
+ndfd	heatrisk	HeatRisk category	1
+ndfd	iceaccum	Ice accumulation	kg m-2
+ndfd	ptornado	Probability of tornadoes	%
+ndfd	phail	Probability of large hail	%
+ndfd	ptstmwinds	Probability of damaging thunderstorm winds	%
+ndfd	pxtornado	Probability of strong tornadoes	%
+ndfd	pxhail	Probability of very large hail	%
+ndfd	pxtstmwinds	Probability of extreme thunderstorm winds	%
+ndfd	ptotsvrtstm	Total probability of severe thunderstorms	%
+ndfd	ptotxsvrtstm	Total probability of extreme severe thunderstorms	%
+ndfd	snowratio	Snow to liquid ratio	1
+ndfd	snowlevel	Snow level	m
+ndfd	tcfrt	Tropical cyclone flooding rain threat	1
+ndfd	tcsst	Tropical cyclone storm surge threat	1
+ndfd	tctt	Tropical cyclone tornado threat	1
+ndfd	tcwt	Tropical cyclone wind threat	1
+ndfd	wbgt	Wet bulb globe temperature	K
+ndfd	wwa	Watches, warnings and advisories, as a number for each text in the file	1
+number-mrms	209-2-0	NLDN_CG_001min_AvgDensity	
+number-mrms	209-2-1	NLDN_CG_005min_AvgDensity	
+number-mrms	209-2-2	NLDN_CG_015min_AvgDensity	
+number-mrms	209-2-3	NLDN_CG_030min_AvgDensity	
+number-mrms	209-2-5	LightningProbabilityNext30minGrid	
+number-mrms	209-2-6	LightningProbabilityNext60minGrid	
+number-mrms	209-2-7	LtgJumpGrid	
+number-mrms	209-2-8	LtgJumpGrid_Max_005min	
+number-mrms	209-3-0	MergedAzShear_0-2kmAGL	
+number-mrms	209-3-1	MergedAzShear_3-6kmAGL	
+number-mrms	209-3-2	RotationTrack30min	
+number-mrms	209-3-3	RotationTrack60min	
+number-mrms	209-3-4	RotationTrack120min	
+number-mrms	209-3-5	RotationTrack240min	
+number-mrms	209-3-6	RotationTrack360min	
+number-mrms	209-3-7	RotationTrack1440min	
+number-mrms	209-3-14	RotationTrackML30min	
+number-mrms	209-3-15	RotationTrackML60min	
+number-mrms	209-3-16	RotationTrackML120min	
+number-mrms	209-3-17	RotationTrackML240min	
+number-mrms	209-3-18	RotationTrackML360min	
+number-mrms	209-3-19	RotationTrackML1440min	
+number-mrms	209-3-26	SHI	
+number-mrms	209-3-27	POSH	
+number-mrms	209-3-28	MESH	
+number-mrms	209-3-29	MESH_Max_30min	
+number-mrms	209-3-30	MESH_Max_60min	
+number-mrms	209-3-31	MESH_Max_120min	
+number-mrms	209-3-32	MESH_Max_240min	
+number-mrms	209-3-33	MESH_Max_360min	
+number-mrms	209-3-34	MESH_Max_1440min	
+number-mrms	209-3-37	VIL_Max_120min	
+number-mrms	209-3-40	VIL_Max_1440min	
+number-mrms	209-3-41	VIL	
+number-mrms	209-3-42	VIL_Density	
+number-mrms	209-3-43	VII	
+number-mrms	209-3-44	EchoTop_18	
+number-mrms	209-3-45	EchoTop_30	
+number-mrms	209-3-46	EchoTop_50	
+number-mrms	209-3-47	EchoTop_60	
+number-mrms	209-3-48	H50_Above_-20C	
+number-mrms	209-3-49	H50_Above_0C	
+number-mrms	209-3-50	H60_Above_-20C	
+number-mrms	209-3-51	H60_Above_0C	
+number-mrms	209-3-52	Reflectivity_0C	
+number-mrms	209-3-53	Reflectivity_-5C	
+number-mrms	209-3-54	Reflectivity_-10C	
+number-mrms	209-3-55	Reflectivity_-15C	
+number-mrms	209-3-56	Reflectivity_-20C	
+number-mrms	209-3-57	ReflectivityAtLowestAltitude	
+number-mrms	209-3-58	MergedReflectivityAtLowestAltitude	
+number-mrms	209-6-0	PrecipFlag	
+number-mrms	209-6-1	PrecipRate	
+number-mrms	209-6-2	RadarOnly_QPE_01H	
+number-mrms	209-6-3	RadarOnly_QPE_03H	
+number-mrms	209-6-4	RadarOnly_QPE_06H	
+number-mrms	209-6-5	RadarOnly_QPE_12H	
+number-mrms	209-6-6	RadarOnly_QPE_24H	
+number-mrms	209-6-7	RadarOnly_QPE_48H	
+number-mrms	209-6-8	RadarOnly_QPE_72H	
+number-mrms	209-6-30	MultiSensor_QPE_01H_Pass1	
+number-mrms	209-6-31	MultiSensor_QPE_03H_Pass1	
+number-mrms	209-6-32	MultiSensor_QPE_06H_Pass1	
+number-mrms	209-6-33	MultiSensor_QPE_12H_Pass1	
+number-mrms	209-6-34	MultiSensor_QPE_24H_Pass1	
+number-mrms	209-6-35	MultiSensor_QPE_48H_Pass1	
+number-mrms	209-6-36	MultiSensor_QPE_72H_Pass1	
+number-mrms	209-6-37	MultiSensor_QPE_01H_Pass2	
+number-mrms	209-6-38	MultiSensor_QPE_03H_Pass2	
+number-mrms	209-6-39	MultiSensor_QPE_06H_Pass2	
+number-mrms	209-6-40	MultiSensor_QPE_12H_Pass2	
+number-mrms	209-6-41	MultiSensor_QPE_24H_Pass2	
+number-mrms	209-6-42	MultiSensor_QPE_48H_Pass2	
+number-mrms	209-6-43	MultiSensor_QPE_72H_Pass2	
+number-mrms	209-6-44	SyntheticPrecipRateID	
+number-mrms	209-6-45	RadarOnly_QPE_15M	
+number-mrms	209-6-46	RadarOnly_QPE_Since12Z	
+number-mrms	209-7-0	Model_SurfaceTemp	
+number-mrms	209-7-1	Model_WetBulbTemp	
+number-mrms	209-7-2	WarmRainProbability	
+number-mrms	209-7-3	Model_0degC_Height	
+number-mrms	209-7-4	BrightBandTopHeight	
+number-mrms	209-7-5	BrightBandBottomHeight	
+number-mrms	209-8-0	RadarQualityIndex	
+number-mrms	209-8-1	GaugeInflIndex_01H_Pass1	
+number-mrms	209-8-2	GaugeInflIndex_03H_Pass1	
+number-mrms	209-8-3	GaugeInflIndex_06H_Pass1	
+number-mrms	209-8-4	GaugeInflIndex_12H_Pass1	
+number-mrms	209-8-5	GaugeInflIndex_24H_Pass1	
+number-mrms	209-8-6	GaugeInflIndex_48H_Pass1	
+number-mrms	209-8-7	GaugeInflIndex_72H_Pass1	
+number-mrms	209-8-8	SeamlessHSR	
+number-mrms	209-8-9	SeamlessHSRHeight	
+number-mrms	209-8-10	RadarAccumulationQualityIndex_01H	
+number-mrms	209-8-11	RadarAccumulationQualityIndex_03H	
+number-mrms	209-8-12	RadarAccumulationQualityIndex_06H	
+number-mrms	209-8-13	RadarAccumulationQualityIndex_12H	
+number-mrms	209-8-14	RadarAccumulationQualityIndex_24H	
+number-mrms	209-8-15	RadarAccumulationQualityIndex_48H	
+number-mrms	209-8-16	RadarAccumulationQualityIndex_72H	
+number-mrms	209-8-17	GaugeInflIndex_01H_Pass2	
+number-mrms	209-8-18	GaugeInflIndex_03H_Pass2	
+number-mrms	209-8-19	GaugeInflIndex_06H_Pass2	
+number-mrms	209-8-20	GaugeInflIndex_12H_Pass2	
+number-mrms	209-8-21	GaugeInflIndex_24H_Pass2	
+number-mrms	209-8-22	GaugeInflIndex_48H_Pass2	
+number-mrms	209-8-23	GaugeInflIndex_72H_Pass2	
+number-mrms	209-9-0	MergedReflectivityQC	
+number-mrms	209-9-3	MergedRhoHV	
+number-mrms	209-9-4	MergedZdr	
+number-mrms	209-10-0	MergedReflectivityQCComposite	
+number-mrms	209-10-1	HeightCompositeReflectivity	
+number-mrms	209-10-2	LowLevelCompositeReflectivity	
+number-mrms	209-10-3	HeightLowLevelCompositeReflectivity	
+number-mrms	209-10-4	LayerCompositeReflectivity_Low	
+number-mrms	209-10-5	LayerCompositeReflectivity_High	
+number-mrms	209-10-6	LayerCompositeReflectivity_Super	
+number-mrms	209-10-7	CREF_1HR_MAX	
+number-mrms	209-10-9	LayerCompositeReflectivity_ANC	
+number-mrms	209-10-10	BREF_1HR_MAX	
+number-mrms	209-11-0	MergedBaseReflectivityQC	
+number-mrms	209-11-1	MergedReflectivityComposite	
+number-mrms	209-11-2	MergedReflectivityQComposite	
+number-mrms	209-11-3	MergedBaseReflectivity	
+number-mrms	209-11-4	Merged_LVL3_BaseDHC	
+number-mrms	209-12-0	FLASH_CREST_MAXUNITSTREAMFLOW	
+number-mrms	209-12-1	FLASH_CREST_MAXSTREAMFLOW	
+number-mrms	209-12-2	FLASH_CREST_MAXSOILSAT	
+number-mrms	209-12-4	FLASH_SAC_MAXUNITSTREAMFLOW	
+number-mrms	209-12-5	FLASH_SAC_MAXSTREAMFLOW	
+number-mrms	209-12-6	FLASH_SAC_MAXSOILSAT	
+number-mrms	209-12-14	FLASH_QPE_ARI30M	
+number-mrms	209-12-15	FLASH_QPE_ARI01H	
+number-mrms	209-12-16	FLASH_QPE_ARI03H	
+number-mrms	209-12-17	FLASH_QPE_ARI06H	
+number-mrms	209-12-18	FLASH_QPE_ARI12H	
+number-mrms	209-12-19	FLASH_QPE_ARI24H	
+number-mrms	209-12-20	FLASH_QPE_ARIMAX	
+number-mrms	209-12-26	FLASH_QPE_FFG01H	
+number-mrms	209-12-27	FLASH_QPE_FFG03H	
+number-mrms	209-12-28	FLASH_QPE_FFG06H	
+number-mrms	209-12-29	FLASH_QPE_FFGMAX	
+number-mrms	209-12-39	FLASH_HP_MAXUNITSTREAMFLOW	
+number-mrms	209-12-40	FLASH_HP_MAXSTREAMFLOW	
+number-mrms	209-13-0	ANC_ConvectiveLikelihood	
+number-mrms	209-13-1	ANC_FinalForecast	
+number-mrms	209-14-0	LVL3_HREET	
+number-mrms	209-14-1	LVL3_HighResVIL	
+number-ndfd	0-0-193	apt	
+number-ndfd	0-1-192	wx	
+number-ndfd	0-1-193	ppi	
+number-ndfd	0-1-198	minrh	
+number-ndfd	0-19-194	conhazo	
+number-ndfd	0-192-192	critfireo	
+number-ndfd	0-192-194	dryfireo	
+number-ndfd	0-19-240	heatrisk	
+number-ndfd	0-1-227	iceaccum	
+number-ndfd	0-19-197	ptornado	
+number-ndfd	0-19-198	phail	
+number-ndfd	0-19-199	ptstmwinds	
+number-ndfd	0-19-200	pxtornado	
+number-ndfd	0-19-201	pxhail	
+number-ndfd	0-19-202	pxtstmwinds	
+number-ndfd	0-19-215	ptotsvrtstm	
+number-ndfd	0-19-216	ptotxsvrtstm	
+number-ndfd	0-1-233	snowratio	
+number-ndfd	0-19-246	snowlevel	
+number-ndfd	0-19-238	tcfrt	
+number-ndfd	0-19-236	tcsst	
+number-ndfd	0-19-239	tctt	
+number-ndfd	0-19-235	tcwt	
+number-ndfd	0-0-205	wbgt	
+number-ndfd	0-19-217	wwa	
+ncep	4LFTX	Best (4 layer) lifted index	K
+ncep	5WAVA	5-wave geopotential height anomaly	gpm
+ncep	5WAVH	5-wave geopotential height	gpm
+ncep	AACOEF	Aerosol absorption coefficient	m-1
+ncep	AAIRPOLHI	Ambient (outdoor) air pollution	
+ncep	AATRATE	Along arc TEC rate (AATR)	TECU/min
+ncep	ABCOEF	Aerosol backscatter coefficient	m-1 sr-1
+ncep	ABSD	Absolute divergence	s-1
+ncep	ABSFRQ	HF absorption frequency	Hz
+ncep	ABSH	Absolute humidity	kg m-3
+ncep	ABSRB	HF absorption	dB
+ncep	ABSV	Absolute vorticity	s-1
+ncep	ACCES	Air activity concentration of caesium 137	Bq m-3
+ncep	ACIDRAINHI	Acid rain	
+ncep	ACIOD	Air activity concentration of iodine 131	Bq m-3
+ncep	ACOND	Aerodynamic conductance	m s-1
+ncep	ACPCP	Convective precipitation	kg m-2
+ncep	ACPCPN	Convective precipitation (nearest grid point)	kg m-2
+ncep	ACRADP	Air activity concentration of radioactive pollutant	Bq m-3
+ncep	ACTEMM	Activity emission	Bq s-1
+ncep	ACWSR	Attenuation coefficient of water with respect to solar radiation	m-1
+ncep	ACWSRD	Attenuation coefficient of water with respect to solar radiation	m-1
+ncep	AECOEF	Aerosol extinction coefficient	m-1
+ncep	AEMFLX	Atmosphere emission mass flux	kg m-2s-1
+ncep	AEROT	Aerosol type	
+ncep	AFRWE	Amplitude function for Rossby wave envelope for meridional wind	m s-1
+ncep	AHD	Area hydrologic discussion	
+ncep	AIA	Amount in atmosphere	mol
+ncep	AIRCON	Air activity concentration	Bq m-3
+ncep	AIRDENOC	Air density over the oceans	kg m-3
+ncep	AIRPOLHI	Air pollution (point source)	
+ncep	AKHS	Surface exchange coefficients for T and Q divided by delta z	m s-1
+ncep	AKMS	Surface exchange coefficients for U and V divided by delta z	m s-1
+ncep	ALBDO	Albedo	%
+ncep	ALBDOICE	Albedo	Numeric
+ncep	ALBGRD	Aerosol lidar backscatter from the ground	m-1sr-1
+ncep	ALBSAT	Aerosol lidar backscatter from satellite	m-1sr-1
+ncep	ALCWH	Altimeter corrected wave height	m
+ncep	ALD2	Acetaldehyde & higher aldehydes	ppbV
+ncep	ALEGRD	Aerosol lidar extinction from the ground	m-1
+ncep	ALESAT	Aerosol lidar extinction from satellite	m-1
+ncep	ALRRC	Altimeter range relative correction	-
+ncep	ALTS	Altimeter setting	Pa
+ncep	ALTWH	Altimeter wave height	m
+ncep	AMIXL	Asymptotic mixing length scale	m
+ncep	AMPL	Amplitude	dB
+ncep	AMSRE10	Simulated Brightness Temperature for AMSRE on Aqua, Channel 10	K
+ncep	AMSRE11	Simulated Brightness Temperature for AMSRE on Aqua, Channel 11	K
+ncep	AMSRE12	Simulated Brightness Temperature for AMSRE on Aqua, Channel 12	K
+ncep	AMSRE9	Simulated Brightness Temperature for AMSRE on Aqua, Channel 9	K
+ncep	ANCON	Aerosol number concentration	m-3
+ncep	ANGCOE	Angstrom coefficient	
+ncep	ANGSTEXP	Angstrom exponent	Numeric
+ncep	ANPEMFLX	Atmosphere net production and emission mass flux	kg m-2s-1
+ncep	ANPMFLX	Atmosphere net production mass flux	kg m-2s-1
+ncep	AOHFLX	Net air-ocean heat flux	W m-2
+ncep	AOSGSO	Angle of subgrid scale orography	rad
+ncep	AOT06	Aerosol optical thickness at 0.635 µm	
+ncep	AOT08	Aerosol optical thickness at 0.810 µm	
+ncep	AOT16	Aerosol optical thickness at 1.640 µm	
+ncep	AOTK	Aerosol optical thickness	Numeric
+ncep	APCP	Total precipitation	kg m-2
+ncep	APCPN	Total precipitation (nearest grid point)	kg m-2
+ncep	APTMP	Apparent temperature	K
+ncep	ARAIN	Liquid precipitation (rainfall)	kg m-2
+ncep	ARCRF	Area of river coverage plus river related flooding	m2
+ncep	AREMFLX	Atmosphere re-emission mass flux	kg m-2s-1
+ncep	ASGSO	Anisotropy of subgrid scale orography	Numeric
+ncep	ASHFL	Assimilative heat flux	W m-2
+ncep	ASNCON	Aerosol specific number concentration	kg-1
+ncep	ASNOW	Total snowfall	m
+ncep	ASYSFK	Asymmetry factor	Numeric
+ncep	ATEXT	Arbitrary text string	CCITTIA5
+ncep	ATMDIV	Atmospheric divergence	s-1
+ncep	ATMTK	Vertical visual range	m
+ncep	AURELEC	Auroral electrojet (AE)	nT
+ncep	AVALHI	Avalanche	
+ncep	AVECTNUM	Anopheles vector number	Number m-2
+ncep	AVHRATIO	Anopheles vector to host ratio	Fraction
+ncep	AVSFT	Average surface skin temperature	K
+ncep	BARDSF	Barotropic stream function	m3 s-1
+ncep	BARET	Bare soil surface skin temperature	K
+ncep	BATHY	Bathymetry	m
+ncep	BCHI	Black carbon (brown clouds)	
+ncep	BDLOSSHI	Biodiversity loss	
+ncep	BENINX	Benjamin-Feir index	-
+ncep	BFI2D	Benjamin-Feir index 2D (BFI2D)	Numeric
+ncep	BGRUN	Baseflow-groundwater runoff	kg m-2
+ncep	BKENG	Barotropic kinetic energy	J kg-1
+ncep	BLI	Best lifted index (to 500 hPa)	K
+ncep	BLIZHI	Blizzard	
+ncep	BLKRN	Bulk Richardson number	Numeric
+ncep	BLYDP	Boundary layer dissipation	W m-2
+ncep	BMIXL	Blackadar's mixing length scale	m
+ncep	BNEGELAY	Bourgouin negative energy layer (surface to freezing level)	J kg-1
+ncep	BOTLST	Bottom layer soil temperature	K
+ncep	BPEH	Bottom pressure equivalent height	m
+ncep	BPOSELAY	Bourgouin positive energy layer (2 kft AGL to 400 hPa)	J kg-1
+ncep	BREF	Base reflectivity	dB
+ncep	BRFLF	Bidirectional reflectance factor	Numeric
+ncep	BRTEMP	Brightness temperature	K
+ncep	BRTMP	Brightness temperature	K
+ncep	BRVEL	Base radial velocity	m s-1
+ncep	BSWID	Base spectrum width	m s-1
+ncep	BTOT	Magnetic field magnitude	T
+ncep	BUILDCOVER	Building cover	Proportion
+ncep	BUILDHGT	Building height	m
+ncep	BURNABAREA	Burnable area	%
+ncep	BURNAREA	Burning area	%
+ncep	BURNIDX	Burning index (as defined by the US Forest Service National Fire Danger Rating System)	Numeric
+ncep	BVEC1	1st vector component of magnetic field	T
+ncep	BVEC2	2nd vector component of magnetic field	T
+ncep	BVEC3	3rd vector component of magnetic field	T
+ncep	CAACL	Column averaged air activity concentration in layer	Bq m-3
+ncep	CAIIRAD	CaII-K radiance	W sr-1 m-2
+ncep	CANGLE	Critical angle	Degree
+ncep	CANL	Cold advisory for newborn livestock	
+ncep	CANTMP	Canopy air temperature	K
+ncep	CAPE	Convective available potential energy	J kg-1
+ncep	CAT	Clear air turbulence (CAT)	%
+ncep	CATCP	Categorical convective precipitation	
+ncep	CATEDR	Clear air turbulence (CAT) (eddy dissipation rate)	m2/3 s-1
+ncep	CAVEMDL	Column averaged mass density in layer	kg m-3
+ncep	CBECSLSP	Column integrated below-cloud scavenging rate by large-scale precipitation	kg m-2 s-1
+ncep	CBHE	Horizontal extent of cumulonimbus (CB)	%
+ncep	CBLCLDSP	Column integrated below-cloud scavenging rate by precipitation	kg m-2 s-1
+ncep	CBLCSRCP	Column integrated below-cloud scavenging rate by convective precipitation	kg m-2 s-1
+ncep	CBTMP	Cloudy brightness temperature	K
+ncep	CCMPEMRR	Correlation coefficient between MPE rain rates for the co-located IR data and the microwave data rain rates	Numeric
+ncep	CCOND	Canopy conductance	m s-1
+ncep	CD	Drag coefficient	Numeric
+ncep	CDCA	Cloud amount	%
+ncep	CDCB	Cloud base	m
+ncep	CDCC	Cloud cover	%
+ncep	CDCDLTFD	Cloud-to-cloud lightning flash density	km-2 day-1
+ncep	CDCIMF	Column integrated divergence of cloud ice mass flux	kg m-1s-1
+ncep	CDCIMR	Cloud ice mixing ratio	kg kg-1
+ncep	CDCLWMF	Column integrated divergence of cloud liquid water mass flux	kg m-1s-1
+ncep	CDCON	Convective cloud cover	%
+ncep	CDCT	Cloud type	
+ncep	CDCTOP	Cloud top	m
+ncep	CDGDLTFD	Cloud-to-ground lightning flash density	km-2 day-1
+ncep	CDGFLUX	Column integrated divergence of geopotential flux	W m-2
+ncep	CDIVMF	Column integrated divergence of mass flux	kg m-2 s-1
+ncep	CDLYR	Non-convective cloud cover	%
+ncep	CDRMF	Column integrated divergence of rain mass flux	kg m-1s-1
+ncep	CDSMF	Column integrated divergence of snow mass flux	kg m-1s-1
+ncep	CDTMF	Column integrated divergence of total mass flux	kg m-2 s-1
+ncep	CDTWMF	Column integrated divergence of total water mass flux	kg m-1s-1
+ncep	CDUVB	Clear sky UV-B downward solar flux	W m-2
+ncep	CDWFMF	Column integrated divergence of water vapor mass flux	kg m-1s-1
+ncep	CDWGFLUX	Column integrated divergence of water geopotential flux	W m-2
+ncep	CDWW	Coefficient of drag with waves	-
+ncep	CECIMF	Column integrated eastward cloud ice mass flux	kg m-1s-1
+ncep	CECLWMF	Column integrated eastward cloud liquid water mass flux	kg m-1s-1
+ncep	CEFMF	Column integrated eastward snow mass flux	kg m-1s-1
+ncep	CEGFLUX	Column integrated eastward geopotential flux	W m-1
+ncep	CEIL	Ceiling	m
+ncep	CEMF	Column integrated eastward mass flux	kg m-2 s-1
+ncep	CERMF	Column integrated eastward rain mass flux	kg m-1s-1
+ncep	CETMF	Column integrated eastward total mass flux	kg m-2 s-1
+ncep	CEWVMF	Column integrated eastward water vapor mass flux	kg m-1s-1
+ncep	CFNLF	Cloud forcing net longwave flux	W m-2
+ncep	CFNSF	Cloud forcing net solar flux	W m-2
+ncep	CFRZR	Categorical freezing rain	
+ncep	CGDRC	Chemical gross destruction rate of concentration	mol m-3s-1
+ncep	CGPRC	Chemical gross production rate of concentration	mol m-3s-1
+ncep	CH	Heat exchange coefficient	
+ncep	CHAINES	Continuous Haines index	Numeric
+ncep	CHNCK	Charnock	Numeric
+ncep	CHPRECIP	Character of precipitation	
+ncep	CIAIRC	Column integrated air activity concentration	Bq m-2
+ncep	CICE	Cloud ice	kg m-2
+ncep	CICEL	Confidence - ceiling	
+ncep	CICEP	Categorical ice pellets	
+ncep	CICEPR	Cloud ice precipitation rate	kg m-2 s-1
+ncep	CICES	Compressive ice strength	N m-1
+ncep	CIFLT	Confidence - flight category	
+ncep	CIGHAIL	Hail conditional intensity groups	
+ncep	CIGSVR	Total severe conditional intensity groups	
+ncep	CIGTOR	Tornado conditional intensity groups	
+ncep	CIGWIND	Wind conditional intensity groups	
+ncep	CIMIXR	Cloud ice mixing ratio	kg kg-1
+ncep	CIN	Convective inhibition	J kg-1
+ncep	CINCLDSP	Column integrated in-cloud scavenging rate by precipitation	kg m-2 s-1
+ncep	CINCSLSP	Column integrated in-cloud scavenging rate by large-scale precipitation	kg m-2 s-1
+ncep	CINCSRCP	Column integrated in-cloud scavenging rate by convective precipitation	kg m-2 s-1
+ncep	CIRELREP	Column integrated release rate from evaporating precipitation	kg m-2 s-1
+ncep	CIRERECP	Column integrated release rate from evaporating convective precipitation	kg m-2 s-1
+ncep	CISICE	Column integrated soil ice	kg m-2
+ncep	CISOILM	Column integrated soil moisture	kg m-2
+ncep	CISOILW	Column integrated soil water	kg m-2
+ncep	CITEDR	Convectively-induced turbulence (CIT) (eddy dissipation rate)	m2/3 s-1
+ncep	CIVIS	Confidence - visibility	
+ncep	CLDACTA	Cloud activity arrival	s
+ncep	CLDACTE	Cloud activity ended	s
+ncep	CLDALB	Cloud albedo	Numeric
+ncep	CLDEMISS	Cloud emissivity	Numeric
+ncep	CLDIWP	Cloud ice water path	kg m-2
+ncep	CLDLWP	Cloud liquid water path	kg m-2
+ncep	CLDODEP	Cloud optical depth	Numeric
+ncep	CLDPER	Cloud particle effective radius	m
+ncep	CLDPHAS	Cloud phase	
+ncep	CLDRAD	Cloudy radiance (with respect to wave number)	W m-1 sr-1
+ncep	CLDREF	Cloudy reflectance	%
+ncep	CLDTYPE	Cloud type	
+ncep	CLLMR	Cloud liquid mixing ratio	kg kg-1
+ncep	CLMR	Cloud mixing ratio	kg kg-1
+ncep	CLOUDM	Cloud mask	
+ncep	CLRREF	Clear reflectance	%
+ncep	CMATMOS	Column integrated mass of atmosphere	kg m-2 s-1
+ncep	CNCIMF	Column integrated northward cloud ice mass flux	kg m-1s-1
+ncep	CNCLWMF	Column integrated northward cloud liquid water mass flux	kg m-1s-1
+ncep	CNETS	Column integrated net source	kg m-2 s-1
+ncep	CNGFLUX	Column integrated northward geopotential flux	W m-1
+ncep	CNGWDU	Convective gravity wave drag zonal acceleration	m s-2
+ncep	CNGWDV	Convective gravity wave drag meridional acceleration	m s-2
+ncep	CNMF	Column integrated northward mass flux	kg m-2 s-1
+ncep	CNRMF	Column integrated northward rain mass flux	kg m-1s-1
+ncep	CNSMF	Column integrated northward snow mass flux	kg m-1s-1
+ncep	CNTMF	Column integrated northward total mass flux	kg m-2 s-1
+ncep	CNVDEMF	Convective detrainment mass flux	kg m-2 s-1
+ncep	CNVDMF	Convective downdraft mass flux	kg m-2 s-1
+ncep	CNVGUST	Convective gust	m s-1
+ncep	CNVHR	Deep convective heating rate	K s-1
+ncep	CNVMR	Deep convective moistening rate	kg kg-1 s-1
+ncep	CNVU	Convective zonal momentum mixing acceleration	m s-2
+ncep	CNVUMF	Convective updraft mass flux	kg m-2 s-1
+ncep	CNVV	Convective meridional momentum mixing acceleration	m s-2
+ncep	CNWAT	Plant canopy surface water	kg m-2
+ncep	CNWVMF	Column integrated northward water vapor mass flux	kg m-1s-1
+ncep	COAIA	Changes of amount in atmosphere	mol s-1
+ncep	COASTEROHI	Coastal erosion and shoreline change	
+ncep	COASTFLDHI	Coastal flood	
+ncep	COLMD	Column integrated mass density	kg m-2
+ncep	COMBCO	Combustion completeness	%
+ncep	COMPSOILHI	Compressive soils	
+ncep	CONAIR	Concentration in air	mol m-3
+ncep	CONAPES	Convective available potential energy - shear	m2 s-2
+ncep	CONDP	Condensation pressure of parcel lifted from indicated surface	Pa
+ncep	CONTB	Contrail base	m
+ncep	CONTET	Contrail engine type	
+ncep	CONTI	Contrail intensity	
+ncep	CONTKE	Convective turbulent kinetic energy	J kg-1
+ncep	CONTT	Contrail top	m
+ncep	CONVO	Convective outlook	
+ncep	CONVP	Convection potential	
+ncep	CORALBHI	Coral bleaching	
+ncep	COSOLZA	Cosine of the solar zenith angle	Numeric
+ncep	COVMM	Covariance between meridional and meridional components of the wind. Defined as [vv]-[v][v], where "[]" indicates the mean over the indicated time span.	m2/s2
+ncep	COVMZ	Covariance between zonal and meridional components of the wind. Defined as [uv]-[u][v], where "[]" indicates the mean over the indicated time span.	m2/s2
+ncep	COVPSPS	Covariance between surface pressure and surface pressure. Defined as [Psfc]-[Psfc][Psfc], where "[]" indicates the mean over the indicated time span.	Pa*Pa
+ncep	COVQM	Covariance between specific humidity and meridional components of the wind. Defined as [vq]-[v][q], where "[]" indicates the mean over the indicated time span.	kg/kg*m/s
+ncep	COVQQ	Covariance between specific humidity and specific humidy. Defined as [qq]-[q][q], where "[]" indicates the mean over the indicated time span.	kg/kg*kg/kg
+ncep	COVQVV	Covariance between specific humidity and vertical components of the wind. Defined as [Ωq]-[Ω][q], where "[]" indicates the mean over the indicated time span.	kg/kg*Pa/s
+ncep	COVQZ	Covariance between specific humidity and zonal components of the wind. Defined as [uq]-[u][q], where "[]" indicates the mean over the indicated time span.	kg/kg*m/s
+ncep	COVTM	Covariance between meridional component of the wind and temperature. Defined as [vT]-[v][T], where "[]" indicates the mean over the indicated time span.	K*m/s
+ncep	COVTT	Covariance between temperature and temperature. Defined as [TT]-[T][T], where "[]" indicates the mean over the indicated time span.	K*K
+ncep	COVTVV	Covariance between temperature and vertical components of the wind. Defined as [ΩT]-[Ω][T], where "[]" indicates the mean over the indicated time span.	K*Pa/s
+ncep	COVTW	Covariance between temperature and vertical component of the wind. Defined as [wT]-[w][T], where "[]" indicates the mean over the indicated time span.	K*m/s
+ncep	COVTZ	Covariance between zonal component of the wind and temperature. Defined as [uT]-[u][T], where "[]" indicates the mean over the indicated time span.	K*m/s
+ncep	COVVVVV	Covariance between vertical and vertical components of the wind. Defined as [ΩΩ]-[Ω][Ω], where "[]" indicates the mean over the indicated time span.	Pa2/s2
+ncep	COVZZ	Covariance between zonal and zonal components of the wind. Defined as [uu]-[u][u], where "[]" indicates the mean over the indicated time span.	m2/s2
+ncep	CPOFP	Percent frozen precipitation	%
+ncep	CPOZP	Probability of freezing precipitation	%
+ncep	CPPOP	Conditional percent precipitation amount fractile for an overall period (encoded as an accumulation)	kg m-2
+ncep	CPRAT	Convective precipitation rate	kg m-2 s-1
+ncep	CRAIN	Categorical rain	
+ncep	CRERELSP	Column integrated release rate from evaporating large-scale precipitation	kg m-2 s-1
+ncep	CROPCOV	C4 crop cover	Proportion
+ncep	CRRATE	Convective rain rate	kg m-2 s-1
+ncep	CRTFRQ	Critical frequency	Hz
+ncep	CSAFC	Cross sectional area of flow in channel	m2
+ncep	CSBTMP	Clear sky brightness temperature	K
+ncep	CSDLF	Clear sky downward longwave flux	W m-2
+ncep	CSDSF	Clear sky downward solar flux	W m-2
+ncep	CSKPROB	Clear sky probability	%
+ncep	CSKYRAD	Clear sky radiance (with respect to wave number)	W m-1 sr-1
+ncep	CSNOW	Categorical snow	
+ncep	CSPPCAP	Concentrated solar power (CSP) power capacity	W
+ncep	CSPPCAPF	Concentrated solar power (CSP) power capacity factor	Numeric
+ncep	CSPPDEN	Concentrated solar power (CSP) power density	W m-2
+ncep	CSPPROD	Concentrated solar power (CSP) power production rate	W
+ncep	CSRATE	Convective snowfall rate	m s-1
+ncep	CSRWE	Convective snowfall rate water equivalent	kg m-2 s-1
+ncep	CSULF	Clear sky upward longwave flux	W m-2
+ncep	CSUSF	Clear sky upward solar flux	W m-2
+ncep	CTCORR	Crest-trough correlation	Numeric
+ncep	CTOPH	Cloud top height	m
+ncep	CTOPHQI	Cloud top height quality indicator	
+ncep	CTOPRES	Cloud top pressure	Pa
+ncep	CTOPTMP	Cloud top temperature	K
+ncep	CTP	In-cloud turbulence	%
+ncep	CUEFI	Convective cloud efficiency	Proportion
+ncep	CWASP	Craven-Wiedenfeld aggregate severe parameter	Numeric
+ncep	CWAT	Cloud water	kg m-2
+ncep	CWATERMR	Cloud water mixing ratio	kg kg-1
+ncep	CWAVEHI	Cold wave	
+ncep	CWDI	Convective weather detection index	
+ncep	CWORK	Cloud work function	J kg-1
+ncep	CWP	Convective water precipitation	kg m-2
+ncep	CWR	Probability of wetting rain, exceeding in 0.1" in a given time period	%
+ncep	CWVF	Column integrated water vapor flux	kg m-1s-1
+ncep	DARVERVEL	Depth averaged river velocity	m s-1
+ncep	DBHEIGHT	Duct base height	m
+ncep	DBSS	Geometric depth below sea surface	m
+ncep	DBURSTHI	Downburst	
+ncep	DCAPE	Downdraft CAPE	J kg-1
+ncep	DDLMC	Dense dead leaf moisture content	kg kg-1
+ncep	DDMFLX	Dry deposition mass flux	kg m-2s-1
+ncep	DDRATE	Downdraft detrainment rate	kg m-3 s-1
+ncep	DDROAD	Distance downward from road surface	m
+ncep	DDROOF	Distance downward from roof surface	m
+ncep	DDVEL	Dry deposition velocity	m s-1
+ncep	DDWMC	Dense dead wood moisture content	kg kg-1
+ncep	DEC	Drag evaporation coefficient	Numeric
+ncep	DECFC	Deciduous forest cover	Proportion
+ncep	DEFORESTHI	Deforestation	
+ncep	DEN	Density	kg m-3
+ncep	DENALT	Density altitude	m
+ncep	DEPACTA	Deposition activity arrival	s
+ncep	DEPACTE	Deposition activity ended	s
+ncep	DEPR	Dew point depression (or deficit)	K
+ncep	DEPRESHI	Depression or cyclone (low pressure area) (pressure-related)	
+ncep	DEPWSS	Water on soil surface	kg m-2
+ncep	DERECHOHI	Derecho	
+ncep	DESERTHI	Desertification	
+ncep	DFPRATIO	Detectable falciparum parasite ratio (after day 10)	Fraction
+ncep	DFSWRFLXCS	Diffuse shortwave radiation flux, clear sky	W m-2
+ncep	DICED	Direction of ice drift	degree True
+ncep	DIDXSG	Disturbance ionosphere index spatial gradient (DIXSG)	Numeric
+ncep	DIFEFLUX	Electron flux (differential)	(m2 s sr eV)-1
+ncep	DIFIFLUX	Heavy ion flux (differential)	(m2 s sr eV / nuc)-1
+ncep	DIFPFLUX	Proton flux (differential)	(m2 s sr eV)-1
+ncep	DIFSOLEX	Diffuse solar exposure	J m-2
+ncep	DIFSOLIR	Diffuse solar irradiance	W m-2
+ncep	DIFSWRF	Diffuse shortwave radiation flux	W m-2
+ncep	DIOWALL	Distance inward from outer wall surface	m
+ncep	DIRC	Current direction	degree True
+ncep	DIREC	Direct evaporation cease (soil moisture)	kg m-3
+ncep	DIRPW	Primary wave direction	degree true
+ncep	DIRSOLEX	Direct solar exposure	J m-2
+ncep	DIRSOLIR	Direct solar irradiance	W m-2
+ncep	DIRSW	Secondary wave direction	degree true
+ncep	DIRWTS	Directional width of total swell	-
+ncep	DIRWWW	Directional width of wind waves	-
+ncep	DISRS	Discharge from rivers or streams	m3 s-1
+ncep	DIST	Geometric height	m
+ncep	DIVENTFLUX	Divergence of column integrated enthalpy flux	W m-1
+ncep	DIVKENGFLUX	Divergence of column integrated kinetic energy flux	W m-1
+ncep	DIVPOTFLUX	Divergence of column integrated potential energy flux	W m-1
+ncep	DIVTOTFLUX	Divergence of column integrated total energy flux	W m-1
+ncep	DIVWENTFLUX	Divergence of column integrated water enthalpy flux	W m-1
+ncep	DIVWPOTFLUX	Divergence of column integrated water potential energy flux	W m-1
+ncep	DLFL	Dead leaf fuel load	kg m-2
+ncep	DLWRF	Downward longwave radiation flux	W m-2
+ncep	DLWRFCS	Downward longwave radiation flux, clear sky	W m-2
+ncep	DMFLX	Downdraft mass flux	kg m-2 s-1
+ncep	DNSWRFLX	Direct normal shortwave radiation flux	W m-2
+ncep	DNSWRFLXCS	Direct normal shortwave radiation flux, clear sky	W m-2
+ncep	DPT	Dew point temperature	K
+ncep	DPTYPE	Dominant precipitation type	
+ncep	DRAINDIR	Drainage direction	
+ncep	DRFACT	Drought factor (as defined by the Australian Forest Service)	Numeric
+ncep	DRTCODE	Drought Code (as defined by the Canadian Forest Service)	Numeric
+ncep	DRTHI	Drought	
+ncep	DRYDEP	Dry deposition activity	Bq m-2
+ncep	DRYTPROB	Dry thunderstorm probability	%
+ncep	DSKDAY	Disk intensity day	J m-2 s-1
+ncep	DSKINT	Disk intensity	J m-2 s-1
+ncep	DSKNGT	Disk intensity night	J m-2 s-1
+ncep	DSLIBARCOR	Deviation of sea level from mean with inverse barometer correction	m
+ncep	DSLM	Deviation of sea level from mean	m
+ncep	DSLOBS	Days since last observation	d
+ncep	DSLOBSO	Days since last observation	d
+ncep	DSTMHI	Dust storm or sandstorm	
+ncep	DSWRF	Downward shortwave radiation flux	W m-2
+ncep	DSWRFCS	Downward shortwave radiation flux, clear sky	W m-2
+ncep	DSWRFICE	Downward shortwave radiation flux	W m-2
+ncep	DSWRFLX	Direct shortwave radiation flux	W m-2
+ncep	DSWRFLXCS	Direct shortwave radiation flux, clear sky	W m-2
+ncep	DSWRFSEA	Seawater downward shortwave radiation flux	W m-2
+ncep	DSWRFSS	Downward shortwave radiation flux	W m-2
+ncep	DTC	Drag thermal coefficient	Numeric
+ncep	DTRF	Downward total radiation flux	W m-2
+ncep	DUFMCODE	Duff Moisture Code (as defined by the Canadian Forest Service)	Numeric
+ncep	DUVB	UV-B downward solar flux	W m-2
+ncep	DWFL	Dead wood fuel load	kg m-2
+ncep	DWHFLUX	Downward heat flux	W m-2
+ncep	DWUVR	Downward UV radiation	W m-2
+ncep	DZDT	Vertical velocity (geometric)	m s-1
+ncep	DZUDHI	Dzud	
+ncep	E3KH	Effective surface helicity	m2 s-2
+ncep	EADYGR	Eady growth rate	day-1
+ncep	EAODR	Effective absorption optical depth ratio	Numeric
+ncep	EASTCUR	Eastward current	m s-1
+ncep	EASTENTFLUX	Column integrated eastward enthalpy flux	W m-1
+ncep	EASTHFLUX	Column integrated heat flux	W m-1
+ncep	EASTKINFLUX	Column integrated eastward kinetic energy flux	W m-1
+ncep	EASTPOTFLUX	Column integrated eastward potential energy flux	W m-1
+ncep	EASTTOTFLUX	Column integrated eastward total energy flux	W m-1
+ncep	EASTTSS	Eastward turbulent surface stress	N m-2
+ncep	EASTTSSOD	Eastward turbulent surface stress due to orographic form drag	N m-2
+ncep	EASTTSSSR	Eastward turbulent surface stress due to surface roughness	N m-2
+ncep	EASTWSS	Eastward surface stress	N m-2
+ncep	EASTWVEL	Eastward water velocity	m s-1
+ncep	EBSDSSTS	Estimated bias standard deviation between sea surface temperature and standard	K
+ncep	EBSSTSTD	Estimated bias between sea surface temperature and standard	K
+ncep	ECF	Excess cold factor	K2
+ncep	ECORFLUX	Ecosystem respiration flux	kg-2 s-1
+ncep	ECPRESHI	Extratropical cyclone (pressure-related)	
+ncep	EDISSTIX	Equatorial disturbance storm time index (Dst)	nT
+ncep	EDPARM	Eddy dissipation parameter	m2/3 s-1
+ncep	EFARCICE	Effective aspect ratio of cloud ice	
+ncep	EFARGRL	Effective aspect ratio of graupel	
+ncep	EFARHAIL	Effective aspect ratio of hail	
+ncep	EFARRAIN	Effective aspect ratio of rain	
+ncep	EFARSIC	Effective aspect ratio of subgrid ice clouds	
+ncep	EFARSNOW	Effective aspect ratio of snow	
+ncep	EFFDOSER	Effective dose rate	nSv h-1
+ncep	EFFTEMP	Effective temperature	K
+ncep	EFHL	Effective storm relative helicity - mean flow	J kg-1
+ncep	EFHLLM	Effective storm relative helicity - left moving storm	J kg-1
+ncep	EFHLRM	Effective storm relative helicity - right moving storm	J kg-1
+ncep	EFRCICE	Effective radius of cloud ice	m
+ncep	EFRCWAT	Effective radius of cloud water	m
+ncep	EFRGRL	Effective radius of graupel	m
+ncep	EFRHAIL	Effective radius of hail	m
+ncep	EFRRAIN	Effective radius of rain	m
+ncep	EFRSICEC	Effective radius of subgrid ice clouds	m
+ncep	EFRSLC	Effective radius of subgrid liquid clouds	m
+ncep	EFRSNOW	Effective radius of snow	m
+ncep	EFSH	Effective surface height	m
+ncep	EFWS	Number of events in freak wave statistics	Numeric
+ncep	EHF	Excess heat factor	K2
+ncep	EHLX	Energy helicity index	Numeric
+ncep	EIWATER	Evaporation of intercepted water	kg m-2
+ncep	ELCDEN	Electron density	m-3
+ncep	ELECTMP	Electron temperature	K
+ncep	ELEV	Ocean surface elevation relative to geoid	m
+ncep	ELLINX	Ellrod index	
+ncep	ELMELT	Effective layer (EL) temperature	C
+ncep	ELON	East longitude (0 to 360)	°
+ncep	ELONN	East longitude (nearest neighbor) (0 to 360)	°
+ncep	EMISFLX	Emission rate	kg kg-1 s-1
+ncep	EMISPOT	Emission potential	kg m-2 s-1
+ncep	EMISS	Emissivity	Proportion
+ncep	EMIWAVE	Envelop maximum individual wave height	m
+ncep	EMNP	Evaporation - precipitation	cm/day
+ncep	ENRELCOM	Energy release component (as defined by the US Forest Service National Fire Danger Rating System)	J m-2
+ncep	ENTHALPY	Column integrated enthalpy	J m-2
+ncep	EPOT	Pseudo-adiabatic potential temperature (or equivalent potential temperature)	K
+ncep	EPSR	Radiative emissivity	
+ncep	EQSLABT	Equivalent slab thickness (τ)	km
+ncep	EROSNP	Erosion occurrence probability	%
+ncep	ESCT	Elevation of snow-covered terrain	
+ncep	ESHR	Effective layer bulk shear magnitude (inflow base to 50% of EL)	kt
+ncep	ESP	Enhanced stretching potential	Numeric
+ncep	ESTFLDHI	Estuarine (coastal) flood	
+ncep	ESTP	Estimated precipitation	kg m-2
+ncep	ESTUGRD	Estimated u-component of wind	m s-1
+ncep	ESTVGRD	Estimated v-component of wind	m s-1
+ncep	ESURFWVEL	Eastward surface water velocity	m s-1
+ncep	ESWVP	Eastward seawater velocity tendency due to parameterization	m s-2
+ncep	ETACVV	η coordinate vertical velocity	s-1
+ncep	ETCWL	Extra tropical storm surge combined surge and tide	m
+ncep	ETOT	Electric field magnitude	V m-1
+ncep	ETSRG	Extra tropical storm surge	m
+ncep	ETSS	Eastward turbulent surface stress (see Notes 4 and 7)	N m-2 s
+ncep	EUTROPHI	Eutrophication	
+ncep	EUVIRR	Solar EUV irradiance	W m-2
+ncep	EUVRAD	EUV radiance	W sr-1 m-2
+ncep	EVAPT	Evapotranspiration	kg-2 s-1
+ncep	EVAPTRAT	Evapotranspiration rate	kg m-2 s-1
+ncep	EVARATE	Evaporation rate	kg m-2 s-1
+ncep	EVBS	Direct evaporation from bare soil	W m-2
+ncep	EVCW	Canopy water evaporation	W m-2
+ncep	EVEC1	1st vector component of electric field	V m-1
+ncep	EVEC2	2nd vector component of electric field	V m-1
+ncep	EVEC3	3rd vector component of electric field	V m-1
+ncep	EVGFC	Evergreen forest cover	Proportion
+ncep	EVP	Evaporation	kg m-2
+ncep	EWATR	Open water evaporation (standing water)	W m-2
+ncep	EWINDSTR	Eastward wind stress	N m-2
+ncep	EWTPARM	Eastward wind tendency due to parameterization	m s-2
+ncep	EXPRES	Exner pressure	Numeric
+ncep	F107	F10.7	W m-2 Hz-1
+ncep	FALPRATE	Falciparum parasite rates	Fraction
+ncep	FBAREA	Fire burned area	%
+ncep	FBUPINX	Fire Buildup Index (as defined by the Canadian Forest Service)	Numeric
+ncep	FCOMBR	Fire combustion rate per unit area	kg m-2 s-1
+ncep	FCONPC	Fraction of convective precipitation cover	Proportion
+ncep	FCVOCEAN	Free convective velocity over the oceans	m s-1
+ncep	FDLMC	Fine dead leaf moisture content	kg kg-1
+ncep	FDNSSTMP	Foundation sea surface temperature	K
+ncep	FDPROB	Probability of fire detection	%
+ncep	FDSRTE	Fire Daily Severity Rating (as defined by the Canadian Forest Service)	Numeric
+ncep	FDWMC	Fine dead wood moisture content	kg kg-1
+ncep	FFLDG	Flash flood guidance (Encoded as an accumulation over a floating subinterval of time between the reference time and valid time)	kg m-2
+ncep	FFLDHI	Flash flood	
+ncep	FFLDRO	Flash flood runoff (Encoded as an accumulation over a floating subinterval of time)	kg m-2
+ncep	FFMCODE	Fine Fuel Moisture Code (as defined by the Canadian Forest Service)	Numeric
+ncep	FHO	Flood hazard outlook	
+ncep	FICE	Ice fraction of total condensate	Proportion
+ncep	FICEAC	Flat ice accumulation (FRAM)	kg m-2
+ncep	FIREDI	Fire detection indicator	
+ncep	FIREDIDX	Fire danger index (as defined by the Australian Forest Service)	Numeric
+ncep	FIREODT	Fire outlook due to dry thunderstorm	
+ncep	FIREOLK	Fire outlook	
+ncep	FLDCP	Field capacity	Fraction
+ncep	FLDPATHOW	Floodpath outflow of water	m3 s-1
+ncep	FLDPDEPTH	Floodplain depth	m
+ncep	FLDPFLAR	Floodplain flooded area	m2
+ncep	FLDPFLFR	Floodplain flooded fraction	Proportion
+ncep	FLDPOW	Floodplain outflow of water	m3 s-1
+ncep	FLDPSW	Floodplain storage of water	m3
+ncep	FLGHT	Flight category	
+ncep	FLUVFLDHI	Fluvial (riverine) flood	
+ncep	FLXRN	Flux Richardson number	Numeric
+ncep	FMALVRH	Fraction of malarial vector reproductive habitat	Fraction
+ncep	FOG	Fog	%
+ncep	FOGHI	Fog	
+ncep	FOGLWC	Fog (LWC)	g kg-1
+ncep	FORESTDECHI	Forest declines and diebacks	
+ncep	FORESTDISHI	Forest disturbances	
+ncep	FORESTINVHI	Forest invasive species	
+ncep	FOSINDX	Fosberg index	Numeric
+ncep	FPRATE	Freezing rain precipitation rate	kg m-2 s-1
+ncep	FRACCC	Fraction of cloud cover	Numeric
+ncep	FRADPOW	Fire radiative power	W
+ncep	FRADPOWDEN	Fire radiative power density	W m-2
+ncep	FRAIN	Rain fraction of total cloud water	Proportion
+ncep	FRCAPP	Frost risk category for apple	
+ncep	FRCAPR	Frost risk category for apricot	
+ncep	FRCGRP	Frost risk category for grapevine	
+ncep	FRCRF	Fraction of river coverage plus river related flooding	Proportion
+ncep	FRCWC	Frost risk category for winter cereals	
+ncep	FREQ	Frequency	Hz
+ncep	FREWTSW	Frequency width of total swell	-
+ncep	FREWWW	Frequency width of wind waves	-
+ncep	FRICV	Frictional velocity	m s-1
+ncep	FRICVW	Friction velocity	m s-1
+ncep	FROSTHI	Frost (hoar frost)	
+ncep	FROZR	Frozen rain	kg m-2
+ncep	FRSTINX	Frost index	kg day-1
+ncep	FRZDATE	Freeze onset date	Numeric
+ncep	FRZHI	Freeze	
+ncep	FRZMLTPOT	Freezing/melting potential	W m-2
+ncep	FRZR	Freezing rain	kg m-2
+ncep	FRZRHI	Freezing rain (supercooled rain)	
+ncep	FRZSPR	Freezing spray	
+ncep	FSNOWC	Fraction of snow cover	Proportion
+ncep	FSTRPC	Fraction of stratiform precipitation cover	Proportion
+ncep	FUELLOAD	Fuel load	kg m-2
+ncep	FUELMC	Fuel moisture content	kg kg-1
+ncep	FWFC	Fresh water flux correction	kg m-2s-1
+ncep	FWFSW	Fresh water flux into seawater from rivers	kg m-2s-1
+ncep	FWINX	Forest Fire Weather Index (as defined by the Canadian Forest Service)	Numeric
+ncep	FZPRATE	Freezing or frozen precipitation rate	kg m-2 s-1
+ncep	GALEHI	Gale (strong gale)	
+ncep	GAMDOSER	Gamma dose rate (adult)	nSv h-1
+ncep	GAMSL	Geometric altitude above mean sea level	m
+ncep	GDCES	Ground deposition activity of caesium 137	Bq m-2
+ncep	GDIOD	Ground deposition activity of iodine 131	Bq m-2
+ncep	GDRADP	Ground deposition activity of radioactive pollutant	Bq m-2
+ncep	GEOLAT	Geographical latitude	° N
+ncep	GEOLON	Geographical longitude	° E
+ncep	GEOWD	Geostrophic wind direction	°
+ncep	GEOWS	Geostrophic wind speed	m s-1
+ncep	GFLDHI	Groundwater flood	
+ncep	GFLUX	Ground heat flux	W m-2
+ncep	GFROSTHI	Ground frost	
+ncep	GHAGRD	Geometric height above ground level	m
+ncep	GLACCOV	Glacier cover	Proportion
+ncep	GLACTMP	Glacier temperature	K
+ncep	GLAZEHI	Glaze	
+ncep	GLIRRTS	Global irradiance on tilted surfaces	W m-2
+ncep	GLOBETMP	Globe temperature	K
+ncep	GLOFLDHI	Glacial lake outburst flood	
+ncep	GODAPEAK	Goda peakedness factor	Numeric
+ncep	GP	Geopotential	m2 s-2
+ncep	GPA	Geopotential height anomaly	gpm
+ncep	GPRATE	Graupel (snow pellets) precipitation rate	kg m-2 s-1
+ncep	GRAD	Global radiation flux	W m-2
+ncep	GRASSCOV	C4 grass cover	Proportion
+ncep	GRDRN	Gradient Richardson number	Numeric
+ncep	GRFR	Groundwater return flow rate	m3 s-1
+ncep	GRLE	Graupel (snow pellets)	kg kg-1
+ncep	GROSSFLUX	Gross primary production flux	kg-2 s-1
+ncep	GSOLEXP	Global solar exposure	J m-2
+ncep	GSOLIRR	Global solar irradiance	W m-2
+ncep	GUST	Wind speed (gust)	m s-1
+ncep	GWD	Gravity wave dissipation	W m-2
+ncep	GWDU	Gravity wave drag zonal acceleration	m s-2
+ncep	GWDV	Gravity wave drag meridional acceleration	m s-2
+ncep	GWLOWS	Groundwater lower storage	kg m-2
+ncep	GWREC	Groundwater recharge	kg m-2
+ncep	GWUPS	Groundwater upper storage	kg m-2
+ncep	HAIL	Hail	m
+ncep	HAILAC	Hail accumulation	m
+ncep	HAILHI	Hail	
+ncep	HAILKEF	Hail kinetic energy flux	J m-2 s-1
+ncep	HAILMXR	Hail mixing ratio	kg kg-1
+ncep	HAILPR	Hail precipitation rate	kg m-2 s-1
+ncep	HAILPROB	Hail probability	%
+ncep	HALOCSSH	Halosteric change in sea surface height	m
+ncep	HARAD	H-alpha radiance	W sr-1 m-2
+ncep	HAVNI	High-level aviation interest	
+ncep	HBRATEAV	Human bite rate by anopheles vectors	Bites per day per person
+ncep	HCDC	High cloud cover	%
+ncep	HCONCB	Height of convective cloud base	m
+ncep	HCONCT	Height of convective cloud top	m
+ncep	HDWI	Hot-dry windy index	Pa m s-1
+ncep	HEATX	Heat index	K
+ncep	HELCOR	Heliospheric radiance	W sr-1 m-2
+ncep	HFLUX	Heat flux	W m-2
+ncep	HFLUXCOR	Heat flux correction	W m-2
+ncep	HGT	Geopotential height	gpm
+ncep	HGTINJ	Injection height	m
+ncep	HGTMD	Height of mass density	m
+ncep	HGTN	Geopotential height (nearest grid point)	gpm
+ncep	HGTPLUMEB	Plume bottom height	m
+ncep	HGTPLUMET	Plume top height	m
+ncep	HGTX	x-gradient of height	m-1
+ncep	HGTY	y-gradient of height	m-1
+ncep	HHAIRPOLHI	Household air pollution	
+ncep	HIFREL	Highest freezing level	m
+ncep	HINDEX	Haines index	Numeric
+ncep	HIVEGCOV	High-vegetation cover	Proportion
+ncep	HLCY	Storm relative helicity	J kg-1
+ncep	HLCYLM	Storm relative helicity - left moving storm	J kg-1
+ncep	HLCYRM	Storm relative helicity - right moving storm	J kg-1
+ncep	HMXACON	Height of maximum air activity concentration	m
+ncep	HNETFLUX	Heat net flux	W m-2
+ncep	HPBL	Planetary boundary layer height	m
+ncep	HPRIMF	h'F	m
+ncep	HRCONO	High risk convective outlook	Categorical
+ncep	HSR	Hybrid scan reflectivity	dB
+ncep	HSRHT	Hybrid scan reflectivity height	m
+ncep	HSTDV	Standard deviation of height	m
+ncep	HTSGW	Significant height of combined wind waves and swell	m
+ncep	HUMIDX	Humidex	K
+ncep	HURTSV	Hurricane track in spatiotemporal vicinity	boolean
+ncep	HWAVEHI	Heatwave	
+ncep	HWBT	Height of zero-degree wet-bulb temperature	m
+ncep	HZHI	Haze	
+ncep	ICAHT	ICAO Standard Atmosphere Reference Height	m
+ncep	ICEC	Ice cover	Proportion
+ncep	ICECIL	Ice cover	Proportion
+ncep	ICED	Ice divergence	s-1
+ncep	ICEFLOWHI	Ice flow	
+ncep	ICEFTHCK	Ice freeboard thickness	m
+ncep	ICEG	Ice growth rate	m s-1
+ncep	ICEMPD	Ice melt pond depth	m
+ncep	ICEMPF	Ice melt pond fraction	fraction
+ncep	ICEMPV	Ice melt pond volume per unit area	m3m-2
+ncep	ICEP	Ice pellets (non-water equivalent) precipitation rate	m s-1
+ncep	ICEPRS	Module of ice internal pressure	Pa m
+ncep	ICESC	Icing scenario	
+ncep	ICESEV	Icing severity	
+ncep	ICESEVCON	Continuous icing severity	non-dim
+ncep	ICESTMHI	Ice storm	
+ncep	ICETEMP	Ice temperature	K
+ncep	ICETIL	Ice temperature	K
+ncep	ICETK	Ice thickness	m
+ncep	ICETMP	Ice temperature	K
+ncep	ICI	Icing	
+ncep	ICIB	Icing base	m
+ncep	ICINGHI	Icing (including ice)	
+ncep	ICIP	Icing	%
+ncep	ICIT	Icing top	m
+ncep	ICMR	Ice water mixing ratio	kg kg-1
+ncep	ICPRB	Icing probability	non-dim
+ncep	ICSEV	Icing severity	non-dim
+ncep	ICTKIL	Ice thickness	m
+ncep	ICWAT	Ice-free water surface	%
+ncep	IGNCOMP	Ignition component (as defined by the US Forest Service National Fire Danger Rating System)	%
+ncep	IGNLTNG	Probability of ignition from lightning	%
+ncep	IJFLDHI	Ice-jam flood including debris	
+ncep	ILIQW	Integrated liquid water	kg m-2
+ncep	IMFTSW	Inverse mean frequency of total swell	s
+ncep	IMFWW	Inverse mean frequency of wind waves	s
+ncep	IMWF	Inverse mean wave frequency	s
+ncep	INFSINX	Initial Fire Spread Index (as defined by the Canadian Forest Service)	Numeric
+ncep	INTEFLUX	Electron flux (integral)	(m2 s sr)-1
+ncep	INTFD	Interface depths	m
+ncep	INTIFLUX	Heavy ion flux (integral)	(m2 s sr)-1
+ncep	INTPFLUX	Proton flux (integral)	(m2 s sr)-1
+ncep	IONDEN	Ion density	m-3
+ncep	IONTMP	Ion temperature	K
+ncep	IPRATE	Ice pellets precipitation rate	kg m-2 s-1
+ncep	IRRATE	Instantaneous rain rate	kg m-2 s-1
+ncep	IRRCOV	Irrigation cover	Proportion
+ncep	IRTSEC	Seconds prior to initial reference time (defined in section 1)	s
+ncep	ISSTMP	Interface sea surface temperature	K
+ncep	JFWPRB	Joint fire weather probability	%
+ncep	KENG	Kinetic energy	J kg-1
+ncep	KINENG	Column integrated kinetic energy	J m-2
+ncep	KOX	KO index	K
+ncep	KP	Kp	Numeric
+ncep	KRIDX	Keetch-Byram drought index	Numeric
+ncep	KSSEW	Kurtosis of the sea surface elevation due to waves	-
+ncep	KX	K index	K
+ncep	LAI	Leaf area index	Numeric
+ncep	LAIHI	Leaf area index, high-vegetation	m2 m-2
+ncep	LAILO	Leaf area index, low-vegetation	m2 m-2
+ncep	LAKEFRC	Lake fraction	Fraction
+ncep	LAND	Land cover (0=sea, 1=land)	Proportion
+ncep	LANDDEGHI	Land degradation	
+ncep	LANDFRC	Land fraction	Fraction
+ncep	LANDIL	Land cover (0=water, 1=land)	Proportion
+ncep	LANDN	Land-sea coverage (nearest neighbor) [land=1,sea=0]	
+ncep	LANDU	Land use	
+ncep	LAPP	Latitude of pressure point	deg
+ncep	LAPR	Lapse rate	K m-1
+ncep	LAUV	Latitude of u wind component of velocity	deg
+ncep	LAVNI	Low-level aviation interest	
+ncep	LAVV	Latitude of v wind component of velocity	deg
+ncep	LAYTH	Layer thickness	m
+ncep	LCDC	Low cloud cover	%
+ncep	LCH	Heat exchange coefficient	
+ncep	LDEPTH	Lake depth	m
+ncep	LEAINX	Leaf area index	Numeric
+ncep	LFMC	Live fuel moisture content	kg kg-1
+ncep	LFMCHV	Live fuel moisture content in high vegetation	kg kg-1
+ncep	LFMCLV	Live fuel moisture content in low vegetation	kg kg-1
+ncep	LFTX	Surface lifted index	K
+ncep	LHFLXE	Latent heat net flux due to evaporation	W m-2
+ncep	LHFLXS	Latent heat net flux due to sublimation	W m-2
+ncep	LHTFL	Latent heat net flux	W m-2
+ncep	LHTFLUX	Latent heat net flux	W m-2
+ncep	LICEAC	Line ice accumulation (FRAM)	kg m-2
+ncep	LIPMF	Integrated column particulate matter (fine)	log10 (µg m-3)
+ncep	LIQVSM	Liquid volumetric soil moisture (non-frozen)	m3 m-3
+ncep	LLFL	Live leaf fuel load	kg m-2
+ncep	LMAXBR	Layer maximum base reflectivity	dB
+ncep	LMAXPRATE	Layer maximum precipitation rate	kg m-2 s-1
+ncep	LMAXPRATEF	Layer maximum precipitation rate	kg m-2 s-1
+ncep	LMAXREF	Layer maximum reflectivity	dB
+ncep	LMBINT	Limb intensity	J m-2 s-1
+ncep	LMH	Mass point model surface	
+ncep	LMV	Velocity point model surface	
+ncep	LNDSNOWT	Snow temperature	K
+ncep	LOPP	Longitude of pressure point	deg
+ncep	LOUV	Longitude of u wind component of velocity	deg
+ncep	LOVEGCOV	Low-vegetation cover	Proportion
+ncep	LOVV	Longitude of v wind component of velocity	deg
+ncep	LOWLSM	Lower layer soil moisture	kg m-3
+ncep	LPMTF	Particulate matter (fine)	log10 (µg m-3)
+ncep	LPSX	x-gradient of log pressure	m-1
+ncep	LPSY	y-gradient of log pressure	m-1
+ncep	LRATEOH	Loss rate due to reaction with hydroxyl radical (OH)	kg kg-1 s-1
+ncep	LRGHR	Large scale condensate heating rate	K s-1
+ncep	LRGMR	Large scale moistening rate	kg kg-1 s-1
+ncep	LSOIL	Liquid soil moisture content (non-frozen)	kg m-2
+ncep	LSPA	Land surface precipitation accumulation	kg m-2
+ncep	LSPRATE	Large scale precipitation rate	kg m-2 s-1
+ncep	LSRRATE	Large scale rain rate	kg m-2 s-1
+ncep	LSSRATE	Large scale snowfall rate	m s-1
+ncep	LSSRWE	Large scale snowfall rate water equivalent	kg m-2 s-1
+ncep	LSWP	Large scale water precipitation (non-convective)	kg m-2
+ncep	LTNG	Lightning	non-dim
+ncep	LTNGHI	Lightning (electrical storm)	
+ncep	LTNGSD	Lightning strike density	m-2 s-1
+ncep	LTPINX	Lightning potential index (LPI)	J kg-1
+ncep	LWAVR	Longwave radiation flux	W m-2
+ncep	LWFL	Live wood fuel load	kg m-2
+ncep	LWHR	Longwave radiative heating rate	K s-1
+ncep	LWRAD	Radiance (with respect to wavenumber)	W m-1 sr-1
+ncep	LWSNWP	Liquid water in snow pack	kg m-2
+ncep	MACPRATE	Malaria circumsporozoite protein rate	Fraction
+ncep	MALACASE	Malaria cases	Fraction
+ncep	MALAIMM	Malaria immunity	Fraction
+ncep	MANLOSSHI	Loss of mangroves	
+ncep	MASK	Thematic mask	Numeric
+ncep	MASSDCD	Mass density of cloud droplets	kg m-3
+ncep	MASSDCI	Mass density of cloud ice	kg m-3
+ncep	MASSDEN	Mass density (concentration)	kg m-3
+ncep	MASSDG	Mass density of graupel	kg m-3
+ncep	MASSDH	Mass density of hail	kg m-3
+ncep	MASSDR	Mass density of rain	kg m-3
+ncep	MASSDS	Mass density of snow	kg m-3
+ncep	MASSMR	Mass mixing ratio (mass fraction in air)	kg kg-1
+ncep	MAXACON	Maximum of air activity concentration in layer	Bq m-3
+ncep	MAXAH	Maximum absolute humidity	kg m-3
+ncep	MAXDVV	Hourly maximum of downward vertical velocity	m s-1
+ncep	MAXGUST	Maximum wind speed	m s-1
+ncep	MAXHAIL	Estimated maximum diameter of hail	m
+ncep	MAXREF	Hourly maximum of simulated reflectivity	dB
+ncep	MAXREFC	Hourly maximum of composite reflectivity	dB
+ncep	MAXRH	Maximum relative humidity	%
+ncep	MAXUFZ	Maximal usable frequency (MUF)	Hz
+ncep	MAXUVV	Hourly maximum of upward vertical velocity	m s-1
+ncep	MAXUW	u-component of hourly maximum 10m wind speed	m s-1
+ncep	MAXVIG	Hourly maximum of column vertical integrated graupel on entire atmosphere	kg m-2
+ncep	MAXVW	v-component of hourly maximum 10m wind speed	m s-1
+ncep	MAXWH	Maximum individual wave height	m
+ncep	MCDC	Medium cloud cover	%
+ncep	MCONV	Horizontal moisture convergence	kg kg-1 s-1
+ncep	MDCCWD	Mass density of convective cloud water droplets	kg m-3
+ncep	MDIV	Horizontal moisture divergence	kg kg-1 s-1
+ncep	MDIVER	Horizontal moisture divergence	kg kg-1 s-1
+ncep	MDLWGVA	Mass density of liquid water coating on graupel expressed as mass of liquid water per unit volume of air	kg m-3
+ncep	MDLWHVA	Mass density of liquid water coating on hail expressed as mass of liquid water per unit volume of air	kg m-3
+ncep	MDLWSVA	Mass density of liquid water coating on snow expressed as mass of liquid water per unit volume of air	kg m-3
+ncep	MDTSWEL	Mean direction of total swell	degree
+ncep	MDWWAVE	Mean direction of wind waves	degree
+ncep	MEACST	Measurement cost	Numeric
+ncep	MEANHAIL	Mean mass diameter of hail	m
+ncep	MEANHGTINJ	Mean height of maximum injection	m
+ncep	MEANRTMP	Mean radiant temperature	K
+ncep	MEANVGRTL	Mean vertical gradient of refractivity inside trapping layer	m-1
+ncep	MFLUX	Convective cloud mass flux	Pa s-1
+ncep	MFLX	Horizontal momentum flux	N m-2
+ncep	MINDPD	Minimum dew point depression	K
+ncep	MINRH	Minimum relative humidity	%
+ncep	MINVGRTL	Minimum vertical gradient of refractivity inside trapping layer	m-1
+ncep	MIXHT	Mixed layer depth	m
+ncep	MIXL	Mixing length scale	m
+ncep	MIXLY	Number of mixed layers next to surface	integer
+ncep	MIXR	Humidity mixing ratio	kg kg-1
+ncep	MLD	Mixed layer depth	m
+ncep	MLFC	Mixed layer (100 mb) virtual LFC	Numeric
+ncep	MLTDATE	Melt onset date	Numeric
+ncep	MLYNO	Model layer number (from bottom up)	
+ncep	MMLWGDA	Mass mixing ratio of liquid water coating on graupel expressed as mass of liquid water per unit mass of dry air	kg kg-1
+ncep	MMLWHDA	Mass mixing ratio of liquid water coating on hail expressed as mass of liquid water per unit mass of dry air	kg kg-1
+ncep	MMLWSDA	Mass mixing ratio of liquid water coating on snow expressed as mass of liquid water per unit mass of dry air	kg kg-1
+ncep	MNTSF	Montgomery stream function	m2 s-2
+ncep	MNUPHL	Hourly minimum of updraft helicity	m2 s-2
+ncep	MNWSOW	10 meter neutral wind speed over waves	m s-1
+ncep	MOLRDRYA	Mole fraction with respect to dry air	mol mol-1
+ncep	MOLRWETA	Mole fraction with respect to wet air	mol mol-1
+ncep	MOSF	Meridional overturning stream function	m3 s-1
+ncep	MRCONO	Moderate risk convective outlook	Categorical
+ncep	MSLET	MSLP (Eta model reduction)	Pa
+ncep	MSLMA	MSLP (MAPS system reduction)	Pa
+ncep	MSSRDRYA	Mass mixing ratio with respect to dry air	kg kg-1
+ncep	MSSRWETA	Mass mixing ratio with respect to wet air	kg kg-1
+ncep	MSSW	Mean square slope of waves	-
+ncep	MSTAV	Moisture availability	%
+ncep	MSTAVTOP	Soil moisture availability in the top soil layer	%
+ncep	MTERH	Model terrain height	m
+ncep	MTHA	Main thermocline anomaly	m
+ncep	MTHD	Main thermocline depth	m
+ncep	MUDFLOWHI	Mud flow	
+ncep	MVCICEP	Meridional vector component of vertically integrated ice internal pressure	Pa m
+ncep	MWDFSWEL	Mean wave direction of first swell partition	°
+ncep	MWDIRW	10 meter wind direction over waves	°
+ncep	MWDSSWEL	Mean wave direction of second swell partition	°
+ncep	MWDTSWEL	Mean wave direction of third swell partition	°
+ncep	MWPFSWEL	Mean wave period of first swell partition	s
+ncep	MWPSSWEL	Mean wave period of second swell partition	s
+ncep	MWPTSWEL	Mean wave period of third swell partition	s
+ncep	MWSPER	Mean period of combined wind waves and swell	s
+ncep	MWTURB	Mountain wave turbulence (eddy dissipation rate)	m2/3 s-1
+ncep	MXEDPRM	Maximum of eddy dissipation parameter in layer	m2/3 s-1
+ncep	MXMASSD	Maximum of mass density	kg m-3
+ncep	MXSALB	Maximum snow albedo	%
+ncep	MXUPHL	Hourly maximum of updraft helicity	m2 s-2
+ncep	MZPTSW	Mean zero-crossing period of total swell	s
+ncep	MZPWW	Mean zero-crossing period of wind waves	s
+ncep	MZWPER	Mean zero-crossing wave period	s
+ncep	NBDSF	Near IR beam downward solar flux	W m-2
+ncep	NBSALB	Near IR, black sky albedo	%
+ncep	NCCICE	Number concentration of cloud ice	kg-1
+ncep	NCIP	Number concentration for ice particles	non-dim
+ncep	NCOMPWVEL	Normal component of water velocity	m s-1
+ncep	NCONCD	Number concentration of cloud droplets	kg-1
+ncep	NCPCP	Large-scale precipitation (non-convective)	kg m-2
+ncep	NDCICE	Number density of cloud ice	m-3
+ncep	NDDSF	Near IR diffuse downward solar flux	W m-2
+ncep	NDENCD	Number density of cloud droplets	m-3
+ncep	NDVI	Normalized difference vegetation index	
+ncep	NDVINX	Normalized differential vegetation index (NDVI)	Numeric
+ncep	NECOFLUX	Net ecosystem exchange flux	kg-2 s-1
+ncep	NEFOCEAN	Normalized energy flux into ocean	Numeric
+ncep	NEFW	Normalized energy flux into waves	Numeric
+ncep	NETRADFLUX	Net radiation flux	W m-2
+ncep	NETUPWFLUX	Net upward water flux	kg m-2s-1
+ncep	NIRALBDIF	Near IR albedo for diffuse radiation	%
+ncep	NIRALBDIR	Near IR albedo for direct radiation	%
+ncep	NIRALBDIRG	Near IR albedo for direct radiation, geometric component	%
+ncep	NIRALBDIRI	Near IR albedo for direct radiation, isotropic component	%
+ncep	NIRALBDIRV	Near IR albedo for direct radiation, volumetric component	%
+ncep	NLAT	Latitude (-90 to 90)	°
+ncep	NLATN	Latitude (nearest neighbor) (-90 to 90)	°
+ncep	NLGSP	Natural log of surface pressure	ln (kPa)
+ncep	NLPRES	Natural logarithm of pressure in Pa	Numeric
+ncep	NLSRLH	Natural logarithm of surface roughness length for heat	m
+ncep	NLSRLM	Natural logarithm of surface roughness length for moisture	m
+ncep	NLWRCS	Net longwave radiation flux, clear sky	W m-2
+ncep	NLWRF	Net longwave radiation flux	W m-2
+ncep	NLWRS	Net longwave radiation flux (surface)	W m-2
+ncep	NLWRT	Net longwave radiation flux (top of atmosphere)	W m-2
+ncep	NOREFTMP	Normal effective temperature	K
+ncep	NORTHWSS	Northward surface stress	N m-2
+ncep	NPIXU	Number of pixels used	Numeric
+ncep	NRTHCUR	Northward current	m s-1
+ncep	NRTHENTFLUX	Column integrated northward enthalpy flux	W m-1
+ncep	NRTHHFLUX	Column integrated northward heat flux	W m-1
+ncep	NRTHKINFLUX	Column integrated northward kinetic energy flux	W m-1
+ncep	NRTHPOTFLUX	Column integrated northward potential energy flux	W m-1
+ncep	NRTHTOTFLUX	Column integrated northward total energy flux	W m-1
+ncep	NRTHTSS	Northward turbulent surface stress	N m-2
+ncep	NRTHTSSOD	Northward turbulent surface stress due to orographic form drag	N m-2
+ncep	NRTHTSSSR	Northward turbulent surface stress due to surface roughness	N m-2
+ncep	NRTHWVEL	Northward water velocity	m s-1
+ncep	NSOCEAN	Normalized stress into ocean	Numeric
+ncep	NSURFWVEL	Northward surface water velocity	m s-1
+ncep	NSWRF	Net shortwave radiation flux	W m-2
+ncep	NSWRFCS	Net shortwave radiation flux, clear sky	W m-2
+ncep	NSWRS	Net shortwave radiation flux (surface)	W m-2
+ncep	NSWRT	Net shortwave radiation flux (top of atmosphere)	W m-2
+ncep	NSWVP	Northward seawater velocity tendency due to parameterization	m s-2
+ncep	NTRNFLUX	Cosmic ray neutron flux	h-1
+ncep	NTSS	Northward turbulent surface stress (see Notes 4 and 7)	N m-2 s
+ncep	NUMDG	Number density of graupel	m-3
+ncep	NUMDH	Number density of hail	m-3
+ncep	NUMDR	Number density of rain	m-3
+ncep	NUMDS	Number density of snow	m-3
+ncep	NWIND	Normal wind component	m s-1
+ncep	NWINDSTR	Northward wind stress	N m-2
+ncep	NWSALB	Near IR, white sky albedo	%
+ncep	NWSTR	Normalized wave stress	-
+ncep	NWTPARM	Northward wind tendency due to parameterization	m s-2
+ncep	O3MR	Ozone mixing ratio	kg kg-1
+ncep	OAHI	Ocean acidification	
+ncep	OHC	Ocean heat content	J m-2
+ncep	OMGALF	ω (Dp/Dt) divided by density	K
+ncep	OMLU	Ocean mixed layer u velocity	m s-1
+ncep	OMLV	Ocean mixed layer v velocity	m s-1
+ncep	ORASNW	Orographic asymmetry, NW component	
+ncep	ORASS	Orographic asymmetry, S component	
+ncep	ORASSW	Orographic asymmetry, SW component	
+ncep	ORASW	Orographic asymmetry, W component	
+ncep	ORCONV	Orographic convexity	
+ncep	ORLSNW	Orographic length scale, NW component	
+ncep	ORLSS	Orographic length scale, S component	
+ncep	ORLSSW	Orographic length scale, SW component	
+ncep	ORLSW	Orographic length scale, W component	
+ncep	OVHD	Ocean vertical heat diffusivity	m2 s-1
+ncep	OVMD	Ocean vertical momentum diffusivity	m2 s-1
+ncep	OVSD	Ocean vertical salt diffusivity	m2 s-1
+ncep	OWASHP	Overwash occurrence probability	%
+ncep	OZCAT	Categorical ozone concentration	Non-Dim
+ncep	OZCON	Ozone concentration	ppb
+ncep	OZMAX1	Ozone daily max from 1-hour average	ppbV
+ncep	OZMAX8	Ozone daily max from 8-hour average	ppbV
+ncep	P2OMLT	Ocean mixed layer potential density (reference 2000m)	kg m-3
+ncep	PAHFLX	Precipitation advected heat flux	W m-2
+ncep	PBINFRC	Probability of encountering instrument flight rules conditions	%
+ncep	PBLIFRC	Probability of encountering low instrument flight rules conditions	%
+ncep	PBLIZZ	Presence of blizzard	
+ncep	PBLREG	Planetary boundary layer regime	
+ncep	PBMVFRC	Probability of encountering marginal visual flight rules conditions	%
+ncep	PBSNOW	Presence of blowing snow	
+ncep	PCONTB	Base of persistent contrails	m
+ncep	PCONTT	Top of persistent contrails	m
+ncep	PCPDUR	Precipitation duration	hour
+ncep	PDMAX1	PM 2.5 daily max from 1-hour average	μg m-3
+ncep	PDMAX24	PM 2.5 daily max from 24-hour average	μg m-3
+ncep	PDTSWELL	Peak direction of total swell	degree true
+ncep	PDWWAVE	Peak direction of wind waves	degree true
+ncep	PEAKDEN	Peak density (Nm)	m-3
+ncep	PEAKH	Peak height (hm)	m
+ncep	PEQUTMP	Physiological equivalent temperature	K
+ncep	PERATE	Potential evaporation rate	kg m-2 s-1
+ncep	PERPW	Primary wave mean period	s
+ncep	PERRATE	Percolation rate	kg m-2 s-1
+ncep	PERSW	Secondary wave mean period	s
+ncep	PEVAP	Potential evaporation	kg m-2
+ncep	PEVAPTRAT	Potential evapotranspiration rate	kg m-2 s-1
+ncep	PEVPR	Potential evaporation rate	W m-2
+ncep	PFEIRATE	Plasmodium falciparum entomological inoculation rate	Bites per day per person
+ncep	PFLDHI	Ponding (drainage) flood	
+ncep	PFLOSSHI	Permafrost loss	
+ncep	PHASE	Phase	rad
+ncep	PHOARFCS	Photosynthetically active radiation flux, clear sky	W m-2
+ncep	PHOTAR	Photosynthetically active radiation	W m-2
+ncep	PHRATE	Photolysis rate	s-1
+ncep	PIIDX	Precipitation intensity index	
+ncep	PILENERGY	Column integrated potential+internal+latent energy	J m-2
+ncep	PIXST	Pixel scene type	
+ncep	PLANTTR	Plant transpiration	kg m-2
+ncep	PLI	Parcel lifted index (to 500 hPa)	K
+ncep	PLPL	Pressure of level from which parcel was lifted	Pa
+ncep	PLSMDEN	Particle number density	m-3
+ncep	PMAXWH	Period of maximum individual wave height	s
+ncep	PMTC	Particulate matter (coarse)	µg m-3
+ncep	PMTF	Particulate matter (fine)	µg m-3
+ncep	POLAIRHI	Polluted air	
+ncep	POP	Probability of 0.01 inch of precipitation (POP)	%
+ncep	POPDEN	Population density	Person m-2
+ncep	POROS	Soil porosity	Proportion
+ncep	POT	Potential temperature	K
+ncep	POTHPH	Potential of hydrogen (pH)	pH
+ncep	POTINTENG	Column integrated potential + internal energy	J m-2
+ncep	POZ	Ozone production	kg kg-1 s-1
+ncep	POZO	Ozone production from column ozone term	kg kg-1 s-1
+ncep	POZT	Ozone production from temperature term	kg kg-1 s-1
+ncep	PPERTS	Peak period of total swell	s
+ncep	PPERWW	Peak period of wind waves	s
+ncep	PPFFG	Probability of precipitation exceeding flash flood guidance values	%
+ncep	PPINDX	Precipitation potential index	%
+ncep	PPOSP	Percent precipitation in a sub-period of an overall period (encoded as a percent accumulation over the sub-period)	%
+ncep	PRACTSAL	Practical salinity	Numeric
+ncep	PRATE	Precipitation rate	kg m-2 s-1
+ncep	PRATE10MIN	Hourly maximum of 10-minute average precipitation rate	kg m-2 s-1
+ncep	PRATE1MIN	Hourly maximum of 1-minute average precipitation rate	kg m-2 s-1
+ncep	PRATE5MIN	Hourly maximum of 5-minute average precipitation rate	kg m-2 s-1
+ncep	PRATEFRAD	Precipitation rate	kg m-2 s-1
+ncep	PRATERAD	Precipitation rate	kg m-2 s-1
+ncep	PRATMP	Parallel temperature	K
+ncep	PREC	Precipitation	kg m-2
+ncep	PRES	Pressure	Pa
+ncep	PRESA	Pressure anomaly	Pa
+ncep	PRESALT	Pressure altitude	m
+ncep	PRESDHS	Pressure departure from hydrostatic state	Pa
+ncep	PRESN	Pressure (nearest grid point)	Pa
+ncep	PRMSL	Pressure reduced to MSL	Pa
+ncep	PROBCIP	Probability cloud ice present	%
+ncep	PROCON	Probability of convection	%
+ncep	PROTDEN	Proton density	m-3
+ncep	PROTTMP	Proton temperature	K
+ncep	PRPTMP	Perpendicular temperature	K
+ncep	PRSIGSVR	Total probability of extreme severe thunderstorms (days 2,3)	%
+ncep	PRSVR	Total probability of severe thunderstorms (days 2,3)	%
+ncep	PRTSAL	Practical salinity	Numeric
+ncep	PSHOW	Presence of showers	
+ncep	PSNOWS	Presence of snow squalls	
+ncep	PTEND	Pressure tendency	Pa s-1
+ncep	PTYPE	Precipitation type	
+ncep	PVMWW	Potential vorticity (mass-weighted)	1/s/m
+ncep	PVORT	Potential vorticity	K m2 kg-1 s-1
+ncep	PWAT	Precipitable water	kg m-2
+ncep	PWAVEDIR	Peak wave direction	°
+ncep	PWCAT	Precipitable water category	
+ncep	PWDFSPAR	Peak wave direction of first swell partition	degree true
+ncep	PWDSSPAR	Peak wave direction of second swell partition	degree true
+ncep	PWDTSPAR	Peak wave direction of third swell partition	degree true
+ncep	PWPER	Peak wave period	s
+ncep	PWPFSPAR	Peak wave period of first swell partition	s
+ncep	PWPSSPAR	Peak wave period of second swell partition	s
+ncep	PWPTSPAR	Peak wave period of third swell partition	s
+ncep	PWTHER	Predominant weather	Numeric
+ncep	QMAX	Maximum specific humidity at 2m	kg kg-1
+ncep	QMIN	Minimum specific humidity at 2m	kg kg-1
+ncep	QPFARI	Binary probability of precipitation exceeding average recurrence intervals (ARI)	
+ncep	QPFFFG	Binary probability of precipitation exceeding flash flood guidance values	
+ncep	QREC	Flood plain recharge	kg m-2
+ncep	QZ0	Specific humidity at top of viscous sublayer	kg kg-1
+ncep	RADARVIL	Vertically integrated liquid water	kg m-2
+ncep	RADT	Effective radiative skin temperature	K
+ncep	RATESPRD	Rate of spread (as defined by the Australian Forest Service)	m s-1
+ncep	RAZA	Relative azimuth angle	°
+ncep	RCQ	Humidity parameter in canopy conductance	Proportion
+ncep	RCS	Solar parameter in canopy conductance	Proportion
+ncep	RCSOL	Soil moisture parameter in canopy conductance	Proportion
+ncep	RCT	Temperature parameter in canopy conductance	Proportion
+ncep	RDEPTH	River depth	m
+ncep	RDQF	Radar data quality flag	
+ncep	RDRIP	Rate of water dropping from canopy to ground	
+ncep	RDSP1	Radar spectra (1)	
+ncep	RDSP2	Radar spectra (2)	
+ncep	RDSP3	Radar spectra (3)	
+ncep	RDVEG	Root depth of vegetation	m
+ncep	REFC	Composite reflectivity	dB
+ncep	REFD	Reflectivity	dB
+ncep	REFZC	Equivalent radar reflectivity factor for parameterized convection	mm6 m-3
+ncep	REFZI	Equivalent radar reflectivity factor for snow	mm6 m-3
+ncep	REFZR	Equivalent radar reflectivity factor for rain	mm6 m-3
+ncep	RELD	Relative divergence	s-1
+ncep	RELV	Relative vorticity	s-1
+ncep	RENPCAP	Renewable power capacity	W
+ncep	RENPCAPF	Renewable power capacity factor	Numeric
+ncep	RENPDEN	Renewable power density	W m-2
+ncep	RENPPROD	Renewable power production rate	W
+ncep	RETOP	Echo Top	m
+ncep	REV	Relative error variance	
+ncep	RFCD	Reflectivity of cloud droplets	dB
+ncep	RFCI	Reflectivity of cloud ice	dB
+ncep	RFGRPL	Reflectivity of graupel	dB
+ncep	RFHAIL	Reflectivity of hail	dB
+ncep	RFL04	Reflectance in 0.4 micron channel	%
+ncep	RFL06	Reflectance in 0.6 micron channel	%
+ncep	RFL08	Reflectance in 0.8 micron channel	%
+ncep	RFL16	Reflectance in 1.6 micron channel	%
+ncep	RFL39	Reflectance in 3.9 micron channel	%
+ncep	RFRAIN	Reflectivity of rain	dB
+ncep	RFSNOW	Reflectivity of snow	dB
+ncep	RH	Relative humidity	%
+ncep	RHICE	Relative humidity with respect to ice	%
+ncep	RHPW	Relative humidity with respect to precipitable water	%
+ncep	RHWATER	Relative humidity with respect to water	%
+ncep	RI	Richardson number	Numeric
+ncep	RIME	Rime factor	Numeric
+ncep	RIPCOP	Rip current occurrence probability	%
+ncep	RLYRS	Number of soil layers in root zone	Numeric
+ncep	RMOL	Reciprocal Obukhov length	m-1
+ncep	ROADCOVER	Road cover	Proportion
+ncep	ROTIDX	Rate of change of TEC index (ROTI)	TECU/min
+ncep	RPRATE	Rain precipitation rate	kg m-2 s-1
+ncep	RQI	Radar data quality index	Proportion
+ncep	RSLIDEHI	Rock slide	
+ncep	RSMIN	Minimal stomatal resistance	s m-1
+ncep	RSSC	Remotely sensed snow cover	
+ncep	RTSEC	Seconds prior to initial reference time	s
+ncep	RUNOFFHI	Runoff / nonpoint source pollution	
+ncep	RUNUP	Total water level increase due to waves	m
+ncep	RVERAR	River area	m2
+ncep	RVERFLDPS	River and floodplain storage	m3
+ncep	RVERFR	River fraction	Proportion
+ncep	RVEROW	River outflow of water	m3 s-1
+ncep	RVERSW	River storage of water	m3
+ncep	RWAVEAFW	Ratio of wave angular and frequency width	Numeric
+ncep	RWAVEHI	Rogue wave	
+ncep	RWMR	Rain mixing ratio	kg kg-1
+ncep	SACON	Specific activity concentration	Bq kg-1
+ncep	SADEN	Surface area density (aerosol)	m-1
+ncep	SAHZHI	Sand haze	
+ncep	SALBD	Snow albedo	%
+ncep	SALBEDO	Scaled albedo	Numeric
+ncep	SALIN	3-D salinity	psu
+ncep	SALINITY	Salinity	kg kg-1
+ncep	SALTHI	Salinity	
+ncep	SALTIL	Salinity	kg kg-1
+ncep	SALTY	Salinity	kg kg-1
+ncep	SAMINHI	Sand mining	
+ncep	SATD	Saturation deficit	Pa
+ncep	SATOSM	Saturation of soil moisture	kg m-3
+ncep	SBC123	Simulated Brightness Counts for GOES 12, Channel 3	Byte
+ncep	SBC124	Simulated Brightness Counts for GOES 12, Channel 4	Byte
+ncep	SBSALB	Visible, black sky albedo	%
+ncep	SBSNO	Sublimation (evaporation from snow)	W m-2
+ncep	SBT112	Simulated Brightness Temperature for GOES 11, Channel 2	K
+ncep	SBT113	Simulated Brightness Temperature for GOES 11, Channel 3	K
+ncep	SBT114	Simulated Brightness Temperature for GOES 11, Channel 4	K
+ncep	SBT115	Simulated Brightness Temperature for GOES 11, Channel 5	K
+ncep	SBT122	Simulated Brightness Temperature for GOES 12, Channel 2	K
+ncep	SBT123	Simulated Brightness Temperature for GOES 12, Channel 3	K
+ncep	SBT124	Simulated Brightness Temperature for GOES 12, Channel 4	K
+ncep	SBT126	Simulated Brightness Temperature for GOES 12, Channel 6	K
+ncep	SBTA1610	Simulated Brightness Temperature for ABI GOES-16, Band-10	K
+ncep	SBTA1611	Simulated Brightness Temperature for ABI GOES-16, Band-11	K
+ncep	SBTA1612	Simulated Brightness Temperature for ABI GOES-16, Band-12	K
+ncep	SBTA1613	Simulated Brightness Temperature for ABI GOES-16, Band-13	K
+ncep	SBTA1614	Simulated Brightness Temperature for ABI GOES-16, Band-14	K
+ncep	SBTA1615	Simulated Brightness Temperature for ABI GOES-16, Band-15	K
+ncep	SBTA1616	Simulated Brightness Temperature for ABI GOES-16, Band-16	K
+ncep	SBTA167	Simulated Brightness Temperature for ABI GOES-16, Band-7	K
+ncep	SBTA168	Simulated Brightness Temperature for ABI GOES-16, Band-8	K
+ncep	SBTA169	Simulated Brightness Temperature for ABI GOES-16, Band-9	K
+ncep	SBTA1710	Simulated Brightness Temperature for ABI GOES-17, Band-10	K
+ncep	SBTA1711	Simulated Brightness Temperature for ABI GOES-17, Band-11	K
+ncep	SBTA1712	Simulated Brightness Temperature for ABI GOES-17, Band-12	K
+ncep	SBTA1713	Simulated Brightness Temperature for ABI GOES-17, Band-13	K
+ncep	SBTA1714	Simulated Brightness Temperature for ABI GOES-17, Band-14	K
+ncep	SBTA1715	Simulated Brightness Temperature for ABI GOES-17, Band-15	K
+ncep	SBTA1716	Simulated Brightness Temperature for ABI GOES-17, Band-16	K
+ncep	SBTA177	Simulated Brightness Temperature for ABI GOES-17, Band-7	K
+ncep	SBTA178	Simulated Brightness Temperature for ABI GOES-17, Band-8	K
+ncep	SBTA179	Simulated Brightness Temperature for ABI GOES-17, Band-9	K
+ncep	SBTA1810	Simulated Brightness Temperature for ABI GOES-18, Band-10	K
+ncep	SBTA1811	Simulated Brightness Temperature for ABI GOES-18, Band-11	K
+ncep	SBTA1812	Simulated Brightness Temperature for ABI GOES-18, Band-12	K
+ncep	SBTA1813	Simulated Brightness Temperature for ABI GOES-18, Band-13	K
+ncep	SBTA1814	Simulated Brightness Temperature for ABI GOES-18, Band-14	K
+ncep	SBTA1815	Simulated Brightness Temperature for ABI GOES-18, Band-15	K
+ncep	SBTA1816	Simulated Brightness Temperature for ABI GOES-18, Band-16	K
+ncep	SBTA187	Simulated Brightness Temperature for ABI GOES-18, Band-7	K
+ncep	SBTA188	Simulated Brightness Temperature for ABI GOES-18, Band-8	K
+ncep	SBTA189	Simulated Brightness Temperature for ABI GOES-18, Band-9	K
+ncep	SBTAGR10	Simulated Brightness Temperature for nadir ABI GOES-R, Band-10	
+ncep	SBTAGR11	Simulated Brightness Temperature for nadir ABI GOES-R, Band-11	
+ncep	SBTAGR12	Simulated Brightness Temperature for nadir ABI GOES-R, Band-12	
+ncep	SBTAGR13	Simulated Brightness Temperature for nadir ABI GOES-R, Band-13	
+ncep	SBTAGR14	Simulated Brightness Temperature for nadir ABI GOES-R, Band-14	
+ncep	SBTAGR15	Simulated Brightness Temperature for nadir ABI GOES-R, Band-15	
+ncep	SBTAGR16	Simulated Brightness Temperature for nadir ABI GOES-R, Band-16	
+ncep	SBTAGR7	Simulated Brightness Temperature for nadir ABI GOES-R, Band-7	
+ncep	SBTAGR8	Simulated Brightness Temperature for nadir ABI GOES-R, Band-8	
+ncep	SBTAGR9	Simulated Brightness Temperature for nadir ABI GOES-R, Band-9	
+ncep	SBTAHI10	Simulated Brightness Temperature for Himawari-8, Band-10	K
+ncep	SBTAHI11	Simulated Brightness Temperature for Himawari-8, Band-11	K
+ncep	SBTAHI12	Simulated Brightness Temperature for Himawari-8, Band-12	K
+ncep	SBTAHI13	Simulated Brightness Temperature for Himawari-8, Band-13	K
+ncep	SBTAHI14	Simulated Brightness Temperature for Himawari-8, Band-14	K
+ncep	SBTAHI15	Simulated Brightness Temperature for Himawari-8, Band-15	K
+ncep	SBTAHI16	Simulated Brightness Temperature for Himawari-8, Band-16	K
+ncep	SBTAHI7	Simulated Brightness Temperature for Himawari-8, Band-7	K
+ncep	SBTAHI8	Simulated Brightness Temperature for Himawari-8, Band-8	K
+ncep	SBTAHI9	Simulated Brightness Temperature for Himawari-8, Band-9	K
+ncep	SBTMP	Scaled brightness temperature	Numeric
+ncep	SCCP	Supercell composite parameter - effective layer	Numeric
+ncep	SCIDEXS4	Scintillation index S4	Numeric
+ncep	SCINIDX	Scintillation index (σ φ)	rad
+ncep	SCLIWC	Specific cloud ice water content	kg kg-1
+ncep	SCLLWC	Specific cloud liquid water content	kg kg-1
+ncep	SCRAD	Scaled radiance	Numeric
+ncep	SCTAOTK	Absorption aerosol optical thickness	Numeric
+ncep	SCTPRES	Scaled cloud top pressure	Numeric
+ncep	SDBUILDHGT	Standard deviation of building height	m
+ncep	SDDMFLX	Surface dry deposition mass flux	kg m-2s-1
+ncep	SDEN	Snow density	kg m-3
+ncep	SDFSO	Standard deviation of filtered subgrid orography	m
+ncep	SDI	Streamflow Drought Index (SDI)	dimensionless
+ncep	SDMPEMRR	Standard deviation between MPE rain rates for the co-located IR data and the microwave data rain rates	Numeric
+ncep	SDSGSO	Standard deviation of subgrid scale orography	m
+ncep	SDWE	Snow depth water equivalent	kg m-2
+ncep	SEAAGE	Seawater age since surface contact	s
+ncep	SEACMMT	Seawater column integrated meridional mass transport	kg m -2 s -1
+ncep	SEACMVT	Seawater column integrated meridional volume transport	m 3 m -2 s -1
+ncep	SEACPSALT	Seawater column integrated practical salinity	g kg-1 m
+ncep	SEACSALT	Seawater column integrated salinity	kg kg-1 m
+ncep	SEACZMT	Seawater column integrated zonal mass transport	kg m -2 s -1
+ncep	SEACZVT	Seawater column integrated zonal volume transport	m 3 m -2 s -1
+ncep	SEAMMT	Seawater meridional mass transport	kg m -2 s -1
+ncep	SEAMVT	Seawater meridional volume transport	m 3 m -2 s -1
+ncep	SEASFLUX	Sea salt flux	kg m-2s-1
+ncep	SEAUMT	Seawater upward mass transport	kg m-2 s-1
+ncep	SEAUVT	Seawater upward volume transport	m3 m-2 s-1
+ncep	SEAZMT	Seawater zonal mass transport	kg m -2 s -1
+ncep	SEAZVT	Seawater zonal volume transport	m 3 m -2 s -1
+ncep	SEDMFLX	Sedimentation mass flux	kg m-2s-1
+ncep	SEDTK	Sediment thickness	m
+ncep	SEDTMP	Sediment temperature	K
+ncep	SEEINDEX	Seeing index	
+ncep	SEICHEHI	Seiche	
+ncep	SETUP	Mean increase in water level due to waves	m
+ncep	SEVAP	Snow evaporation	kg m-2
+ncep	SEVWAVE	Surface elevation variance due to waves (over all frequencies and directions)	m2 s rad-1
+ncep	SFCEFLX	Surface emission flux	kg m-2 s-1
+ncep	SFCR	Surface roughness	m
+ncep	SFCRH	Roughness length for heat	m
+ncep	SFCWRO	Surface water runoff	kg m-2
+ncep	SFEXC	Exchange coefficient	kg m-2 s-1
+ncep	SFLORC	Side flow into river channel	m3 s-1 m-1
+ncep	SFLUX	Surface flux	mol m-2s-1
+ncep	SFRHEAT	Surface roughness for heat	m
+ncep	SFRMOIST	Surface roughness for moisture	m
+ncep	SFSAL	Shape factor with respect to salinity profile	
+ncep	SFSALP	Shape factor with respect to salinity profile	
+ncep	SFTMP	Shape factor with respect to temperature profile in thermocline	
+ncep	SFTMPP	Shape factor with respect to temperature profile in thermocline	
+ncep	SGCVV	σ coordinate vertical velocity	s-1
+ncep	SHAHR	Shallow convective heating rate	K s-1
+ncep	SHAILPRO	Significant hail probability	%
+ncep	SHAMR	Shallow convective moistening rate	kg kg-1 s-1
+ncep	SHFLX	Soil heat flux	W m-2
+ncep	SHTFL	Sensible heat net flux	W m-2
+ncep	SHTFLUX	Sensible heat net flux	W m-2
+ncep	SHTPRM	Specific humidity tendency due to parameterization	kg kg-1 s-1
+ncep	SHUM	Stochastic boundary-layer Humidity (SHUM)	Numeric
+ncep	SHWINX	Showalter index	K
+ncep	SICEBM	Sea ice breakup memory	Numeric
+ncep	SICED	Speed of ice drift	m s-1
+ncep	SICEHC	Sea ice heat content	J m-2
+ncep	SICEHI	Sea ice (icebergs)	
+ncep	SICESAL	Sea ice salinity	g kg-1
+ncep	SICEVOL	Sea ice volume per unit area	m3m-2
+ncep	SICFL	Solar induced chlorophyll fluorescence	W m-2 sr-1 m-1
+ncep	SIFTP	Sea ice fraction tendency due to parameterization	s-1
+ncep	SIGH	Significant hail parameter	Numeric
+ncep	SIGHAL	Hall conductivity	S m-1
+ncep	SIGPAR	Parallel conductivity	S m-1
+ncep	SIGPED	Pedersen conductivity	S m-1
+ncep	SIGT	Significant tornado parameter - fixed layer	Numeric
+ncep	SIPD	Supercooled large droplet (SLD) icing	
+ncep	SKEB	Stochastic Kinetic Energy Backscatter (SKEB)	Numeric
+ncep	SKINRC	Skin reservoir content	kg m-2
+ncep	SKINT	Skin temperature	K
+ncep	SKSSTMP	Skin sea surface temperature	K
+ncep	SKYIDX	Sky transparency index	
+ncep	SLACC	Sleet accumulation	kg m-2
+ncep	SLDP	Supercooled large droplet probability	%
+ncep	SLFTI	Scaled lifted index	Numeric
+ncep	SLNGPIDX	Subgrid-scale lightning potential index	J kg-1
+ncep	SLRHI	Sea level rise	
+ncep	SLTFL	Salt flux	kg m-2s-1
+ncep	SLTYP	Surface slope type	Index
+ncep	SLWTC	Surface longwave effective total cloudiness	Numeric
+ncep	SMDRY	Direct evaporation cease (soil moisture)	Proportion
+ncep	SMFLDHI	Snowmelt flood	
+ncep	SMLWGMA	Specific mass of liquid water coating on graupel expressed as mass of liquid water per unit mass of moist air	kg kg-1
+ncep	SMLWHMA	Specific mass of liquid water coating on hail expressed as mass of liquid water per unit mass of moist air	kg kg-1
+ncep	SMLWSMA	Specific mass of liquid water coating on snow expressed as mass of liquid water per unit mass of moist air	kg kg-1
+ncep	SMOKEHI	Smoke	
+ncep	SMRATE	Snow melt rate	kg m-2 s-1
+ncep	SMREF	Transpiration stress-onset (soil moisture)	Proportion
+ncep	SMRI	Standardized Snowmelt and Rain Index (SMRI)	dimensionless
+ncep	SNCEHC	Snow over sea ice heat content	J m-2
+ncep	SNFALB	Snow free albedo	%
+ncep	SNKMFLX	Sink mass flux	kg m-2 s-1
+ncep	SNMR	Snow mixing ratio	kg kg-1
+ncep	SNOAG	Snow age	day
+ncep	SNOC	Convective snow	kg m-2
+ncep	SNOD	Snow depth	m
+ncep	SNOHF	Snow phase change heat flux	W m-2
+ncep	SNOL	Large-scale snow	kg m-2
+ncep	SNOM	Snow melt	kg m-2
+ncep	SNOT	Snow temperature (top of snow)	K
+ncep	SNOWC	Snow cover	%
+ncep	SNOWERAT	Snow evaporation rate	kg m-2 s-1
+ncep	SNOWHI	Snow	
+ncep	SNOWLR	Snow liquid ratio	kg kg-1
+ncep	SNOWLVL	Snow level	m
+ncep	SNOWSTMHI	Snowstorm	
+ncep	SNOWT	Snow temperature, depth average	K
+ncep	SNOWTMP	Snow temperature	K
+ncep	SNOWTSI	Snow temperature (over sea ice)	K
+ncep	SNPVPCAP	Solar non-photovoltaic (PV) power capacity	W
+ncep	SNPVPCAPF	Solar non-photovoltaic (PV) power capacity factor	Numeric
+ncep	SNPVPDEN	Solar non-photovoltaic (PV) power density	W m-2
+ncep	SNPVPPROD	Solar non-photovoltaic (PV) power production rate	W
+ncep	SNVOLSI	Snow volume over sea ice per unit area	m3m-2
+ncep	SNWDEB	Snow depth at elevation bands	kg m-2
+ncep	SOILDEGHI	Soil degradation	
+ncep	SOILDEP	Soil depth	m
+ncep	SOILEROHI	Soil erosion	
+ncep	SOILICE	Soil ice	kg m-3
+ncep	SOILL	Liquid volumetric soil moisture (non-frozen)	Proportion
+ncep	SOILMOI	Soil moisture	kg m-3
+ncep	SOILP	Soil porosity	m3 m-3
+ncep	SOILSE	Soil surface evaporation	kg m-2
+ncep	SOILTMP	Soil temperature	K
+ncep	SOILVIC	Soil volumetric ice content (water equivalent)	m3 m-3
+ncep	SOILW	Volumetric soil moisture content	Proportion
+ncep	SOLRF	Solar radio emissions	W m-2 Hz-1
+ncep	SOLZA	Solar zenith angle	°
+ncep	SOTYP	Soil type	
+ncep	SPBRT	Brightness temperature	K
+ncep	SPC	Current speed	m s-1
+ncep	SPECIRR	Solar spectral irradiance	W m-2 nm-1
+ncep	SPECWI	Spectral width index	Numeric
+ncep	SPEED	Velocity magnitude (speed)	m s-1
+ncep	SPEI	Standardized Precipitation Evapotranspiration Index (SPEI)	dimensionless
+ncep	SPFH	Specific humidity	kg kg-1
+ncep	SPFTR	Spectral peakedness factor	s-1
+ncep	SPI	Standard Precipitation Index (SPI) (See Note)	dimensionless
+ncep	SPNCG	Specific number concentration of graupel	kg-1
+ncep	SPNCH	Specific number concentration of hail	kg-1
+ncep	SPNCR	Specific number concentration of rain	kg-1
+ncep	SPNCS	Specific number concentration of snow	kg-1
+ncep	SPP	Stochastically Perturbed Parameterizations (SPP)	Numeric
+ncep	SPPT	Stochastically Perturbed Parameterization Tendency (SPPT)	Numeric
+ncep	SPRATE	Snow precipitation rate	kg m-2 s-1
+ncep	SPRDCOMP	Spread component (as defined by the US Forest Service National Fire Danger Rating System)	Numeric
+ncep	SPRDF	Spread F	m
+ncep	SPVPCAP	Solar photovoltaic (PV) power capacity	W
+ncep	SPVPCAPF	Solar photovoltaic (PV) power capacity factor	Numeric
+ncep	SPVPDEN	Solar photovoltaic (PV) power density	W m-2
+ncep	SPVPPROD	Solar photovoltaic (PV) power production rate	W
+ncep	SPWAT	Scaled precipitable water	Numeric
+ncep	SQLNHI	Squall	
+ncep	SRAD	Scaled radiance	Numeric
+ncep	SRAINW	Specific rain water content	kg kg-1
+ncep	SRCMFLX	Source mass flux	kg m-2 s-1
+ncep	SRCONO	Slight risk convective outlook	Categorical
+ncep	SRFA161	Simulated Reflectance Factor for ABI GOES-16, Band-1	
+ncep	SRFA162	Simulated Reflectance Factor for ABI GOES-16, Band-2	
+ncep	SRFA163	Simulated Reflectance Factor for ABI GOES-16, Band-3	
+ncep	SRFA164	Simulated Reflectance Factor for ABI GOES-16, Band-4	
+ncep	SRFA165	Simulated Reflectance Factor for ABI GOES-16, Band-5	
+ncep	SRFA166	Simulated Reflectance Factor for ABI GOES-16, Band-6	
+ncep	SRFA171	Simulated Reflectance Factor for ABI GOES-17, Band-1	
+ncep	SRFA172	Simulated Reflectance Factor for ABI GOES-17, Band-2	
+ncep	SRFA173	Simulated Reflectance Factor for ABI GOES-17, Band-3	
+ncep	SRFA174	Simulated Reflectance Factor for ABI GOES-17, Band-4	
+ncep	SRFA175	Simulated Reflectance Factor for ABI GOES-17, Band-5	
+ncep	SRFA176	Simulated Reflectance Factor for ABI GOES-17, Band-6	
+ncep	SRFAGR1	Simulated Reflectance Factor for nadir ABI GOES-R, Band-1	
+ncep	SRFAGR2	Simulated Reflectance Factor for nadir ABI GOES-R, Band-2	
+ncep	SRFAGR3	Simulated Reflectance Factor for nadir ABI GOES-R, Band-3	
+ncep	SRFAGR4	Simulated Reflectance Factor for nadir ABI GOES-R, Band-4	
+ncep	SRFAGR5	Simulated Reflectance Factor for nadir ABI GOES-R, Band-5	
+ncep	SRFAGR6	Simulated Reflectance Factor for nadir ABI GOES-R, Band-6	
+ncep	SRSI	Standardized Reservoir Supply Index (SRSI)	dimensionless
+ncep	SRWATERC	Specific rain water content (convective)	kg kg-1
+ncep	SRWEQ	Snowfall rate water equivalent	kg m-2 s-1
+ncep	SSALBK	Single scattering albedo	Numeric
+ncep	SSFI	Standardized Streamflow Index (SSFI)	dimensionless
+ncep	SSGSO	Slope of subgrid scale orography	Numeric
+ncep	SSHG	Sea surface height relative to geoid	m
+ncep	SSHGTPARM	Sea surface height tendency due to parameterization	m s-1
+ncep	SSI	Storm severity index	Numeric
+ncep	SSKSSTMP	Sub-skin sea surface temperature	K
+ncep	SSMS1712	Simulated Brightness Temperature for SSMIS-F17, Channel 12	K
+ncep	SSMS1713	Simulated Brightness Temperature for SSMIS-F17, Channel 13	K
+ncep	SSMS1715	Simulated Brightness Temperature for SSMIS-F17, Channel 15	K
+ncep	SSMS1716	Simulated Brightness Temperature for SSMIS-F17, Channel 16	K
+ncep	SSMS1717	Simulated Brightness Temperature for SSMIS-F17, Channel 17	K
+ncep	SSMS1718	Simulated Brightness Temperature for SSMIS-F17, Channel 18	K
+ncep	SSNOWW	Specific snow water content	kg kg-1
+ncep	SSNOWWC	Specific snow water content (convective)	kg kg-1
+ncep	SSPFHW	Saturation specific humidity with respect to water	kg m-3
+ncep	SSRUN	Storm surface runoff	kg m-2
+ncep	SSST	Surface salinity trend	psu per day
+ncep	SSTMHI	Subtropical storm	
+ncep	SSTMP	Scaled skin temperature	Numeric
+ncep	SSTOR	Surface water storage	kg m-2
+ncep	SSTT	Surface temperature trend	degree per day
+ncep	SSWTC	Surface shortwave effective total cloudiness	Numeric
+ncep	STC	Stochastic Trigger of Convection (STC)	Numeric
+ncep	STDEFTMP	Standard effective temperature	K
+ncep	STERCSSH	Steric change in sea surface height	m
+ncep	STMCREST	Space time maximum individual crest height	m
+ncep	STMTIDEHI	Storm tides	
+ncep	STMWAVE	Space time maximum individual wave height	m
+ncep	STORPROB	Significant tornado probability	%
+ncep	STPC	Significant tornado parameter with CIN - effective layer	Numeric
+ncep	STRM	Stream function	m2 s-1
+ncep	STRPRATE	Stratiform precipitation rate	kg m-2 s-1
+ncep	STTP	Stochastic Total Tendency Perturbations (STTP)	Numeric
+ncep	SUBSRATE	Subsurface runoff rate	kg m-2 s-1
+ncep	SUBTCPRESHI	Subtropical cyclone (pressure-related)	
+ncep	SUNFRAC	Sunshine duration fraction	Proportion
+ncep	SUNS	Sunshine	Numeric
+ncep	SUNSD	Sunshine duration	s
+ncep	SURFRATE	Surface runoff rate	kg m-2 s-1
+ncep	SURGE	Hurricane storm surge	m
+ncep	SURGEHI	Storm surge	
+ncep	SVRTS	Categorical severe thunderstorm	
+ncep	SWASH	Time-varying increase in water level due to waves	m
+ncep	SWATERVP	Saturation water vapor pressure	Pa
+ncep	SWAVR	Shortwave radiation flux	W m-2
+ncep	SWDIR	Direction of swell waves	degree true
+ncep	SWDMFLX	Surface wet deposition mass flux	kg m-2s-1
+ncep	SWELL	Significant height of swell waves	m
+ncep	SWEPON	Snow water equivalent percent of normal	%
+ncep	SWET	Soil wetness index	Numeric
+ncep	SWFLDHI	Surface water flooding	
+ncep	SWHFSWEL	Significant wave height of first swell partition	m
+ncep	SWHR	Solar radiative heating rate	K s-1
+ncep	SWHSSWEL	Significant wave height of second swell partition	m
+ncep	SWHTSWEL	Significant wave height of third swell partition	m
+ncep	SWI	Standardized Water-level Index (SWI)	dimensionless
+ncep	SWIHI	Seawater intrusion	
+ncep	SWINDPRO	Significant wind probability	%
+ncep	SWPER	Mean period of swell waves	s
+ncep	SWQI	Scatterometer wind quality	
+ncep	SWRAD	Radiance (with respect to wavelength)	W m-3 sr-1
+ncep	SWSALB	Visible, white sky albedo	%
+ncep	SWSTBC	Seawater salinity tendency due to direct bias correction	g kg -1s-1
+ncep	SWSTNR	Seawater salinity tendency due to Newtonian relaxation	g kg -1s-1
+ncep	SWSTP	Seawater salinity tendency due to parameterization	g kg -1s-1
+ncep	SWTTBC	Seawater temperature tendency due to direct bias correction	K s-1
+ncep	SWTTNR	Seawater temperature tendency due to Newtonian relaxation	K s-1
+ncep	SWTTP	Seawater temperature tendency due to parameterization	K s-1
+ncep	SX	Sweat index	Numeric
+ncep	TCDC	Total cloud cover	%
+ncep	TCDTRACK	Tropical cyclone density track	Numeric
+ncep	TCHP	Tropical cyclone heat potential	J m-2 K
+ncep	TCICON	Total column integrated condensate	kg m-2
+ncep	TCIOZ	Total column integrated ozone	DU
+ncep	TCISSPFHW	Total column integrated saturation specific humidity with respect to water	kg m-2
+ncep	TCIWV	Total column integrated water vapor	kg m-2
+ncep	TCLASS	Tile class	
+ncep	TCLSW	Total column integrated supercooled liquid water	kg m-2
+ncep	TCOLC	Total column integrated condensate	kg m-2
+ncep	TCOLG	Total column integrated graupel	kg m-2
+ncep	TCOLH	Total column integrated hail	kg m-2
+ncep	TCOLI	Total column integrated cloud ice	kg m-2
+ncep	TCOLIO	Total column integrated cloud ice	kg m-2
+ncep	TCOLM	Total column integrated melting ice	kg m-2
+ncep	TCOLP	Total column integrated precipitation	kg m-2
+ncep	TCOLR	Total column integrated rain	kg m-2
+ncep	TCOLS	Total column integrated snow	kg m-2
+ncep	TCOLW	Total column integrated cloud water	kg m-2
+ncep	TCOLWA	Total column integrated water (all components including precipitation)	kg m-2
+ncep	TCOLWO	Total column integrated cloud water	kg m-2
+ncep	TCOMPWVEL	Tangential component of water velocity	m s-1
+ncep	TCOND	Total condensate	kg kg-1
+ncep	TCONDO	Total condensate	kg kg-1
+ncep	TCSLW	Total column supercooled liquid water	kg m-2
+ncep	TCSRG20	20% tropical cyclone storm surge exceedance	m
+ncep	TCSRG30	30% tropical cyclone storm surge exceedance	m
+ncep	TCSRG40	40% tropical cyclone storm surge exceedance	m
+ncep	TCSRG50	50% tropical cyclone storm surge exceedance	m
+ncep	TCSRG60	60% tropical cyclone storm surge exceedance	m
+ncep	TCSRG70	70% tropical cyclone storm surge exceedance	m
+ncep	TCSRG80	80% tropical cyclone storm surge exceedance	m
+ncep	TCSRG90	90% tropical cyclone storm surge exceedance	m
+ncep	TCWAT	Total column water (Vertically integrated total water (vapor + cloud water/ice))	kg m-2
+ncep	TCWINDHI	Tropical cyclone (cyclonic wind, rain [storm] surge) (wind-related)	
+ncep	TDCHT	Turbulent diffusion coefficient for heat	m2 s-1
+ncep	TDCMOM	Turbulent diffusion coefficient for momentum	m2 s-1
+ncep	TDMCREST	Time domain maximum individual crest height	m
+ncep	TDMWAVE	Time domain maximum individual wave height	m
+ncep	TDTSV	Tropical depression track in spatiotemporal vicinity	boolean
+ncep	TFRCT	Tile fraction	Proportion
+ncep	THAWHI	Thaw	
+ncep	THERCSSH	Thermosteric change in sea surface height	m
+ncep	THFLX	Total downward heat flux at surface	W m-2
+ncep	THICK	Thickness	m
+ncep	THUNC	Thunderstorm coverage	
+ncep	THYDOSER	Thyroid dose rate (adult)	nSv h-1
+ncep	THZ0	Potential temperature at top of viscous sublayer	K
+ncep	TIACCP	Time integrated air activity concentration of caesium pollutant	Bq s m-3
+ncep	TIACIP	Time integrated air activity concentration of iodine pollutant	Bq s m-3
+ncep	TIACRP	Time integrated air activity concentration of radioactive pollutant	Bq s m-3
+ncep	TIDE	Tide	m
+ncep	TIIDEX	Thunderstorm intensity index	
+ncep	TIPD	Total icing potential diagnostic	non-dim
+ncep	TKE	Turbulent kinetic energy	J kg-1
+ncep	TKMFLX	Total kinematic moisture flux	kg kg-1 m s-1
+ncep	TLBHEIGHT	Trapping layer base height	m
+ncep	TLGTFD	Total lightning flash density	km-2 day-1
+ncep	TLTHEIGHT	Trapping layer top height	m
+ncep	TMAX	Maximum temperature	K
+ncep	TMAXT	Thunderstorm maximum tops	m
+ncep	TMIN	Minimum temperature	K
+ncep	TMINAPP	Exceedance of critical daily minimum temperature for apple	K
+ncep	TMINAPR	Exceedance of critical daily minimum temperature for apricot	K
+ncep	TMINGRP	Exceedance of critical daily minimum temperature for grapevine	K
+ncep	TMINWC	Exceedance of critical daily minimum temperature for winter cereals	K
+ncep	TMP	Temperature	K
+ncep	TMPA	Temperature anomaly	K
+ncep	TMPADV	Temperature advection	K s-1
+ncep	TMPSWP	Temperature	K
+ncep	TOA10	Earliest reasonable arrival time (10% exceedance)	s
+ncep	TOA50	Most likely arrival time (50% exceedance)	s
+ncep	TOD50	Most likely departure time (50% exceedance)	s
+ncep	TOD90	Latest reasonable departure time (90% exceedance)	s
+ncep	TORHI	Tornado	
+ncep	TORPROB	Tornado probability	%
+ncep	TOTALX	Total totals index	K
+ncep	TOTCON	Total condensate	kg kg-1
+ncep	TOTENG	Column integrated total energy	J m-2
+ncep	TOTLWD	Total deposition activity (wet + dry)	Bq m-2
+ncep	TOZ	Ozone tendency	kg kg-1 s-1
+ncep	TOZNE	Total ozone	DU
+ncep	TPERCT	Tile percentage	%
+ncep	TPFI	Turbulence potential forecast index	
+ncep	TPRATE	Total precipitation rate	kg m-2 s-1
+ncep	TPWDIR	Tropical wind direction	°
+ncep	TPWSPD	Tropical wind speed	m s-1
+ncep	TRANHH	Transfer from hydrophobic to hydrophilic	kg kg-1s-1
+ncep	TRANS	Transpiration	W m-2
+ncep	TRANSO	Transpiration stress-onset (soil moisture)	kg m-3
+ncep	TRSDS	Transfer Ffrom SO2 (sulfur dioxide) to SO4 (sulfate)	kg kg-1s-1
+ncep	TRWDIR	Transport wind direction	Deg
+ncep	TRWSPD	Transport wind speed	m s-1
+ncep	TSD1D	Standard dev. of IR temp. over 1x1 deg. area	K
+ncep	TSEC	Seconds prior to initial reference time (defined in Section 1)	s
+ncep	TSFCSTR	Magnitude of turbulent surface stress	N m-2
+ncep	TSI	Integrated solar irradiance	W m-2
+ncep	TSLSA	3-hr pressure tendency (std. atmos. reduction)	Pa s-1
+ncep	TSNOW	Total snow	kg m-2
+ncep	TSNOWP	Total snow precipitation	kg m-2
+ncep	TSOIL	Soil temperature	K
+ncep	TSPRATE	Total solid precipitation rate	kg m-2 s-1
+ncep	TSRATE	Total snowfall rate	m s-1
+ncep	TSRWE	Total snowfall rate water equivalent	kg m-2 s-1
+ncep	TSTM	Thunderstorm probability	%
+ncep	TSTMC	Categorical thunderstorm	
+ncep	TSTMHI	Thunderstorm	
+ncep	TSTSV	Tropical storm track in spatiotemporal vicinity	boolean
+ncep	TSUNAMIHI	Tsunami	
+ncep	TSWINDHI	Tropical storm (wind-related)	
+ncep	TTCHT	Turbulent transfer coefficient for heat	Numeric
+ncep	TTDIA	Temperature tendency by all physics	K s-1
+ncep	TTHDP	Transient thermocline depth	m
+ncep	TTLWR	Temperature tendency due to longwave radiation	K s-1
+ncep	TTLWRCS	Temperature tendency due to longwave radiation, clear sky	K s-1
+ncep	TTPARM	Temperature tendency due to parameterization	K s-1
+ncep	TTPHY	Temperature tendency by non-radiation physics	K s-1
+ncep	TTRAD	Temperature tendency by all radiation	K s-1
+ncep	TTSWR	Temperature tendency due to shortwave radiation	K s-1
+ncep	TTSWRCS	Temperature tendency due to shortwave radiation, clear sky	K s-1
+ncep	TURB	Turbulence	
+ncep	TURBB	Turbulence base	m
+ncep	TURBGUST	Turbulent gust	m s-1
+ncep	TURBT	Turbulence top	m
+ncep	TWATP	Total water precipitation	kg m-2
+ncep	TWIND	Tangential wind component	m s-1
+ncep	TWLDC	Total water level above dune crest	m
+ncep	TWLDT	Total water level above dune toe	m
+ncep	TWLWAV	Total water level accounting for tide, wind and waves	m
+ncep	TYAAL	Total yearly average atmospheric loss	mol s-1
+ncep	TYABA	Total yearly average burden of the atmosphere	mol
+ncep	TYPHIVEG	Type of high-vegetation	
+ncep	TYPLOVEG	Type of low-vegetation	
+ncep	U-GWD	Zonal flux of gravity wave stress	N m-2
+ncep	UASMF	u-component of atmospheric surface momentum flux	N m-2
+ncep	UBALBDIRG	UV visible albedo for direct radiation, geometric component	%
+ncep	UBARO	Barotropic u velocity	m s-1
+ncep	UCLSPRS	Unbalanced component of logarithm of surface pressure	-
+ncep	UCSCIW	Unbalanced component of specific cloud ice water content	kg kg-1
+ncep	UCSCLW	Unbalanced component of specific cloud liquid water content	kg kg-1
+ncep	UCTMP	Unbalanced component of temperature	K
+ncep	UDRATE	Updraft detrainment rate	kg m-3 s-1
+ncep	UEID	u-component Bunkers effective right motion	kt
+ncep	UESH	u-component effective layer bulk shear (inflow base to 50% of EL)	kt
+ncep	UFLX	Momentum flux, u-component	N m-2
+ncep	UGRD	u-component of wind	m s-1
+ncep	UGUST	u-component of wind (gust)	m s-1
+ncep	UGWIND	u-component of geostrophic wind	m s-1
+ncep	UICE	u-component of ice drift	m s-1
+ncep	UKMFLX	u-component (zonal) kinematic moisture flux	kg kg-1 m s-1
+ncep	ULWRF	Upward longwave radiation flux	W m-2
+ncep	UMFLX	Updraft mass flux	kg m-2 s-1
+ncep	UNBURNAREA	Unburnable area	%
+ncep	UNCSH	Unbalanced component of specific humidity	kg kg-1
+ncep	UNDIV	Unbalanced component of divergence	s-1
+ncep	UNWIND	u-component of neutral wind	m s-1
+ncep	UOGRD	u-component of current	m s-1
+ncep	UPAPCP	Upstream accumulated precipitation	kg m-2
+ncep	UPASM	Upstream accumulated snow melt	kg m-2
+ncep	UPHL	Updraft helicity	m2 s-2
+ncep	UPLSM	Upper layer soil moisture	kg m-3
+ncep	UPLST	Upper layer soil temperature	K
+ncep	UPSAREA	Upstream area	m2
+ncep	UPWWVEL	Upward water velocity	m s-1
+ncep	URBCOVER	Urban cover	Proportion
+ncep	USCT	Scatterometer estimated u wind component	m s-1
+ncep	USMFO	u-component of surface momentum flux into ocean	N m-2
+ncep	USSD	u-component surface Stokes drift	m s-1
+ncep	USTM	u-component storm motion	m s-1
+ncep	USWRF	Upward shortwave radiation flux	W m-2
+ncep	USWRFCS	Upward shortwave radiation flux, clear sky	W m-2
+ncep	UTHCIDX	Universal thermal climate index	K
+ncep	UTRF	Upward total radiation flux	W m-2
+ncep	UVALBDIF	UV visible albedo for diffuse radiation	%
+ncep	UVALBDIR	UV visible albedo for direct radiation	%
+ncep	UVALBDIRI	UV visible albedo for direct radiation, isotropic component	%
+ncep	UVBDIRV	UV visible albedo for direct radiation, volumetric component	%
+ncep	UVBED	UV biologically effective dose	W m-2
+ncep	UVBEDCS	UV biologically effective dose, clear-sky	W m-2
+ncep	UVI	UV index	Numeric
+ncep	UVIUCS	UV index (under clear sky)	Numeric
+ncep	UVVEARTH	Upward UV radiation emitted/reflected from the Earth's surface	W m-2
+ncep	UWINDSTR	u-component of wind stress	N m-2
+ncep	V-GWD	Meridional flux of gravity wave stress	N m-2
+ncep	VAFTD	Volcanic ash forecast transport and dispersion	log10 (kg m-3)
+ncep	VAPP	Vapor pressure	Pa
+ncep	VASMF	v-component of atmospheric surface momentum flux	N m-2
+ncep	VBARO	Barotropic v velocity	m s-1
+ncep	VBDSF	Visible beam downward solar flux	W m-2
+ncep	VDDSF	Visible diffuse downward solar flux	W m-2
+ncep	VDFHR	Vertical diffusion heating rate	K s-1
+ncep	VDFMR	Vertical diffusion moistening rate	kg kg-1 s-1
+ncep	VDFOZ	Ozone vertical diffusion	kg kg-1 s-1
+ncep	VDFUA	Vertical diffusion zonal acceleration	m s-2
+ncep	VDFVA	Vertical diffusion meridional acceleration	m s-2
+ncep	VDIV	Vertical divergence	s-1
+ncep	VEDDYDIF	Vertical eddy diffusivity	m2 s-1
+ncep	VEDH	Vertical eddy diffusivity heat exchange	m2 s-1
+ncep	VEG	Vegetation	%
+ncep	VEGMAX	Seasonally maximum green vegetation fraction (over 1-year period)	%
+ncep	VEGMIN	Seasonally minimum green vegetation fraction (over 1-year period)	%
+ncep	VEGT	Vegetation canopy temperature	K
+ncep	VEID	v-component Bunkers effective right motion	kt
+ncep	VEL1	1st vector component of velocity (coordinate system dependent)	m s-1
+ncep	VEL2	2nd vector component of velocity (coordinate system dependent)	m s-1
+ncep	VEL3	3rd vector component of velocity (coordinate system dependent)	m s-1
+ncep	VESH	v-component effective layer bulk shear (inflow base to 50% of EL)	kt
+ncep	VFLX	Momentum flux, v-component	N m-2
+ncep	VFRCICE	Volume fraction of cloud ice particles	Numeric
+ncep	VFRCIW	Volume fraction of cloud (ice and/or water)	Numeric
+ncep	VFRCWD	Volume fraction of cloud water droplets	Numeric
+ncep	VGRD	v-component of wind	m s-1
+ncep	VGTYP	Vegetation type	Integer (0-13)
+ncep	VGUST	v-component of wind (gust)	m s-1
+ncep	VGWIND	v-component of geostrophic wind	m s-1
+ncep	VICE	v-component of ice drift	m s-1
+ncep	VIL	Vertically integrated liquid water	kg m-2
+ncep	VIS	Visibility	m
+ncep	VISBSN	Visibility through blowing snow	m
+ncep	VISIFOG	Visibility through ice fog	m
+ncep	VISLFOG	Visibility through liquid fog	m
+ncep	VISPCP	Visibility through precipitation	m
+ncep	VKMFLX	v-component (meridional) kinematic moisture flux	kg kg-1 m s-1
+ncep	VMXR	Volume mixing ratio (fraction in air)	mol mol-1
+ncep	VNWIND	v-component of neutral wind	m s-1
+ncep	VOGRD	v-component of current	m s-1
+ncep	VOLACDEM	Volcanic ash cloud emissivity	Numeric
+ncep	VOLACDEN	Volcanic ash column density	kg m-2
+ncep	VOLACDOD	Volcanic ash cloud optical depth	Numeric
+ncep	VOLACDTH	Volcanic ash cloud top height	m
+ncep	VOLACDTP	Volcanic ash cloud top pressure	Pa
+ncep	VOLACDTT	Volcanic ash cloud top temperature	K
+ncep	VOLAEADR	Volcanic ash effective absorption optical depth ratio	Numeric
+ncep	VOLAPER	Volcanic ash particle effective radius	m
+ncep	VOLAPROB	Volcanic ash probability	%
+ncep	VOLASH	Volcanic ash	
+ncep	VOLDEC	Volumetric direct evaporation cease (soil moisture)	m3 m-3
+ncep	VOLTSO	Volumetric transpiration stress-onset (soil moisture)	m3 m-3
+ncep	VORTADV	Vorticity advection	s-2
+ncep	VPOT	Velocity potential	m2 s-1
+ncep	VPTMP	Virtual potential temperature	K
+ncep	VRATE	Ventilation rate	m2 s-1
+ncep	VSCT	Scatterometer estimated v wind component	m s-1
+ncep	VSFC	Virtual salt flux correction	g kg -1 m-2s-1
+ncep	VSFSW	Virtual salt flux into seawater	g kg-1 m-2s-1
+ncep	VSMFO	v-component of surface momentum flux into ocean	N m-2
+ncep	VSOILM	Volumetric soil moisture	m3 m-3
+ncep	VSOSM	Volumetric saturation of soil moisture	m3 m-3
+ncep	VSSD	v-component surface Stokes drift	m s-1
+ncep	VSTM	v-component storm motion	m s-1
+ncep	VTCOLMIXR	Volume-mean total column mixing ratio	mol mol-1
+ncep	VTEC	Vertical total electron content	TECU
+ncep	VTMP	Virtual temperature	K
+ncep	VUCSH	Vertical u-component shear	s-1
+ncep	VVCSH	Vertical v-component shear	s-1
+ncep	VVEL	Vertical velocity (pressure)	Pa s-1
+ncep	VWILTP	Volumetric wilting point	m3 m-3
+ncep	VWINDSTR	v-component of wind stress	N m-2
+ncep	VWSH	Vertical speed shear	s-1
+ncep	VZAFRAC	Vertical-to-horizontal area fraction	m2 m-2
+ncep	WATDENA	Water density anomaly (σ)	kg m-3
+ncep	WATENTHALPY	Column integrated water enthalpy	J m-2
+ncep	WATERDEN	Water density (ρ)	kg m-3
+ncep	WATERSA	Water storage in aquifer	kg m-2
+ncep	WATPDEN	Water potential density (ρθ)	kg m-3
+ncep	WATPDENA	Water potential density anomaly (σθ)	kg m-3
+ncep	WATPDENAR	Relative water potential density anomaly (σθ)	Proportion
+ncep	WATPTEMP	Water potential temperature (θ)	K
+ncep	WATR	Water runoff	kg m-2
+ncep	WATSURF	Water on surface	kg m-2
+ncep	WAVEFDIR	Wave energy flux mean direction	degree true
+ncep	WAVEFMAG	Wave energy flux magnitude	W m-1
+ncep	WAVEFREW	Wave frequency width	-
+ncep	WAVELGTH	Wavelength	m
+ncep	WAVEMSLC	Wave induced mean sea level correction	m
+ncep	WAVESPSK	Wave Spectral Skewness	Numeric
+ncep	WAVETEFO	Wave turbulent energy flux into ocean	W m-2
+ncep	WCAPFRAC	Whitecap fraction	fraction
+ncep	WCCONV	Water condensate flux convergence (vertical int)	kg m-2
+ncep	WCF	Wind chill factor	K
+ncep	WCHEATC	Water column integrated heat content	J m-2
+ncep	WCINC	Water condensate added by precip assimilation	kg m-2
+ncep	WCUFLX	Water condensate zonal flux (vertical int)	kg m-2
+ncep	WCVFLX	Water condensate meridional flux (vertical int)	kg m-2
+ncep	WDCPMFLX	Wet deposition by convective precipitation mass flux	kg m-2s-1
+ncep	WDEPTH	Water depth	m
+ncep	WDIR	Wind direction (from which blowing)	°
+ncep	WDIRW	Wave directional width	-
+ncep	WDPTHIL	Water depth	m
+ncep	WDWFSWEL	Wave directional width of first swell partition	-
+ncep	WDWSSWEL	Wave directional width of second swell partition	-
+ncep	WDWTSWEL	Wave directional width of third swell partition	-
+ncep	WEASD	Water equivalent of accumulated snow depth	kg m-2
+ncep	WESP	Wave energy spectrum	m-2 s rad-1
+ncep	WETBGTMP	Wet-bulb globe temperature	K
+ncep	WETBPT	Wet-bulb potential temperature	K
+ncep	WETBT	Wet-bulb temperature	K
+ncep	WETCOV	Wetland cover	Proportion
+ncep	WETDEP	Wet deposition activity	Bq m-2
+ncep	WETGLBT	Wet bulb globe temperature	K
+ncep	WETLOSSHI	Wetland loss/degradation	
+ncep	WETTYPE	Wetland type	
+ncep	WFIREFLX	Wildfire flux	kg m-2 s-1
+ncep	WFIREHI	Wildfires	
+ncep	WFIREPOT	Wildfire potential (as defined by the US NOAA Global Systems Laboratory)	Numeric
+ncep	WFRACT	Water fraction	Proportion
+ncep	WFWFSWEL	Wave frequency width of first swell partition	-
+ncep	WFWSSWEL	Wave frequency width of second swell partition	-
+ncep	WFWTSWEL	Wave frequency width of third swell partition	-
+ncep	WHTCOR	White light coronagraph radiance	W sr-1 m-2
+ncep	WHTRAD	White light radiance	W sr-1 m-2
+ncep	WILT	Wilting point	Proportion
+ncep	WIND	Wind speed	m s-1
+ncep	WINDERO	Wind speed threshold for wind erosion	m s-1
+ncep	WINDF	Wind fetch	m
+ncep	WINDHI	Wind	
+ncep	WINDPCAP	Wind power capacity	W
+ncep	WINDPCAPF	Wind power capacity factor	Numeric
+ncep	WINDPDEN	Wind power density	W m-2
+ncep	WINDPPROD	Wind power production rate	W
+ncep	WINDPROB	Wind probability	%
+ncep	WINDS	Wind speed	m s-1
+ncep	WINDSTR	Wind stress	N m-2
+ncep	WIWW	Weather	
+ncep	WLENG	Wave length	
+ncep	WLSMFLX	Wet deposition by large-scale precipitation mass flux	kg m-2s-1
+ncep	WMIXE	Wind mixing energy	J
+ncep	WOBT	Height of one-degree wet-bulb temperature	m
+ncep	WRDRATE	Water runoff and drainage rate	kg m-2 s-1
+ncep	WROD	Water runoff and drainage	kg m-2
+ncep	WSE	Water surface elevation	m
+ncep	WSTP	Wave steepness	proportion
+ncep	WSTR	Wave stress	N m-2
+ncep	WSTRICEX	X component of the wave radiative stress to sea ice	N m-2
+ncep	WSTRICEY	Y component of the wave radiative stress to sea ice	N m-2
+ncep	WTEND	Tendency of vertical velocity	m s-2
+ncep	WTMP	Water temperature	K
+ncep	WTMPC	3-D temperature	°C
+ncep	WTMPIL	Water temperature	K
+ncep	WTMPSS	Water temperature	K
+ncep	WVCONV	Water vapor flux convergence (vertical int)	kg m-2
+ncep	WVDIR	Direction of wind waves	degree true
+ncep	WVHGT	Significant height of wind waves	m
+ncep	WVINC	Water vapor added by precip assimilation	kg m-2
+ncep	WVPER	Mean period of wind waves	s
+ncep	WVSP1	Wave spectra (1)	-
+ncep	WVSP2	Wave spectra (2)	-
+ncep	WVSP3	Wave spectra (3)	-
+ncep	WVUFLX	Water vapor zonal flux (vertical int)	kg m-2
+ncep	WVVFLX	Water vapor meridional flux (vertical int)	kg m-2
+ncep	WWSDIR	Direction of combined wind waves and swell	degree true
+ncep	XCOMPSS	x-component surface stress	N m-2
+ncep	XCOMPWV	x-component water velocity	m s-1
+ncep	XICE	x-component of ice drift	m s-1
+ncep	XLONG	Solar X-ray flux (XRS long)	W m-2
+ncep	XRAYRAD	X-ray radiance	W sr-1 m-2
+ncep	XSHRT	Solar X-ray flux (XRS short)	W m-2
+ncep	XSURFWVEL	x-component of surface water velocity	m s-1
+ncep	YCOMPSS	y-component surface stress	N m-2
+ncep	YCOMPWV	y-component water velocity	m s-1
+ncep	YICE	y-component of ice drift	m s-1
+ncep	YSURFWVEL	y-component of surface water velocity	m s-1
+ncep	ZVCICEP	Zonal vector component of vertically integrated ice internal pressure	Pa m
+number	0-0-0	TMP	
+number	0-0-1	VTMP	
+number	0-0-10	LHTFL	
+number	0-0-11	SHTFL	
+number	0-0-12	HEATX	
+number	0-0-13	WCF	
+number	0-0-14	MINDPD	
+number	0-0-15	VPTMP	
+number	0-0-16	SNOHF	
+number	0-0-17	SKINT	
+number	0-0-18	SNOT	
+number	0-0-19	TTCHT	
+number	0-0-192	SNOHF	
+number	0-0-193	TTRAD	
+number	0-0-194	REV	
+number	0-0-195	LRGHR	
+number	0-0-196	CNVHR	
+number	0-0-197	THFLX	
+number	0-0-198	TTDIA	
+number	0-0-199	TTPHY	
+number	0-0-2	POT	
+number	0-0-20	TDCHT	
+number	0-0-200	TSD1D	
+number	0-0-201	SHAHR	
+number	0-0-202	VDFHR	
+number	0-0-203	THZ0	
+number	0-0-204	TCHP	
+number	0-0-205	ELMELT	
+number	0-0-206	WETGLBT	
+number	0-0-21	APTMP	
+number	0-0-22	TTSWR	
+number	0-0-23	TTLWR	
+number	0-0-24	TTSWRCS	
+number	0-0-25	TTLWRCS	
+number	0-0-26	TTPARM	
+number	0-0-27	WETBT	
+number	0-0-28	UCTMP	
+number	0-0-29	TMPADV	
+number	0-0-3	EPOT	
+number	0-0-30	LHFLXE	
+number	0-0-31	LHFLXS	
+number	0-0-32	WETBPT	
+number	0-0-4	TMAX	
+number	0-0-5	TMIN	
+number	0-0-6	DPT	
+number	0-0-7	DEPR	
+number	0-0-8	LAPR	
+number	0-0-9	TMPA	
+number	0-1-0	SPFH	
+number	0-1-1	RH	
+number	0-1-10	ACPCP	
+number	0-1-100	SPNCR	
+number	0-1-101	SPNCS	
+number	0-1-102	SPNCG	
+number	0-1-103	SPNCH	
+number	0-1-104	NUMDR	
+number	0-1-105	NUMDS	
+number	0-1-106	NUMDG	
+number	0-1-107	NUMDH	
+number	0-1-108	SHTPRM	
+number	0-1-109	MDLWHVA	
+number	0-1-11	SNOD	
+number	0-1-110	SMLWHMA	
+number	0-1-111	MMLWHDA	
+number	0-1-112	MDLWGVA	
+number	0-1-113	SMLWGMA	
+number	0-1-114	MMLWGDA	
+number	0-1-115	MDLWSVA	
+number	0-1-116	SMLWSMA	
+number	0-1-117	MMLWSDA	
+number	0-1-118	UNCSH	
+number	0-1-119	UCSCLW	
+number	0-1-12	SRWEQ	
+number	0-1-120	UCSCIW	
+number	0-1-121	FSNOWC	
+number	0-1-122	PIIDX	
+number	0-1-123	DPTYPE	
+number	0-1-124	PSHOW	
+number	0-1-125	PBSNOW	
+number	0-1-126	PBLIZZ	
+number	0-1-127	ICEP	
+number	0-1-128	TSPRATE	
+number	0-1-129	EFRCWAT	
+number	0-1-13	WEASD	
+number	0-1-130	EFRRAIN	
+number	0-1-131	EFRCICE	
+number	0-1-132	EFRSNOW	
+number	0-1-133	EFRGRL	
+number	0-1-134	EFRHAIL	
+number	0-1-135	EFRSLC	
+number	0-1-136	EFRSICEC	
+number	0-1-137	EFARRAIN	
+number	0-1-138	EFARCICE	
+number	0-1-139	EFARSNOW	
+number	0-1-14	SNOC	
+number	0-1-140	EFARGRL	
+number	0-1-141	EFARHAIL	
+number	0-1-142	EFARSIC	
+number	0-1-143	PERATE	
+number	0-1-144	SRWATERC	
+number	0-1-145	SSNOWWC	
+number	0-1-146	CICEPR	
+number	0-1-147	CHPRECIP	
+number	0-1-148	SNOWERAT	
+number	0-1-149	CWATERMR	
+number	0-1-15	SNOL	
+number	0-1-150	CEWVMF	
+number	0-1-151	CNWVMF	
+number	0-1-152	CECLWMF	
+number	0-1-153	CNCLWMF	
+number	0-1-154	CECIMF	
+number	0-1-155	CNCIMF	
+number	0-1-156	CERMF	
+number	0-1-157	CNRMF	
+number	0-1-158	CEFMF	
+number	0-1-159	CNSMF	
+number	0-1-16	SNOM	
+number	0-1-160	CDWFMF	
+number	0-1-161	CDCLWMF	
+number	0-1-162	CDCIMF	
+number	0-1-163	CDRMF	
+number	0-1-164	CDSMF	
+number	0-1-165	CDTWMF	
+number	0-1-166	CWVF	
+number	0-1-167	TCSLW	
+number	0-1-168	SSPFHW	
+number	0-1-169	TCISSPFHW	
+number	0-1-17	SNOAG	
+number	0-1-170	MEANHAIL	
+number	0-1-171	MAXHAIL	
+number	0-1-18	ABSH	
+number	0-1-19	PTYPE	
+number	0-1-192	CRAIN	
+number	0-1-193	CFRZR	
+number	0-1-194	CICEP	
+number	0-1-195	CSNOW	
+number	0-1-196	CPRAT	
+number	0-1-197	MDIV	
+number	0-1-198	MINRH	
+number	0-1-199	PEVAP	
+number	0-1-2	MIXR	
+number	0-1-20	ILIQW	
+number	0-1-200	PEVPR	
+number	0-1-201	SNOWC	
+number	0-1-202	FRAIN	
+number	0-1-203	RIME	
+number	0-1-204	TCOLR	
+number	0-1-205	TCOLS	
+number	0-1-206	TIPD	
+number	0-1-207	NCIP	
+number	0-1-208	SNOT	
+number	0-1-209	TCLSW	
+number	0-1-21	TCOND	
+number	0-1-210	TCOLM	
+number	0-1-211	EMNP	
+number	0-1-212	SBSNO	
+number	0-1-213	CNVMR	
+number	0-1-214	SHAMR	
+number	0-1-215	VDFMR	
+number	0-1-216	CONDP	
+number	0-1-217	LRGMR	
+number	0-1-218	QZ0	
+number	0-1-219	QMAX	
+number	0-1-22	CLMR	
+number	0-1-220	QMIN	
+number	0-1-221	ARAIN	
+number	0-1-222	SNOWT	
+number	0-1-223	APCPN	
+number	0-1-224	ACPCPN	
+number	0-1-225	FRZR	
+number	0-1-226	PWTHER	
+number	0-1-227	FROZR	
+number	0-1-228	FICEAC	
+number	0-1-229	LICEAC	
+number	0-1-23	ICMR	
+number	0-1-230	SLACC	
+number	0-1-231	PPINDX	
+number	0-1-232	PROBCIP	
+number	0-1-233	SNOWLR	
+number	0-1-234	PCPDUR	
+number	0-1-235	CLLMR	
+number	0-1-236	HAILAC	
+number	0-1-237	TCOLP	
+number	0-1-238	PRATE1MIN	
+number	0-1-239	PRATE5MIN	
+number	0-1-24	RWMR	
+number	0-1-240	PRATE10MIN	
+number	0-1-241	TSNOW	
+number	0-1-242	RHPW	
+number	0-1-245	MAXVIG	
+number	0-1-25	SNMR	
+number	0-1-26	MCONV	
+number	0-1-27	MAXRH	
+number	0-1-28	MAXAH	
+number	0-1-29	ASNOW	
+number	0-1-3	PWAT	
+number	0-1-30	PWCAT	
+number	0-1-31	HAIL	
+number	0-1-32	GRLE	
+number	0-1-33	CRAIN	
+number	0-1-34	CFRZR	
+number	0-1-35	CICEP	
+number	0-1-36	CSNOW	
+number	0-1-37	CPRAT	
+number	0-1-38	MDIVER	
+number	0-1-39	CPOFP	
+number	0-1-4	VAPP	
+number	0-1-40	PEVAP	
+number	0-1-41	PEVPR	
+number	0-1-42	SNOWC	
+number	0-1-43	FRAIN	
+number	0-1-44	RIME	
+number	0-1-45	TCOLR	
+number	0-1-46	TCOLS	
+number	0-1-47	LSWP	
+number	0-1-48	CWP	
+number	0-1-49	TWATP	
+number	0-1-5	SATD	
+number	0-1-50	TSNOWP	
+number	0-1-51	TCWAT	
+number	0-1-52	TPRATE	
+number	0-1-53	TSRWE	
+number	0-1-54	LSPRATE	
+number	0-1-55	CSRWE	
+number	0-1-56	LSSRWE	
+number	0-1-57	TSRATE	
+number	0-1-58	CSRATE	
+number	0-1-59	LSSRATE	
+number	0-1-6	EVP	
+number	0-1-60	SDWE	
+number	0-1-61	SDEN	
+number	0-1-62	SEVAP	
+number	0-1-64	TCIWV	
+number	0-1-65	RPRATE	
+number	0-1-66	SPRATE	
+number	0-1-67	FPRATE	
+number	0-1-68	IPRATE	
+number	0-1-69	TCOLW	
+number	0-1-7	PRATE	
+number	0-1-70	TCOLI	
+number	0-1-71	HAILMXR	
+number	0-1-72	TCOLH	
+number	0-1-73	HAILPR	
+number	0-1-74	TCOLG	
+number	0-1-75	GPRATE	
+number	0-1-76	CRRATE	
+number	0-1-77	LSRRATE	
+number	0-1-78	TCOLWA	
+number	0-1-79	EVARATE	
+number	0-1-8	APCP	
+number	0-1-80	TOTCON	
+number	0-1-81	TCICON	
+number	0-1-82	CIMIXR	
+number	0-1-83	SCLLWC	
+number	0-1-84	SCLIWC	
+number	0-1-85	SRAINW	
+number	0-1-86	SSNOWW	
+number	0-1-87	STRPRATE	
+number	0-1-88	CATCP	
+number	0-1-9	NCPCP	
+number	0-1-90	TKMFLX	
+number	0-1-91	UKMFLX	
+number	0-1-92	VKMFLX	
+number	0-1-93	RHWATER	
+number	0-1-94	RHICE	
+number	0-1-95	FZPRATE	
+number	0-1-96	MASSDR	
+number	0-1-97	MASSDS	
+number	0-1-98	MASSDG	
+number	0-1-99	MASSDH	
+number	0-13-0	AEROT	
+number	0-13-192	PMTC	
+number	0-13-193	PMTF	
+number	0-13-194	LPMTF	
+number	0-13-195	LIPMF	
+number	0-14-0	TOZNE	
+number	0-14-1	O3MR	
+number	0-14-192	O3MR	
+number	0-14-193	OZCON	
+number	0-14-194	OZCAT	
+number	0-14-195	VDFOZ	
+number	0-14-196	POZ	
+number	0-14-197	TOZ	
+number	0-14-198	POZT	
+number	0-14-199	POZO	
+number	0-14-2	TCIOZ	
+number	0-14-200	OZMAX1	
+number	0-14-201	OZMAX8	
+number	0-14-202	PDMAX1	
+number	0-14-203	PDMAX24	
+number	0-14-204	ALD2	
+number	0-15-0	BSWID	
+number	0-15-1	BREF	
+number	0-15-10	RFCI	
+number	0-15-11	RFSNOW	
+number	0-15-12	RFRAIN	
+number	0-15-13	RFGRPL	
+number	0-15-14	RFHAIL	
+number	0-15-15	HSR	
+number	0-15-16	HSRHT	
+number	0-15-17	PRATERAD	
+number	0-15-18	RQI	
+number	0-15-19	RDQF	
+number	0-15-192	RADARVIL	
+number	0-15-2	BRVEL	
+number	0-15-20	LMAXPRATE	
+number	0-15-3	VIL	
+number	0-15-4	LMAXBR	
+number	0-15-5	PREC	
+number	0-15-6	RDSP1	
+number	0-15-7	RDSP2	
+number	0-15-8	RDSP3	
+number	0-15-9	RFCD	
+number	0-16-0	REFZR	
+number	0-16-1	REFZI	
+number	0-16-192	REFZR	
+number	0-16-193	REFZI	
+number	0-16-194	REFZC	
+number	0-16-195	REFD	
+number	0-16-196	REFC	
+number	0-16-197	RETOP	
+number	0-16-198	MAXREF	
+number	0-16-199	MAXREFC	
+number	0-16-2	REFZC	
+number	0-16-3	RETOP	
+number	0-16-4	REFD	
+number	0-16-5	REFC	
+number	0-16-6	PRATEFRAD	
+number	0-16-7	LMAXPRATEF	
+number	0-16-8	LMAXREF	
+number	0-17-0	LTNGSD	
+number	0-17-1	LTPINX	
+number	0-17-192	LTNG	
+number	0-17-2	CDGDLTFD	
+number	0-17-3	CDCDLTFD	
+number	0-17-4	TLGTFD	
+number	0-17-5	SLNGPIDX	
+number	0-18-0	ACCES	
+number	0-18-1	ACIOD	
+number	0-18-10	AIRCON	
+number	0-18-11	WETDEP	
+number	0-18-12	DRYDEP	
+number	0-18-13	TOTLWD	
+number	0-18-14	SACON	
+number	0-18-15	MAXACON	
+number	0-18-16	HMXACON	
+number	0-18-17	CIAIRC	
+number	0-18-18	CAACL	
+number	0-18-19	DEPACTA	
+number	0-18-2	ACRADP	
+number	0-18-20	DEPACTE	
+number	0-18-21	CLDACTA	
+number	0-18-22	CLDACTE	
+number	0-18-23	EFFDOSER	
+number	0-18-24	THYDOSER	
+number	0-18-25	GAMDOSER	
+number	0-18-26	ACTEMM	
+number	0-18-3	GDCES	
+number	0-18-4	GDIOD	
+number	0-18-5	GDRADP	
+number	0-18-6	TIACCP	
+number	0-18-7	TIACIP	
+number	0-18-8	TIACRP	
+number	0-19-0	VIS	
+number	0-19-1	ALBDO	
+number	0-19-10	TURB	
+number	0-19-11	TKE	
+number	0-19-12	PBLREG	
+number	0-19-13	CONTI	
+number	0-19-14	CONTET	
+number	0-19-15	CONTT	
+number	0-19-16	CONTB	
+number	0-19-17	MXSALB	
+number	0-19-18	SNFALB	
+number	0-19-19	SALBD	
+number	0-19-192	MXSALB	
+number	0-19-193	SNFALB	
+number	0-19-194	SRCONO	
+number	0-19-195	MRCONO	
+number	0-19-196	HRCONO	
+number	0-19-197	TORPROB	
+number	0-19-198	HAILPROB	
+number	0-19-199	WINDPROB	
+number	0-19-2	TSTM	
+number	0-19-20	ICIP	
+number	0-19-200	STORPROB	
+number	0-19-201	SHAILPRO	
+number	0-19-202	SWINDPRO	
+number	0-19-203	TSTMC	
+number	0-19-204	MIXLY	
+number	0-19-205	FLGHT	
+number	0-19-206	CICEL	
+number	0-19-207	CIVIS	
+number	0-19-208	CIFLT	
+number	0-19-209	LAVNI	
+number	0-19-21	CTP	
+number	0-19-210	HAVNI	
+number	0-19-211	SBSALB	
+number	0-19-212	SWSALB	
+number	0-19-213	NBSALB	
+number	0-19-214	NWSALB	
+number	0-19-215	PRSVR	
+number	0-19-216	PRSIGSVR	
+number	0-19-217	SIPD	
+number	0-19-218	EPSR	
+number	0-19-219	TPFI	
+number	0-19-22	CAT	
+number	0-19-220	SVRTS	
+number	0-19-221	PROCON	
+number	0-19-222	CONVP	
+number	0-19-223	CIGTOR	
+number	0-19-224	CIGHAIL	
+number	0-19-225	CIGWIND	
+number	0-19-226	CIGSVR	
+number	0-19-23	SLDP	
+number	0-19-232	VAFTD	
+number	0-19-233	ICPRB	
+number	0-19-234	ICSEV	
+number	0-19-235	JFWPRB	
+number	0-19-236	SNOWLVL	
+number	0-19-237	DRYTPROB	
+number	0-19-238	ELLINX	
+number	0-19-239	CWASP	
+number	0-19-24	CONTKE	
+number	0-19-240	ICESEVCON	
+number	0-19-25	WIWW	
+number	0-19-26	CONVO	
+number	0-19-27	ICESC	
+number	0-19-28	MWTURB	
+number	0-19-29	CATEDR	
+number	0-19-3	MIXHT	
+number	0-19-30	EDPARM	
+number	0-19-31	MXEDPRM	
+number	0-19-32	HIFREL	
+number	0-19-33	VISLFOG	
+number	0-19-34	VISIFOG	
+number	0-19-35	VISBSN	
+number	0-19-36	PSNOWS	
+number	0-19-37	ICESEV	
+number	0-19-38	SKYIDX	
+number	0-19-39	SEEINDEX	
+number	0-19-4	VOLASH	
+number	0-19-40	SNOWLVL	
+number	0-19-41	DBHEIGHT	
+number	0-19-42	TLBHEIGHT	
+number	0-19-43	TLTHEIGHT	
+number	0-19-44	MEANVGRTL	
+number	0-19-45	MINVGRTL	
+number	0-19-46	NETRADFLUX	
+number	0-19-47	GLIRRTS	
+number	0-19-48	PCONTT	
+number	0-19-49	PCONTB	
+number	0-19-5	ICIT	
+number	0-19-50	CITEDR	
+number	0-19-51	VISPCP	
+number	0-19-52	HAILKEF	
+number	0-19-53	CIGTOR	
+number	0-19-54	CIGHAIL	
+number	0-19-55	CIGWIND	
+number	0-19-56	CIGSVR	
+number	0-19-6	ICIB	
+number	0-19-7	ICI	
+number	0-19-8	TURBT	
+number	0-19-9	TURBB	
+number	0-190-0	ATEXT	
+number	0-191-0	TSEC	
+number	0-191-1	GEOLAT	
+number	0-191-192	NLAT	
+number	0-191-193	ELON	
+number	0-191-194	RTSEC	
+number	0-191-195	MLYNO	
+number	0-191-196	NLATN	
+number	0-191-197	ELONN	
+number	0-191-2	GEOLON	
+number	0-191-3	DSLOBS	
+number	0-191-4	TCDTRACK	
+number	0-191-5	HURTSV	
+number	0-191-6	TSTSV	
+number	0-191-7	TDTSV	
+number	0-192-1	COVMZ	
+number	0-192-10	COVQVV	
+number	0-192-11	COVPSPS	
+number	0-192-12	COVQQ	
+number	0-192-13	COVVVVV	
+number	0-192-14	COVTT	
+number	0-192-2	COVTZ	
+number	0-192-3	COVTM	
+number	0-192-4	COVTW	
+number	0-192-5	COVZZ	
+number	0-192-6	COVMM	
+number	0-192-7	COVQZ	
+number	0-192-8	COVQM	
+number	0-192-9	COVTVV	
+number	0-2-0	WDIR	
+number	0-2-1	WIND	
+number	0-2-10	ABSV	
+number	0-2-11	ABSD	
+number	0-2-12	RELV	
+number	0-2-13	RELD	
+number	0-2-14	PVORT	
+number	0-2-15	VUCSH	
+number	0-2-16	VVCSH	
+number	0-2-17	UFLX	
+number	0-2-18	VFLX	
+number	0-2-19	WMIXE	
+number	0-2-192	VWSH	
+number	0-2-193	MFLX	
+number	0-2-194	USTM	
+number	0-2-195	VSTM	
+number	0-2-196	CD	
+number	0-2-197	FRICV	
+number	0-2-198	LAUV	
+number	0-2-199	LOUV	
+number	0-2-2	UGRD	
+number	0-2-20	BLYDP	
+number	0-2-200	LAVV	
+number	0-2-201	LOVV	
+number	0-2-202	LAPP	
+number	0-2-203	LOPP	
+number	0-2-204	VEDH	
+number	0-2-205	COVMZ	
+number	0-2-206	COVTZ	
+number	0-2-207	COVTM	
+number	0-2-208	VDFUA	
+number	0-2-209	VDFVA	
+number	0-2-21	MAXGUST	
+number	0-2-210	GWDU	
+number	0-2-211	GWDV	
+number	0-2-212	CNVU	
+number	0-2-213	CNVV	
+number	0-2-214	WTEND	
+number	0-2-215	OMGALF	
+number	0-2-216	CNGWDU	
+number	0-2-217	CNGWDV	
+number	0-2-218	LMV	
+number	0-2-219	PVMWW	
+number	0-2-22	GUST	
+number	0-2-220	MAXUVV	
+number	0-2-221	MAXDVV	
+number	0-2-222	MAXUW	
+number	0-2-223	MAXVW	
+number	0-2-224	VRATE	
+number	0-2-225	TRWSPD	
+number	0-2-226	TRWDIR	
+number	0-2-227	TOA10	
+number	0-2-228	TOA50	
+number	0-2-229	TOD50	
+number	0-2-23	UGUST	
+number	0-2-230	TOD90	
+number	0-2-231	TPWDIR	
+number	0-2-232	TPWSPD	
+number	0-2-233	ESHR	
+number	0-2-234	UESH	
+number	0-2-235	VESH	
+number	0-2-236	UEID	
+number	0-2-237	VEID	
+number	0-2-24	VGUST	
+number	0-2-25	VWSH	
+number	0-2-26	MFLX	
+number	0-2-27	USTM	
+number	0-2-28	VSTM	
+number	0-2-29	CD	
+number	0-2-3	VGRD	
+number	0-2-30	FRICV	
+number	0-2-31	TDCMOM	
+number	0-2-32	ETACVV	
+number	0-2-33	WINDF	
+number	0-2-34	NWIND	
+number	0-2-35	TWIND	
+number	0-2-36	AFRWE	
+number	0-2-37	NTSS	
+number	0-2-38	ETSS	
+number	0-2-39	EWTPARM	
+number	0-2-4	STRM	
+number	0-2-40	NWTPARM	
+number	0-2-41	UGWIND	
+number	0-2-42	VGWIND	
+number	0-2-43	GEOWD	
+number	0-2-44	GEOWS	
+number	0-2-45	UNDIV	
+number	0-2-46	VORTADV	
+number	0-2-47	SFRHEAT	
+number	0-2-48	SFRMOIST	
+number	0-2-49	WINDSTR	
+number	0-2-5	VPOT	
+number	0-2-50	EWINDSTR	
+number	0-2-51	NWINDSTR	
+number	0-2-52	UWINDSTR	
+number	0-2-53	VWINDSTR	
+number	0-2-54	NLSRLH	
+number	0-2-55	NLSRLM	
+number	0-2-56	UNWIND	
+number	0-2-57	VNWIND	
+number	0-2-58	TSFCSTR	
+number	0-2-59	VDIV	
+number	0-2-6	MNTSF	
+number	0-2-60	DTC	
+number	0-2-61	DEC	
+number	0-2-62	EASTTSS	
+number	0-2-63	NRTHTSS	
+number	0-2-64	EASTTSSOD	
+number	0-2-65	NRTHTSSOD	
+number	0-2-66	EASTTSSSR	
+number	0-2-67	NRTHTSSSR	
+number	0-2-68	CNVGUST	
+number	0-2-69	TURBGUST	
+number	0-2-7	SGCVV	
+number	0-2-70	WINDERO	
+number	0-2-8	VVEL	
+number	0-2-9	DZDT	
+number	0-20-0	MASSDEN	
+number	0-20-1	COLMD	
+number	0-20-10	WDCPMFLX	
+number	0-20-100	SADEN	
+number	0-20-101	ATMTK	
+number	0-20-102	AOTK	
+number	0-20-103	SSALBK	
+number	0-20-104	ASYSFK	
+number	0-20-105	AECOEF	
+number	0-20-106	AACOEF	
+number	0-20-107	ALBSAT	
+number	0-20-108	ALBGRD	
+number	0-20-109	ALESAT	
+number	0-20-11	SEDMFLX	
+number	0-20-110	ALEGRD	
+number	0-20-111	ANGSTEXP	
+number	0-20-112	SCTAOTK	
+number	0-20-113	ABCOEF	
+number	0-20-12	DDMFLX	
+number	0-20-13	TRANHH	
+number	0-20-14	TRSDS	
+number	0-20-15	DDVEL	
+number	0-20-16	MSSRDRYA	
+number	0-20-17	MSSRWETA	
+number	0-20-18	POTHPH	
+number	0-20-19	LRATEOH	
+number	0-20-2	MASSMR	
+number	0-20-20	PHRATE	
+number	0-20-21	EMISPOT	
+number	0-20-3	AEMFLX	
+number	0-20-4	ANPMFLX	
+number	0-20-5	ANPEMFLX	
+number	0-20-50	AIA	
+number	0-20-51	CONAIR	
+number	0-20-52	VMXR	
+number	0-20-53	CGPRC	
+number	0-20-54	CGDRC	
+number	0-20-55	SFLUX	
+number	0-20-56	COAIA	
+number	0-20-57	TYABA	
+number	0-20-58	TYAAL	
+number	0-20-59	ANCON	
+number	0-20-6	SDDMFLX	
+number	0-20-60	ASNCON	
+number	0-20-61	MXMASSD	
+number	0-20-62	HGTMD	
+number	0-20-63	CAVEMDL	
+number	0-20-64	MOLRDRYA	
+number	0-20-65	MOLRWETA	
+number	0-20-66	CINCLDSP	
+number	0-20-67	CBLCLDSP	
+number	0-20-68	CIRELREP	
+number	0-20-69	CINCSLSP	
+number	0-20-7	SWDMFLX	
+number	0-20-70	CBECSLSP	
+number	0-20-71	CRERELSP	
+number	0-20-72	CINCSRCP	
+number	0-20-73	CBLCSRCP	
+number	0-20-74	CIRERECP	
+number	0-20-75	WFIREFLX	
+number	0-20-76	EMISFLX	
+number	0-20-77	SFCEFLX	
+number	0-20-78	CEMF	
+number	0-20-79	CNMF	
+number	0-20-8	AREMFLX	
+number	0-20-80	CDIVMF	
+number	0-20-81	CNETS	
+number	0-20-82	SNKMFLX	
+number	0-20-83	SRCMFLX	
+number	0-20-84	VTCOLMIXR	
+number	0-20-9	WLSMFLX	
+number	0-21-0	POTINTENG	
+number	0-21-1	KINENG	
+number	0-21-10	NRTHKINFLUX	
+number	0-21-11	EASTTOTFLUX	
+number	0-21-12	NRTHTOTFLUX	
+number	0-21-13	DIVENTFLUX	
+number	0-21-14	DIVPOTFLUX	
+number	0-21-15	DIVWPOTFLUX	
+number	0-21-16	DIVKENGFLUX	
+number	0-21-17	DIVTOTFLUX	
+number	0-21-18	DIVWENTFLUX	
+number	0-21-19	EASTHFLUX	
+number	0-21-2	TOTENG	
+number	0-21-20	NRTHHFLUX	
+number	0-21-21	PILENERGY	
+number	0-21-22	EADYGR	
+number	0-21-3	ENTHALPY	
+number	0-21-4	WATENTHALPY	
+number	0-21-5	EASTENTFLUX	
+number	0-21-6	NRTHENTFLUX	
+number	0-21-7	EASTPOTFLUX	
+number	0-21-8	NRTHPOTFLUX	
+number	0-21-9	EASTKINFLUX	
+number	0-22-0	SPI	
+number	0-22-1	SPEI	
+number	0-22-2	SSFI	
+number	0-22-3	SRSI	
+number	0-22-4	SWI	
+number	0-22-5	SMRI	
+number	0-22-6	SDI	
+number	0-3-0	PRES	
+number	0-3-1	PRMSL	
+number	0-3-10	DEN	
+number	0-3-11	ALTS	
+number	0-3-12	THICK	
+number	0-3-13	PRESALT	
+number	0-3-14	DENALT	
+number	0-3-15	5WAVH	
+number	0-3-16	U-GWD	
+number	0-3-17	V-GWD	
+number	0-3-18	HPBL	
+number	0-3-19	5WAVA	
+number	0-3-192	MSLET	
+number	0-3-193	5WAVH	
+number	0-3-194	U-GWD	
+number	0-3-195	V-GWD	
+number	0-3-196	HPBL	
+number	0-3-197	5WAVA	
+number	0-3-198	MSLMA	
+number	0-3-199	TSLSA	
+number	0-3-2	PTEND	
+number	0-3-20	SDSGSO	
+number	0-3-200	PLPL	
+number	0-3-201	LPSX	
+number	0-3-202	LPSY	
+number	0-3-203	HGTX	
+number	0-3-204	HGTY	
+number	0-3-205	LAYTH	
+number	0-3-206	NLGSP	
+number	0-3-207	CNVUMF	
+number	0-3-208	CNVDMF	
+number	0-3-209	CNVDEMF	
+number	0-3-21	AOSGSO	
+number	0-3-210	LMH	
+number	0-3-211	HGTN	
+number	0-3-212	PRESN	
+number	0-3-213	ORCONV	
+number	0-3-214	ORASW	
+number	0-3-215	ORASS	
+number	0-3-216	ORASSW	
+number	0-3-217	ORASNW	
+number	0-3-218	ORLSW	
+number	0-3-219	ORLSS	
+number	0-3-22	SSGSO	
+number	0-3-220	ORLSSW	
+number	0-3-221	ORLSNW	
+number	0-3-222	EFSH	
+number	0-3-23	GWD	
+number	0-3-24	ASGSO	
+number	0-3-25	NLPRES	
+number	0-3-26	EXPRES	
+number	0-3-27	UMFLX	
+number	0-3-28	DMFLX	
+number	0-3-29	UDRATE	
+number	0-3-3	ICAHT	
+number	0-3-30	DDRATE	
+number	0-3-31	UCLSPRS	
+number	0-3-32	SWATERVP	
+number	0-3-33	GAMSL	
+number	0-3-34	GHAGRD	
+number	0-3-35	CDTMF	
+number	0-3-36	CETMF	
+number	0-3-37	CNTMF	
+number	0-3-38	SDFSO	
+number	0-3-39	CMATMOS	
+number	0-3-4	GP	
+number	0-3-40	CEGFLUX	
+number	0-3-41	CNGFLUX	
+number	0-3-42	CDWGFLUX	
+number	0-3-43	CDGFLUX	
+number	0-3-44	HWBT	
+number	0-3-45	WOBT	
+number	0-3-46	PRESDHS	
+number	0-3-5	HGT	
+number	0-3-6	DIST	
+number	0-3-7	HSTDV	
+number	0-3-8	PRESA	
+number	0-3-9	GPA	
+number	0-4-0	NSWRS	
+number	0-4-1	NSWRT	
+number	0-4-10	PHOTAR	
+number	0-4-11	NSWRFCS	
+number	0-4-12	DWUVR	
+number	0-4-13	DSWRFLX	
+number	0-4-14	DIFSWRF	
+number	0-4-15	UVVEARTH	
+number	0-4-192	DSWRF	
+number	0-4-193	USWRF	
+number	0-4-194	DUVB	
+number	0-4-195	CDUVB	
+number	0-4-196	CSDSF	
+number	0-4-197	SWHR	
+number	0-4-198	CSUSF	
+number	0-4-199	CFNSF	
+number	0-4-2	SWAVR	
+number	0-4-200	VBDSF	
+number	0-4-201	VDDSF	
+number	0-4-202	NBDSF	
+number	0-4-203	NDDSF	
+number	0-4-204	DTRF	
+number	0-4-205	UTRF	
+number	0-4-206	DFSWRFLXCS	
+number	0-4-3	GRAD	
+number	0-4-4	BRTMP	
+number	0-4-5	LWRAD	
+number	0-4-50	UVIUCS	
+number	0-4-51	UVI	
+number	0-4-52	DSWRFCS	
+number	0-4-53	USWRFCS	
+number	0-4-54	DNSWRFLX	
+number	0-4-55	UVALBDIF	
+number	0-4-56	UVALBDIR	
+number	0-4-57	UBALBDIRG	
+number	0-4-58	UVALBDIRI	
+number	0-4-59	UVBDIRV	
+number	0-4-6	SWRAD	
+number	0-4-60	PHOARFCS	
+number	0-4-61	DSWRFLXCS	
+number	0-4-62	DNSWRFLXCS	
+number	0-4-63	DFSWRFLXCS	
+number	0-4-7	DSWRF	
+number	0-4-8	USWRF	
+number	0-4-9	NSWRF	
+number	0-5-0	NLWRS	
+number	0-5-1	NLWRT	
+number	0-5-10	NIRALBDIR	
+number	0-5-11	NIRALBDIRG	
+number	0-5-12	NIRALBDIRI	
+number	0-5-13	NIRALBDIRV	
+number	0-5-192	DLWRF	
+number	0-5-193	ULWRF	
+number	0-5-194	LWHR	
+number	0-5-195	CSULF	
+number	0-5-196	CSDLF	
+number	0-5-197	CFNLF	
+number	0-5-2	LWAVR	
+number	0-5-3	DLWRF	
+number	0-5-4	ULWRF	
+number	0-5-5	NLWRF	
+number	0-5-6	NLWRCS	
+number	0-5-7	BRTEMP	
+number	0-5-8	DLWRFCS	
+number	0-5-9	NIRALBDIF	
+number	0-6-0	CICE	
+number	0-6-1	TCDC	
+number	0-6-10	THUNC	
+number	0-6-11	CDCB	
+number	0-6-12	CDCTOP	
+number	0-6-13	CEIL	
+number	0-6-14	CDLYR	
+number	0-6-15	CWORK	
+number	0-6-16	CUEFI	
+number	0-6-17	TCONDO	
+number	0-6-18	TCOLWO	
+number	0-6-19	TCOLIO	
+number	0-6-192	CDLYR	
+number	0-6-193	CWORK	
+number	0-6-194	CUEFI	
+number	0-6-195	TCOND	
+number	0-6-196	TCOLW	
+number	0-6-197	TCOLI	
+number	0-6-198	TCOLC	
+number	0-6-199	FICE	
+number	0-6-2	CDCON	
+number	0-6-20	TCOLC	
+number	0-6-200	MFLUX	
+number	0-6-201	SUNSD	
+number	0-6-202	FOGLWC	
+number	0-6-21	FICE	
+number	0-6-22	CDCC	
+number	0-6-23	CDCIMR	
+number	0-6-24	SUNS	
+number	0-6-25	CBHE	
+number	0-6-26	HCONCB	
+number	0-6-27	HCONCT	
+number	0-6-28	NCONCD	
+number	0-6-29	NCCICE	
+number	0-6-3	LCDC	
+number	0-6-30	NDENCD	
+number	0-6-31	NDCICE	
+number	0-6-32	FRACCC	
+number	0-6-33	SUNSD	
+number	0-6-34	SLWTC	
+number	0-6-35	SSWTC	
+number	0-6-36	FSTRPC	
+number	0-6-37	FCONPC	
+number	0-6-38	MASSDCD	
+number	0-6-39	MASSDCI	
+number	0-6-4	MCDC	
+number	0-6-40	MDCCWD	
+number	0-6-47	VFRCWD	
+number	0-6-48	VFRCICE	
+number	0-6-49	VFRCIW	
+number	0-6-5	HCDC	
+number	0-6-50	FOG	
+number	0-6-51	SUNFRAC	
+number	0-6-6	CWAT	
+number	0-6-7	CDCA	
+number	0-6-8	CDCT	
+number	0-6-9	TMAXT	
+number	0-7-0	PLI	
+number	0-7-1	BLI	
+number	0-7-10	LFTX	
+number	0-7-11	4LFTX	
+number	0-7-12	RI	
+number	0-7-13	SHWINX	
+number	0-7-15	UPHL	
+number	0-7-16	BLKRN	
+number	0-7-17	GRDRN	
+number	0-7-18	FLXRN	
+number	0-7-19	CONAPES	
+number	0-7-192	LFTX	
+number	0-7-193	4LFTX	
+number	0-7-194	RI	
+number	0-7-195	CWDI	
+number	0-7-196	UVI	
+number	0-7-197	UPHL	
+number	0-7-198	LAI	
+number	0-7-199	MXUPHL	
+number	0-7-2	KX	
+number	0-7-20	TIIDEX	
+number	0-7-200	MNUPHL	
+number	0-7-201	BNEGELAY	
+number	0-7-202	BPOSELAY	
+number	0-7-203	DCAPE	
+number	0-7-204	EFHL	
+number	0-7-205	ESP	
+number	0-7-206	CANGLE	
+number	0-7-207	E3KH	
+number	0-7-208	STPC	
+number	0-7-209	SIGH	
+number	0-7-21	SSI	
+number	0-7-210	SCCP	
+number	0-7-211	SIGT	
+number	0-7-212	MLFC	
+number	0-7-22	RMOL	
+number	0-7-23	HLCYRM	
+number	0-7-24	HLCYLM	
+number	0-7-25	EFHL	
+number	0-7-26	EFHLRM	
+number	0-7-27	EFHLLM	
+number	0-7-3	KOX	
+number	0-7-4	TOTALX	
+number	0-7-5	SX	
+number	0-7-6	CAPE	
+number	0-7-7	CIN	
+number	0-7-8	HLCY	
+number	0-7-9	EHLX	
+number	1-0-0	FFLDG	
+number	1-0-1	FFLDRO	
+number	1-0-10	SFLORC	
+number	1-0-11	RVERSW	
+number	1-0-12	FLDPSW	
+number	1-0-13	DEPWSS	
+number	1-0-14	UPAPCP	
+number	1-0-15	UPASM	
+number	1-0-16	PERRATE	
+number	1-0-17	RVEROW	
+number	1-0-18	FLDPOW	
+number	1-0-19	FLDPATHOW	
+number	1-0-192	BGRUN	
+number	1-0-193	SSRUN	
+number	1-0-194	FHO	
+number	1-0-196	AHD	
+number	1-0-2	RSSC	
+number	1-0-20	WATSURF	
+number	1-0-21	WSE	
+number	1-0-22	GRFR	
+number	1-0-23	RVERFLDPS	
+number	1-0-24	DARVERVEL	
+number	1-0-3	ESCT	
+number	1-0-4	SWEPON	
+number	1-0-5	BGRUN	
+number	1-0-6	SSRUN	
+number	1-0-7	DISRS	
+number	1-0-8	GWUPS	
+number	1-0-9	GWLOWS	
+number	1-1-0	CPPOP	
+number	1-1-1	PPOSP	
+number	1-1-192	CPOZP	
+number	1-1-193	CPOFP	
+number	1-1-194	PPFFG	
+number	1-1-195	CWR	
+number	1-1-196	QPFARI	
+number	1-1-197	QPFFFG	
+number	1-1-2	POP	
+number	1-2-0	WDPTHIL	
+number	1-2-1	WTMPIL	
+number	1-2-10	SFTMP	
+number	1-2-11	ACWSR	
+number	1-2-12	SALTIL	
+number	1-2-13	CSAFC	
+number	1-2-14	LNDSNOWT	
+number	1-2-15	LDEPTH	
+number	1-2-16	RDEPTH	
+number	1-2-17	FLDPDEPTH	
+number	1-2-18	FLDPFLFR	
+number	1-2-19	FLDPFLAR	
+number	1-2-2	WFRACT	
+number	1-2-20	RVERFR	
+number	1-2-21	RVERAR	
+number	1-2-22	FRCRF	
+number	1-2-23	ARCRF	
+number	1-2-3	SEDTK	
+number	1-2-4	SEDTMP	
+number	1-2-5	ICTKIL	
+number	1-2-6	ICETIL	
+number	1-2-7	ICECIL	
+number	1-2-8	LANDIL	
+number	1-2-9	SFSAL	
+number	10-0-0	WVSP1	
+number	10-0-1	WVSP2	
+number	10-0-10	DIRPW	
+number	10-0-100	CTCORR	
+number	10-0-101	WSTRICEX	
+number	10-0-102	WSTRICEY	
+number	10-0-103	UASMF	
+number	10-0-104	VASMF	
+number	10-0-11	PERPW	
+number	10-0-12	DIRSW	
+number	10-0-13	PERSW	
+number	10-0-14	WWSDIR	
+number	10-0-15	MWSPER	
+number	10-0-16	CDWW	
+number	10-0-17	FRICVW	
+number	10-0-18	WSTR	
+number	10-0-19	NWSTR	
+number	10-0-192	WSTP	
+number	10-0-193	WLENG	
+number	10-0-2	WVSP3	
+number	10-0-20	MSSW	
+number	10-0-21	USSD	
+number	10-0-22	VSSD	
+number	10-0-23	PMAXWH	
+number	10-0-24	MAXWH	
+number	10-0-25	IMWF	
+number	10-0-26	IMFWW	
+number	10-0-27	IMFTSW	
+number	10-0-28	MZWPER	
+number	10-0-29	MZPWW	
+number	10-0-3	HTSGW	
+number	10-0-30	MZPTSW	
+number	10-0-31	WDIRW	
+number	10-0-32	DIRWWW	
+number	10-0-33	DIRWTS	
+number	10-0-34	PWPER	
+number	10-0-35	PPERWW	
+number	10-0-36	PPERTS	
+number	10-0-37	ALTWH	
+number	10-0-38	ALCWH	
+number	10-0-39	ALRRC	
+number	10-0-4	WVDIR	
+number	10-0-40	MNWSOW	
+number	10-0-41	MWDIRW	
+number	10-0-42	WESP	
+number	10-0-43	KSSEW	
+number	10-0-44	BENINX	
+number	10-0-45	SPFTR	
+number	10-0-46	PWAVEDIR	
+number	10-0-47	SWHFSWEL	
+number	10-0-48	SWHSSWEL	
+number	10-0-49	SWHTSWEL	
+number	10-0-5	WVHGT	
+number	10-0-50	MWPFSWEL	
+number	10-0-51	MWPSSWEL	
+number	10-0-52	MWPTSWEL	
+number	10-0-53	MWDFSWEL	
+number	10-0-54	MWDSSWEL	
+number	10-0-55	MWDTSWEL	
+number	10-0-56	WDWFSWEL	
+number	10-0-57	WDWSSWEL	
+number	10-0-58	WDWTSWEL	
+number	10-0-59	WFWFSWEL	
+number	10-0-6	WVPER	
+number	10-0-60	WFWSSWEL	
+number	10-0-61	WFWTSWEL	
+number	10-0-62	WAVEFREW	
+number	10-0-63	FREWWW	
+number	10-0-64	FREWTSW	
+number	10-0-65	PWPFSPAR	
+number	10-0-66	PWPSSPAR	
+number	10-0-67	PWPTSPAR	
+number	10-0-68	PWDFSPAR	
+number	10-0-69	PWDSSPAR	
+number	10-0-7	SWDIR	
+number	10-0-70	PWDTSPAR	
+number	10-0-71	PDWWAVE	
+number	10-0-72	PDTSWELL	
+number	10-0-73	WCAPFRAC	
+number	10-0-74	MDTSWEL	
+number	10-0-75	MDWWAVE	
+number	10-0-76	CHNCK	
+number	10-0-77	WAVESPSK	
+number	10-0-78	WAVEFMAG	
+number	10-0-79	WAVEFDIR	
+number	10-0-8	SWELL	
+number	10-0-80	RWAVEAFW	
+number	10-0-81	FCVOCEAN	
+number	10-0-82	AIRDENOC	
+number	10-0-83	NEFW	
+number	10-0-84	NSOCEAN	
+number	10-0-85	NEFOCEAN	
+number	10-0-86	SEVWAVE	
+number	10-0-87	WAVEMSLC	
+number	10-0-88	SPECWI	
+number	10-0-89	EFWS	
+number	10-0-9	SWPER	
+number	10-0-90	USMFO	
+number	10-0-91	VSMFO	
+number	10-0-92	WAVETEFO	
+number	10-0-93	EMIWAVE	
+number	10-0-94	TDMCREST	
+number	10-0-95	TDMWAVE	
+number	10-0-96	STMCREST	
+number	10-0-97	STMWAVE	
+number	10-0-98	GODAPEAK	
+number	10-0-99	BFI2D	
+number	10-1-0	DIRC	
+number	10-1-1	SPC	
+number	10-1-192	OMLU	
+number	10-1-193	OMLV	
+number	10-1-194	UBARO	
+number	10-1-195	VBARO	
+number	10-1-2	UOGRD	
+number	10-1-3	VOGRD	
+number	10-1-4	RIPCOP	
+number	10-1-5	EASTCUR	
+number	10-1-6	NRTHCUR	
+number	10-191-0	IRTSEC	
+number	10-191-1	MOSF	
+number	10-191-3	DSLOBSO	
+number	10-191-4	BARDSF	
+number	10-2-0	ICEC	
+number	10-2-1	ICETK	
+number	10-2-10	ZVCICEP	
+number	10-2-11	MVCICEP	
+number	10-2-12	CICES	
+number	10-2-13	SNOWTSI	
+number	10-2-14	ALBDOICE	
+number	10-2-15	SICEVOL	
+number	10-2-16	SNVOLSI	
+number	10-2-17	SICEHC	
+number	10-2-18	SNCEHC	
+number	10-2-19	ICEFTHCK	
+number	10-2-2	DICED	
+number	10-2-20	ICEMPF	
+number	10-2-21	ICEMPD	
+number	10-2-22	ICEMPV	
+number	10-2-23	SIFTP	
+number	10-2-24	XICE	
+number	10-2-25	YICE	
+number	10-2-26	SICESAL	
+number	10-2-27	FRZMLTPOT	
+number	10-2-28	MLTDATE	
+number	10-2-29	FRZDATE	
+number	10-2-3	SICED	
+number	10-2-30	SICEBM	
+number	10-2-31	DSWRFICE	
+number	10-2-4	UICE	
+number	10-2-5	VICE	
+number	10-2-6	ICEG	
+number	10-2-7	ICED	
+number	10-2-8	ICETMP	
+number	10-2-9	ICEPRS	
+number	10-3-0	WTMP	
+number	10-3-1	DSLM	
+number	10-3-10	HALOCSSH	
+number	10-3-11	STERCSSH	
+number	10-3-12	SEASFLUX	
+number	10-3-13	NETUPWFLUX	
+number	10-3-14	ESURFWVEL	
+number	10-3-15	NSURFWVEL	
+number	10-3-16	XSURFWVEL	
+number	10-3-17	YSURFWVEL	
+number	10-3-18	HFLUXCOR	
+number	10-3-19	SSHGTPARM	
+number	10-3-192	SURGE	
+number	10-3-193	ETSRG	
+number	10-3-194	ELEV	
+number	10-3-195	SSHG	
+number	10-3-196	P2OMLT	
+number	10-3-197	AOHFLX	
+number	10-3-198	ASHFL	
+number	10-3-199	SSTT	
+number	10-3-2	CH	
+number	10-3-20	DSLIBARCOR	
+number	10-3-200	SSST	
+number	10-3-201	KENG	
+number	10-3-202	SLTFL	
+number	10-3-203	LCH	
+number	10-3-204	FRZSPR	
+number	10-3-205	TWLWAV	
+number	10-3-206	RUNUP	
+number	10-3-207	SETUP	
+number	10-3-208	SWASH	
+number	10-3-209	TWLDT	
+number	10-3-21	SALINITY	
+number	10-3-210	TWLDC	
+number	10-3-22	DSWRFSS	
+number	10-3-242	TCSRG20	
+number	10-3-243	TCSRG30	
+number	10-3-244	TCSRG40	
+number	10-3-245	TCSRG50	
+number	10-3-246	TCSRG60	
+number	10-3-247	TCSRG70	
+number	10-3-248	TCSRG80	
+number	10-3-249	TCSRG90	
+number	10-3-250	ETCWL	
+number	10-3-251	TIDE	
+number	10-3-252	EROSNP	
+number	10-3-253	OWASHP	
+number	10-3-3	PRACTSAL	
+number	10-3-4	DWHFLUX	
+number	10-3-5	EASTWSS	
+number	10-3-6	NORTHWSS	
+number	10-3-7	XCOMPSS	
+number	10-3-8	YCOMPSS	
+number	10-3-9	THERCSSH	
+number	10-4-0	MTHD	
+number	10-4-1	MTHA	
+number	10-4-11	SFSALP	
+number	10-4-12	SFTMPP	
+number	10-4-13	ACWSRD	
+number	10-4-14	WDEPTH	
+number	10-4-15	WTMPSS	
+number	10-4-16	WATERDEN	
+number	10-4-17	WATDENA	
+number	10-4-18	WATPTEMP	
+number	10-4-19	WATPDEN	
+number	10-4-192	WTMPC	
+number	10-4-193	SALIN	
+number	10-4-194	BKENG	
+number	10-4-195	DBSS	
+number	10-4-196	INTFD	
+number	10-4-197	OHC	
+number	10-4-2	TTHDP	
+number	10-4-20	WATPDENA	
+number	10-4-21	PRTSAL	
+number	10-4-22	WCHEATC	
+number	10-4-23	EASTWVEL	
+number	10-4-24	NRTHWVEL	
+number	10-4-25	XCOMPWV	
+number	10-4-26	YCOMPWV	
+number	10-4-27	UPWWVEL	
+number	10-4-28	VEDDYDIF	
+number	10-4-29	BPEH	
+number	10-4-3	SALTY	
+number	10-4-30	FWFSW	
+number	10-4-31	FWFC	
+number	10-4-32	VSFSW	
+number	10-4-33	VSFC	
+number	10-4-34	SWTTNR	
+number	10-4-35	SWSTNR	
+number	10-4-36	SWTTP	
+number	10-4-37	SWSTP	
+number	10-4-38	ESWVP	
+number	10-4-39	NSWVP	
+number	10-4-4	OVHD	
+number	10-4-40	SWTTBC	
+number	10-4-41	SWSTBC	
+number	10-4-42	SEAMVT	
+number	10-4-43	SEAZVT	
+number	10-4-44	SEACMVT	
+number	10-4-45	SEACZVT	
+number	10-4-46	SEAMMT	
+number	10-4-47	SEAZMT	
+number	10-4-48	SEACMMT	
+number	10-4-49	SEACZMT	
+number	10-4-5	OVSD	
+number	10-4-50	SEACPSALT	
+number	10-4-51	SEACSALT	
+number	10-4-52	MLD	
+number	10-4-53	NCOMPWVEL	
+number	10-4-54	TCOMPWVEL	
+number	10-4-55	SEAUVT	
+number	10-4-56	SEAUMT	
+number	10-4-57	SEAAGE	
+number	10-4-58	DSWRFSEA	
+number	10-4-59	WATPDENAR	
+number	10-4-6	OVMD	
+number	10-4-7	BATHY	
+number	191-0-0	SPPT	
+number	191-0-1	SPP	
+number	191-0-2	SKEB	
+number	191-0-3	STC	
+number	191-0-4	SHUM	
+number	191-0-5	STTP	
+number	2-0-0	LAND	
+number	2-0-1	SFCR	
+number	2-0-10	GFLUX	
+number	2-0-11	MSTAV	
+number	2-0-12	SFEXC	
+number	2-0-13	CNWAT	
+number	2-0-14	BMIXL	
+number	2-0-15	CCOND	
+number	2-0-16	RSMIN	
+number	2-0-17	WILT	
+number	2-0-18	RCS	
+number	2-0-19	RCT	
+number	2-0-192	SOILW	
+number	2-0-193	GFLUX	
+number	2-0-194	MSTAV	
+number	2-0-195	SFEXC	
+number	2-0-196	CNWAT	
+number	2-0-197	BMIXL	
+number	2-0-198	VGTYP	
+number	2-0-199	CCOND	
+number	2-0-2	TSOIL	
+number	2-0-20	RCQ	
+number	2-0-200	RSMIN	
+number	2-0-201	WILT	
+number	2-0-202	RCS	
+number	2-0-203	RCT	
+number	2-0-204	RCQ	
+number	2-0-205	RCSOL	
+number	2-0-206	RDRIP	
+number	2-0-207	ICWAT	
+number	2-0-208	AKHS	
+number	2-0-209	AKMS	
+number	2-0-21	RCSOL	
+number	2-0-210	VEGT	
+number	2-0-211	SSTOR	
+number	2-0-212	LSOIL	
+number	2-0-213	EWATR	
+number	2-0-214	GWREC	
+number	2-0-215	QREC	
+number	2-0-216	SFCRH	
+number	2-0-217	NDVI	
+number	2-0-218	LANDN	
+number	2-0-219	AMIXL	
+number	2-0-220	WVINC	
+number	2-0-221	WCINC	
+number	2-0-222	WVCONV	
+number	2-0-223	WCCONV	
+number	2-0-224	WVUFLX	
+number	2-0-225	WVVFLX	
+number	2-0-226	WCUFLX	
+number	2-0-227	WCVFLX	
+number	2-0-228	ACOND	
+number	2-0-229	EVCW	
+number	2-0-23	CISOILW	
+number	2-0-230	TRANS	
+number	2-0-231	VEGMIN	
+number	2-0-232	VEGMAX	
+number	2-0-233	LANDFRC	
+number	2-0-234	LAKEFRC	
+number	2-0-235	PAHFLX	
+number	2-0-236	WATERSA	
+number	2-0-237	EIWATER	
+number	2-0-238	PLANTTR	
+number	2-0-239	SOILSE	
+number	2-0-24	HFLUX	
+number	2-0-240	MIXL	
+number	2-0-25	VSOILM	
+number	2-0-26	WILT	
+number	2-0-27	VWILTP	
+number	2-0-28	LEAINX	
+number	2-0-29	EVGFC	
+number	2-0-30	DECFC	
+number	2-0-31	NDVINX	
+number	2-0-32	RDVEG	
+number	2-0-33	WROD	
+number	2-0-34	SFCWRO	
+number	2-0-35	TCLASS	
+number	2-0-36	TFRCT	
+number	2-0-37	TPERCT	
+number	2-0-38	SOILVIC	
+number	2-0-39	EVAPTRAT	
+number	2-0-4	VEG	
+number	2-0-40	PEVAPTRAT	
+number	2-0-41	SMRATE	
+number	2-0-42	WRDRATE	
+number	2-0-43	DRAINDIR	
+number	2-0-44	UPSAREA	
+number	2-0-45	WETCOV	
+number	2-0-46	WETTYPE	
+number	2-0-47	IRRCOV	
+number	2-0-48	CROPCOV	
+number	2-0-49	GRASSCOV	
+number	2-0-5	WATR	
+number	2-0-50	SKINRC	
+number	2-0-51	SURFRATE	
+number	2-0-52	SUBSRATE	
+number	2-0-53	LOVEGCOV	
+number	2-0-54	HIVEGCOV	
+number	2-0-55	LAILO	
+number	2-0-56	LAIHI	
+number	2-0-57	TYPLOVEG	
+number	2-0-58	TYPHIVEG	
+number	2-0-59	NECOFLUX	
+number	2-0-6	EVAPT	
+number	2-0-60	GROSSFLUX	
+number	2-0-61	ECORFLUX	
+number	2-0-62	EMISS	
+number	2-0-63	CANTMP	
+number	2-0-7	MTERH	
+number	2-0-8	LANDU	
+number	2-0-9	SOILW	
+number	2-1-192	CANL	
+number	2-3-0	SOTYP	
+number	2-3-1	UPLST	
+number	2-3-10	LIQVSM	
+number	2-3-11	VOLTSO	
+number	2-3-12	TRANSO	
+number	2-3-13	VOLDEC	
+number	2-3-14	DIREC	
+number	2-3-15	SOILP	
+number	2-3-16	VSOSM	
+number	2-3-17	SATOSM	
+number	2-3-18	SOILTMP	
+number	2-3-19	SOILMOI	
+number	2-3-192	SOILL	
+number	2-3-193	RLYRS	
+number	2-3-194	SLTYP	
+number	2-3-195	SMREF	
+number	2-3-196	SMDRY	
+number	2-3-197	POROS	
+number	2-3-198	EVBS	
+number	2-3-199	LSPA	
+number	2-3-2	UPLSM	
+number	2-3-20	CISOILM	
+number	2-3-200	BARET	
+number	2-3-201	AVSFT	
+number	2-3-202	RADT	
+number	2-3-203	FLDCP	
+number	2-3-204	MSTAVTOP	
+number	2-3-21	SOILICE	
+number	2-3-22	CISICE	
+number	2-3-23	LWSNWP	
+number	2-3-24	FRSTINX	
+number	2-3-25	SNWDEB	
+number	2-3-26	SHFLX	
+number	2-3-27	SOILDEP	
+number	2-3-28	SNOWTMP	
+number	2-3-29	ICETEMP	
+number	2-3-3	LOWLSM	
+number	2-3-30	SWET	
+number	2-3-4	BOTLST	
+number	2-3-5	SOILL	
+number	2-3-6	RLYRS	
+number	2-3-7	SMREF	
+number	2-3-8	SMDRY	
+number	2-3-9	POROS	
+number	2-4-0	FIREOLK	
+number	2-4-1	FIREODT	
+number	2-4-10	FBUPINX	
+number	2-4-11	FDSRTE	
+number	2-4-12	KRIDX	
+number	2-4-13	DRFACT	
+number	2-4-14	RATESPRD	
+number	2-4-15	FIREDIDX	
+number	2-4-16	SPRDCOMP	
+number	2-4-17	BURNIDX	
+number	2-4-18	IGNCOMP	
+number	2-4-19	ENRELCOM	
+number	2-4-2	HINDEX	
+number	2-4-20	BURNAREA	
+number	2-4-21	BURNABAREA	
+number	2-4-22	UNBURNAREA	
+number	2-4-23	FUELLOAD	
+number	2-4-24	COMBCO	
+number	2-4-25	FUELMC	
+number	2-4-26	WFIREPOT	
+number	2-4-27	LLFL	
+number	2-4-28	LWFL	
+number	2-4-29	DLFL	
+number	2-4-3	FBAREA	
+number	2-4-30	DWFL	
+number	2-4-31	LFMC	
+number	2-4-32	FDLMC	
+number	2-4-33	DDLMC	
+number	2-4-34	FDWMC	
+number	2-4-35	DDWMC	
+number	2-4-36	FRADPOW	
+number	2-4-37	LFMCLV	
+number	2-4-38	LFMCHV	
+number	2-4-39	MEANHGTINJ	
+number	2-4-4	FOSINDX	
+number	2-4-40	HGTINJ	
+number	2-4-41	HGTPLUMEB	
+number	2-4-42	HGTPLUMET	
+number	2-4-43	FDPROB	
+number	2-4-44	IGNLTNG	
+number	2-4-45	HDWI	
+number	2-4-46	CHAINES	
+number	2-4-47	FCOMBR	
+number	2-4-48	FRADPOWDEN	
+number	2-4-5	FWINX	
+number	2-4-6	FFMCODE	
+number	2-4-7	DUFMCODE	
+number	2-4-8	DRTCODE	
+number	2-4-9	INFSINX	
+number	2-5-0	GLACCOV	
+number	2-5-1	GLACTMP	
+number	2-6-0	URBCOVER	
+number	2-6-1	ROADCOVER	
+number	2-6-2	BUILDCOVER	
+number	2-6-3	BUILDHGT	
+number	2-6-4	VZAFRAC	
+number	2-6-5	SDBUILDHGT	
+number	2-6-6	DDROOF	
+number	2-6-7	DIOWALL	
+number	2-6-8	DDROAD	
+number	2-7-0	HNETFLUX	
+number	2-7-1	LHTFLUX	
+number	2-7-2	SHTFLUX	
+number	20-0-0	UTHCIDX	
+number	20-0-1	MEANRTMP	
+number	20-0-10	UVBEDCS	
+number	20-0-11	EHF	
+number	20-0-12	ECF	
+number	20-0-2	WETBGTMP	
+number	20-0-3	GLOBETMP	
+number	20-0-4	HUMIDX	
+number	20-0-5	EFFTEMP	
+number	20-0-6	NOREFTMP	
+number	20-0-7	STDEFTMP	
+number	20-0-8	PEQUTMP	
+number	20-0-9	UVBED	
+number	20-1-0	MALACASE	
+number	20-1-1	MACPRATE	
+number	20-1-2	PFEIRATE	
+number	20-1-3	HBRATEAV	
+number	20-1-4	MALAIMM	
+number	20-1-5	FALPRATE	
+number	20-1-6	DFPRATIO	
+number	20-1-7	AVHRATIO	
+number	20-1-8	AVECTNUM	
+number	20-1-9	FMALVRH	
+number	20-2-0	POPDEN	
+number	20-3-0	RENPCAP	
+number	20-3-1	RENPPROD	
+number	20-3-10	RENPCAPF	
+number	20-3-11	RENPDEN	
+number	20-3-12	WINDPCAPF	
+number	20-3-13	WINDPDEN	
+number	20-3-14	SPVPCAPF	
+number	20-3-15	SPVPDEN	
+number	20-3-16	SNPVPCAPF	
+number	20-3-17	SNPVPDEN	
+number	20-3-18	CSPPCAPF	
+number	20-3-19	CSPPDEN	
+number	20-3-2	WINDPCAP	
+number	20-3-3	WINDPPROD	
+number	20-3-4	SPVPCAP	
+number	20-3-5	SPVPPROD	
+number	20-3-6	SNPVPCAP	
+number	20-3-7	SNPVPPROD	
+number	20-3-8	CSPPCAP	
+number	20-3-9	CSPPROD	
+number	20-4-1	DBURSTHI	
+number	20-4-10	PFLDHI	
+number	20-4-11	SMFLDHI	
+number	20-4-12	SWFLDHI	
+number	20-4-13	GLOFLDHI	
+number	20-4-14	BCHI	
+number	20-4-15	DSTMHI	
+number	20-4-16	FOGHI	
+number	20-4-17	HZHI	
+number	20-4-18	POLAIRHI	
+number	20-4-19	SAHZHI	
+number	20-4-2	LTNGHI	
+number	20-4-20	SMOKEHI	
+number	20-4-21	OAHI	
+number	20-4-22	RWAVEHI	
+number	20-4-23	SWIHI	
+number	20-4-24	SICEHI	
+number	20-4-25	ICEFLOWHI	
+number	20-4-26	SEICHEHI	
+number	20-4-27	SURGEHI	
+number	20-4-28	STMTIDEHI	
+number	20-4-29	TSUNAMIHI	
+number	20-4-3	TSTMHI	
+number	20-4-30	DEPRESHI	
+number	20-4-31	ECPRESHI	
+number	20-4-32	SUBTCPRESHI	
+number	20-4-33	ACIDRAINHI	
+number	20-4-34	BLIZHI	
+number	20-4-35	DRTHI	
+number	20-4-36	HAILHI	
+number	20-4-37	ICESTMHI	
+number	20-4-38	SNOWHI	
+number	20-4-39	SNOWSTMHI	
+number	20-4-4	COASTFLDHI	
+number	20-4-40	CWAVEHI	
+number	20-4-41	DZUDHI	
+number	20-4-42	FRZHI	
+number	20-4-43	FROSTHI	
+number	20-4-44	FRZRHI	
+number	20-4-45	GLAZEHI	
+number	20-4-46	GFROSTHI	
+number	20-4-47	HWAVEHI	
+number	20-4-48	ICINGHI	
+number	20-4-49	THAWHI	
+number	20-4-5	ESTFLDHI	
+number	20-4-50	AVALHI	
+number	20-4-51	MUDFLOWHI	
+number	20-4-52	RSLIDEHI	
+number	20-4-53	DERECHOHI	
+number	20-4-54	GALEHI	
+number	20-4-55	SQLNHI	
+number	20-4-56	SSTMHI	
+number	20-4-57	TCWINDHI	
+number	20-4-58	TSWINDHI	
+number	20-4-59	TORHI	
+number	20-4-6	FFLDHI	
+number	20-4-60	WINDHI	
+number	20-4-7	FLUVFLDHI	
+number	20-4-8	GFLDHI	
+number	20-4-9	IJFLDHI	
+number	20-5-1	HHAIRPOLHI	
+number	20-5-10	FORESTDECHI	
+number	20-5-11	FORESTDISHI	
+number	20-5-12	FORESTINVHI	
+number	20-5-13	WFIREHI	
+number	20-5-14	DESERTHI	
+number	20-5-15	MANLOSSHI	
+number	20-5-16	WETLOSSHI	
+number	20-5-17	CORALBHI	
+number	20-5-18	COMPSOILHI	
+number	20-5-19	SOILEROHI	
+number	20-5-2	AIRPOLHI	
+number	20-5-20	COASTEROHI	
+number	20-5-21	PFLOSSHI	
+number	20-5-22	SAMINHI	
+number	20-5-23	SLRHI	
+number	20-5-24	EUTROPHI	
+number	20-5-3	AAIRPOLHI	
+number	20-5-4	LANDDEGHI	
+number	20-5-5	SOILDEGHI	
+number	20-5-6	RUNOFFHI	
+number	20-5-7	SALTHI	
+number	20-5-8	BDLOSSHI	
+number	20-5-9	DEFORESTHI	
+number	20-6-0	FRCAPP	
+number	20-6-1	TMINAPP	
+number	20-6-2	FRCGRP	
+number	20-6-3	TMINGRP	
+number	20-6-4	FRCAPR	
+number	20-6-5	TMINAPR	
+number	20-6-6	FRCWC	
+number	20-6-7	TMINWC	
+number	3-0-0	SRAD	
+number	3-0-1	SALBEDO	
+number	3-0-2	SBTMP	
+number	3-0-3	SPWAT	
+number	3-0-4	SLFTI	
+number	3-0-5	SCTPRES	
+number	3-0-6	SSTMP	
+number	3-0-7	CLOUDM	
+number	3-0-8	PIXST	
+number	3-0-9	FIREDI	
+number	3-1-0	ESTP	
+number	3-1-1	IRRATE	
+number	3-1-10	RFL08	
+number	3-1-11	RFL16	
+number	3-1-12	RFL39	
+number	3-1-13	ATMDIV	
+number	3-1-14	CBTMP	
+number	3-1-15	CSBTMP	
+number	3-1-16	CLDRAD	
+number	3-1-17	CSKYRAD	
+number	3-1-19	WINDS	
+number	3-1-192	USCT	
+number	3-1-193	VSCT	
+number	3-1-194	SWQI	
+number	3-1-2	CTOPH	
+number	3-1-20	AOT06	
+number	3-1-21	AOT08	
+number	3-1-22	AOT16	
+number	3-1-23	ANGCOE	
+number	3-1-24	COSOLZA	
+number	3-1-27	BRFLF	
+number	3-1-28	SPBRT	
+number	3-1-29	SCRAD	
+number	3-1-3	CTOPHQI	
+number	3-1-30	RFL04	
+number	3-1-31	CLDREF	
+number	3-1-32	CLRREF	
+number	3-1-4	ESTUGRD	
+number	3-1-5	ESTVGRD	
+number	3-1-6	NPIXU	
+number	3-1-7	SOLZA	
+number	3-1-8	RAZA	
+number	3-1-9	RFL06	
+number	3-1-98	CCMPEMRR	
+number	3-1-99	SDMPEMRR	
+number	3-192-0	SBT122	
+number	3-192-1	SBT123	
+number	3-192-10	AMSRE9	
+number	3-192-11	AMSRE10	
+number	3-192-12	AMSRE11	
+number	3-192-13	AMSRE12	
+number	3-192-14	SRFA161	
+number	3-192-15	SRFA162	
+number	3-192-16	SRFA163	
+number	3-192-17	SRFA164	
+number	3-192-18	SRFA165	
+number	3-192-19	SRFA166	
+number	3-192-2	SBT124	
+number	3-192-20	SBTA167	
+number	3-192-21	SBTA168	
+number	3-192-22	SBTA169	
+number	3-192-23	SBTA1610	
+number	3-192-24	SBTA1611	
+number	3-192-25	SBTA1612	
+number	3-192-26	SBTA1613	
+number	3-192-27	SBTA1614	
+number	3-192-28	SBTA1615	
+number	3-192-29	SBTA1616	
+number	3-192-3	SBT126	
+number	3-192-30	SRFA171	
+number	3-192-31	SRFA172	
+number	3-192-32	SRFA173	
+number	3-192-33	SRFA174	
+number	3-192-34	SRFA175	
+number	3-192-35	SRFA176	
+number	3-192-36	SBTA177	
+number	3-192-37	SBTA178	
+number	3-192-38	SBTA179	
+number	3-192-39	SBTA1710	
+number	3-192-4	SBC123	
+number	3-192-40	SBTA1711	
+number	3-192-41	SBTA1712	
+number	3-192-42	SBTA1713	
+number	3-192-43	SBTA1714	
+number	3-192-44	SBTA1715	
+number	3-192-45	SBTA1716	
+number	3-192-46	SRFAGR1	
+number	3-192-47	SRFAGR2	
+number	3-192-48	SRFAGR3	
+number	3-192-49	SRFAGR4	
+number	3-192-5	SBC124	
+number	3-192-50	SRFAGR5	
+number	3-192-51	SRFAGR6	
+number	3-192-52	SBTAGR7	
+number	3-192-53	SBTAGR8	
+number	3-192-54	SBTAGR9	
+number	3-192-55	SBTAGR10	
+number	3-192-56	SBTAGR11	
+number	3-192-57	SBTAGR12	
+number	3-192-58	SBTAGR13	
+number	3-192-59	SBTAGR14	
+number	3-192-6	SBT112	
+number	3-192-60	SBTAGR15	
+number	3-192-61	SBTAGR16	
+number	3-192-62	SSMS1715	
+number	3-192-63	SSMS1716	
+number	3-192-64	SSMS1717	
+number	3-192-65	SSMS1718	
+number	3-192-66	SBTAHI7	
+number	3-192-67	SBTAHI8	
+number	3-192-68	SBTAHI9	
+number	3-192-69	SBTAHI10	
+number	3-192-7	SBT113	
+number	3-192-70	SBTAHI11	
+number	3-192-71	SBTAHI12	
+number	3-192-72	SBTAHI13	
+number	3-192-73	SBTAHI14	
+number	3-192-74	SBTAHI15	
+number	3-192-75	SBTAHI16	
+number	3-192-76	SBTA187	
+number	3-192-77	SBTA188	
+number	3-192-78	SBTA189	
+number	3-192-79	SBTA1810	
+number	3-192-8	SBT114	
+number	3-192-80	SBTA1811	
+number	3-192-81	SBTA1812	
+number	3-192-82	SBTA1813	
+number	3-192-83	SBTA1814	
+number	3-192-84	SBTA1815	
+number	3-192-85	SBTA1816	
+number	3-192-86	SSMS1712	
+number	3-192-87	SSMS1713	
+number	3-192-9	SBT115	
+number	3-2-0	CSKPROB	
+number	3-2-1	CTOPTMP	
+number	3-2-10	CLDEMISS	
+number	3-2-11	EAODR	
+number	3-2-2	CTOPRES	
+number	3-2-3	CLDTYPE	
+number	3-2-30	MEACST	
+number	3-2-4	CLDPHAS	
+number	3-2-5	CLDODEP	
+number	3-2-6	CLDPER	
+number	3-2-7	CLDLWP	
+number	3-2-8	CLDIWP	
+number	3-2-9	CLDALB	
+number	3-3-0	PBMVFRC	
+number	3-3-1	PBLIFRC	
+number	3-3-2	PBINFRC	
+number	3-4-0	VOLAPROB	
+number	3-4-1	VOLACDTT	
+number	3-4-2	VOLACDTP	
+number	3-4-3	VOLACDTH	
+number	3-4-4	VOLACDEM	
+number	3-4-5	VOLAEADR	
+number	3-4-6	VOLACDOD	
+number	3-4-7	VOLACDEN	
+number	3-4-8	VOLAPER	
+number	3-5-0	ISSTMP	
+number	3-5-1	SKSSTMP	
+number	3-5-2	SSKSSTMP	
+number	3-5-3	FDNSSTMP	
+number	3-5-4	EBSSTSTD	
+number	3-5-5	EBSDSSTS	
+number	3-6-0	GSOLIRR	
+number	3-6-1	GSOLEXP	
+number	3-6-2	DIRSOLIR	
+number	3-6-3	DIRSOLEX	
+number	3-6-4	DIFSOLIR	
+number	3-6-5	DIFSOLEX	
+number	4-0-0	TMPSWP	
+number	4-0-1	ELECTMP	
+number	4-0-2	PROTTMP	
+number	4-0-3	IONTMP	
+number	4-0-4	PRATMP	
+number	4-0-5	PRPTMP	
+number	4-1-0	SPEED	
+number	4-1-1	VEL1	
+number	4-1-2	VEL2	
+number	4-1-3	VEL3	
+number	4-10-0	SCINIDX	
+number	4-10-1	SCIDEXS4	
+number	4-10-2	ROTIDX	
+number	4-10-3	DIDXSG	
+number	4-10-4	AATRATE	
+number	4-10-5	KP	
+number	4-10-6	EDISSTIX	
+number	4-10-7	AURELEC	
+number	4-2-0	PLSMDEN	
+number	4-2-1	ELCDEN	
+number	4-2-10	MAXUFZ	
+number	4-2-11	PEAKH	
+number	4-2-12	PEAKDEN	
+number	4-2-13	EQSLABT	
+number	4-2-2	PROTDEN	
+number	4-2-3	IONDEN	
+number	4-2-4	VTEC	
+number	4-2-5	ABSFRQ	
+number	4-2-6	ABSRB	
+number	4-2-7	SPRDF	
+number	4-2-8	HPRIMF	
+number	4-2-9	CRTFRQ	
+number	4-3-0	BTOT	
+number	4-3-1	BVEC1	
+number	4-3-2	BVEC2	
+number	4-3-3	BVEC3	
+number	4-3-4	ETOT	
+number	4-3-5	EVEC1	
+number	4-3-6	EVEC2	
+number	4-3-7	EVEC3	
+number	4-4-0	DIFPFLUX	
+number	4-4-1	INTPFLUX	
+number	4-4-2	DIFEFLUX	
+number	4-4-3	INTEFLUX	
+number	4-4-4	DIFIFLUX	
+number	4-4-5	INTIFLUX	
+number	4-4-6	NTRNFLUX	
+number	4-5-0	AMPL	
+number	4-5-1	PHASE	
+number	4-5-2	FREQ	
+number	4-5-3	WAVELGTH	
+number	4-6-0	TSI	
+number	4-6-1	XLONG	
+number	4-6-2	XSHRT	
+number	4-6-3	EUVIRR	
+number	4-6-4	SPECIRR	
+number	4-6-5	F107	
+number	4-6-6	SOLRF	
+number	4-7-0	LMBINT	
+number	4-7-1	DSKINT	
+number	4-7-2	DSKDAY	
+number	4-7-3	DSKNGT	
+number	4-8-0	XRAYRAD	
+number	4-8-1	EUVRAD	
+number	4-8-2	HARAD	
+number	4-8-3	WHTRAD	
+number	4-8-4	CAIIRAD	
+number	4-8-5	WHTCOR	
+number	4-8-6	HELCOR	
+number	4-8-7	MASK	
+number	4-8-8	SICFL	
+number	4-9-0	SIGPED	
+number	4-9-1	SIGHAL	
+number	4-9-2	SIGPAR	
