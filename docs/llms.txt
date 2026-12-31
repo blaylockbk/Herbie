@@ -398,6 +398,8 @@ These are all classes of `herbie.v2`, with the values of their options. The valu
 - `HGEFS`: NOAA Hybrid Global Ensemble Forecast System. Runs: last few days.
   - `product`: **`"pres"`**, `"sfc"`
   - `member`: **`"spr"`**, `"avg"`
+- `HRRRCast`: Experimental AI version of the HRRR, with an ensemble. Runs: last few days.
+  - `member`: **`0`** to `17`, `"avg"`, `"spr"`, `"prob"` (Ensemble member, or a statistic of all)
 - `GraphCastGFS`: GraphCast started from GFS analyses. Runs: 2024-02 to 2026-05.
 - `FourCastNetGFS`: FourCastNet started from GFS analyses. Runs: 2024-05 to 2026-03.
 

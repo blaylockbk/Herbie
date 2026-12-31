@@ -6,7 +6,14 @@ This is the one list of models. ``from herbie.v2 import HRRR`` and
 missing.
 """
 
-from herbie.v2.models.ai import AIGEFS, AIGFS, HGEFS, FourCastNetGFS, GraphCastGFS
+from herbie.v2.models.ai import (
+    AIGEFS,
+    AIGFS,
+    HGEFS,
+    FourCastNetGFS,
+    GraphCastGFS,
+    HRRRCast,
+)
 from herbie.v2.models.airquality import AQM, Dust, Smoke
 from herbie.v2.models.analyses import CCPA, NSST, SeaIce, StageIV
 from herbie.v2.models.aviation import CIP, DAFS, GTGN
@@ -111,6 +118,7 @@ __all__ = [
     "GEFSWaveReforecast",
     "GFSWave",
     "GraphCastGFS",
+    "HRRRCast",
     "RAPHistorical",
     "RRFSFireWx",
     "SPCPost",

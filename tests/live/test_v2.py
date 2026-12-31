@@ -42,7 +42,14 @@ ARCHIVE = {
 # No server has their files any more; the templates find copies that users saved.
 GONE = ("HREF",)
 # Hours between a run and its files, for the models that are much later than most.
-LATE = {"NLDAS": 96, "CORe": 36, "URMA": 9, "URMA-snow_06h": 24, "CCPA": 18}
+LATE = {
+    "NLDAS": 96,
+    "CORe": 36,
+    "URMA": 9,
+    "URMA-snow_06h": 24,
+    "CCPA": 18,
+    "HRRRCast": 4,
+}
 # Runs to try for each product. NOMADS blocks clients that ask too much.
 TRIES = 6
 # Hurricane models only run while there is a storm.

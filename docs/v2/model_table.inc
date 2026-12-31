@@ -47,6 +47,7 @@
 | `AIGFS` | NOAA AI Global Forecast System | 2 products | AWS, NOMADS | Archive |
 | `AIGEFS` | NOAA AI Global Ensemble Forecast System | 2 products, `member` | AWS, NOMADS | Since 2025-06 |
 | `HGEFS` | NOAA Hybrid Global Ensemble Forecast System | 2 products, `member` | NOMADS | Last few days |
+| `HRRRCast` | Experimental AI version of the HRRR, with an ensemble | `member` | AWS | Last few days |
 | `GraphCastGFS` | GraphCast started from GFS analyses |  | AWS | 2024-02 to 2026-05 |
 | `FourCastNetGFS` | FourCastNet started from GFS analyses |  | AWS | 2024-05 to 2026-03 |
 
