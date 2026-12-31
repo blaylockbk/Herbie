@@ -29,7 +29,7 @@ def inline(packages: Iterable[str] = ()) -> list[str]:
     """
     herbie = distribution("herbie-data")
     packages = list(packages)
-    # There is no wheel of h5py for Python 3.15 yet; see NETCDF_PYTHON in src/uvx.ts.
+    # There is no wheel of h5py for Python 3.15 yet; see PYTHON in src/uvx.ts.
     python = ">=3.11,<3.15" if "h5py" in packages else ">=3.11"
     release = re.fullmatch(r"\d+\.\d+\.\d+", herbie.version)
     lines = [

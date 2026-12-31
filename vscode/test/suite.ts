@@ -134,7 +134,7 @@ export async function run() {
     ["/a/Herbie [1][v2]", true, "/a/Herbie [1][v2,vscode]"],
   ] as const) {
     const start = serverArguments({ spec, local }, "server.py");
-    assert.deepEqual(start, [local ? "--with-editable" : "--from", wanted, "--with", "numpy<2.6", "python", "server.py"]);
+    assert.deepEqual(start, ["--python", "<3.15", local ? "--with-editable" : "--from", wanted, "--with", "numpy<2.6", "python", "server.py"]);
   }
   const command = commandArguments({ spec: "herbie-data[v2]", local: false });
   assert.deepEqual(command, ["--from", "herbie-data[v2]", "--with", "numpy<2.6", "herbie"]);

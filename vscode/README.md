@@ -134,7 +134,8 @@ variable. They work like the other models, with some differences:
 - **Download Data…** saves separate files, because they cannot be joined into one.
 - There is no Python code yet for time series and skew-T diagrams of these models. Maps have it.
 - A skew-T can take half a minute, because many variables are read.
-- They do not work with Python 3.15 yet, because the package h5py is not ready for it. Everything else does.
+- They need a Python older than 3.15, because the package h5py is not ready for that one. uv finds or downloads one by
+  itself. Only if you chose your own environment with Python 3.15 in `herbie.path`, these models do not work yet.
 
 The data of the Met Office have the license [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/): name the Met Office if you publish them.
 
