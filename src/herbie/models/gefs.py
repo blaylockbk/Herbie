@@ -127,9 +127,9 @@ class gefs_reforecast:
     Provide arguments for
 
     - date (2000-2019)
-    - member {1,2,3,4}
-    - fxx (0-384)
-    - variable_level (e.g., tmp_2m, acpc_sfc, ugrd_10m, etc.)
+    - member {0,1,2,3,4}, and up to 10 for runs on Wednesday
+    - fxx (0-384), and up to 840 for runs on Wednesday
+    - variable_level (e.g., tmp_2m, apcp_sfc, ugrd_hgt, etc.)
     """
 
     def template(self):
@@ -141,30 +141,38 @@ class gefs_reforecast:
             "GEFSv12/reforecast": "reforecasts for 2000-2019",
         }
 
+        # Runs on Wednesday have more members and a longer forecast.
+        if self.date.weekday() == 2:
+            last_member, later_days = 10, "10-35"
+        else:
+            last_member, later_days = 4, "10-16"
+
         # Adjust "member" argument
         # - Member 0 is the control member
-        # - Members 1-4 are the perturbation members
+        # - The other members are the perturbation members
         if self.member == 0:
             member = f"c{self.member:02d}"
-        elif self.member > 0 and self.member < 5:
+        elif 0 < self.member <= last_member:
             member = f"p{self.member:02d}"
         else:
-            raise ValueError("GEFS 'member' must be one of {0,1,2,3,4}.")
+            raise ValueError(
+                f"GEFS 'member' must be 0 to {last_member} for the run on "
+                f"{self.date:%A, %Y-%m-%d}. Only runs on Wednesday have members 5 to 10."
+            )
 
         # Adjust "fxx" argument (given in hours)
         # This is used to define the directory to enter rather than the filename.
-        if self.fxx <= 240:
-            fxx = "Days:1-10"
-        else:
-            fxx = "Days:10-16"
+        days = "1-10" if self.fxx <= 240 else later_days
 
-        post_root = f"GEFSv12/reforecast/{self.date:%Y/%Y%m%d%H}/{member}/{fxx}/{self.variable_level}_{self.date:%Y%m%d%H}_{member}.grib2"
+        filename = f"{self.variable_level}_{self.date:%Y%m%d%H}_{member}.grib2"
+        post_root = f"GEFSv12/reforecast/{self.date:%Y/%Y%m%d%H}/{member}/Days:{days}/{filename}"
 
         self.SOURCES = {
             "aws": f"https://noaa-gefs-retrospective.s3.amazonaws.com/{post_root}",
         }
         self.IDX_SUFFIX = [".grib2.idx"]
-        self.LOCALFILE = f"{self.get_remoteFileName}"
+        # Both parts of the forecast have the same file name on the server.
+        self.LOCALFILE = filename if days == "1-10" else f"days{days}.{filename}"
 
 
 class gefs_wave_reforecast:
@@ -173,7 +181,7 @@ class gefs_wave_reforecast:
     Provide arguments for
 
     - date (2000-2019)
-    - member {0,1,2,3,4}
+    - member {0,1,2,3,4}, and up to 10 for runs on Wednesday
     """
 
     def template(self):
@@ -185,15 +193,21 @@ class gefs_wave_reforecast:
             "GEFSv12/wave_reforecast": "wave reforecasts for 2000-2019",
         }
 
+        # Runs on Wednesday have more members.
+        last_member = 10 if self.date.weekday() == 2 else 4
+
         # Adjust "member" argument
         # - Member 0 is the control member
-        # - Members 1-4 are the perturbation members
+        # - The other members are the perturbation members
         if self.member == 0:
             member = f"c{self.member:02d}"
-        elif self.member > 0 and self.member < 5:
+        elif 0 < self.member <= last_member:
             member = f"p{self.member:02d}"
         else:
-            raise ValueError("GEFS 'member' must be one of {0,1,2,3,4}.")
+            raise ValueError(
+                f"GEFS 'member' must be 0 to {last_member} for the run on "
+                f"{self.date:%A, %Y-%m-%d}. Only runs on Wednesday have members 5 to 10."
+            )
 
         # https://noaa-nws-gefswaves-reforecast-pds.s3.amazonaws.com/GEFSv12/reforecast/2002/20020103/gridded/gefs.wave.20020103.c00.global.0p25.grib2
         post_root = f"GEFSv12/reforecast/{self.date:%Y/%Y%m%d}/gridded/gefs.wave.{self.date:%Y%m%d}.{member}.global.0p25.grib2"
