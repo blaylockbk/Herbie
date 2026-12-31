@@ -37,6 +37,36 @@ async function nothingIsUndone() {
   assert.deepEqual([state.get("day"), state.get("places")], [1, ["Alta"]], "both are kept");
 }
 
+async function lateCopiesAreHarmless() {
+  const wait = (time: number) => new Promise((resolve) => setTimeout(resolve, time));
+  // Like VS Code: a copy of all values also comes back from its main process, some time after
+  // the write was confirmed, and replaces what has been saved since.
+  let values: Record<string, unknown> = {};
+  const state = {
+    keys: () => Object.keys(values),
+    get: (key: string) => values[key],
+    update: async (key: string, value: unknown) => {
+      values[key] = value;
+      await wait(0);
+      const sent = { ...values };
+      setTimeout(() => (values = sent), 200);
+    },
+  } as vscode.Memento;
+  const store = new Store(state, 400);
+  await store.update("models", []);
+  await wait(100);
+  await store.update("fields", []);
+  await wait(150);
+  assert.equal(state.get("fields"), undefined, "the copy from before has replaced it");
+  assert.deepEqual(store.get("fields"), [], "a saved value stays");
+  await store.update("places", ["Alta"]);
+  await wait(300);
+  assert.deepEqual(values, { models: [], fields: [], places: ["Alta"] }, "the next write does not lose it");
+  await wait(300);
+  values = { ...values, fields: ["TMP"] };
+  assert.deepEqual(store.get("fields"), ["TMP"], "a later change in another window counts");
+}
+
 export async function run() {
   const extension = vscode.extensions.getExtension("brian-blaylock.herbie-data");
   assert(extension);
@@ -179,6 +209,7 @@ export async function run() {
   await fieldPins.replace([]);
   assert.deepEqual(fieldPins.chosen, [], "no pins are a choice too");
   await nothingIsUndone();
+  await lateCopiesAreHarmless();
   await places.save({ name: "Work", lat: 40.76, lon: -111.89 });
   await places.save({ name: "Alta", lat: 40.59, lon: -111.64 });
   await places.save({ name: " Home ", lat: 40.761, lon: -111.891 });
