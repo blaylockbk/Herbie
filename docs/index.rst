@@ -15,7 +15,7 @@
 Herbie: Download Weather Forecast Model Data in Python
 ===============================================================
 
-**Access HRRR, GFS, RAP, GEFS, ECMWF and 15+ Weather Models**
+**Access HRRR, GFS, RAP, GEFS, ECMWF and 70+ Weather Models and Observation Products**
 
 .. note::
    A redesigned **Herbie v2** API is in active development.
@@ -76,7 +76,7 @@ Herbie: Download Weather Forecast Model Data in Python
 
 **Key Features:**
 
-- 🌐 **Access 15+ weather models** including HRRR, GFS, RAP, GEFS, ECMWF, and more
+- 🌐 **Access 70+ weather models and observation products** including HRRR, GFS, RAP, GEFS, ECMWF, and more
 - ⚡ **Smart downloads** - Get full GRIB2 files or subset by variable to save time and bandwidth
 - 📊 **Built-in data reading** - Load data directly into xarray for analysis
 - 🗺️ **Visualization aids** - Includes Cartopy integration for mapping
