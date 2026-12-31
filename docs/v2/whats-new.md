@@ -225,6 +225,18 @@ H.inventory(["TMP|RH", pl.col("level").str.ends_with("mb")])
 
 NOAA and ECMWF have different names for the same field. If a search string finds nothing, Herbie **translates** it and says so: `:TMP:2 m above ground` finds `2t` in IFS files. See [Finding fields](search.ipynb).
 
+An inventory is also a place to start from. **Filter the table and download what is left**, or open it, without repeating the search:
+
+```python
+few = H.inventory().filter(pl.col("level") == "500 mb").head(3)
+
+few.download()
+few.write_grib("few.grib2")
+ds = few.xarray()
+```
+
+It is a real Polars DataFrame, so you can choose rows in any way. `H.download(table)` does the same for a table that you made with other tools.
+
 Additionally, inventory records now include:
 
 - **data source**
@@ -356,6 +368,8 @@ H.write_grib("t2m.grib2", ":TMP:2 m")               # everything in one new file
 H.write_grib("t2m.grib2", ":TMP:2 m", partition_by="step")
 # one file for each lead time: t2m__step-0.grib2, t2m__step-6.grib2, ...
 H.xarray(":TMP:2 m")                                # one dataset
+
+H[:3].download(":TMP:2 m")                          # only the first 3 files
 ```
 
 **How it works**

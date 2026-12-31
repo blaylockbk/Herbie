@@ -102,6 +102,8 @@ To join files, inventory DataFrames are concatted together for many files, then 
 
 With several products, `unique_fields=True` leaves out fields that another file has as well. Descriptions alone are not enough to tell, because products can have other grids or other values under the same name, so the sizes of the fields are compared too.
 
+`H.inventory()` returns a Polars DataFrame that remembers its files, so `H.inventory().filter(...).download()` works, and also `.write_grib()`, `.xarray()` and `.contents()`. The same methods of `H` take a table of fields in place of a search. A slice such as `H[:3]` is a collection too.
+
 Examples:
 
 - Get all 6-hr `TMP:2 m` forecasts for the day in one file.

@@ -68,6 +68,13 @@ from herbie.v2._sources import (
     Source,
     ZarrCatalogEntry,
 )
+from herbie.v2._table import (
+    Fields,
+    Inventory,
+    as_search,
+    check_table,
+    refuse_others,
+)
 from herbie.v2._times import is_several, parse_date, parse_duration, parse_step
 from herbie.v2._typing import DateLike, Option, StepLike
 
@@ -1031,13 +1038,19 @@ class HerbieModel(ABC):
 
     def inventory(
         self,
-        search: Search | None = None,
+        search: Fields | None = None,
         *,
         unique_fields: bool = False,
         translate: bool = True,
-    ) -> pl.DataFrame:
+    ) -> Inventory:
         """
         Return the fields in the file as a Polars DataFrame.
+
+        It can do everything that Polars can. Besides, the fields that are left
+        in it can be used directly::
+
+            few = H.inventory().filter(pl.col("level") == "500 mb")
+            few.download()  # or few.write_grib(path), few.xarray(), few.contents()
 
         Parameters
         ----------
@@ -1061,6 +1074,9 @@ class HerbieModel(ABC):
                 Several of either kind; a field must match all of them::
 
                     ["TMP|RH", pl.col("level").str.ends_with("mb")]
+
+            ``pl.DataFrame``
+                Rows of an inventory of this file, chosen in any way you like.
         unique_fields
             Has no effect on one file. With several products, as in
             ``HRRR(date, product=["sfc", "prs"])``, it leaves out fields that are
@@ -1071,13 +1087,23 @@ class HerbieModel(ABC):
             ECMWF and ``":2t:"`` for NOAA models. A notice says when this
             happens. Polars filters are never translated.
         """
-        return choose_fields(
+        found = choose_fields(
             self._index_df,
-            search,
+            self._as_search(search),
             translate=translate,
             name=self.MODEL_NAME,
             verbose=self.verbose,
         )
+        return Inventory(found, files=self)
+
+    def _as_search(self, search: Fields | None) -> Search | None:
+        """Return a search for the same fields if *search* is a table."""
+        if not isinstance(search, pl.DataFrame):
+            return search
+        check_table(search)
+        self._locate()
+        refuse_others(search, [self])
+        return as_search(search, self)
 
     def scan(
         self, search: Search | None = None, *, translate: bool = True
@@ -1142,7 +1168,7 @@ class HerbieModel(ABC):
 
     def contents(
         self,
-        search: Search | None = None,
+        search: Fields | None = None,
         *,
         unique_fields: bool = False,
         translate: bool = True,
@@ -1188,7 +1214,7 @@ class HerbieModel(ABC):
 
     def download(
         self,
-        search: Search | None = None,
+        search: Fields | None = None,
         *,
         unique_fields: bool = False,
         source: str | None = None,
@@ -1239,6 +1265,7 @@ class HerbieModel(ABC):
             )
 
         self._locate()
+        search = self._as_search(search)
         dest = self._subset_path(search)
         if dest.is_file() and not overwrite:
             if verbose:
@@ -1294,7 +1321,7 @@ class HerbieModel(ABC):
     def write_grib(
         self,
         path: Path | str,
-        search: Search | None = ...,
+        search: Fields | None = ...,
         *,
         unique_fields: bool = ...,
         partition_by: None = ...,
@@ -1307,7 +1334,7 @@ class HerbieModel(ABC):
     def write_grib(
         self,
         path: Path | str,
-        search: Search | None = ...,
+        search: Fields | None = ...,
         *,
         unique_fields: bool = ...,
         partition_by: str | Sequence[str],
@@ -1319,7 +1346,7 @@ class HerbieModel(ABC):
     def write_grib(
         self,
         path: Path | str,
-        search: Search | None = None,
+        search: Fields | None = None,
         *,
         unique_fields: bool = False,
         partition_by: str | Sequence[str] | None = None,
@@ -1409,7 +1436,7 @@ class HerbieModel(ABC):
     @overload
     def xarray(
         self,
-        search: Search | None = ...,
+        search: Fields | None = ...,
         *,
         unique_fields: bool = ...,
         write_to: Path | str | bool | None = ...,
@@ -1424,7 +1451,7 @@ class HerbieModel(ABC):
     @overload
     def xarray(
         self,
-        search: Search | None = ...,
+        search: Fields | None = ...,
         *,
         unique_fields: bool = ...,
         write_to: Path | str | bool | None = ...,
@@ -1438,7 +1465,7 @@ class HerbieModel(ABC):
     ) -> list[xr.Dataset | xr.DataTree]: ...
     def xarray(
         self,
-        search: Search | None = None,
+        search: Fields | None = None,
         *,
         unique_fields: bool = False,
         write_to: Path | str | bool | None = None,
@@ -1508,6 +1535,7 @@ class HerbieModel(ABC):
             )
 
         self._locate()
+        search = self._as_search(search)
         local = self._subset_path(search)
         existed = local.is_file()
         if overwrite or not existed:
