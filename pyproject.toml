@@ -121,6 +121,11 @@ cfgrib = [
     "eccodes>=2.49.0",
     "eccodeslib>=2.48.0.26; sys_platform != 'win32'",
 ]
+# Models with NetCDF files, such as ERA5 and those of the Met Office.
+netcdf = [
+    "h5netcdf>=1.6.0",
+    "h5py>=3.12.0",
+]
 zarr = [
     "aiohttp>=3.13.5",
     "dask>=2026.3.0",
@@ -137,6 +142,11 @@ vscode = [
     "cmcrameri>=1.9",
     "cmocean>=4.0.3",
     "cmweather>=0.3.2",
+    # There is no wheel of h5py for Python 3.15 yet, and compiling it fails on most
+    # computers. Then nothing would start, also for models with GRIB files. The same
+    # limit is in vscode/src/uvx.ts and vscode/python/metadata.py.
+    "h5netcdf>=1.6.0; python_version < '3.15'",
+    "h5py>=3.12.0; python_version < '3.15'",
     "matplotlib>=3.10.0",
     "metpy>=1.7.1",
     "ruff>=0.9",

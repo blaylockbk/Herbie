@@ -21,6 +21,7 @@ from herbie.v2.models.canada import GDPS, HRDPS, RDPS
 from herbie.v2.models.cfs import CDAS, CFS
 from herbie.v2.models.dwd import AICON, ICON
 from herbie.v2.models.ecmwf import AIFS, IFS
+from herbie.v2.models.era5 import ERA5
 from herbie.v2.models.galwem import GALWEM
 from herbie.v2.models.gefs import GEFS, GEFSReforecast, GEFSWaveReforecast
 from herbie.v2.models.gfs import GDAS, GFS, GDASWave, GFSWave
@@ -43,6 +44,7 @@ from herbie.v2.models.rrfs import REFS, RRFS, RRFSFireWx
 from herbie.v2.models.rtma import RTMA, RTMA_AK, RTMA_RU, URMA
 from herbie.v2.models.spc import SPCPost
 from herbie.v2.models.surge import ETSS, PETSS, STOFS2D, STOFS3D
+from herbie.v2.models.ukmo import UKV, UKMOGlobal
 from herbie.v2.models.uvi import UVI
 from herbie.v2.models.waves import GLWU, NWPS, FENSWave
 
@@ -61,6 +63,7 @@ __all__ = [
     "CIP",
     "CMCE",
     "DAFS",
+    "ERA5",
     "ETSS",
     "FENS",
     "GALWEM",
@@ -107,6 +110,7 @@ __all__ = [
     "RTOFS",
     "STOFS2D",
     "STOFS3D",
+    "UKV",
     "URMA",
     "UVI",
     "CORe",
@@ -125,4 +129,5 @@ __all__ = [
     "SeaIce",
     "Smoke",
     "StageIV",
+    "UKMOGlobal",
 ]

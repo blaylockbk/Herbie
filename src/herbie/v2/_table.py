@@ -21,7 +21,7 @@ import polars as pl
 
 from herbie.v2._errors import DataNotFoundError
 from herbie.v2._inventory import Search
-from herbie.v2._sources import DirectorySource
+from herbie.v2._sources import BucketSource, DirectorySource
 
 if TYPE_CHECKING:
     import xarray as xr
@@ -213,6 +213,8 @@ def is_about(model: HerbieModel) -> pl.Expr:
         if isinstance(source, DirectorySource):
             # Each field is a file in this folder.
             rows |= pl.col("source").str.starts_with(source.url.rstrip("/") + "/")
+        elif isinstance(source, BucketSource):
+            rows |= pl.col("source").str.starts_with(source.url)
         else:
             files.append(source.url)
     return rows | pl.col("source").is_in(files)

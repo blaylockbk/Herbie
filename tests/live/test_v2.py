@@ -24,6 +24,7 @@ pl = pytest.importorskip("polars", reason="herbie.v2 needs the [v2] extra")
 from herbie.v2 import HerbieModel, _http, cli, models
 from herbie.v2._errors import SourceUnavailableError
 from herbie.v2._inventory import _multi_field_lock
+from herbie.v2._netcdf import NetCDFModel
 from herbie.v2._sources import GribSource
 
 from ..outages import TRAFFIC
@@ -36,6 +37,7 @@ ARCHIVE = {
     "GEFSReforecast": "2017-08-22",
     "GEFSWaveReforecast": "2010-01-05 03:00",
     "GraphCastGFS": "2026-04-01",
+    "ERA5": "2025-01-05 06:00",
     "NAM": "2026-10-15",
     "RAPHistorical": "2023-06-15",
 }
@@ -175,6 +177,8 @@ def look(
     assert contents.to_polars().height, "The file has no fields."
     if not default:
         return H, None
+    if isinstance(H, NetCDFModel):
+        return H, H.download(contents.example)[0]
     first = H.inventory(contents.example)["start_byte"][0]
     return H, H.download([contents.example, pl.col("start_byte") == first])
 
@@ -216,6 +220,12 @@ def test_model_is_where_we_look(case, looks):
     if H is None:
         pytest.skip("No storm with this product in the last two days.")
     if file is None:
+        return
+
+    if isinstance(H, NetCDFModel):
+        xr = pytest.importorskip("xarray")
+        with xr.open_dataset(file, engine="h5netcdf", decode_timedelta=True) as ds:
+            assert max(ds[name].size for name in ds.data_vars) > 100_000
         return
 
     # ecCodes fails if the other threads, which make indexes, use it as well.

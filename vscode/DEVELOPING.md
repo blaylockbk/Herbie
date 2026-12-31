@@ -41,6 +41,7 @@ The rules for building, testing, versions and the README are in [AGENTS.md](AGEN
 | `python/cities.py` | Names of cities from GeoNames, for the search box and the maps           |
 | `python/maps.py`   | Projections, wind, colors, contours and figures                          |
 | `python/points.py` | Values at points straight from GRIB messages, time series and skew-T       |
+| `python/netcdf.py` | Makes a field of each level of a NetCDF file, for ERA5 and the Met Office |
 | `python/compare.py` | The same variable and time in the file of another model                 |
 | `python/ensemble.py` | Which files have the members of an ensemble; their mean and spread      |
 | `python/section.py` | Cross-sections: the line, what is derived, and the figure               |
@@ -73,6 +74,11 @@ after **Herbie: Restart**.
 GRIB files can store their points in 16 orders. `maps.py` puts every field in one order
 from the scan flags of the file, because cfgrib and ecCodes get some of them wrong.
 `test/test_maps.py` checks all 16 for each kind of grid.
+
+NetCDF files have a whole variable, and not a message for each level. `netcdf.py` hides that
+from the rest: a field has `column` "filename" and a `value` such as `t.nc#500`, or `speed.nc+direction.nc#500` for the
+parts of a wind that is given by its speed and direction. A new model with NetCDF files in Herbie needs `LEVELS`, its names in
+`netcdf.py` and in the tables of `compare.py`, `special.py` and `section.py`, and a line in `src/uvx.ts`.
 
 The README loads its pictures from the `main` branch on GitHub, so they are missing in VS
 Code and on the Marketplace until they are pushed there.

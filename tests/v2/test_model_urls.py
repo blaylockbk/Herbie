@@ -21,6 +21,7 @@ from herbie.v2 import (
     CIP,
     CMCE,
     DAFS,
+    ERA5,
     ETSS,
     FENS,
     GALWEM,
@@ -60,6 +61,7 @@ from herbie.v2 import (
     RTOFS,
     STOFS2D,
     STOFS3D,
+    UKV,
     URMA,
     UVI,
     CORe,
@@ -80,6 +82,7 @@ from herbie.v2 import (
     SourceUnavailableError,
     SPCPost,
     StageIV,
+    UKMOGlobal,
 )
 from herbie.v2._base import spans
 from herbie.v2._hosts import NOMADS
@@ -1096,6 +1099,74 @@ def test_storms_of_hmon(monkeypatch):
     assert "/invest95l." in HMON(RUN, storm="95l").SOURCES["nomads"].url
     with pytest.raises(ValueError, match="HMON has no storm '09p'"):
         _ = HMON(RUN, storm="09p").SOURCES
+
+
+def test_met_office_files_start_with_the_time_they_are_for():
+    """The quarter hours of UKV have their own files."""
+    bucket = "https://met-office-atmospheric-model-data.s3.amazonaws.com"
+    assert UKMOGlobal("2026-12-28", step=6).SOURCES["aws"].url == (
+        f"{bucket}/global-deterministic-10km/20261228T0000Z/20261228T0600Z-PT0006H00M-"
+    )
+    assert UKV("2026-12-28 03:00", step=30, minute=15).SOURCES["aws"].url == (
+        f"{bucket}/uk-deterministic-2km/20261228T0300Z/20261229T0915Z-PT0030H15M-"
+    )
+
+
+@pytest.mark.parametrize(
+    ("name", "expected"),
+    [
+        ("wind_gust_at_10m_max-PT03H", ("10 m above ground", "max over 3 h")),
+        ("precipitation_accumulation-PT01H", ("surface", "accumulated over 1 h")),
+        ("temperature_on_pressure_levels", ("pressure levels", None)),
+        ("temperature_at_screen_level", ("screen level", None)),
+    ],
+)
+def test_met_office_names_tell_level_and_statistic(name, expected):
+    """They become columns of the inventory."""
+    source = UKMOGlobal("2026-12-28", step=6).SOURCES["aws"]
+    row = source.read_name(f"x/20261228T0600Z-PT0006H00M-{name}.nc")
+    assert (row["level"], row["statistic"]) == expected
+
+
+def test_met_office_lead_times_depend_on_the_run():
+    """Only some runs are long."""
+    assert UKV("2026-12-28 03:00").steps[-1] == 120
+    assert UKV("2026-12-28 06:00").steps[-1] == 54
+    assert UKV("2026-12-28 04:00").steps[-1] == 12
+    assert UKV("2026-12-28 04:00", minute=45).steps[-1] == 11
+    assert UKMOGlobal("2026-12-28 06:00").steps[-1] == 69
+    assert UKMOGlobal("2026-12-28 12:00").steps[-3:] == [156, 162, 168]
+
+
+@pytest.mark.parametrize(
+    ("date", "product", "name"),
+    [
+        ("2025-01-05 04:00", "sfc", "an.sfc.128_167_2t.ll025sc.2025010100_2025013123"),
+        ("2025-01-01 23:00", "pl", "an.pl.128_131_u.ll025uv.2025010100_2025010123"),
+        (
+            "2025-01-16 06:00",
+            "accumu",
+            "fc.sfc.accumu.128_142_lsp.ll025sc.2025011606_2025020106",
+        ),
+        (
+            "2025-06-01",
+            "invariant",
+            "invariant.128_172_lsm.ll025sc.1979010100_1979010100",
+        ),
+    ],
+)
+def test_era5_files_are_chosen_by_the_times_in_their_names(date, product, name):
+    """Accumulations: the end of one file is the start of the next."""
+    source = ERA5(date, product=product).SOURCES["aws"]
+    assert source.url.startswith("https://nsf-ncar-era5.s3.amazonaws.com/e5.oper.")
+    assert source.read_name(f"e5.oper.{name}.nc") is not None
+
+
+def test_era5_accumulations_that_start_later_are_in_the_next_file():
+    """The run at 06 on the 16th is not in the first half of the month."""
+    source = ERA5("2025-01-16 06:00", product="accumu").SOURCES["aws"]
+    first = "e5.oper.fc.sfc.accumu.128_142_lsp.ll025sc.2025010106_2025011606.nc"
+    assert source.read_name(first) is None
 
 
 # ── Same rules as in v1 ────────────────────────────────────────────────────

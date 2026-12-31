@@ -63,15 +63,16 @@ async function askData(image) {
   /** @type {{ run: string, step: number }[]} */ let frames = [];
   /** @type {any} */ let plan = null;
   let all = false;
-  const part = () => plan[dataChoice.joined ? "joined" : "separate"];
+  const isJoined = () => dataChoice.joined && plan.canJoin !== false;
+  const part = () => plan[isJoined() ? "joined" : "separate"];
   const asked = () => (all ? { ...params, frames: frames.map(({ run, step }) => [run, step]) } : params);
 
   function showSaving() {
     const items = [
       ["Separate files", "One for each file they come from, in the download folder", false],
-      ["One GRIB file", "Everything joined into a single file", true],
+      ...(plan.canJoin === false ? [] : [["One GRIB file", "Everything joined into a single file", true]]),
     ];
-    saving.replaceChildren(choices("Save as", "data-saving", items, dataChoice.joined, (value) => {
+    saving.replaceChildren(choices("Save as", "data-saving", items, isJoined(), (value) => {
       dataChoice.joined = value;
       showCode();
     }));
@@ -115,7 +116,7 @@ async function askData(image) {
     download.disabled = python.disabled = false;
   }
   function fetchData() {
-    vscode.postMessage({ type: "fetch", params: asked(), joined: dataChoice.joined, name: plan.name, files: plan.files, size: plan.size });
+    vscode.postMessage({ type: "fetch", params: asked(), joined: isJoined(), name: plan.name, files: plan.files, size: plan.size });
     box.close();
   }
 

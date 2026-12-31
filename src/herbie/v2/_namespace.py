@@ -57,6 +57,7 @@ class Herbie:
         CIP,
         CMCE,
         DAFS,
+        ERA5,
         ETSS,
         FENS,
         GALWEM,
@@ -103,6 +104,7 @@ class Herbie:
         RTOFS,
         STOFS2D,
         STOFS3D,
+        UKV,
         URMA,
         UVI,
         CORe,
@@ -121,6 +123,7 @@ class Herbie:
         Smoke,
         SPCPost,
         StageIV,
+        UKMOGlobal,
     )
 
     def __new__(cls, *args: Any, **kwargs: Any) -> NoReturn:

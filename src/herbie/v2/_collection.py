@@ -112,6 +112,15 @@ class HerbieCollection:
     collection of the first three files.
     """
 
+    def __new__(cls, objects: Sequence[HerbieModel]) -> Self:
+        """Return the kind of collection that fits the files of the model."""
+        if cls is HerbieCollection and objects:
+            from herbie.v2._netcdf import NetCDFCollection, NetCDFModel
+
+            if isinstance(objects[0], NetCDFModel):
+                return super().__new__(NetCDFCollection)  # ty: ignore[invalid-explicit-return]
+        return super().__new__(cls)
+
     def __init__(self, objects: Sequence[HerbieModel]) -> None:
         self.objects = list(objects)
         if not self.objects:
@@ -902,12 +911,13 @@ class HerbieCollection:
         partition_by: str | Sequence[str] | None = None,
         engine: Engine = "cfgrib",
         backend_kwargs: dict[str, Any] | None = None,
-        remove_grib: bool = True,
+        remove_file: bool = True,
         errors: OnError = "warn",
         translate: bool = True,
         max_workers: int = 10,
         overwrite: bool | None = None,
         verbose: bool | None = None,
+        remove_grib: bool | None = None,
     ) -> xr.Dataset | xr.DataTree | list[xr.Dataset | xr.DataTree]:
         """
         Download matching fields from every file and open them as one.
@@ -924,9 +934,10 @@ class HerbieCollection:
             used.
         engine, backend_kwargs
             Same as for a single model object.
-        remove_grib
+        remove_file
             Delete files made by this call once they are in memory. Files that
-            were already here are always kept.
+            were already here are always kept. The old name, ``remove_grib``,
+            still works.
         search, partition_by, errors, translate, max_workers, overwrite, verbose
             Same as for :meth:`write_grib`.
 
@@ -941,6 +952,8 @@ class HerbieCollection:
         from herbie.v2 import _xarray
 
         _xarray.check_engine(engine)
+        if remove_grib is not None:
+            remove_file = remove_grib
         if verbose is None:
             verbose = self.objects[0].verbose
         if overwrite is None:
@@ -964,7 +977,7 @@ class HerbieCollection:
                 translate=translate,
                 max_workers=max_workers,
                 overwrite=overwrite,
-                remove_grib=remove_grib,
+                remove_file=remove_file,
                 verbose=verbose,
             )
 
@@ -979,7 +992,7 @@ class HerbieCollection:
             overwrite=overwrite,
             verbose=verbose,
         )
-        remove = remove_grib and not write_to
+        remove = remove_file and not write_to
         opened = [
             _open(path, engine, backend_kwargs, remove=created and remove)
             for path, created in written
@@ -998,7 +1011,7 @@ class HerbieCollection:
         translate: bool,
         max_workers: int,
         overwrite: bool,
-        remove_grib: bool,
+        remove_file: bool,
         verbose: bool,
     ) -> xr.Dataset | xr.DataTree:
         """Open the files of each option value on their own, then join them."""
@@ -1034,7 +1047,7 @@ class HerbieCollection:
         with ThreadPoolExecutor(max_workers=max_workers) as pool:
             written = list(pool.map(get, parts.values()))
         opened = [
-            _open(path, engine, backend_kwargs, remove=created and remove_grib)
+            _open(path, engine, backend_kwargs, remove=created and remove_file)
             for path, created in written
         ]
         return _xarray.join_options(names, dict(zip(parts, opened, strict=True)))

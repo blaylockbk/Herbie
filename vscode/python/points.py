@@ -106,7 +106,9 @@ class Picker:
         places = self._places.get(key)
         if places is None:
             find = around if between else nearest
-            places = self._places[key] = find(message, get, points)
+            lat = eccodes.codes_get_array(message, "latitudes")
+            lon = eccodes.codes_get_array(message, "longitudes")
+            places = self._places[key] = find(lat, lon, get, points)
         inside = places.index >= 0
         values = np.full(len(points), np.nan)
         if inside.any():
@@ -137,10 +139,11 @@ class Picker:
         )
 
 
-def nearest(message: Any, get: Callable, points: list[tuple[float, float]]) -> Places:
-    """Find the nearest grid point of each place."""
-    lat = np.radians(eccodes.codes_get_array(message, "latitudes"))
-    lon = np.radians(eccodes.codes_get_array(message, "longitudes"))
+def nearest(
+    lat: np.ndarray, lon: np.ndarray, get: Callable, points: list[tuple[float, float]]
+) -> Places:
+    """Find the nearest grid point of each place; *get* returns keys of the grid."""
+    lat, lon = np.radians(lat), np.radians(lon)
     x, y, z = np.cos(lat) * np.cos(lon), np.cos(lat) * np.sin(lon), np.sin(lat)
     by_column = get("jPointsAreConsecutive", 0)
     width = get("Ny" if by_column else "Nx", 0) or 0
@@ -177,7 +180,9 @@ def nearest(message: Any, get: Callable, points: list[tuple[float, float]]) -> P
     return places
 
 
-def around(message: Any, get: Callable, points: list[tuple[float, float]]) -> Places:
+def around(
+    lat: np.ndarray, lon: np.ndarray, get: Callable, points: list[tuple[float, float]]
+) -> Places:
     """
     Find the grid points around each place, and how much each one counts.
 
@@ -190,8 +195,6 @@ def around(message: Any, get: Callable, points: list[tuple[float, float]]) -> Pl
         a, b = np.radians(lat), np.radians(lon)
         return np.stack([np.cos(a) * np.cos(b), np.cos(a) * np.sin(b), np.sin(a)], -1)
 
-    lat = eccodes.codes_get_array(message, "latitudes")
-    lon = eccodes.codes_get_array(message, "longitudes")
     grid, wanted = sphere(lat, lon), sphere(*np.array(points, float).T)
     width = get("Ny" if get("jPointsAreConsecutive", 0) else "Nx", 0) or 0
     # Only the part of the grid near the line, because it can have millions of points.

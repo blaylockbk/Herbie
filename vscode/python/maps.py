@@ -729,7 +729,7 @@ def measure(one: Layer, about: str, units: str) -> tuple[Layer, str]:
     return one, ""
 
 
-WATER = re.compile("precipita|rain|snow|ice pellets|ice accumulation")
+WATER = re.compile("precipita|rain|snow|hail|ice pellets|ice accumulation")
 MATTER = re.compile("mass density|particulate")
 
 

@@ -20,15 +20,26 @@ _SURFACE, _ALL = "surface", "all"
 
 # What is the same, by the names of NCEP, ECMWF and Canada. The level counts too.
 SAME = {
-    "temperature": ("TMP", "t", "AirTemp"),
+    "temperature": ("TMP", "t", "AirTemp", "temperature_on_pressure_levels"),
     "dew point": ("DPT", "DewPoint"),
-    "humidity": ("RH", "r", "RelativeHumidity"),
+    "humidity": ("RH", "r", "RelativeHumidity", "relative_humidity_on_pressure_levels"),
     "specific humidity": ("SPFH", "q"),
     "u": ("UGRD", "u", "WindU"),
     "v": ("VGRD", "v", "WindV"),
-    "speed": ("Wind speed", "WIND", "WindSpeed", "ws"),
-    "direction": ("Wind direction", "WDIR", "WindDir", "wdir"),
-    "height": ("HGT", "gh", "GeopotentialHeight"),
+    "speed": (
+        *("Wind speed", "WIND", "WindSpeed", "ws", "wind_speed_at_10m"),
+        *("wind_speed_on_pressure_levels", "wind_speed_on_height_levels"),
+    ),
+    "direction": (
+        *("Wind direction", "WDIR", "WindDir", "wdir", "wind_direction_at_10m"),
+        *("wind_direction_on_pressure_levels", "wind_direction_on_height_levels"),
+    ),
+    "height": (
+        "HGT",
+        "gh",
+        "GeopotentialHeight",
+        "geopotential_height_on_pressure_levels",
+    ),
     "vertical velocity": ("VVEL", "w"),
     "vorticity": ("ABSV",),
 }
@@ -58,6 +69,21 @@ ONLY = {
     "sp": ("pressure", _SURFACE),
     "mucape": ("cape", _SURFACE),
     "vis": ("visibility", _SURFACE),
+    # The Met Office. Its screen level is at 1.5 m.
+    "temperature_at_screen_level": ("temperature", _M2),
+    "temperature_of_dew_point_at_screen_level": ("dew point", _M2),
+    "relative_humidity_at_screen_level": ("humidity", _M2),
+    "temperature_at_surface": ("temperature", _SURFACE),
+    "wind_gust_at_10m": ("gust", _ALL),
+    "wind_gust_at_10m_max_1h": ("gust", _ALL),
+    "wind_gust_at_10m_max_3h": ("gust", _ALL),
+    "precipitation_accumulation_1h": ("rain", _ALL),
+    "precipitation_rate": ("rain rate", _ALL),
+    "pressure_at_mean_sea_level": ("sea level pressure", _ALL),
+    "pressure_at_surface": ("pressure", _SURFACE),
+    "cloud_amount_of_total_cloud": ("clouds", _ALL),
+    "CAPE_surface": ("cape", _SURFACE),
+    "visibility_at_screen_level": ("visibility", _SURFACE),
 }
 
 _KIND = {name: kind for kind, names in SAME.items() for name in names}
@@ -88,6 +114,8 @@ def identity(field: dict) -> tuple[str, str]:
     name = re.sub(r"-Accum\d+h$", "", field["variable"])
     if name in ONLY and not (name in ("GUST",) and "mb" in level):
         return ONLY[name]
+    if name == "cape" and level == _SURFACE:  # ERA5; also of the most unstable air.
+        return "cape", _SURFACE
     if name == "TCDC" and level.startswith("entire atmosphere"):
         return "clouds", _ALL
     if name == "Pressure" and "sea level" in level:
@@ -192,7 +220,7 @@ def nearest(
 
 def definition(names: tuple[str, str], fields: tuple[dict, dict]) -> str:
     """Say if two variables that are close to the same are not quite the same."""
-    unstable = [field["variable"] == "mucape" for field in fields]
+    unstable = [field["variable"] in ("mucape", "cape") for field in fields]
     if unstable[0] == unstable[1]:
         return ""
     which = names[0] if unstable[0] else names[1]

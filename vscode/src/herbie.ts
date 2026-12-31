@@ -180,14 +180,15 @@ export class Herbie implements vscode.Disposable {
   }
 
   private downloadCommand(source: Source, file: FileChoice, field?: Field): string[] {
-    return [...commandArguments(source), ...downloadArguments(file, this.chosenSaveDir, field)];
+    const words = downloadArguments(file, this.chosenSaveDir, field);
+    return [...commandArguments(source, words), ...words];
   }
 
   /** The command a user can paste in a terminal, from the arguments of `herbie`. */
   commandText(words: string[]): string {
     const source = this.source();
     const program = "python" in source ? source.python : "uvx";
-    return commandLine([program, ...commandArguments(source), ...words]);
+    return commandLine([program, ...commandArguments(source, words), ...words]);
   }
 
   /** Run commands, given by the arguments of `herbie`, in the terminal of the user. */
@@ -199,7 +200,7 @@ export class Herbie implements vscode.Disposable {
     const program = known && !("python" in source) ? "uvx" : path;
     const shell = vscode.env.shell;
     const line = shellLine(
-      commands.map((words) => [program, ...commandArguments(source), ...words]),
+      commands.map((words) => [program, ...commandArguments(source, words), ...words]),
       shell,
     );
     const cwd = this.chosenSaveDir && existsSync(this.chosenSaveDir) ? this.chosenSaveDir : undefined;
@@ -249,8 +250,8 @@ export class Herbie implements vscode.Disposable {
       child.on("close", (code) => {
         cancelling.dispose();
         if (token.isCancellationRequested) {
-          this.ask<{ localPath: string }>("describe", file)
-            .then(({ localPath }) => removeParts(localPath, started))
+          this.ask<{ localPath: string; partial?: string }>("describe", file)
+            .then(({ localPath, partial = localPath }) => (partial ? removeParts(partial, started) : undefined))
             .catch((error) => this.log.warn(`Could not remove the partial file: ${error}`))
             .finally(() => reject(new vscode.CancellationError()));
         } else if (code === 0 && path) {

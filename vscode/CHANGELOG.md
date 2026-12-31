@@ -3,6 +3,9 @@
 ## 0.1.1
 
 - Pins, places and units stay when you save several within a moment. Before, VS Code could undo one of them
+- **ERA5** and the models of the Met Office, **UKV** and **UKMOGlobal**, which have NetCDF files: maps, wind barbs,
+  specialized plots, time series, skew-T, cross-sections, comparisons and downloads work as for the other models.
+  Only the levels and the area that are needed are downloaded where possible
 
 ## 0.1.0
 

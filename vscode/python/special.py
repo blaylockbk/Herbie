@@ -30,35 +30,68 @@ _M80, _M100 = r"80 m above ground", r"100 m above ground"
 _ANY, _GROUND, _500 = r".*", r"surface", r"500 (mb|hPa)"
 _AT = r"{level} (mb|hPa)"
 _ON_LEVELS = {
-    "t": ("TMP", "t", "AirTemp"),
+    "t": ("TMP", "t", "AirTemp", "temperature_on_pressure_levels"),
     "td": ("DPT",),
-    "rh": ("RH", "r", "RelativeHumidity"),
+    "rh": ("RH", "r", "RelativeHumidity", "relative_humidity_on_pressure_levels"),
     "q": ("SPFH", "q"),
     "u": ("UGRD", "u", "WindU"),
     "v": ("VGRD", "v", "WindV"),
-    "z": ("HGT", "gh", "GeopotentialHeight"),
+    "z": (
+        *("HGT", "gh", "GeopotentialHeight"),
+        "geopotential_height_on_pressure_levels",
+    ),
 }
 
 INPUTS: dict[str, list[tuple[str, str]]] = {
-    "t": [("TMP", _M2), ("AirTemp", _M2), ("2t", _ANY)],
-    "td": [("DPT", _M2), ("DewPoint", _M2), ("2d", _ANY)],
-    "rh": [("RH", _M2), ("RelativeHumidity", _M2), ("2r", _ANY)],
+    "t": [
+        ("TMP", _M2),
+        ("AirTemp", _M2),
+        ("2t", _ANY),
+        ("temperature_at_screen_level", _ANY),
+    ],
+    "td": [
+        ("DPT", _M2),
+        ("DewPoint", _M2),
+        ("2d", _ANY),
+        ("temperature_of_dew_point_at_screen_level", _ANY),
+    ],
+    "rh": [
+        ("RH", _M2),
+        ("RelativeHumidity", _M2),
+        ("2r", _ANY),
+        ("relative_humidity_at_screen_level", _ANY),
+    ],
     "u": [("UGRD", _M10), ("WindU", _M10), ("10u", _ANY)],
     "v": [("VGRD", _M10), ("WindV", _M10), ("10v", _ANY)],
-    "speed": [("WIND", _M10), ("WindSpeed", _M10), ("10si", _ANY)],
+    "speed": [
+        ("WIND", _M10),
+        ("WindSpeed", _M10),
+        ("10si", _ANY),
+        ("wind_speed_at_10m", _ANY),
+    ],
     "gust": [
         *(("GUST", _GROUND), ("GUST", _M10), ("WindGust", _M10)),
-        *(("10fg", _ANY), ("i10fg", _ANY)),
+        *(("10fg", _ANY), ("i10fg", _ANY), ("wind_gust_at_10m", _ANY)),
     ],
     "u500": [("UGRD", _500), ("WindU", _500), ("u", _500)],
     "v500": [("VGRD", _500), ("WindV", _500), ("v", _500)],
-    "p": [("PRES", _GROUND), ("sp", _ANY)],
-    "visibility": [("VIS", _GROUND), ("vis", _ANY)],
+    "p": [("PRES", _GROUND), ("sp", _ANY), ("pressure_at_surface", _ANY)],
+    "visibility": [
+        ("VIS", _GROUND),
+        ("vis", _ANY),
+        ("visibility_at_screen_level", _ANY),
+    ],
     # NOAA gives this above sea level, but the NBM above the ground.
     "ceiling_msl": [("HGT", "cloud ceiling")],
     "ceiling": [("CEIL", "cloud ceiling")],
     "terrain": [("HGT", _GROUND)],
-    "cape": [("CAPE", _GROUND), ("mucape", _ANY), ("CAPE", "180-0 mb above ground")],
+    "cape": [
+        ("CAPE", _GROUND),
+        ("mucape", _ANY),
+        ("CAPE", "180-0 mb above ground"),
+        ("cape", _GROUND),
+        ("CAPE_surface", _ANY),
+    ],
     "srh1": [("HLCY", "1000-0 m above ground")],
     "helicity": [("MXUPHL", "5000-2000 m above ground")],
     "water": [("PWAT", r"entire atmosphere.*"), ("tcwv", _ANY)],
@@ -68,7 +101,10 @@ INPUTS: dict[str, list[tuple[str, str]]] = {
     "u80": [("UGRD", _M80), ("WindU", _M80)],
     "v80": [("VGRD", _M80), ("WindV", _M80)],
     "speed80": [("WIND", _M80), ("WindSpeed", _M80)],
-    "sun": [("DSWRF", _GROUND)],
+    "sun": [
+        ("DSWRF", _GROUND),
+        ("radiation_flux_in_shortwave_total_downward_at_surface", _ANY),
+    ],
     "rain": [("CRAIN", _GROUND)],
     "snow": [("CSNOW", _GROUND)],
     "ice": [("CICEP", _GROUND)],

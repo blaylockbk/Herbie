@@ -74,8 +74,13 @@ def python_code(
         unit, times = "hour", [minute // 60 for minute in minutes]
     else:
         unit, times = "minute", list(minutes)
+    import netcdf
+
+    from herbie.v2 import Herbie
+
+    packages = netcdf.PACKAGES if netcdf.is_netcdf(Herbie[model]) else ()
     lines = [
-        *metadata.inline(),
+        *metadata.inline(packages),
         "# This installs what it needs and runs it: uv run download.py",
         "",
         "from datetime import datetime, timedelta",

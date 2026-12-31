@@ -28,6 +28,14 @@
 |---|---|---|---|---|
 | `IFS` | ECMWF Open Data, Integrated Forecast System | 8 products, `resolution`, `level_type` | Google, AWS, ECMWF, Azure | Archive |
 | `AIFS` | ECMWF Open Data, AI Integrated Forecast System | 6 products, `member` | Google, AWS, ECMWF, Azure | Archive |
+| `ERA5` | ECMWF Reanalysis v5 | 8 products | AWS | Since 1940-01 |
+
+**Met Office**
+
+| Class | Model | Options | Sources | Runs |
+|---|---|---|---|---|
+| `UKMOGlobal` | Met Office Global Deterministic Model |  | AWS | Last 2 years |
+| `UKV` | Met Office UK Deterministic Model | `minute` | AWS | Last 2 years |
 
 **Germany and France**
 
