@@ -1612,6 +1612,7 @@ class Fields:
         return netcdf.Reader(Kept, download_lock, Path(_previews.name))
 
     def __getattr__(self, name: str) -> Any:
+        """Return a method of the reader."""
         return getattr(self._reader, name)
 
 
