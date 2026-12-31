@@ -183,12 +183,15 @@ class FastHerbie:
 
         #? Why is this inefficient? Takes several seconds to display because the __str__ does a lot.
         """
-        ds_list = [
-            self.objects[x : x + len(self.fxx)]
-            for x in range(0, len(self.objects), len(self.fxx))
+        # Look each object up by date and lead time. The objects are sorted, which
+        # may not be the order of DATES and fxx, and some may be missing.
+        objects = {(H.date, H.fxx): H for H in self.objects}
+        rows = [
+            [objects.get((pd.to_datetime(DATE), f)) for f in self.fxx]
+            for DATE in self.DATES
         ]
         return pd.DataFrame(
-            ds_list, index=self.DATES, columns=[f"F{i:02d}" for i in self.fxx]
+            rows, index=self.DATES, columns=[f"F{i:02d}" for i in self.fxx]
         )
 
     def inventory(self, search: Optional[str] = None):

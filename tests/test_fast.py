@@ -194,3 +194,44 @@ def test_herbie_latest_accepts_int_fxx(fake_herbie):
 
     H = Herbie_latest(n=2, freq="1h", fxx=6)
     assert H.fxx == 6
+
+
+@pytest.mark.parametrize(
+    "dates, fxx",
+    [
+        (["2022-01-01", "2022-01-02"], [0, 6]),
+        # FastHerbie sorts its objects, but the table keeps the order given
+        (["2022-01-02", "2022-01-01"], [0, 6]),
+        (["2022-01-01", "2022-01-02"], [6, 0]),
+        (pd.date_range("2022-01-01", periods=3, freq="6h")[::-1], range(6, -1, -3)),
+    ],
+)
+def test_df_labels_match_objects(fake_herbie, dates, fxx):
+    """Every object is in the row of its date and the column of its lead time."""
+    df = FastHerbie(dates, fxx=fxx).df()
+
+    assert list(df.index) == list(dates)
+    assert list(df.columns) == [f"F{f:02d}" for f in fxx]
+    for date in dates:
+        for f in fxx:
+            H = df.loc[date, f"F{f:02d}"]
+            assert (H.date, H.fxx) == (pd.to_datetime(date), f)
+
+
+def test_df_with_failed_object(monkeypatch):
+    """An object that could not be created leaves its own cell empty."""
+    import herbie.fast as fast_module
+
+    class FailsOnce(FakeHerbie):
+        def __init__(self, date, fxx=0, **kwargs):
+            super().__init__(date, fxx, **kwargs)
+            if self.date == pd.Timestamp("2022-01-01") and fxx == 0:
+                raise ValueError("no such file")
+
+    monkeypatch.setattr(fast_module, "Herbie", FailsOnce)
+    df = FastHerbie(["2022-01-01", "2022-01-02"], fxx=[0, 6]).df()
+
+    assert df.loc["2022-01-01", "F00"] is None
+    assert df.loc["2022-01-01", "F06"].fxx == 6
+    assert df.loc["2022-01-02", "F00"].date == pd.Timestamp("2022-01-02")
+    assert df.loc["2022-01-02", "F06"].date == pd.Timestamp("2022-01-02")
