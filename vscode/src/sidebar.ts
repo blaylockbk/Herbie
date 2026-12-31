@@ -5,6 +5,7 @@ import { sidebarPage } from "./page";
 import { Panel } from "./panel";
 import type { Pins } from "./pins";
 import { StartError } from "./server";
+import type { Store } from "./store";
 
 type Message =
   | { type: "ready" }
@@ -34,7 +35,7 @@ export class Sidebar implements vscode.WebviewViewProvider {
     private readonly media: vscode.Uri,
     private readonly herbie: Herbie,
     private readonly appPins: Pins,
-    private readonly memory: vscode.Memento,
+    private readonly memory: Store,
     private readonly version: string,
   ) {
     herbie.onDidChange(() => this.load());

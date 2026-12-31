@@ -9,7 +9,33 @@ import type { Field, FileChoice, Model } from "../src/protocol";
 import { indexUri } from "../src/indexes";
 import type { Pins } from "../src/pins";
 import type { Places } from "../src/places";
+import { Store } from "../src/store";
 import { commandArguments, commandLine, downloadArguments, findUvx, herbieSource, serverArguments, shellLine } from "../src/uvx";
+
+/** Pages save things at any moment, which must not undo what is saved at the same time. */
+async function nothingIsUndone() {
+  const wait = (time: number) => new Promise((resolve) => setTimeout(resolve, time));
+  // Like VS Code: it sends all values away a moment later, and then uses what comes back.
+  let values: Record<string, unknown> = {};
+  const state = {
+    keys: () => Object.keys(values),
+    get: (key: string) => values[key],
+    update: async (key: string, value: unknown) => {
+      values[key] = value;
+      await wait(100);
+      const sent = { ...values };
+      await wait(100);
+      values = sent;
+    },
+  } as vscode.Memento;
+  const store = new Store(state);
+  const first = store.update("day", 1);
+  await wait(150);
+  const second = store.update("places", ["Alta"]);
+  assert.deepEqual(store.get("places"), ["Alta"], "it is there at once");
+  await Promise.all([first, second]);
+  assert.deepEqual([state.get("day"), state.get("places")], [1, ["Alta"]], "both are kept");
+}
 
 export async function run() {
   const extension = vscode.extensions.getExtension("brian-blaylock.herbie-data");
@@ -21,7 +47,7 @@ export async function run() {
   }
 
   const tabs = () => vscode.window.tabGroups.all.flatMap((group) => group.tabs.map((tab) => tab.label));
-  const asked: { method: string; model?: string; page?: string }[] = [];
+  const asked: { method: string; model?: string; page?: string; hasData: boolean }[] = [];
   const until = async (what: string, isTrue: () => boolean) => {
     for (let i = 0; i < 400 && !isTrue(); i++) {
       await new Promise((resolve) => setTimeout(resolve, 100));
@@ -152,6 +178,7 @@ export async function run() {
   assert.equal(fieldPins.chosen, undefined, "the page has its own first pins");
   await fieldPins.replace([]);
   assert.deepEqual(fieldPins.chosen, [], "no pins are a choice too");
+  await nothingIsUndone();
   await places.save({ name: "Work", lat: 40.76, lon: -111.89 });
   await places.save({ name: "Alta", lat: 40.59, lon: -111.64 });
   await places.save({ name: " Home ", lat: 40.761, lon: -111.891 });
@@ -272,17 +299,23 @@ export async function run() {
     openBulk: "bulkPlan", // Shortly after midnight UTC, today has no files to list the variables of.
   };
   herbie.ask = async function <T>(method: string, params: object = {}, onEvent?: (event: unknown) => void) {
-    const result = await ask.call(herbie, method, params, onEvent);
-    asked.push({ method, ...params });
+    const question = { method, ...params, hasData: false };
+    asked.push(question);
+    // The first files are enough: the grid is complete only after the slowest server has answered.
+    const result = await ask.call(herbie, method, params, (event) => {
+      question.hasData ||= Boolean((event as { cells?: object }).cells);
+      onEvent?.(event);
+    });
+    question.hasData = true;
     return result as T;
   };
   try {
     await vscode.commands.executeCommand("herbie.open", "GFS");
-    await until("a grid of the GFS", () => asked.some((item) => item.method === "grid" && item.model === "GFS"));
+    await until("a grid of the GFS", () => asked.some((item) => item.hasData && item.method === "grid" && item.model === "GFS"));
     for (const [command, method] of Object.entries(first)) {
       asked.length = 0;
       await vscode.commands.executeCommand(`herbie.${command}`);
-      await until(command, () => asked.some((item) => item.method === method));
+      await until(command, () => asked.some((item) => item.hasData && item.method === method));
       const question = asked.find((item) => item.method === method);
       // The GFS has no members, so the ensemble apps begin with the GEFS.
       const model = ["openEnsemble", "openPlume"].includes(command) ? "GEFS" : "GFS";

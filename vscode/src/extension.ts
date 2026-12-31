@@ -6,6 +6,7 @@ import { type FieldMenu, type FileMenu, type ImageMenu, Panel, UNITS } from "./p
 import { Pins } from "./pins";
 import { Places } from "./places";
 import { Sidebar } from "./sidebar";
+import { Store } from "./store";
 import { herbieSource } from "./uvx";
 
 /** Where people learn how to install uv. */
@@ -18,10 +19,11 @@ const showPage = (context: vscode.ExtensionContext, name: string) =>
 export function activate(context: vscode.ExtensionContext) {
   const log = vscode.window.createOutputChannel("Herbie", { log: true });
   const herbie = new Herbie(context.extensionUri, log);
-  const pins = new Pins(context.globalState);
-  const appPins = new Pins(context.globalState, Pins.apps);
-  const fieldPins = new Pins(context.globalState, Pins.fields);
-  const places = new Places(context.globalState);
+  const store = new Store(context.globalState);
+  const pins = new Pins(store);
+  const appPins = new Pins(store, Pins.apps);
+  const fieldPins = new Pins(store, Pins.fields);
+  const places = new Places(store);
   context.globalState.setKeysForSync([Pins.models, Pins.apps, Pins.fields, Places.key, UNITS]);
   const isReady = (is: boolean) => vscode.commands.executeCommand("setContext", "herbie.isReady", is);
   const settings = () => vscode.workspace.getConfiguration("herbie");
@@ -42,7 +44,7 @@ export function activate(context: vscode.ExtensionContext) {
     ...Object.fromEntries(
       APPS.map((app) => [
         app.command,
-        (model?: string) => Panel.show(context, herbie, pins, fieldPins, places, app, model ? { shared: { model } } : undefined),
+        (model?: string) => Panel.show(context, store, herbie, pins, fieldPins, places, app, model ? { shared: { model } } : undefined),
       ]),
     ),
     chooseSaveDirectory: async () => {
@@ -101,7 +103,7 @@ export function activate(context: vscode.ExtensionContext) {
   const media = vscode.Uri.joinPath(context.extensionUri, "media");
   const indexes = new Indexes(herbie, media);
   Panel.indexes = indexes;
-  const sidebar = new Sidebar(media, herbie, appPins, context.globalState, context.extension.packageJSON.version);
+  const sidebar = new Sidebar(media, herbie, appPins, store, context.extension.packageJSON.version);
   // The first step of the walkthrough is done when Herbie runs.
   herbie.onDidStart(() => void isReady(true));
   context.subscriptions.push(

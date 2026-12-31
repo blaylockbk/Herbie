@@ -8,6 +8,7 @@ The rules for building, testing, versions and the README are in [AGENTS.md](AGEN
 | `src/apps.ts`      | The list of apps, and what they share                                    |
 | `src/indexes.ts`   | Shows index files as text in the editor, and as a table                  |
 | `src/places.ts`    | The places that the user has saved                                       |
+| `src/store.ts`     | What is kept between sessions; everything is saved through it            |
 | `src/page.ts`      | The HTML of the pages: their scripts and the content security policy     |
 | `media/sidebar.js` | The list of apps                                                         |
 | `media/main.js`    | The page of every app, its banner, and the grid                          |

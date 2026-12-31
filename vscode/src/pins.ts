@@ -1,4 +1,5 @@
 import * as vscode from "vscode";
+import type { Store } from "./store";
 
 /** The favorite models or applications of the user, which are kept between sessions. */
 export class Pins {
@@ -10,7 +11,7 @@ export class Pins {
   readonly onDidChange = this.changed.event;
 
   constructor(
-    private readonly state: vscode.Memento,
+    private readonly state: Store,
     private readonly key: string = Pins.models,
   ) {}
 

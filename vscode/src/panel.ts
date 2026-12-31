@@ -7,6 +7,7 @@ import type { Pins } from "./pins";
 import type { Places } from "./places";
 import { type Field, type FileChoice, METHODS } from "./protocol";
 import { StartError } from "./server";
+import type { Store } from "./store";
 import { productsOf } from "./uvx";
 
 type Message =
@@ -126,12 +127,12 @@ export class Panel {
   private mine: Shared = {};
 
   /** Show an application, with something from another one if there is a `start`. */
-  static show(context: vscode.ExtensionContext, herbie: Herbie, pins: Pins, fieldPins: Pins, places: Places, app: App, start?: Start) {
-    Panel.shared ??= context.globalState.get<Shared>(SHARED, {});
+  static show(context: vscode.ExtensionContext, memory: Store, herbie: Herbie, pins: Pins, fieldPins: Pins, places: Places, app: App, start?: Start) {
+    Panel.shared ??= memory.get<Shared>(SHARED, {});
     const panel = Panel.open.get(app.id);
     if (!panel) {
       const shared = { ...Panel.shared, ...start?.shared };
-      Panel.open.set(app.id, new Panel(context, herbie, pins, fieldPins, places, app, { ...start, shared }));
+      Panel.open.set(app.id, new Panel(context, memory, herbie, pins, fieldPins, places, app, { ...start, shared }));
       Panel.changed.fire();
       return;
     }
@@ -199,10 +200,10 @@ export class Panel {
   }
 
   private readonly panel: vscode.WebviewPanel;
-  private readonly memory: vscode.Memento;
 
   private constructor(
     private readonly context: vscode.ExtensionContext,
+    private readonly memory: Store,
     private readonly herbie: Herbie,
     private readonly pins: Pins,
     private readonly fieldPins: Pins,
@@ -211,7 +212,6 @@ export class Panel {
     start: Start,
   ) {
     this.start = start;
-    this.memory = context.globalState;
     const media = vscode.Uri.joinPath(context.extensionUri, "media");
     this.panel = vscode.window.createWebviewPanel("herbie", app.title, vscode.ViewColumn.Active, {
       enableScripts: true,
@@ -381,7 +381,7 @@ export class Panel {
         const { app: id, shared, at, point } = message;
         const app = appOf(id);
         if (app) {
-          Panel.show(this.context, this.herbie, this.pins, this.fieldPins, this.places, app, { shared, at, point });
+          Panel.show(this.context, this.memory, this.herbie, this.pins, this.fieldPins, this.places, app, { shared, at, point });
         }
         return;
       }

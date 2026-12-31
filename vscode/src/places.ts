@@ -1,5 +1,6 @@
 import * as vscode from "vscode";
 import type { Point } from "./apps";
+import type { Store } from "./store";
 
 const same = (a: Point, b: Point) => Math.hypot(a.lat - b.lat, a.lon - b.lon) < 0.005;
 
@@ -9,7 +10,7 @@ export class Places {
   private readonly changed = new vscode.EventEmitter<void>();
   readonly onDidChange = this.changed.event;
 
-  constructor(private readonly state: vscode.Memento) {}
+  constructor(private readonly state: Store) {}
 
   /** All places, by name. */
   get all(): Point[] {

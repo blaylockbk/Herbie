@@ -186,6 +186,8 @@ belong in `DEVELOPING.md`.
 - A recipe in `python/special.py` that compares neighbors needs `spatial=True`; it gets `a["grid"]` with
   the distances on the earth, and is only offered for maps. Never use the size of a cell in the
   projection as a distance.
+- What is kept between sessions is saved through the `Store` (`src/store.ts`), never directly in `globalState`:
+  VS Code can undo one of two values that are saved at the same time.
 - A new script needs its place in `SCRIPTS` in `src/page.ts`. They are loaded in
   order and share their names.
 - Settings that choose what is run (`herbie.path`, `herbie.uvxPath`) keep the scope

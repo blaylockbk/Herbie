@@ -9,6 +9,7 @@ import { after, before, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import esbuild from "esbuild";
 import { chromium } from "playwright-core";
+import { copyLogos } from "../logos.mjs";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 const ORIGIN = "https://herbie.test";
@@ -155,6 +156,7 @@ const { APPS, METHODS, appPage, indexPage, sidebarPage } = await load();
 
 let browser;
 before(async () => {
+  copyLogos(); // A new checkout does not have them yet.
   for (const channel of ["chrome", "msedge"]) browser ??= await chromium.launch({ channel }).catch(() => undefined);
   assert(browser, "These tests need Chrome or Edge.");
 });

@@ -5,20 +5,16 @@
 //   --watch     build again after every change
 // Without --local, the extension runs the newest Herbie of PyPI that is not older than
 // the variable HERBIE_VERSION. Tests use the checkout if that is not set.
-import { copyFileSync, existsSync, mkdirSync } from "node:fs";
+import { existsSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import esbuild from "esbuild";
+import { copyLogos } from "./logos.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const has = (flag) => process.argv.includes(flag);
 
-// The logos stay in one place: the documentation of Herbie.
-const logos = resolve(here, "../docs/_static/logo_v2");
-mkdirSync(resolve(here, "media/logo"), { recursive: true });
-for (const name of ["herbie-dark-mode.svg", "herbie-light-mode.svg"]) {
-  copyFileSync(resolve(logos, name), resolve(here, "media/logo", name));
-}
+copyLogos();
 
 const version = process.env.HERBIE_VERSION;
 let herbie = `herbie-data[v2]>=${version}`;
