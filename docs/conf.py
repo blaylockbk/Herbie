@@ -191,15 +191,13 @@ todo_include_todos = True
 # ======================================================================
 # ---- Options for autosummary/autodoc output --------------------------
 
-# Set autodoc defaults
+# The autosummary class template already includes __init__ and the member tables.
 autodoc_default_options = {
-    "autosummary": True,  # Include a members "table of contents"
     "members": True,  # Document all functions/members
-    "special-members": "__init__",
 }
 
-# Sections of the docstrings of v2 models that napoleon does not know.
-napoleon_custom_sections = ["Products", "Product table", "Sources"]
+# Custom sections in FastHerbie and the v2 model docstrings.
+napoleon_custom_sections = ["Benchmark", "Products", "Product table", "Sources"]
 
 autodoc_mock_imports = [
     "xesmf",

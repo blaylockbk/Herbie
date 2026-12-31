@@ -325,8 +325,9 @@ class HerbieAccessor:
             DataFrame with 'latitude' and 'longitude' columns
         method : {'nearest', 'weighted'}
             Method for point picking:
-            - 'nearest': Get value at nearest grid point
-            - 'weighted': Inverse-distance weighted mean of k nearest points.
+
+            - ``'nearest'``: Get value at nearest grid point
+            - ``'weighted'``: Inverse-distance weighted mean of k nearest points.
               Missing values are left out. Do not use it for angles, such as
               wind direction; average the U and V wind instead.
         k : int, optional
@@ -337,9 +338,10 @@ class HerbieAccessor:
             without any neighbor within this distance are removed.
         use_cached_tree : bool or 'replant'
             Whether to cache the BallTree spatial index:
-            - True: Use cached tree if exists, create and cache if not
-            - False: Always create new tree, don't cache
-            - 'replant': Force create new tree and cache it
+
+            - ``True``: Use cached tree if exists, create and cache if not
+            - ``False``: Always create new tree, don't cache
+            - ``'replant'``: Force create new tree and cache it
         tree_name : str, optional
             Custom name for BallTree cache file. If None, uses ds.model
         verbose : bool
@@ -349,6 +351,7 @@ class HerbieAccessor:
         -------
         xr.Dataset
             Dataset with values at requested points. Includes coordinates:
+
             - point_latitude, point_longitude: requested coordinates
             - point_grid_distance: distance to nearest grid point (km)
             - Any other columns from points DataFrame
@@ -364,15 +367,19 @@ class HerbieAccessor:
         ... })
 
         Get nearest neighbor values:
+
         >>> dsp = ds.herbie.pick_points(points, method="nearest")
 
         Get distance-weighted mean of 4 nearest points:
+
         >>> dsp = ds.herbie.pick_points(points, method="weighted")
 
         Convert to DataFrame:
+
         >>> df = dsp.to_dataframe()
 
         Index by station ID:
+
         >>> dsp = dsp.swap_dims({"point": "point_stid"})
         """
         cache_dir = herbie.config["default"]["save_dir"]
