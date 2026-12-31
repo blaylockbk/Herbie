@@ -47,16 +47,18 @@ jobs:
       marketplace: ${{ steps.version.outputs.marketplace }}
       openvsx: ${{ steps.version.outputs.openvsx }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
       - name: Is this version of the extension new?
         id: version
         run: node release.mjs
 
-      - uses: astral-sh/setup-uv@v6
+      - uses: astral-sh/setup-uv@v10.4.2
         if: steps.version.outputs.publish == 'true'
+        with:
+          prune-cache: true
       - name: Wait until PyPI has this version of Herbie
         if: steps.version.outputs.publish == 'true'
         run: |
@@ -76,7 +78,7 @@ jobs:
       - name: Make the VSIX
         if: steps.version.outputs.publish == 'true'
         run: npm run package
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: steps.version.outputs.publish == 'true'
         with:
           name: vsix
@@ -94,12 +96,12 @@ jobs:
       contents: read
       id-token: write # For Trusted Publishing; there is no password.
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
       - run: npm ci
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: vsix
           path: vscode
@@ -115,12 +117,12 @@ jobs:
       contents: read
       id-token: write # For Trusted Publishing.
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
       - run: npm ci
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: vsix
           path: vscode
