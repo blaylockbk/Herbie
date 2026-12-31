@@ -41,33 +41,33 @@ The same fields, from the same server (HRRR on AWS), with v1 and v2:
 
 | Task | Size | v1 | v2 | Speed-up |
 |---|--:|--:|--:|--:|
-| One field: 2 m temperature | 1 MB | 1.7 s | 0.95 s | 1.8× |
-| 117 fields: temperature and wind on all pressure levels | 69 MB | 70 s | 12 s | 6.1× |
-| A whole file: HRRR surface fields | 140 MB | 45 s | 33 s | 1.4× |
-| A day: 2 m temperature of 24 runs | 30 MB | 9.1 s | 5.0 s | 1.8× |
-| The index files of 24 runs, as one table | small text files | 8.1 s | 0.48 s | 16.9× |
+| One field: 2 m temperature | 1 MB | 2.4 s | 1.0 s | 2.3× |
+| 117 fields: temperature and wind on all pressure levels | 69 MB | 67 s | 14 s | 4.8× |
+| A whole file: HRRR surface fields | 140 MB | 72 s | 33 s | 2.2× |
+| A day: 2 m temperature of 24 runs | 30 MB | 8.5 s | 5.5 s | 1.6× |
+| The index files of 24 runs, as one table | small text files | 9.7 s | 0.55 s | 17.6× |
 
-v2 gains most when there are many pieces to fetch: it asks for several at a time over connections that stay open, while v1 fetches the parts of a file one after the other. For a whole file the internet connection sets the limit, so the gain is smaller. Your numbers will differ.
+v2 gains most when there are many pieces to fetch: it asks for several at a time over connections that stay open, while v1 fetches the parts of a file one after the other. A whole file depends most on the internet connection, and its times varied a lot: from 30 to 144 s with v1, and from 26 to 62 s with v2. Your numbers will differ.
 
 ### Import time
 
 ```{image} ../_static/benchmarks/import-light.svg
 :class: only-light
-:alt: Bar chart of import times: v1 0.68 s, v2 0.37 s
+:alt: Bar chart of import times: v1 0.62 s, v2 0.34 s
 ```
 
 ```{image} ../_static/benchmarks/import-dark.svg
 :class: only-dark
-:alt: Bar chart of import times: v1 0.68 s, v2 0.37 s
+:alt: Bar chart of import times: v1 0.62 s, v2 0.34 s
 ```
 
-`from herbie.v2 import HRRR` takes 0.37 s, about half as long as `from herbie import Herbie` in v1 (0.68 s). Most of it is Polars. pandas, xarray and cfgrib are only loaded when you use them, for example with `H.xarray()`.
+`from herbie.v2 import HRRR` takes 0.34 s, about half as long as `from herbie import Herbie` in v1 (0.62 s). Most of it is Polars. pandas, xarray and cfgrib are only loaded when you use them, for example with `H.xarray()`.
 
 The v1 API is now loaded when it is first used, so `import herbie` alone is quick too. The `ds.herbie` accessor is there as soon as xarray is imported.
 
 ### How this was measured
 
-On 2026-12-24, with Python 3.13.18 on Windows and a home internet connection. Each measurement ran in a new Python process with an empty download folder, v1 and v2 took turns, and both had to return the same number of GRIB messages. Shown are the medians of 3 (117 fields, whole file), 9 (other downloads) and 10 (imports) repeats. To measure on your own computer, get the source code and run:
+On 2026-12-31, with Python 3.13.18 on Windows and a home internet connection. Each measurement ran in a new Python process with an empty download folder, v1 and v2 took turns, and both had to return the same number of GRIB messages. Shown are the medians of 3 (117 fields), 9 (other downloads) and 10 (imports) repeats. To measure on your own computer, get the source code and run:
 
 ```bash
 uv run python scripts/benchmark_v1_v2.py

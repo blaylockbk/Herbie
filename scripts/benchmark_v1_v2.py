@@ -44,11 +44,12 @@ CASES = {
     "a day": "A day: 2 m temperature of 24 runs",
     "index files": "The index files of 24 runs, as one table",
 }
-# Quick cases vary more from one time to the next, so they are repeated more.
+# Quick cases vary more from one time to the next, and a whole file depends most
+# on the speed of the network, so these are repeated more.
 REPEATS = {
     "one field": 9,
     "many fields": 3,
-    "whole file": 3,
+    "whole file": 9,
     "a day": 9,
     "index files": 9,
 }
