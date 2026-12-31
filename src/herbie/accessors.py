@@ -9,12 +9,14 @@ Other useful packages
 - xoak: xarray nearest neighbor https://github.com/xarray-contrib/xoak
 """
 
+from __future__ import annotations
+
 import functools
 import pickle
 import re
 import warnings
 from pathlib import Path
-from typing import Literal, Optional, Union
+from typing import TYPE_CHECKING, Literal, Optional, Union
 
 import numpy as np
 import pandas as pd
@@ -23,6 +25,9 @@ from pyproj import CRS
 
 import herbie
 from .pick_points import GridPointPicker
+
+if TYPE_CHECKING:
+    from narwhals.typing import IntoDataFrameT
 
 _level_units = dict(
     adiabaticCondensation="adiabatic condensation",
@@ -308,7 +313,7 @@ class HerbieAccessor:
 
     def pick_points(
         self,
-        points: pd.DataFrame,
+        points: IntoDataFrameT,
         method: Literal["nearest", "weighted"] = "nearest",
         *,
         k: Optional[int] = None,
@@ -316,13 +321,21 @@ class HerbieAccessor:
         use_cached_tree: Union[bool, Literal["replant"]] = True,
         tree_name: Optional[str] = None,
         verbose: bool = False,
-    ) -> xr.Dataset:
+    ) -> IntoDataFrameT:
         """Pick nearest neighbor grid values at selected points.
+
+        The result is a DataFrame of the same kind as ``points``: with a pandas
+        DataFrame you get a pandas DataFrame, and with a Polars DataFrame a Polars
+        DataFrame.
+
+        .. versionchanged:: 2027.1.0
+            It returned an xarray Dataset before.
 
         Parameters
         ----------
-        points : pd.DataFrame
-            DataFrame with 'latitude' and 'longitude' columns
+        points : DataFrame
+            Table with the columns 'latitude' and 'longitude', from pandas, Polars,
+            or another library that Narwhals supports, such as PyArrow.
         method : {'nearest', 'weighted'}
             Method for point picking:
             - 'nearest': Get value at nearest grid point
@@ -347,11 +360,21 @@ class HerbieAccessor:
 
         Returns
         -------
-        xr.Dataset
-            Dataset with values at requested points. Includes coordinates:
-            - point_latitude, point_longitude: requested coordinates
-            - point_grid_distance: distance to nearest grid point (km)
-            - Any other columns from points DataFrame
+        DataFrame
+            One row for each point. If the Dataset has other dimensions, such as
+            ``step`` or ``isobaricInhPa``, there is a row for each of their values.
+            The columns are:
+
+            - ``point``: row number of the point in ``points``, from 0
+            - ``point_latitude``, ``point_longitude``: requested coordinates
+            - ``point_*``: any other column of ``points``
+            - ``k``: number of the neighbor, from 0 for the nearest; only for
+              'nearest' with ``k`` greater than 1, which has a row for each neighbor
+            - ``point_grid_distance``: distance to the grid point (km); for
+              'weighted' to the nearest one
+            - ``latitude``, ``longitude``: coordinates of the grid point; not for
+              'weighted', which uses several
+            - the other coordinates and the variables of the Dataset
 
         Examples
         --------
@@ -364,16 +387,16 @@ class HerbieAccessor:
         ... })
 
         Get nearest neighbor values:
-        >>> dsp = ds.herbie.pick_points(points, method="nearest")
+        >>> df = ds.herbie.pick_points(points, method="nearest")
 
         Get distance-weighted mean of 4 nearest points:
-        >>> dsp = ds.herbie.pick_points(points, method="weighted")
+        >>> df = ds.herbie.pick_points(points, method="weighted")
 
-        Convert to DataFrame:
-        >>> df = dsp.to_dataframe()
+        Get a Polars DataFrame:
+        >>> df = ds.herbie.pick_points(pl.DataFrame(points))
 
-        Index by station ID:
-        >>> dsp = dsp.swap_dims({"point": "point_stid"})
+        Get an xarray Dataset, from a pandas DataFrame:
+        >>> df.set_index(["point_stid", "isobaricInhPa"]).to_xarray()
         """
         cache_dir = herbie.config["default"]["save_dir"]
 

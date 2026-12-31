@@ -101,7 +101,8 @@ plot = [
     "seaborn>=0.13.2",
 ]
 metpy = ["metpy>=1.7.1"]
-scikit-learn = ["scikit-learn>=1.8.0"]
+# For ``ds.herbie.pick_points()``.
+scikit-learn = ["narwhals>=2.0.0", "scikit-learn>=1.8.0"]
 
 pygrib = ["pygrib>=2.1.8"]
 

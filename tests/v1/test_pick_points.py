@@ -29,7 +29,7 @@ def places(*pairs, **columns) -> pd.DataFrame:
     return table.assign(**columns)
 
 
-def pick(ds, points, method="nearest", **options) -> xr.Dataset:
+def pick(ds, points, method="nearest", **options) -> pd.DataFrame:
     """Call ``pick_points`` without a tree from an earlier call."""
     options = {"use_cached_tree": False} | options
     return ds.herbie.pick_points(points, method=method, **options)
@@ -48,20 +48,20 @@ def distance_km(lat1, lon1, lat2, lon2):
 
 def test_points_of_the_grid():
     """They have their own value, and no distance."""
-    ds = pick(
+    df = pick(
         grid([[1, 2], [3, 4]]), places((45, 100), (46, 100), (45, 101), (46, 101))
     )
-    assert ds.a.values.tolist() == [1, 3, 2, 4]
-    np.testing.assert_allclose(ds.point_grid_distance, 0, atol=0.01)
+    assert df.a.tolist() == [1, 3, 2, 4]
+    np.testing.assert_allclose(df.point_grid_distance, 0, atol=0.01)
 
 
 def test_a_place_between_points():
     """The coordinates of the place and of the grid point are both there."""
-    ds = pick(grid([[1, 0], [0, 0]]), places((45.25, 100.25)))
-    assert (ds.a.item(), ds.latitude.item(), ds.longitude.item()) == (1, 45, 100)
-    assert (ds.point_latitude.item(), ds.point_longitude.item()) == (45.25, 100.25)
+    (row,) = pick(grid([[1, 0], [0, 0]]), places((45.25, 100.25))).itertuples()
+    assert (row.a, row.latitude, row.longitude) == (1, 45, 100)
+    assert (row.point_latitude, row.point_longitude) == (45.25, 100.25)
     expected = distance_km(45.25, 100.25, 45, 100)
-    assert ds.point_grid_distance.item() == pytest.approx(expected, rel=1e-4)
+    assert row.point_grid_distance == pytest.approx(expected, rel=1e-4)
 
 
 @pytest.mark.parametrize("wrap", ["to_180", "to_360"])
@@ -79,27 +79,45 @@ def test_a_projected_grid(H, wrap):
     )
     nearest = [ds.t2m.values.flat[d.argmin()] for d in everywhere]
     np.testing.assert_array_equal(result.t2m, nearest)
-    assert result.point_stid.values.tolist() == ["a", "b", "c"]
+    assert result.point_stid.tolist() == ["a", "b", "c"]
+    assert (result.valid_time == ds.valid_time.values).all()
+    assert "gribfile_projection" not in result
+
+
+def test_a_part_of_a_projected_grid(H):
+    """Points are found by position, whatever the coordinates of x and y are."""
+    ds = H.xarray("TMP:2 m", remove_grib=False)
+    point = places((40, -100))
+    whole = pick(ds, point)
+    ds = ds.assign_coords(x=ds.x * 3000.5 - 1e6, y=ds.y * 3000.5)
+    assert pick(ds, point).t2m.tolist() == whole.t2m.tolist()
+    turned = ds.transpose("x", "y")
+    assert pick(turned, point).t2m.tolist() == whole.t2m.tolist()
 
 
 def test_several_neighbours(H):
-    """From the nearest one on, with a new dimension."""
-    ds = pick(H.xarray("TMP:2 m", remove_grib=False), places((40, -100)), k=5)
-    assert dict(ds.sizes) == {"point": 1, "k": 5}
-    assert (np.diff(ds.point_grid_distance.squeeze()) >= 0).all()
+    """A row for each of them, from the nearest one on."""
+    df = pick(H.xarray("TMP:2 m", remove_grib=False), places((40, -100)), k=5)
+    assert df.k.tolist() == [0, 1, 2, 3, 4]
+    assert (np.diff(df.point_grid_distance) >= 0).all()
 
 
 # ── The weighted mean ──────────────────────────────────────────────────────
 
 
 def test_the_mean_of_the_corners():
-    """The variables lose the dimension of the neighbours, their places do not."""
-    ds = pick(grid([[10, 20], [30, 40]]), places((45.5, 100.5)), "weighted")
-    assert ds.a.item() == pytest.approx(25, abs=0.1)
-    assert ds.a.dims == ("point",)
-    for name in ("latitude", "longitude", "point_grid_distance"):
-        assert ds[name].dims == ("k", "point") or ds[name].dims == ("point", "k")
-    assert ds.point_latitude.dims == ("point",)
+    """One row for each place, without the coordinates of the neighbours."""
+    df = pick(grid([[10, 20], [30, 40]]), places((45.5, 100.5), (45, 100)), "weighted")
+    np.testing.assert_allclose(df.a, [25, 10], atol=0.1)
+    nearest = pick(grid([[10, 20], [30, 40]]), places((45.5, 100.5), (45, 100)))
+    np.testing.assert_allclose(df.point_grid_distance, nearest.point_grid_distance)
+    assert df.columns.tolist() == [
+        "point",
+        "point_latitude",
+        "point_longitude",
+        "point_grid_distance",
+        "a",
+    ]
 
 
 def test_the_mean_equals_a_direct_calculation():
@@ -136,19 +154,25 @@ def test_the_mean_equals_a_direct_calculation():
 )
 def test_missing_values_are_left_out_of_the_mean(values, place, expected):
     """They are not zero, and do not make all others missing."""
-    ds = pick(grid(values), places(place), "weighted", k=4)
-    np.testing.assert_allclose(ds.a.item(), expected)
+    df = pick(grid(values), places(place), "weighted", k=4)
+    np.testing.assert_allclose(df.a, [expected])
 
 
 # ── Places that are far away ───────────────────────────────────────────────
 
 
-def test_far_places_are_removed():
-    """With their names, so that the others keep theirs."""
+def test_far_places_are_removed(capsys):
+    """The others keep their names, and their row numbers."""
     points = places((60, 0), (45, 100), stid=["far", "near"])
-    ds = pick(grid([[1, 2], [3, 4]]), points, max_distance=100)
-    assert ds.point_stid.values.tolist() == ["near"]
-    assert ds.a.values.tolist() == [1]
+    df = pick(grid([[1, 2], [3, 4]]), points, max_distance=100)
+    assert df.point_stid.tolist() == ["near"]
+    assert df.point.tolist() == [1]
+    assert df.index.tolist() == [0]
+    assert df.a.tolist() == [1]
+    assert "Removed 1 point(s) exceeding 100 km" in capsys.readouterr().out
+    assert len(pick(grid([[1, 2], [3, 4]]), points, max_distance=0)) == 2
+    with pytest.raises(ValueError, match="No valid points"):
+        pick(grid([[1, 2], [3, 4]]), places((60, 0)))
 
 
 @pytest.mark.parametrize("method", ["nearest", "weighted"])
@@ -158,26 +182,92 @@ def test_far_neighbours_are_left_out(method):
     # 75 km from the first place are none, from the second all 4, and from the third 1.
     points = places((60, 250.5), (40.5, 250.5), (40.05, 250.05), stid=list("fcn"))
     result = pick(ds, points, method, k=4, max_distance=75)
-    assert result.point_stid.values.tolist() == ["c", "n"]
-    assert result.point_grid_distance.notnull().sum("k").values.tolist() == [4, 1]
     if method == "weighted":
+        assert result.point_stid.tolist() == ["c", "n"]
         np.testing.assert_allclose(result.a, [2.501365, 1], rtol=1e-6)
     else:
-        assert result.a.count("k").values.tolist() == [4, 1]
-        assert result.a.isel(point=1, k=0) == 1
+        assert result.point_stid.tolist() == ["c", "c", "c", "c", "n"]
+        assert result.k.tolist() == [0, 1, 2, 3, 0]
+        assert result.a.iloc[-1] == 1
 
 
 # ── The table of places ────────────────────────────────────────────────────
 
 
 def test_other_columns_are_kept():
-    """As coordinates, which can be used to choose a station."""
+    """The index of the table does not matter."""
     points = places((45, 100), (46, 101), stid=["KSLC", "KORD"], elevation=[1288, 204])
     points.index = [999, 5]
-    ds = pick(grid([[1, 2], [3, 4]]), points)
-    assert ds.point_elevation.values.tolist() == [1288, 204]
-    assert ds.swap_dims(point="point_stid").sel(point_stid="KORD").a.item() == 4
-    assert ds.to_dataframe().a.tolist() == [1, 4]
+    df = pick(grid([[1, 2], [3, 4]]), points)
+    assert df.index.tolist() == [0, 1]
+    assert df.point_elevation.tolist() == [1288, 204]
+    assert df.set_index("point_stid").a["KORD"] == 4
+
+
+def test_the_result_is_like_the_table():
+    """The kind of table, and the types of its columns, stay the same."""
+    pl = pytest.importorskip("polars")
+    pa = pytest.importorskip("pyarrow")
+    ds = grid([[1, 2], [3, 4]]).assign_coords(step=np.timedelta64(6, "h"))
+    points = pl.DataFrame(
+        {
+            "stid": ["KSLC", None],
+            "latitude": [45, 46],
+            "longitude": [100.0, 101.0],
+            "kind": pl.Series(["a", "b"], dtype=pl.Enum(["a", "b"])),
+        }
+    )
+    df = pick(ds, points)
+    assert isinstance(df, pl.DataFrame)
+    assert df.columns == [
+        "point",
+        "point_stid",
+        "point_latitude",
+        "point_longitude",
+        "point_kind",
+        "point_grid_distance",
+        "latitude",
+        "longitude",
+        "step",
+        "a",
+    ]
+    for name, dtype in points.schema.items():
+        assert df.schema[f"point_{name}"] == dtype
+        assert df[f"point_{name}"].to_list() == points[name].to_list()
+    assert df["a"].to_list() == [1, 4]
+    assert isinstance(df.schema["step"], pl.Duration)
+
+    in_pandas = places((45, 100), (46, 101), kind=pd.Categorical(["a", "b"]))
+    result = pick(ds, in_pandas)
+    assert isinstance(result, pd.DataFrame)
+    assert result.point_kind.dtype == "category"
+
+    arrow = pick(ds, points.drop("kind").to_arrow())
+    assert isinstance(arrow, pa.Table)
+    assert arrow["a"].to_pylist() == [1, 4]
+
+
+@pytest.mark.parametrize("method", ["nearest", "weighted"])
+def test_other_dimensions_become_rows(method):
+    """Ordered by place, then by the dimensions."""
+    pl = pytest.importorskip("polars")
+    one = grid([[1, 2], [3, 4]])
+    ds = xr.concat([one, one * 10], dim=pd.Index([500, 850], name="level"))
+    df = pick(ds, pl.from_pandas(places((45, 100), (46, 101))), method)
+    assert df["point"].to_list() == [0, 0, 1, 1]
+    assert df["level"].to_list() == [500, 850, 500, 850]
+    np.testing.assert_allclose(df["a"], [1, 10, 4, 40])
+    back = df.to_pandas().set_index(["point", "level"]).to_xarray()
+    assert back.a.sel(point=1, level=850).item() == pytest.approx(40)
+
+
+@pytest.mark.parametrize("name", ["lazy", "tuple"])
+def test_only_tables_are_accepted(name):
+    """The error says what to do with a LazyFrame."""
+    pl = pytest.importorskip("polars")
+    points = {"lazy": pl.LazyFrame({"latitude": [45]}), "tuple": (45, 100)}[name]
+    with pytest.raises(TypeError, match="collect" if name == "lazy" else "DataFrame"):
+        pick(grid([[1, 2], [3, 4]]), points)
 
 
 @pytest.mark.parametrize(
@@ -185,6 +275,8 @@ def test_other_columns_are_kept():
     [
         (places((95, 100)), {}, "latitude.*range"),
         (places((45, 400)), {}, "longitude.*range"),
+        (places((np.nan, 100)), {}, "latitude.*nan"),
+        (places((45, 100), grid_distance=[1]), {}, "Rename .'grid_distance'"),
         (pd.DataFrame({"latitude": [45]}), {}, "latitude.*longitude"),
         (places((45, 100)), {"method": "invalid"}, "method"),
         (places((45, 100)), {"k": 0}, "positive integer"),
@@ -216,7 +308,7 @@ def test_a_saved_tree_is_used_again(moving, save_dir, capsys):
     """Until a new one is asked for."""
     ds, points = moving(10, 260), places((12, 263))
     results = [pick(ds, points, use_cached_tree=True, tree_name="x") for _ in range(2)]
-    xr.testing.assert_identical(*results)
+    pd.testing.assert_frame_equal(*results)
     (tree,) = (save_dir / "BallTree").glob("x*.pkl")
     assert capsys.readouterr().out.count("Growing new BallTree") == 1
     os.utime(tree, (0, 0))
@@ -234,9 +326,9 @@ def test_a_tree_is_for_one_grid(moving, capsys, latitude, longitude, trees):
     pick(
         moving(latitude, longitude), places((latitude, longitude)), use_cached_tree=True
     )
-    ds = pick(moving(10, 260), places((12, 263)), use_cached_tree=True)
-    assert ds.a.item() == 13
-    assert ds.point_grid_distance.item() < 0.01
+    df = pick(moving(10, 260), places((12, 263)), use_cached_tree=True)
+    assert df.a.tolist() == [13]
+    assert df.point_grid_distance[0] < 0.01
     assert capsys.readouterr().out.count("Growing new BallTree") == trees
 
 
