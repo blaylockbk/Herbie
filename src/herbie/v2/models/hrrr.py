@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING, Literal, Unpack
 
 from herbie.v2._base import HerbieModel
 from herbie.v2._hosts import NOMADS, aws, azure, google, mirrors
-from herbie.v2._sources import Source, ZarrCatalogEntry
+from herbie.v2._sources import Source, ZarrCatalogEntry, dynamical_zarr_source
 from herbie.v2._times import parse_date
 from herbie.v2._typing import Common, DateLike, StepLike
 
@@ -178,21 +178,18 @@ class HRRR(HerbieModel):
     ZARR_SOURCES = {
         # ── dynamical.org ──────────────────────────────────────────────────
         # Continuous rolling archives. No date/step needed; slice with .sel().
-        # Requires: xarray>=2025.1.2, zarr>=3.0.8
-        ("dynamical", "analysis"): ZarrCatalogEntry(
-            url="https://data.dynamical.org/noaa/hrrr/analysis/latest.zarr",
+        ("dynamical", "analysis"): dynamical_zarr_source(
+            "noaa-hrrr-analysis",
             description=(
                 "dynamical.org HRRR analysis | 2014–present | 1-hr | dims: time × y × x"
             ),
-            open_kwargs={"chunks": "auto"},
         ),
-        ("dynamical", "forecast"): ZarrCatalogEntry(
-            url="https://data.dynamical.org/noaa/hrrr/forecast-48-hour/latest.zarr",
+        ("dynamical", "forecast"): dynamical_zarr_source(
+            "noaa-hrrr-forecast-48-hour",
             description=(
                 "dynamical.org HRRR 48-hr forecast | 2018–present | "
                 "00/06/12/18Z only | dims: init_time × lead_time × y × x"
             ),
-            open_kwargs={"chunks": "auto"},
         ),
         # ── Utah / MesoWest hrrrzarr (AWS Open Data) ───────────────────────
         # One zarr group per variable per date. Requires date=, variable=,

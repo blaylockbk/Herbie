@@ -1,6 +1,8 @@
 """Tests for optional xarray GRIB engines in the v2 API."""
 
 import sys
+from types import ModuleType
+from typing import Any
 from unittest.mock import Mock, patch
 
 import numpy as np
@@ -204,19 +206,70 @@ def test_xarray_follows_the_overwrite_setting(fake, server, ncep_file):
 # ── Zarr ───────────────────────────────────────────────────────────────────
 
 
-@pytest.mark.parametrize("model", [HRRR, GFS])
-@pytest.mark.parametrize("product", ["analysis", "forecast"])
-def test_a_zarr_store_is_opened(model, product, monkeypatch, capsys):
-    """The address is the one of the catalog, and options are passed on."""
+@pytest.mark.parametrize(
+    ("model", "product", "temperature"),
+    [
+        (GFS, "analysis", 273),
+        (GFS, "forecast", 274),
+        (HRRR, "analysis", 275),
+        (HRRR, "forecast", 276),
+    ],
+)
+def test_dynamical_reads_the_selected_product_after_legacy_zarr_is_gone(
+    model: type[GFS] | type[HRRR],
+    product: str,
+    temperature: int,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Read a value from the right catalog dataset with xarray options intact."""
+    temperatures = {
+        "noaa-gfs-analysis": 273,
+        "noaa-gfs-forecast": 274,
+        "noaa-hrrr-analysis": 275,
+        "noaa-hrrr-forecast-48-hour": 276,
+    }
+
+    def open_dataset(dataset_id: str, **kwargs: Any) -> xr.Dataset:
+        dataset = xr.Dataset(
+            {"temperature_2m": ("time", [temperatures[dataset_id]])},
+            {"time": ("time", [0], {"units": "hours since 2025-01-01"})},
+        )
+        return xr.decode_cf(dataset, decode_times=kwargs["decode_times"])
+
+    catalog = ModuleType("dynamical_catalog")
+    monkeypatch.setattr(catalog, "open", open_dataset, raising=False)
+    monkeypatch.setitem(sys.modules, "dynamical_catalog", catalog)
+    monkeypatch.setattr(
+        "herbie.v2._xarray.xr.open_zarr",
+        Mock(side_effect=OSError("The legacy Zarr store is gone")),
+    )
+
+    with model.from_zarr("dynamical", product, decode_times=False) as ds:
+        assert ds["temperature_2m"].sel(time=0).item() == temperature
+
+
+def test_plain_zarr_source_passes_xarray_options(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """A plain Zarr URL still gets the entry defaults and caller overrides."""
+    from herbie.v2._sources import ZarrCatalogEntry
+
+    entry = ZarrCatalogEntry(
+        url="https://example.com/test.zarr",
+        description="Test Zarr",
+        open_kwargs={"chunks": "auto"},
+    )
+    monkeypatch.setattr(RAP, "ZARR_SOURCES", {("test", "analysis"): entry})
     opened = Mock()
     monkeypatch.setattr("herbie.v2._xarray.xr.open_zarr", opened)
-    ds = model.from_zarr("dynamical", product, decode_times=False)
+    ds = RAP.from_zarr("test", "analysis", decode_times=False)
     assert ds is opened.return_value
     (url,), options = opened.call_args
-    assert url == model.ZARR_SOURCES["dynamical", product].url
+    assert url == entry.url
     assert options["decode_times"] is False
     assert options["chunks"] == "auto"
-    assert "Opening zarr" in "".join(capsys.readouterr())
+    assert "Opening zarr" in capsys.readouterr().out
 
 
 def test_the_zarr_stores_of_a_model_are_listed(capsys):
