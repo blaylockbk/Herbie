@@ -216,6 +216,7 @@ class Herbie:
         Output variable product file type. If not specified, will
         use first product in model template file. CASE SENSITIVE.
         For example, the HRRR model has these products:
+
         - ``'sfc'`` surface fields
         - ``'prs'`` pressure fields
         - ``'nat'`` native fields
@@ -227,6 +228,7 @@ class Herbie:
         List of model sources to get the data in the order of
         download priority. CASE INSENSITIVE. Some example data
         sources and the default priority order are listed below.
+
         - ``'aws'`` Amazon Web Services (Big Data Program)
         - ``'nomads'`` NOAA's NOMADS server
         - ``'google'`` Google Cloud Platform (Big Data Program)
@@ -572,8 +574,10 @@ class Herbie:
 
         Returns
         -------
-        1) The URL or pathlib.Path to the GRIB2 files that exists
-        2) The source of the GRIB2 file
+        grib : str, pathlib.Path or None
+            URL or local path to the GRIB2 file, or None if no file was found.
+        grib_source : str or None
+            Source of the GRIB2 file, or None if no file was found.
         """
         # But first, check if the GRIB2 file exists locally.
         local_grib = self.get_localFilePath()
@@ -1042,8 +1046,8 @@ class Herbie:
             Execute ``_search_help()`` for examples of a good
             search.
 
-            Read more in the user guide at
-            https://herbie.readthedocs.io/en/latest/user_guide/tutorial/search.html
+            Read more in the `search guide
+            <https://herbie.readthedocs.io/en/latest/user_guide/tutorial/search.html>`__.
         verbose : None, bool
             If True, then print a help message if no messages are found.
             If False, does not print a help message if no messages are found.
@@ -1051,8 +1055,8 @@ class Herbie:
 
         Returns
         -------
-        A Pandas DataFrame of the index file.
-
+        pandas.DataFrame
+            Rows of the index file that match the search.
         """
         df = self.index_as_dataframe
 
@@ -1105,8 +1109,8 @@ class Herbie:
         search : str
             If None, download the full file. Else, use regex to subset
             the file by specific variables and levels.
-            Read more in the user guide:
-            https://herbie.readthedocs.io/en/latest/user_guide/tutorial/search.html
+            Read more in the `search guide
+            <https://herbie.readthedocs.io/en/latest/user_guide/tutorial/search.html>`__.
         source : {'nomads', 'aws', 'google', 'azure', 'pando', 'pando2'}
             If None, download GRIB2 file from self.grib2 which is
             the first location the GRIB2 file was found from the
