@@ -21,6 +21,7 @@ dependencies:
   - pandas
   - pyproj
   - requests
+  - narwhals
   - scikit-learn
   - toml
   - xarray

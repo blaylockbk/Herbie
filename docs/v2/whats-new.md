@@ -453,6 +453,7 @@ Language models know Herbie v1 best. [`llms.txt`](ai-assistants.md) tells them w
 - Dates as text start with the year, and times with a time zone are converted to UTC.
 - Without `step`, you get the first lead time of the product, which is not 0 for every model.
 - Files are saved in `~/herbie-data`, so v2 does not see files that v1 downloaded.
+- `ds.herbie.pick_points(points)` gives a `FutureWarning` since Herbie 2027.1.0, **also for v1**. It still returns an xarray Dataset, but in a future release it will return a DataFrame by default. Use `return_as="dataframe"` to get that now: a pandas DataFrame if `points` is one, and a Polars DataFrame if it is one of Polars. Use `return_as="xarray"` to keep the Dataset. See [Pick points](../user_guide/tutorial/accessor_notebooks/pick_points.ipynb).
 - The NAVGEM archive on GODAE is only in v2, as `NAVGEM_GODAE`. The v1 template `navgem_godae` was removed because its files moved to another server and it no longer worked.
 
 The [migration guide](migration-guide.rst) has the details.

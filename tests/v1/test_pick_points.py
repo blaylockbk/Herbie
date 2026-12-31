@@ -1,8 +1,12 @@
-"""Values at places, with ``ds.herbie.pick_points()``."""
+"""Values at places as a Dataset, with ``ds.herbie.pick_points()``.
+
+``test_pick_points_table.py`` has the tests of ``return_as="dataframe"``.
+"""
 
 from __future__ import annotations
 
 import os
+import warnings
 
 import numpy as np
 import pandas as pd
@@ -31,7 +35,7 @@ def places(*pairs, **columns) -> pd.DataFrame:
 
 def pick(ds, points, method="nearest", **options) -> xr.Dataset:
     """Call ``pick_points`` without a tree from an earlier call."""
-    options = {"use_cached_tree": False} | options
+    options = {"use_cached_tree": False, "return_as": "xarray"} | options
     return ds.herbie.pick_points(points, method=method, **options)
 
 
@@ -41,6 +45,39 @@ def distance_km(lat1, lon1, lat2, lon2):
     cosine = np.sin(lat1) * np.sin(lat2)
     cosine = cosine + np.cos(lat1) * np.cos(lat2) * np.cos(lon2 - lon1)
     return 6371 * np.arccos(np.clip(cosine, -1, 1))
+
+
+# ── The kind of the result ─────────────────────────────────────────────────
+
+
+def test_a_dataset_is_the_default_for_now():
+    """With a warning that says how to choose, at the line of the user."""
+    ds, points = grid([[1, 2], [3, 4]]), places((45, 100))
+    with pytest.warns(FutureWarning, match="future release.*return_as=") as record:
+        result = ds.herbie.pick_points(points, use_cached_tree=False)
+    assert [warning.filename for warning in record] == [__file__]
+    xr.testing.assert_identical(result, pick(ds, points, return_as="xarray"))
+
+
+@pytest.mark.parametrize("kind", ["xarray", "dataframe"])
+def test_no_warning_after_choosing(kind):
+    """Neither for the old kind, nor for the new one."""
+    if kind == "dataframe":
+        pytest.importorskip("narwhals")
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", FutureWarning)
+        result = pick(grid([[1, 2], [3, 4]]), places((45, 100)), return_as=kind)
+    assert isinstance(result, xr.Dataset if kind == "xarray" else pd.DataFrame)
+
+
+def test_wrong_kinds():
+    """The errors say what to do."""
+    ds = grid([[1, 2], [3, 4]])
+    with pytest.raises(ValueError, match="'xarray' or 'dataframe'"):
+        pick(ds, places((45, 100)), return_as="polars")
+    pl = pytest.importorskip("polars")
+    with pytest.raises(TypeError, match="return_as='dataframe'"):
+        pick(ds, pl.DataFrame({"latitude": [45], "longitude": [100]}))
 
 
 # ── The nearest point ──────────────────────────────────────────────────────
