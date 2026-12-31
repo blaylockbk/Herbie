@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.1
+
+- Pins, places and units stay when you save several within a moment. Before, VS Code could undo one of them
+
 ## 0.1.0
 
 First version.
