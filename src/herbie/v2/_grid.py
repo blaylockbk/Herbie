@@ -12,6 +12,11 @@ if TYPE_CHECKING:
     import xarray as xr
     from pyproj import Transformer
 
+
+class OutsideGridError(ValueError):
+    """No grid point is in the area that was asked for."""
+
+
 PROJECTION = "gribfile_projection"
 """Where the ``ds.herbie`` accessor looks for the map projection."""
 
@@ -208,7 +213,7 @@ def _between(known: np.ndarray, value: slice, name: str) -> np.ndarray:
 
 def _some(places: np.ndarray, known: np.ndarray, name: str) -> np.ndarray:
     if not len(places):
-        raise ValueError(
+        raise OutsideGridError(
             f"No {name} is inside that range. The grid goes from {known.min():g} to "
             f"{known.max():g}."
         )
@@ -312,7 +317,7 @@ def _on_projection(ds: xr.Dataset, latitude: Any, longitude: Any) -> dict[str, A
             ends = [(v + 180) % 360 - 180 for v in ends]
         inside &= (known >= min(ends)) & (known <= max(ends))
     if not inside.any():
-        raise ValueError("No grid point is inside that box.")
+        raise OutsideGridError("No grid point is inside that box.")
     rows = np.flatnonzero(inside.any(axis=1))
     columns = np.flatnonzero(inside.any(axis=0))
     return {

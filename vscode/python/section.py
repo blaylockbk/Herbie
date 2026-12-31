@@ -31,9 +31,9 @@ ENOUGH = 5
 
 # Which fields each kind can be, by the names of NCEP, ECMWF and Canada.
 KINDS: dict[str, tuple[str, ...]] = {
-    "t": ("TMP", "t", "AirTemp"),
+    "t": ("TMP", "t", "AirTemp", "temperature_on_pressure_levels"),
     "td": ("DPT",),
-    "rh": ("RH", "r", "RelativeHumidity"),
+    "rh": ("RH", "r", "RelativeHumidity", "relative_humidity_on_pressure_levels"),
     "q": ("SPFH", "q"),
     "u": ("UGRD", "u", "WindU"),
     "v": ("VGRD", "v", "WindV"),

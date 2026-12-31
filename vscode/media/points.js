@@ -13,20 +13,20 @@
 
 /** The first choices for a new time series, by the names of each center. */
 const USUAL = [
-  { text: "Temperature", names: ["2t", "TMP", "AirTemp"], level: /^2 m above ground$/ },
-  { text: "Humidity", names: ["2r", "RH", "RelativeHumidity"], level: /^2 m above ground$/ },
-  { text: "Wind", names: ["10si", "Wind speed", "WIND", "WindSpeed"], level: /^10 m above ground$/ },
-  { text: "Gusts", names: ["10fg", "i10fg", "GUST", "WindGust"], level: /^(surface|10 m above ground)$/ },
+  { text: "Temperature", names: ["2t", "TMP", "AirTemp", "temperature_at_screen_level"], level: /^(2 m above ground|screen level)$/ },
+  { text: "Humidity", names: ["2r", "RH", "RelativeHumidity", "relative_humidity_at_screen_level"], level: /^(2 m above ground|screen level)$/ },
+  { text: "Wind", names: ["10si", "Wind speed", "WIND", "WindSpeed", "wind_speed_at_10m"], level: /^10 m above ground$/ },
+  { text: "Gusts", names: ["10fg", "i10fg", "GUST", "WindGust", "wind_gust_at_10m"], level: /^(surface|10 m above ground)$/ },
 ];
 
 /** What most people look at first on a map; a click shows it. */
 const COMMON = [
   ...USUAL,
   { text: "Reflectivity", names: ["REFC"], level: /entire atmosphere/ },
-  { text: "Precipitation", names: ["APCP", "tp", "Precip-Accum"], level: /^surface$/ },
-  { text: "Sea level pressure", names: ["MSLMA", "PRMSL", "MSLET", "msl", "Pressure"], level: /sea level|^surface$/ },
-  { text: "Cloud cover", names: ["TCDC", "tcc", "TotalCloudCover"], level: /entire atmosphere|^surface$/ },
-  { text: "CAPE", names: ["CAPE", "mucape"], level: /^surface$/ },
+  { text: "Precipitation", names: ["APCP", "tp", "Precip-Accum", "precipitation_accumulation_1h"], level: /^surface$/ },
+  { text: "Sea level pressure", names: ["MSLMA", "PRMSL", "MSLET", "msl", "Pressure", "pressure_at_mean_sea_level"], level: /sea level|^surface$/ },
+  { text: "Cloud cover", names: ["TCDC", "tcc", "TotalCloudCover", "cloud_amount_of_total_cloud"], level: /entire atmosphere|^surface$|^$/ },
+  { text: "CAPE", names: ["CAPE", "mucape", "cape", "CAPE_surface"], level: /^surface$/ },
   { text: "Snow depth", names: ["SNOD", "sde", "sd"], level: /^surface$/ },
 ];
 

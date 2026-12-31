@@ -81,6 +81,22 @@ def _met_office(model: NetCDFModel, folder: str) -> dict[str, Source]:
     }
 
 
+_PRESSURE = (
+    *(1000, 975, 950, 925, 900, 850, 800, 750, 700, 650, 600, 550, 500, 450, 400),
+    *(375, 350, 325, 300, 275, 250, 225, 200, 175, 150, 125, 100, 70, 50, 40, 30),
+    *(20, 10),
+)
+_HEIGHT = (
+    *(5, 10, 20, 30, 40, 50, 60, 75, *range(100, 301, 25), 350, 400, 450, 500),
+    *(600, 700, 800, 900, *range(1000, 4001, 125), 4500, 5000, 5500, 6000, 6750),
+    7500,
+)
+_CLOUD_HEIGHT = (
+    *(5, 10, 20, 30, 50, 75, *range(100, 301, 50), *range(400, 801, 100)),
+    *(*range(1000, 4001, 250), 4500, 5000, 5500, 6000),
+)
+
+
 class UKMOGlobal(NetCDFModel):
     """
     Met Office global deterministic model.
@@ -122,6 +138,13 @@ class UKMOGlobal(NetCDFModel):
     CYCLES = range(0, 24, 6)
     FIRST_RUN = _FIRST_RUN
     KEEPS = _KEEPS
+    LEVELS = {
+        "pressure levels": (*_PRESSURE, 5, 2, 1, 0.4),
+        "relative_humidity_on_pressure_levels": _PRESSURE,
+        "wind_vertical_velocity_on_pressure_levels": _PRESSURE,
+        "wet_bulb_potential_temperature_on_pressure_levels": _PRESSURE[:-6],
+        "height levels": _CLOUD_HEIGHT,
+    }
 
     def __init__(
         self, date: DateLike, step: StepLike = None, **common: Unpack[Common]
@@ -180,6 +203,12 @@ class UKV(NetCDFModel):
 
     FIRST_RUN = _FIRST_RUN
     KEEPS = _KEEPS
+    LEVELS = {
+        "pressure levels": _PRESSURE,
+        "wet_bulb_potential_temperature_on_pressure_levels": (850, 700, 500),
+        "height levels": _HEIGHT,
+        "cloud_amount_on_height_levels": _CLOUD_HEIGHT,
+    }
 
     PARAMS = {
         "minute": {

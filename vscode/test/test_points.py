@@ -273,7 +273,7 @@ def test_wind_for_barbs(monkeypatch):
     ]
     model = type("Model", (), {"download": lambda self, search: "file"})()
     monkeypatch.setattr(server, "for_reading", lambda p: model)
-    monkeypatch.setattr(server, "_picker", lambda path, places: [parts.pop(0)])
+    monkeypatch.setattr(server, "_picker", lambda path, places, between: [parts.pop(0)])
     u, v = (field(name) for name in ("UGRD", "VGRD"))
     speed = field("Wind speed", units="m s-1", derived="speed", parts=[u, v])
     p = {"model": "HRRR", "points": [{"lat": 40, "lon": -110}, {"lat": 0, "lon": 0}]}

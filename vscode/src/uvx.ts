@@ -111,13 +111,20 @@ export function serverArguments(source: Source, server: string): string[] {
   ];
 }
 
-/** Arguments of the same program that run the `herbie` command. */
-export function commandArguments(source: Source): string[] {
+/** Models with NetCDF files. `test/test_netcdf.py` checks that this has all of them. */
+const NETCDF_MODELS = ["ERA5", "UKMOGlobal", "UKV"];
+/** What the `herbie` command needs to read their files, which others do not need. */
+const NETCDF_PACKAGES = ["h5netcdf", "h5py"];
+
+/** Arguments of the same program that run the `herbie` command, before the `words` that say what it does. */
+export function commandArguments(source: Source, words: string[] = []): string[] {
   if ("python" in source) {
     return ["-m", "herbie.cli"];
   }
+  const model = words[words.indexOf("-m") + 1] ?? "";
+  const more = NETCDF_MODELS.includes(model) ? NETCDF_PACKAGES.flatMap((name) => ["--with", name]) : [];
   // For uvx, `herbie` is a program of the package herbie-data, which is then the editable copy.
-  return [...(source.local ? ["--from", "herbie-data"] : []), ...packageArguments(source), "herbie"];
+  return [...(source.local ? ["--from", "herbie-data"] : []), ...packageArguments(source), ...more, "herbie"];
 }
 
 /** Variables for the program. Conda on Windows needs the folders that activating would add. */
@@ -137,6 +144,25 @@ export function environment(source: Source): NodeJS.ProcessEnv {
 export function productsOf({ options }: FileChoice): string[] {
   const { product } = options;
   return typeof product === "string" && product.includes("+") ? product.split("+") : [];
+}
+
+/**
+ * Arguments of `herbie` that choose a field. NetCDF files have a variable on many levels, so there a
+ * value is a file and a level, such as `t.nc#500`. Both parts of a wind can need two files, which
+ * have a `+` between them. See `python/netcdf.py`.
+ */
+function fieldArguments({ column, value }: Field): string[] {
+  const values = [value].flat().map(String);
+  if (column !== "filename" || !values.every((one) => /\.nc(#|$)/.test(one))) {
+    return ["--where", `${column}=${values.join(",")}`];
+  }
+  const parts = values.map((one) => one.split("#"));
+  const files = [...new Set(parts.flatMap(([names = ""]) => names.split("+")))];
+  const levels = [...new Set(parts.map(([, level]) => level ?? ""))];
+  if (levels.length > 1 && levels.includes("")) {
+    throw new Error("This needs files with and without levels. Use Download Data… below the map.");
+  }
+  return ["--where", `filename=${files.join(",")}`, ...(levels[0] ? ["--sel", `level=${levels.join(",")}`] : [])];
 }
 
 /** Arguments of `herbie` that download a file, or one field of it. */
@@ -163,7 +189,7 @@ export function downloadArguments(file: FileChoice, saveDir: string, field?: Fie
     words.push("-o", saveDir);
   }
   if (field) {
-    words.push("--where", `${field.column}=${[field.value].flat().join(",")}`);
+    words.push(...fieldArguments(field));
   }
   return words;
 }

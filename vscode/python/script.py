@@ -23,6 +23,7 @@ from urllib.request import urlretrieve
 import cartopy.crs as ccrs
 import maps
 import metadata
+import netcdf
 import numpy as np
 import points
 import polars as pl
@@ -324,6 +325,18 @@ def projection(crs: Any) -> str:
             more = [f"latitude_true_scale={number(get('lat_ts', 0))}"]
         case ccrs.NorthPolarStereo() | ccrs.SouthPolarStereo():
             more = []
+        case ccrs.LambertAzimuthalEqualArea():
+            more = [
+                f"central_latitude={number(get('lat_0'))}",
+                *(
+                    f"{name}={number(get(key))}"
+                    for name, key in (
+                        ("false_easting", "x_0"),
+                        ("false_northing", "y_0"),
+                    )
+                    if get(key)
+                ),
+            ]
         case _:
             raise ValueError(f"There is no code for the projection {name}.")
     return call(
@@ -453,6 +466,7 @@ class Script:
         """The functions that read a field, by the order of the points in the files."""
         self.lines: list[str] = []
         self.models: set[str] = set()
+        self.is_netcdf = False
         self.files: dict[str, str] = {}
         """The names of the Herbie objects, by the code that makes them."""
 
@@ -503,6 +517,8 @@ class Script:
     def reader(self, layer: Any) -> str:
         """Return the name of a function that reads fields in the order of this one."""
         attrs = layer.attrs
+        if attrs.get("netcdf"):
+            return self.netcdf_reader(layer)
         given = "da = H.xarray(search)[name].squeeze()"
         plain = "np.ma.masked_invalid(da.values)"
         grid = attrs.get("GRIB_gridType", "")
@@ -553,6 +569,20 @@ class Script:
             back = ", ::-1" if attrs.get("GRIB_iScansNegatively") else ""
             turn = f"[{down or ':'}{back}]" if down or back else ""
             body = [given, f"return {plain}{turn}"]
+        return self.keep_reader(about, body)
+
+    def netcdf_reader(self, layer: Any) -> str:
+        """Return the name of a function that reads one level of a NetCDF file."""
+        is_plain = isinstance(layer.crs, ccrs.PlateCarree)
+        middle = number(layer.crs.proj4_params.get("pm", 0)) if is_plain else "0"
+        self.is_netcdf = True
+        return self.keep_reader(
+            "Read one field, with rows from south to north and columns from west to east.",
+            netcdf.reader_code(not is_plain, middle),
+        )
+
+    def keep_reader(self, about: str, body: list[str]) -> str:
+        """Return the name of the function with this code, and add it if it is new."""
         code = "\n".join([f'    """{about}"""', *(f"    {line}" for line in body)])
         if code not in self.readers:
             self.readers[code] = f"read{len(self.readers) + 1 if self.readers else ''}"
@@ -565,6 +595,8 @@ class Script:
 
         def get(part: tuple[str, str]) -> str:
             search, name = part
+            if isinstance(search, netcdf.Search):
+                return search.code(read, herbie)
             text = f"f{raw(search)}" if "{member}" in search else raw(search)
             if isinstance(search, Code):
                 text = search
@@ -1164,7 +1196,7 @@ class Script:
                 packages.append(name)
         first_line, *others = title.replace("\\", "").split("\n")
         head = [
-            *metadata.inline(packages),
+            *metadata.inline([*packages, *(netcdf.PACKAGES if self.is_netcdf else ())]),
             "",
             '"""',
             f"{first_line.rstrip('.')}.",
@@ -1213,7 +1245,7 @@ class Script:
         ]
         text = "\n\n".join(parts)
         readers = [
-            f"def {name}(H, search, name):\n{code}"
+            f"def {name}(H, search, name{', level=None' if self.is_netcdf else ''}):\n{code}"
             for code, name in self.readers.items()
         ]
         was_block = None

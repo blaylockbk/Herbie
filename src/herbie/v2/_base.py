@@ -191,6 +191,8 @@ class HerbieModel(ABC):
     """Oldest run that any source has."""
     KEEPS: ClassVar[timedelta | None] = None
     """How long files stay, if all sources delete the older ones."""
+    DELAY: ClassVar[timedelta | None] = None
+    """How long after a run all its files are there, if that takes months."""
     LAST_RUN: ClassVar[datetime | None] = None
     """Last run, for a model that has ended."""
     REPLACED_BY: ClassVar[str] = ""

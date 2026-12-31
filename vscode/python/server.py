@@ -91,6 +91,21 @@ def origin(model: Any) -> dict:
     return {"origin": short, "originName": full}
 
 
+def delay_of(model: Any) -> timedelta:
+    """Return how long after a run its files come, if that takes months."""
+    # Older versions of Herbie do not say it.
+    return getattr(model, "DELAY", None) or timedelta(0)
+
+
+def is_netcdf(p: dict) -> bool:
+    """Return True if the files of a model are NetCDF."""
+    import netcdf
+
+    from herbie.v2 import Herbie
+
+    return netcdf.is_netcdf(Herbie[p["model"]])
+
+
 def list_models(_: dict) -> dict:
     """Describe every model and its options."""
     import ensemble
@@ -100,6 +115,7 @@ def list_models(_: dict) -> dict:
     from herbie.v2 import Herbie
     from herbie.v2._config import CONFIG
 
+    now = datetime.now(UTC).replace(tzinfo=None)
     models = []
     for name in Herbie.available_models():
         model = Herbie[name]
@@ -127,10 +143,14 @@ def list_models(_: dict) -> dict:
                 "websites": dict(model.MODEL_WEBSITES),
                 "lastRun": f"{model.LAST_RUN:%Y-%m-%d}" if model.LAST_RUN else None,
                 "firstRun": f"{model.FIRST_RUN:%Y-%m-%d}" if model.FIRST_RUN else None,
+                "newestRun": f"{now - delay:%Y-%m-%d}"
+                if (delay := delay_of(model))
+                else None,
                 "replacedBy": model.REPLACED_BY,
                 "rowsPerDay": rows_per_day(model),
                 "runsPerDay": runs_per_day(model),
                 "packed": name in PACKED,
+                "hasMinutes": has_minutes(model),
                 "ensemble": (one := ensemble.layout(name, model.PARAMS))
                 and {
                     "members": one.members,
@@ -278,10 +298,13 @@ class Files:
     strikes: ClassVar[Counter[str]] = Counter()
 
     def __init__(self) -> None:
+        import netcdf
+
         self._pages: dict[str, set[str] | None] = {}
         self._locks: defaultdict[str, threading.Lock] = defaultdict(threading.Lock)
         self._failures: Counter[str] = Counter()
         self._heard = False
+        self._listings = netcdf.Listings(Kept)
 
     def _tell(self, host: str, *, answered: bool) -> None:
         """
@@ -346,6 +369,23 @@ class Files:
             self._tell(host, answered=True)
             for step in missing:
                 answer[step] = bool(re.search(sources[step].file_pattern, names))
+        return answer
+
+    def by_variable(self, models: dict[int, Any], provider: str) -> dict:
+        """Return which lead times of a run have files, if each variable has its own."""
+        from herbie.v2._errors import DataNotFoundError, HerbieError
+
+        host = urlsplit(models[next(iter(models))].SOURCES[provider].url).netloc
+        if monotonic() - self.silent.get(host, -REST) < REST:
+            return dict.fromkeys(models)
+        try:
+            answer = self._listings.exist(models, provider)
+        except DataNotFoundError:
+            answer = dict.fromkeys(models, False)
+        except HerbieError:
+            self._tell(host, answered=False)
+            return dict.fromkeys(models)
+        self._tell(host, answered=True)
         return answer
 
     def _one_by_one(self, host: str, urls: list[str]) -> dict[str, bool | None]:
@@ -667,9 +707,11 @@ class Grid:
         """
         if self._newest != p["token"]:
             return None  # The user has asked for something else by now.
+
         cells: dict[int, str] = {}
         where: dict[int, str] = {}
         models = {}
+        by_variable = is_netcdf(p)
         if p["model"] in PACKED:
             one = make(p, run, None, priority=order)
             if len(one.minutes) == 60 and not one:
@@ -680,7 +722,7 @@ class Grid:
                 models[step] = make(p, run, step)
             except ValueError:
                 cells[step] = "missing"
-        local = [step for step, model in models.items() if model.local_path.is_file()]
+        local = [step for step, model in models.items() if on_disk(model)]
 
         def found() -> dict:
             every = dict.fromkeys(models, "missing") | cells
@@ -700,7 +742,9 @@ class Grid:
             if i:
                 tell(found() | {"more": True})
             sources = {step: models[step].SOURCES[provider] for step in urls}
-            if any(getattr(source, "listing", "") for source in sources.values()):
+            if by_variable:
+                answers = files.by_variable({s: models[s] for s in urls}, provider)
+            elif any(getattr(source, "listing", "") for source in sources.values()):
                 answers = files.in_folder(sources)
             else:
                 exist = files.exist(urls.values())
@@ -719,6 +763,15 @@ class Grid:
 # ---------------------------------------------------------------------------
 # One file
 # ---------------------------------------------------------------------------
+
+
+def on_disk(model: Any) -> list[Path]:
+    """Return the files of a run and lead time that were downloaded."""
+    import netcdf
+
+    if netcdf.is_netcdf(model):
+        return netcdf.saved(model)
+    return [model.local_path] if model.local_path.is_file() else []
 
 
 def one_file(p: dict, **more: Any) -> Any:
@@ -830,6 +883,21 @@ def describe(p: dict) -> dict:
             "isLocal": bool(paths),
         }
     model = make(p, p["run"], p["step"])
+    if is_netcdf(p):
+        # One file for each variable, so there is only the address of their list.
+        import netcdf
+
+        files = netcdf.saved(model)
+        return {
+            "valid": f"{model.valid_date:%Y-%m-%d %H:%M}",
+            "sources": [
+                {"name": name, "url": netcdf.address(source), "indexes": []}
+                for name, source in model.SOURCES.items()
+            ],
+            "localPath": "\n".join(map(str, files)),
+            "isLocal": bool(files),
+            "partial": netcdf.partial(model),
+        }
     return {
         "valid": f"{model.date + timedelta(hours=p['step']):%Y-%m-%d %H:%M}",
         "sources": [
@@ -886,6 +954,17 @@ def index_table(p: dict) -> dict:
     source, place = model._index or ("", "")
     size = len(rows)
     starts = rows["start_byte"].to_list() if "start_byte" in rows.columns else []
+    if is_netcdf(p):
+        import netcdf
+
+        about = netcdf.whole_rows(model, rows.to_dicts())
+        address = netcdf.address(next(iter(model.SOURCES.values())))
+        return {
+            "name": f"{p['model']} files",
+            "place": address,
+            "made": True,
+            "rows": [field | {"start": None} for field in about],
+        }
     return {
         "name": re.split(r"[/\\]", place.rstrip("/\\"))[-1],
         "place": place,
@@ -904,12 +983,45 @@ def lead_of(p: dict) -> float:
     return (p.get("field") or {}).get("lead", p["step"])
 
 
+def has_minutes(model: Any) -> bool:
+    """Return True for a model with an option for minutes after the lead time."""
+    from herbie.v2._base import HerbieModel
+
+    return "minute" in model.PARAMS and model.valid_date is not HerbieModel.valid_date
+
+
+def minutes_late(p: dict) -> timedelta:
+    """Return the minutes after the lead time, such as 15 for a quarter hour of the UKV."""
+    from herbie.v2 import Herbie
+
+    minutes = (p.get("options") or {}).get("minute")
+    if not minutes or not has_minutes(Herbie[p["model"]]):
+        return timedelta(0)
+    return timedelta(minutes=int(minutes))
+
+
 def check(p: dict) -> dict:
     """Ask one server about one file."""
     from herbie.v2 import _http
 
+    if "list-type=2" in p["url"]:  # The list of files in a bucket; it can be empty.
+        text = _http.get_text(p["url"])
+        sizes = [int(size) for size in re.findall(r"<Size>(\d+)</Size>", text)]
+        # A whole folder has many other times too, so its size says nothing.
+        is_folder = p["url"].endswith("%2F") or "<IsTruncated>true" in text
+        whole = None if is_folder else sum(sizes)
+        return {"exists": bool(sizes), "size": whole or None, "detail": ""}
     result = _http.check(p["url"])
     return {"exists": result.exists, "size": result.size, "detail": result.detail}
+
+
+def fields_of(p: dict) -> list[dict]:
+    """Return the fields of a file, without those that can be derived."""
+    if is_netcdf(p):
+        import netcdf
+
+        return netcdf.fields(one_file(p))
+    return list(field_rows(rows_of(p)))
 
 
 def field_rows(df: Any) -> Iterator[dict]:
@@ -973,9 +1085,18 @@ WINDS = {
     "200u": ("200v", "200 m above ground"),
     "WindU": ("WindV", ""),
 }
-SPEEDS = {"WIND", "WindSpeed", "ws", "10si"}
-DIRECTIONS = {"WDIR", "WindDir", "wdir"}
-GUSTS = {"GUST", "WindGust", "10fg", "i10fg"}
+SPEEDS = {
+    *("WIND", "WindSpeed", "ws", "10si", "wind_speed_at_10m"),
+    *("wind_speed_on_pressure_levels", "wind_speed_on_height_levels"),
+}
+DIRECTIONS = {
+    *("WDIR", "WindDir", "wdir", "wind_direction_at_10m"),
+    *("wind_direction_on_pressure_levels", "wind_direction_on_height_levels"),
+}
+GUSTS = {
+    *("GUST", "WindGust", "10fg", "i10fg"),
+    *("wind_gust_at_10m", "wind_gust_at_10m_max_1h", "wind_gust_at_10m_max_3h"),
+}
 
 
 def with_wind(fields: list[dict]) -> list[dict]:
@@ -1078,7 +1199,7 @@ def inventory(p: dict) -> dict:
 
     if products.joined(p):
         return joined_inventory(p)
-    known = with_derived(list(field_rows(rows_of(p))), p.get("options"))
+    known = with_derived(fields_of(p), p.get("options"))
     if p["model"] in PACKED:
         known["steps"] = _leads[_leads_key(p, p["run"])]
     return known
@@ -1092,7 +1213,7 @@ def joined_inventory(p: dict) -> dict:
 
     def read(one: dict) -> list[dict] | DataNotFoundError:
         try:
-            return list(field_rows(rows_of(one)))
+            return fields_of(one)
         except DataNotFoundError as error:
             return error
 
@@ -1337,8 +1458,8 @@ def data_arrays(data: Any) -> list[Any]:
 def for_reading(p: dict) -> Any:
     """Return the Herbie object for a file, which keeps its parts out of the way."""
     model = one_file(p)
-    if model.local_path.is_file():
-        return model
+    if model.local_path.is_file() or is_netcdf(p):
+        return model  # The reader of NetCDF files looks for each file itself.
     return one_file(p | {"saveDir": _previews.name})
 
 
@@ -1359,6 +1480,34 @@ def download_field(model: Any, p: dict, field: dict) -> Path:
         return model.download(pl.col(field["column"]) == field["value"])
 
 
+def picked(
+    p: dict,
+    fields: Sequence[dict],
+    places: list[tuple[float, float]],
+    between: bool = False,
+) -> list[list[Any]]:
+    """
+    Return for each of some fields of a file what is in its messages at some places.
+
+    A field is one of these, by its number in ``sub``.
+    """
+    model = for_reading(p)
+    if is_netcdf(p):
+        found = _netcdf.at(model, [f["value"] for f in fields], places, between)
+        return [found[f["value"]] for f in fields]
+    return [
+        _picker(download_field(model, p, field), places, between) for field in fields
+    ]
+
+
+def pick(
+    p: dict, field: dict, places: list[tuple[float, float]], between: bool = False
+) -> Any:
+    """Return one field of a file at some places."""
+    (messages,) = picked(p, [field], places, between)
+    return messages[min(field.get("sub", 1), len(messages)) - 1]
+
+
 def download_lock(name: str) -> threading.Lock:
     """Return the lock for a download, so that the same one never runs twice at once."""
     return _downloads[hash(name) % len(_downloads)]
@@ -1374,12 +1523,16 @@ def read_layer(p: dict, field: dict) -> Any:
 
     p = products.home(p, field)
     model = for_reading(p)
+    if is_netcdf(p):
+        import netcdf
+
+        return netcdf.layer(_netcdf.map(model, field))
     search = pl.col(field["column"]) == field["value"]
     download_field(model, p, field)
     keys = [*_CFGRIB_READ_KEYS, *maps.READ_KEYS]
     with _drawing:
         data = model.xarray(
-            search, remove_grib=False, backend_kwargs={"read_keys": keys}
+            search, remove_file=False, backend_kwargs={"read_keys": keys}
         )
         arrays = data_arrays(data.load())
         if not arrays:
@@ -1447,6 +1600,22 @@ class Layers:
 
 
 _layers = Layers()
+
+
+class Fields:
+    """Loads the reader of NetCDF files when it is needed."""
+
+    @functools.cached_property
+    def _reader(self) -> Any:
+        import netcdf
+
+        return netcdf.Reader(Kept, download_lock, Path(_previews.name))
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self._reader, name)
+
+
+_netcdf = Fields()
 
 
 class Picker:
@@ -1569,7 +1738,7 @@ def analysis_of(p: dict, field: dict) -> tuple[dict, dict]:
     from herbie.v2._errors import DataNotFoundError
 
     run = datetime.strptime(p["run"], "%Y-%m-%d %H:%M")
-    valid = run + timedelta(hours=lead_of(p))
+    valid = run + timedelta(hours=lead_of(p)) + minutes_late(p)
     now = datetime.now(UTC).replace(tzinfo=None)
     when = f"{valid:%Y-%m-%d %H:%M} UTC"
     if valid > now:
@@ -1833,7 +2002,7 @@ def map_of(p: dict) -> tuple[Any, Any, str]:
     label = ", ".join(filter(None, [label, field["level"]]))
     label = words.replace("{}", label)
     run = datetime.strptime(p["run"], "%Y-%m-%d %H:%M")
-    valid = run + timedelta(hours=lead_of(p))
+    valid = run + timedelta(hours=lead_of(p)) + minutes_late(p)
     title = (
         f"{model}  {label}\n"
         f"Run {run:%Y-%m-%d %H:%M} UTC   F{lead_of(p):03g}   "
@@ -1958,8 +2127,12 @@ def searches_for(file: dict, field: dict) -> tuple[str | None, str | None]:
     return short, whole
 
 
-def search_for(file: dict, field: dict) -> str:
+def search_for(file: dict, field: dict) -> Any:
     """Return a search that finds only this field, and at other lead times too if possible."""
+    if is_netcdf(file):
+        import netcdf
+
+        return netcdf.search_of(one_file(file), field)
     if search := next(filter(None, searches_for(file, field)), None):
         return search
     raise ValueError(
@@ -2104,11 +2277,15 @@ def code_of(p: dict) -> str:
         return script.write(picture)
 
 
+NO_CODE = (
+    "There is no Python code yet for values at a point of models with NetCDF files. "
+    "The maps have code."
+)
+
+
 def turn_at(p: dict, part: dict, place: tuple[float, float]) -> float:
     """Return the angle from the y axis of the grid to north at a point, in degrees."""
-    messages = _picker(download_field(for_reading(p), p, part), [place])
-    north = messages[min(part.get("sub", 1), len(messages)) - 1].north[0]
-    return math.degrees(float(north))
+    return math.degrees(float(pick(p, part, [place]).north[0]))
 
 
 def series_code(p: dict) -> str:
@@ -2125,6 +2302,8 @@ def series_code(p: dict) -> str:
 
     if not p["files"]:
         raise ValueError("There are no values yet, so there is no code.")
+    if is_netcdf(p):
+        raise ValueError(NO_CODE)
     if p.get("picked"):
         raise ValueError(
             "There is no Python code yet for one forecast of each run. "
@@ -2234,6 +2413,8 @@ def sounding_code(p: dict) -> str:
 
     from herbie.v2._inventory import search_text
 
+    if is_netcdf(p):
+        raise ValueError(NO_CODE)
     at = p["points"][0]
     place = at["lat"], at["lon"]
     (choice, wanted), lower = profile_fields(p)
@@ -2383,6 +2564,7 @@ def track_of(p: dict) -> Any:
 
     points = storm(chosen)["points"]
     valid = datetime.strptime(p["run"], "%Y-%m-%d %H:%M") + timedelta(hours=p["step"])
+    valid += minutes_late(p)
     now = storms.place_at(points, valid)
     return maps.Track(
         chosen["name"],
@@ -2544,7 +2726,7 @@ def match(p: dict) -> dict:
 
     main, name = p["main"], p["model"]
     began = datetime.strptime(main["run"], "%Y-%m-%d %H:%M")
-    valid = began + timedelta(hours=main["step"])
+    valid = began + timedelta(hours=main["step"]) + minutes_late(main)
     now = datetime.now(UTC).replace(tzinfo=None, second=0, microsecond=0)
     last = min(valid, now) if p.get("runs") == "newest" else began
     base = {"model": name, "options": p.get("options") or {}}
@@ -2633,12 +2815,11 @@ def at_points(p: dict, field: dict) -> dict:
 
     if field.get("spatial"):
         raise ValueError(f"{field['variable']} compares neighbors, so it needs a map.")
-    read = []
-    for part in field.get("parts", [field]):
-        file = products.home(p, part)
-        path = download_field(for_reading(file), file, part)
-        messages = _picker(path, [(at["lat"], at["lon"]) for at in p["points"]])
-        read.append(messages[min(part.get("sub", 1), len(messages)) - 1])
+    places = [(at["lat"], at["lon"]) for at in p["points"]]
+    read = [
+        pick(products.home(p, part), part, places)
+        for part in field.get("parts", [field])
+    ]
     units = read[0].units
     wind = None
     if field.get("derived") == "speed":
@@ -2774,6 +2955,8 @@ def begin(p: dict) -> dict:
     )
     if not asked and p.get("day"):
         last = datetime.strptime(p["day"], "%Y-%m-%d") + timedelta(hours=23, minutes=59)
+    if not asked and not p.get("day"):
+        last -= delay_of(make(p, last, None))
     ended = make(p, last, chosen[0] if chosen else 0).LAST_RUN
     if ended and not asked:
         last = min(last, ended.replace(tzinfo=None))
@@ -3048,6 +3231,10 @@ def searches_in(file: dict, parts: list[dict]) -> list[str]:
 
     from herbie.v2._inventory import search_text
 
+    if is_netcdf(file):
+        import netcdf
+
+        return netcdf.searches_of(one_file(file), parts)[0]
     column = parts[0]["column"]
     rows = one_file(file).inventory()
     rows = rows.with_columns(search_text(rows).alias("text"))
@@ -3095,10 +3282,16 @@ def data_of(p: dict) -> tuple[list[tuple[dict, Any]], int, int | None]:
         }
         if file.get("provider") and file["provider"] != "any":
             options["priority"] = [file["provider"]]
+        levels: list[float] = []
+        if is_netcdf(file):
+            import netcdf
+
+            levels = netcdf.searches_of(one_file(file), parts.values())[1]
         return file, gather.Need(
             *(file["model"], file["run"], file["step"], options),
             tuple(sorted({f"{f['variable']} {f['level']}" for f in parts.values()})),
             searches_in(file, list(parts.values())),
+            tuple(levels),
         )
 
     times = times_of(p)
@@ -3114,7 +3307,12 @@ def data_of(p: dict) -> tuple[list[tuple[dict, Any]], int, int | None]:
                 problems.append(found)
                 continue
             for file, part in found:
-                files.setdefault(_file_key(file), (file, {}))[1][part["value"]] = part
+                key = _file_key(file)
+                if is_netcdf(file):
+                    # A file cannot be asked for levels that it does not have.
+                    kind = part["level"].partition(" ")[2]
+                    key += f" {kind if '#' in part['value'] else ''}"
+                files.setdefault(key, (file, {}))[1][part["value"]] = part
         if not files:
             raise problems[0] if problems else ValueError("There is no data.")
         needs = list(pool.map(need, files.values()))
@@ -3157,6 +3355,8 @@ def data_plan(p: dict) -> dict:
         "size": size,
         "left": left,
         "name": combine,
+        # GRIB files can be joined to one file, but NetCDF files cannot.
+        "canJoin": not any(is_netcdf(file) for file, _ in files),
         "separate": {
             "words": gather.commands(found, folder),
             "python": tidy.tidy(gather.python_code(found, folder)),
@@ -3179,6 +3379,8 @@ def fetch(p: dict, tell: Callable[[dict], None], wanted: Callable[[], bool]) -> 
 
     files, _, _ = wanted_data(p)
     target = Path(p["target"]) if p.get("target") else None
+    if target and any(is_netcdf(file) for file, _ in files):
+        raise ValueError("NetCDF files cannot be joined. Save separate files.")
 
     def get(item: tuple[dict, Any], folder: str | None) -> Path | Exception | None:
         if not wanted():
@@ -3187,7 +3389,11 @@ def fetch(p: dict, tell: Callable[[dict], None], wanted: Callable[[], bool]) -> 
         choice = file | ({"saveDir": folder} if folder else {})
         search = "|".join(need.searches)
         try:
-            return one_file(choice).download(search, max_workers=3, verbose=False)
+            more = {"sel": {"level": list(need.levels)}} if need.levels else {}
+            found = one_file(choice).download(
+                search, max_workers=3, verbose=False, **more
+            )
+            return found[0] if isinstance(found, list) else found
         except (HerbieError, ValueError) as error:
             return error
 
@@ -3376,7 +3582,14 @@ def bulk_fields(p: dict) -> dict:
             continue
         fields: dict[str, dict] = {}
         whole: dict[str, int | None] = {}
-        for row, search in zip(field_rows(df), bulk.patterns(df), strict=True):
+        rows, patterns = field_rows(df), bulk.patterns(df)
+        if is_netcdf(p):
+            import netcdf
+
+            # Whole files, with all of their levels.
+            rows = netcdf.whole_rows(one_file(choice), df.to_dicts())
+            patterns = [f":{name}:" for name in df["variable"]]
+        for row, search in zip(rows, patterns, strict=True):
             field = fields.setdefault(
                 search,
                 {key: row[key] for key in ("variable", "level", "name")}
@@ -3417,9 +3630,9 @@ def bulk(p: dict, tell: Callable[[dict], None], wanted: Callable[[], bool]) -> d
     def named(run: datetime, step: int) -> str:
         return f"{run:%Y-%m-%d %H:%M} F{step:03d}"
 
-    def get(run: datetime, step: int) -> tuple[Path | None, str, bool]:
+    def get(run: datetime, step: int) -> tuple[list[Path], str, bool]:
         if not wanted():
-            return None, "", False
+            return [], "", False
         choice = p | {"run": run, "step": step}
         last = 0.0
         fetched = False
@@ -3437,10 +3650,11 @@ def bulk(p: dict, tell: Callable[[dict], None], wanted: Callable[[], bool]) -> d
         try:
             # Herbie leaves out what is here already.
             with watching(far):
-                path = one_file(choice).download(search, max_workers=3, verbose=False)
+                found = one_file(choice).download(search, max_workers=3, verbose=False)
         except (HerbieError, ValueError) as error:
-            return None, str(error).splitlines()[0], fetched
-        return path, "", fetched
+            return [], str(error).splitlines()[0], fetched
+        # Models with NetCDF files have one for each variable.
+        return found if isinstance(found, list) else [found], "", fetched
 
     done = saved = size = 0
     folder = ""
@@ -3452,22 +3666,22 @@ def bulk(p: dict, tell: Callable[[dict], None], wanted: Callable[[], bool]) -> d
             if job.cancelled():
                 continue
             try:
-                path, error, fetched = job.result()
+                paths, error, fetched = job.result()
             except Exception as trouble:  # noqa: BLE001
                 # Such as a full disk; the others would fail too.
                 problem = problem or trouble
                 pool.shutdown(wait=False, cancel_futures=True)
                 continue
-            if path is None and not error:
+            if not paths and not error:
                 continue  # The user has stopped it.
             done += 1
             about: dict = {"name": named(*jobs[job])}
-            if path is not None:
+            if paths:
                 saved += 1
-                size += (own := path.stat().st_size)
-                folder = folder or str(path.parent)
+                size += (own := sum(path.stat().st_size for path in paths))
+                folder = folder or str(paths[0].parent)
                 state = "done" if fetched else "here"
-                about |= {"state": state, "size": own, "path": str(path)}
+                about |= {"state": state, "size": own, "path": str(paths[0])}
             else:
                 failed.append(f"{about['name']}: {error}")
                 about |= {"state": "failed", "error": error}
@@ -3768,9 +3982,9 @@ def moment(p: dict) -> dict:
 
 PRESSURE = re.compile(r"([\d.]+) (mb|hPa)")
 ON_LEVELS = [
-    {"TMP", "t", "AirTemp"},
+    {"TMP", "t", "AirTemp", "temperature_on_pressure_levels"},
     {"DPT"},
-    {"RH", "r", "RelativeHumidity"},
+    {"RH", "r", "RelativeHumidity", "relative_humidity_on_pressure_levels"},
     {"SPFH", "q"},
     {"UGRD", "u", "WindU"},
     {"VGRD", "v", "WindV"},
@@ -3835,7 +4049,6 @@ def read_profile(p: dict, tell: Callable[[dict], None]) -> Any:
     """Download the levels above a point, and what is at the ground."""
     # This downloads whole grids to use one number of each. Zarr would be much faster;
     # see "Why points are slow" in DEVELOPING.md.
-    import points
     import polars as pl
 
     place = [(p["points"][0]["lat"], p["points"][0]["lon"])]
@@ -3845,23 +4058,35 @@ def read_profile(p: dict, tell: Callable[[dict], None]) -> Any:
     tell({"size": size, "fields": len(wanted)})
     column = wanted[0]["column"]
     values = list(dict.fromkeys(f["value"] for f in wanted))
+    if is_netcdf(choice):
+        some = picked(choice, [{"value": value} for value in values], place)
+        messages = [message for one in some for message in one]
+        return ground_and_levels(p, place, messages, lower)
     with download_lock(f"{_file_key(choice)} {column} {values}"):
         path = for_reading(choice).download(
             pl.col(column).is_in(values), max_workers=12
         )
-    messages = _picker(path, place)
+    return ground_and_levels(p, place, _picker(path, place), lower)
+
+
+def ground_and_levels(
+    p: dict,
+    place: list[tuple[float, float]],
+    messages: list[Any],
+    lower: tuple[dict, dict[str, dict]] | None,
+) -> Any:
+    """Add what is at the ground to the levels above a point."""
+    import points
+
     if messages and not any(m.places_inside for m in messages):
         raise ValueError(f"This point is outside of the area of {p['model']}.")
 
     ground: dict[str, float] = {}
     if lower is not None:
         choice, parts = lower
-        model = for_reading(choice)
 
         def read(part: dict) -> Any:
-            path = download_field(model, choice, part)
-            found = _picker(path, place)
-            return found[min(part.get("sub", 1), len(found)) - 1]
+            return pick(choice, part, place)
 
         with ThreadPoolExecutor(6) as pool:
             at = dict(zip(parts, pool.map(read, parts.values()), strict=True))
@@ -3878,7 +4103,7 @@ def sounding_title(p: dict) -> str:
     """Return the two lines above a skew-T."""
     at = p["points"][0]
     run = datetime.strptime(p["run"], "%Y-%m-%d %H:%M")
-    valid = run + timedelta(hours=p["step"])
+    valid = run + timedelta(hours=p["step"]) + minutes_late(p)
     return (
         f"{p['model']}  {at['name']} ({at['lat']:.2f}, {at['lon']:.2f})\n"
         f"Run {run:%Y-%m-%d %H:%M} UTC   F{p['step']:03d}   "
@@ -4064,6 +4289,7 @@ def section_plan(p: dict) -> dict:
     }
 
 
+_columns = Kept(8)
 _rows: OrderedDict[str, Any] = OrderedDict()
 """Values along the lines that were used last, so that new colors need no download."""
 
@@ -4081,15 +4307,37 @@ def read_air(
     way = list(zip(lat.round(5).tolist(), lon.round(5).tolist(), strict=True))
     place = json.dumps([section.ends(p)])
 
+    def values_of(files: str) -> list[str]:
+        """Return the levels of a file that are needed."""
+        every = [one["value"] for rows in parts.values() for one in rows.values()]
+        if known["ground"]:
+            every.append(known["ground"][1]["value"])
+        same = [v for v in every if v.partition("#")[0] == files]
+        return list(dict.fromkeys(same))
+
     def read(choice: dict, field: dict) -> Any:
         """Return one field along the line."""
         name = json.dumps([_file_key(choice), field["value"], field["sub"], place])
         if name not in _rows:
             if not wanted():
                 return None
-            path = download_field(for_reading(choice), choice, field)
-            messages = _picker(path, way, True)
-            _rows[name] = messages[min(field.get("sub", 1), len(messages)) - 1]
+            if is_netcdf(choice):
+                # One read is enough for all levels of a file.
+                same = values_of(field["value"].partition("#")[0])
+                every = _columns.get(
+                    json.dumps([_file_key(choice), same, place]),
+                    lambda: dict(
+                        zip(
+                            same,
+                            picked(choice, [{"value": v} for v in same], way, True),
+                            strict=True,
+                        )
+                    ),
+                )
+                messages = every[field["value"]]
+                _rows[name] = messages[min(field["sub"], len(messages)) - 1]
+            else:
+                _rows[name] = pick(choice, field, way, True)
             while len(_rows) > 1500:
                 _rows.popitem(last=False)
         return _rows[name]
@@ -4150,7 +4398,7 @@ def cross_section(
     if air is None:
         return {"stopped": True}
     run = datetime.strptime(p["run"], "%Y-%m-%d %H:%M")
-    valid = run + timedelta(hours=p["step"])
+    valid = run + timedelta(hours=p["step"]) + minutes_late(p)
     if p["shade"].startswith("field:"):
         about = next(iter(levels_of(p)["kinds"][p["shade"]].values()))
         p = p | {"about": about | {"level": ""}}
@@ -4215,6 +4463,7 @@ def fire_outlines(p: dict, crs: Any, box: Any) -> tuple[list[dict], str]:
     from herbie.v2 import _http
 
     valid = datetime.strptime(p["run"], "%Y-%m-%d %H:%M") + timedelta(hours=p["step"])
+    valid += minutes_late(p)
     region = maps.region(crs, box, wildfires.STATES)
     if region is None:
         return [], "This map does not show the United States."

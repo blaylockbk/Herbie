@@ -194,13 +194,15 @@ const firstDay = () => {
   // Forecasts from before a storm began are interesting too.
   return isStorms && state.storm ? [first, moveDay(state.storm.first, -7)].sort()[1] : first;
 };
+/** The day to begin with, which is long ago for an archive that is always months behind. */
+const newestDay = () => [model().newestRun ?? lastDay(), lastDay()].sort()[0];
 const lastDay = () =>
   [model().lastRun ?? today(), today(), ...(isStorms && state.storm ? [state.storm.last] : [])].sort()[0];
 
 /** Look at a day, or without one at the newest of the model. */
 function setDate(day = "") {
   state.picked = day !== "" && day >= firstDay() && day < lastDay();
-  state.date = state.picked ? day : lastDay();
+  state.date = state.picked ? day : newestDay();
 }
 
 const pad = (number) => String(number).padStart(3, "0");
@@ -1269,7 +1271,9 @@ function markCells(chosen) {
 }
 
 function validTime(run, step) {
-  return new Date(Date.parse(`${run.replace(" ", "T")}Z`) + step * 36e5);
+  // Some models have files for the minutes after a lead time.
+  const late = model()?.hasMinutes ? Number(options().minute) || 0 : 0;
+  return new Date(Date.parse(`${run.replace(" ", "T")}Z`) + step * 36e5 + late * 6e4);
 }
 
 /** Write a time as "2026-12-24 06:00". */
@@ -1625,7 +1629,7 @@ async function showSources(place, file, current) {
     sources.append(...info.sources.map((source) => sourceItem(source, file, current)));
     if (info.isLocal) {
       sources.append(
-        el("div", {}, el("strong", {}, "Downloaded"), el("div", { className: "url" }, info.localPath)),
+        el("div", {}, el("strong", {}, "Downloaded"), ...info.localPath.split("\n").map((path) => el("div", { className: "url" }, path))),
       );
     }
   } catch (error) {

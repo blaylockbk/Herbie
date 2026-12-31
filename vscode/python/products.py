@@ -24,6 +24,7 @@ JOINS = {
         ("pgrb2.1p00", "pgrb2b.1p00"),
     ],
     "GEFS": [("atmos.5", "atmos.5b")],
+    "ERA5": [("pl", "sfc")],
 }
 """
 Products with the same grid and the same times. If a field is in several, the first one

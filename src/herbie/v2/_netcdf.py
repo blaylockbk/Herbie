@@ -66,7 +66,11 @@ class NetCDFModel(HerbieModel):
     is read, and files are not downloaded as a whole.
     """
     LEVELS: ClassVar[Mapping[str, Sequence[float]]] = {}
-    """What the levels in ``level`` of the inventory usually are, for programs."""
+    """
+    The levels of a file, in hPa or m, by ``variable`` or else ``level`` of the inventory.
+
+    They are for programs that offer a choice; only the file itself is always right.
+    """
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
