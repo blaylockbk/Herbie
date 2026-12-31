@@ -6,6 +6,7 @@ First version.
 
 - Ten apps in the side bar, each in its own tab: Explore & Map, Compare Models, Ensemble Maps,
   Ensemble Time Series, Time Series, Gridded Point Forecast, Skew-T, Cross-Section, Wildfires, Hurricanes & Typhoons and Bulk Download. They share the model, the date and the points.
+- An orange banner in the side bar, which says that the extension is in preview, until you close it
 - Grid of the available runs and lead times for each model, at any provider or at the one you choose
 - The grid marks the analysis or the previous run that a map needs
 - Products of a model with the same grid are used together, such as the pressure levels and the surface of the HRRR or RRFS, so that all variables are in one list
@@ -28,7 +29,8 @@ First version.
 - Faint contours and wind barbs of the other run on the map of a difference
 - Change since the previous run, for every variable
 - Time series at points, of one run or as time-lagged ensembles, with a map that follows
-- Saved places, such as your home or a ski resort, for time series and skew-T diagrams
+- Saved places, such as your home or a ski resort, with a panel to add, rename and remove them in every app
+  that uses places
 - Skew-T diagrams with a hodograph and indices
 - Cross-sections between two places, with a choice of colors, lines and levels, and a map of any
   variable that shows the line

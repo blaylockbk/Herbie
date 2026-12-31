@@ -1,8 +1,8 @@
 // @ts-check
 /* global el, ask, state, series, group, labeled, select, options, remember, pad, look, utc, validTime, pretty, vscode, useOne */
-/* global runPicker, leadTime, momentMap, placeSearch, samePlace, spot, usual, COMMON, COLORS, colorMenu, colorMapsOf */
+/* global runPicker, leadTime, momentMap, placeChooser, useAsEnd:writable, samePlace, spot, usual, COMMON, COLORS, colorMenu, colorMapsOf */
 /* global saveButton, moviePlayer, useMovieKeys, useRuns, isMissing, framesOf, sameFile */
-/* global numberOf, fieldMenu, megabytes, searchBox:writable, pointsChanged:writable */
+/* global numberOf, fieldMenu, megabytes, pointsChanged:writable */
 // The air between two places, with a map that shows where the line is.
 "use strict";
 
@@ -107,7 +107,6 @@ function sectionView(place, begin) {
 
   // --- The line ---
   const ends = { from: el("div", { className: "end" }), to: el("div", { className: "end" }) };
-  /** @type {{ refresh: () => void }[]} */ let boxes = [];
   function setEnd(name, point) {
     wish[name] = { name: point.name, lat: point.lat, lon: point.lon };
     remember();
@@ -115,21 +114,12 @@ function sectionView(place, begin) {
     changed();
   }
   function fillEnds() {
-    boxes = [];
     for (const [name, letter, text] of [["from", "A", "From"], ["to", "B", "To"]]) {
       const now = wish[name];
-      const box = placeSearch((point) => setEnd(name, point));
-      boxes.push(box);
-      // Saved places and points, without those that are the same.
-      const known = [...state.places, ...state.points].filter(
-        (item, i, all) => all.findIndex((other) => samePlace(other, item)) === i,
-      );
-      const choices = [["Your places…", null], ...known.map((item) => [item.name || spot(item), item])];
-      const saved = select(choices, null, (i) => i && setEnd(name, choices[i][1]));
-      saved.setAttribute("aria-label", `${text}: one of your places`);
+      const places = placeChooser((point) => setEnd(name, point), { more: () => state.points, label: `${text}: one of your places` });
       ends[name].replaceChildren(
         el("div", { className: "end-name" }, el("b", {}, letter), el("span", { className: "dim" }, text), el("strong", {}, now ? spot(now) : "Search a city below")),
-        el("div", { className: "end-choice" }, box.element, ...(known.length ? [saved] : [])),
+        places.element,
       );
     }
     swap.disabled = !wish.from || !wish.to;
@@ -144,8 +134,8 @@ function sectionView(place, begin) {
       changed();
     },
   }, "⇄");
-  searchBox = { element: el("div"), refresh: () => boxes.forEach((box) => box.refresh()) };
   pointsChanged = fillEnds;
+  useAsEnd = setEnd;
 
   // --- What to show ---
   /** @type {any} */ let plan = null;
@@ -304,7 +294,8 @@ function sectionView(place, begin) {
         if (!result.stopped) {
           if (steady.key !== look) Object.assign(steady, { key: look, is: result.steady });
           drawnSections.set(item.key, { result, request: { ...request, steady: result.steady } });
-          if (drawnSections.size > MOST_DRAWN) drawnSections.delete(drawnSections.keys().next().value);
+          // A movie must fit, or its first images would be gone each time it repeats.
+          if (drawnSections.size > Math.max(MOST_DRAWN, frames.length + 1)) drawnSections.delete(drawnSections.keys().next().value);
         }
       } catch (error) {
         failed.set(item.key, error.message);

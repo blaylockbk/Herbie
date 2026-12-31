@@ -1,7 +1,7 @@
 // @ts-check
-/* global HerbieMap, WIDE, bytes, ask, el, labeled, vscode, keepLayers, moviePlayer, utc, state, pad, addPoint, openApp */
+/* global HerbieMap, WIDE, bytes, ask, el, labeled, vscode, keepLayers, moviePlayer, utc, state, pad, addPoint */
 /* global isStorms, trackLegend, placeTrack, trackBox, stormAt, describeStorm, validTime */
-/* global dataButton, saveButton */
+/* global dataButton, saveButton, appsFor, savePlace */
 /* global hasRivals, isStamps, rivals, alsoRivals, sameScale, leader, ontoFirst, sharedLimits, differenceButton */
 /* global optionsOf, fieldKey, select, isTimes */
 /* global panels, leads, follow, prepareFollowers, followersHave, followersLoad, arrange, moveOthers, pointOthers, joinOthers, syncButton, setArea, changeUnitsOfOthers */
@@ -698,12 +698,10 @@ async function showPreview(panel, file, field, winds, guide, current) {
       lon: Number(lon.toFixed(3)),
     };
     addPoint(place);
-    const at = { run: goal.run, step: goal.step };
     pointed.replaceChildren(
-      `Added ${lat.toFixed(2)}, ${lon.toFixed(2)}. `,
-      el("button", { onclick: () => openApp(isStamps ? "plume" : "series", { at }) }, "Time Series"),
-      " ",
-      isStamps ? "" : el("button", { onclick: () => openApp("sounding", { at, point: place }) }, "Skew-T"),
+      el("span", {}, `Added ${lat.toFixed(2)}, ${lon.toFixed(2)}`),
+      ...appsFor(place),
+      el("button", { title: "Keep this place, for all apps", onclick: () => savePlace(place) }, "Save Place…"),
     );
   }
   const whole = el("button", { hidden: true, onclick: () => showWhole(panel) }, "Whole Map");

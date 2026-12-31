@@ -1,6 +1,6 @@
 // @ts-check
 /* global el, ask, state, series, look, model, options, optionsOf, group, labeled, select, remember, pad, utc, validTime, fromNow, pretty, short, vscode */
-/* global runPicker, pointList, fieldChooser, fieldName, sameKey, spot, unitPicker, useRuns, useFiles, tellClicks */
+/* global runPicker, pointList, pointTabs, fieldChooser, fieldName, sameKey, spot, unitPicker, useRuns, useFiles, tellClicks */
 /* global inUnits, colorMapsOf, scaleParts, paintMap, isMissing */
 // Gridded Point Forecast: a table for each variable, with a row for each model and a column for each time.
 // The files of the model in the banner make the columns, and python/server.py finds what fits them.
@@ -344,29 +344,14 @@ function heatView(place, begin) {
       output.replaceChildren();
       return;
     }
-    const tabs = el("div", { className: "tabs", role: "tablist", ariaLabel: "Points", hidden: state.points.length < 2 });
     const heading = el("h3");
-    const mark = () => {
-      heading.textContent = spot(state.points[shown()]);
-      [...tabs.children].forEach((tab, i) => {
-        tab.setAttribute("aria-selected", String(i === shown()));
-        /** @type {HTMLElement} */ (tab).tabIndex = i === shown() ? 0 : -1;
-      });
-    };
-    const go = (i) => {
+    const tell = () => (heading.textContent = spot(state.points[shown()]));
+    const tabs = pointTabs(state.points, shown, (i) => {
       heat.tab = pointKey(state.points[i]);
-      mark();
+      tell();
       heat.show();
-    };
-    state.points.forEach((point, i) => tabs.append(el("button", { role: "tab", title: spot(point), onclick: () => go(i) }, point.name || pointKey(point))));
-    tabs.addEventListener("keydown", (event) => {
-      const move = { ArrowLeft: -1, ArrowRight: 1 }[event.key];
-      if (!move) return;
-      event.preventDefault();
-      go((shown() + move + tabs.children.length) % tabs.children.length);
-      /** @type {HTMLElement} */ (tabs.children[shown()]).focus();
     });
-    mark();
+    tell();
     output.replaceChildren(tabs, heading, ...series.fields.map(tableOf));
     heat.show();
   }

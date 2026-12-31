@@ -5,6 +5,7 @@
 /* global modelList, fieldMenu, fieldItems, usePins, icon, LINKED */
 /* global useModels, fillCompareBar, compareBar, rivalMenus, startRivals */
 /* global ensemblesOf, useMembers, fillMemberBar, memberBar */
+/* global hasPlaces, placesButton, fillPlaces, refreshPlaces */
 /* global showStorms, stormPlace, fillStrip, whyNoFiles, stormOption, stormAt, describeStorm */
 // The page of one application, whose name is in the element #app. It asks extension.ts, which asks python/server.py.
 "use strict";
@@ -126,7 +127,8 @@ const shared = () => ({
 });
 
 /** Keep the choices, for the next time and for the other applications. */
-const remember = () =>
+const remember = () => {
+  refreshPlaces();
   vscode.postMessage({
     type: "remember",
     // Most other models have no members, so the next application keeps its own.
@@ -147,6 +149,7 @@ const remember = () =>
         : {}),
     },
   });
+};
 
 /** Keep the layers of a map for the next time. */
 function keepLayers(from) {
@@ -295,7 +298,7 @@ shade.addEventListener("wheel", (event) => event.preventDefault(), { passive: fa
 /** The name of the application, below the logo. */
 const heading = el("h1");
 banner.prepend(el("div", { className: "brand" }, ...banner.querySelectorAll(".logo"), heading));
-/** The button for sources and info, which is the same in every application. */
+/** The buttons for what is on the right: the saved places, and sources and info. */
 const tools = el("div", { className: "tools" });
 banner.append(el("div", { className: "bar" }, fold), tools);
 // What stays in view while scrolling must fit below the banner.
@@ -336,7 +339,7 @@ function closeFiles() {
 function build() {
   setDrawer(false);
   heading.textContent = state.apps.find((item) => item.id === state.view)?.title ?? "";
-  tools.replaceChildren(infoButton());
+  tools.replaceChildren(...(hasPlaces() ? [placesButton()] : []), infoButton());
   const told = el("div", { className: "files-told" }, status, stageBar, clickHint);
   const right = el("div", { className: "of-files" }, el("div", { className: "files-top" }, gridControls, told), scroller, legend());
   files.replaceChildren(el("div", { className: "of-model" }, modelBox.element, form), right);
@@ -987,7 +990,7 @@ async function loadGrid(again = false) {
     Object.assign(state, { chosen: null, anchor: null, stage: "one" });
     guide.movie = null;
     const missing = !isStorms || Boolean(state.storm && !whyNoFiles());
-    detail.replaceChildren(...(missing ? [el("p", { className: "dim" }, "Choose a file to begin. "), el("button", { className: "primary", onclick: openFiles }, "Choose Data")] : []));
+    detail.replaceChildren(...(missing ? [el("p", { className: "dim" }, isStorms ? "Choose a day of the storm above, and then a file to see its map. " : "Choose a file to begin. "), el("button", { className: "primary", onclick: openFiles }, "Choose Data")] : []));
     // Without a file, there is nothing else to do here, but a storm has its days to choose from.
     if (!isStorms) state.gridOpen = true;
     showFiles();
@@ -1492,7 +1495,7 @@ async function showDetail(file, cell, ready = null) {
     const words = cell.classList.contains("unknown")
       ? `Could not check if this file is available ${at}. `
       : `This file is not available ${at}. `;
-    fields.append(el("p", {}, words, link("See all sources", openDrawer)));
+    fields.append(el("p", {}, words, link("See all sources", () => openDrawer("info"))));
     return;
   }
 
@@ -1521,32 +1524,40 @@ const REFERENCES = {
 };
 
 const drawer = el("aside", { id: "drawer", className: "drawer", hidden: true });
-drawer.setAttribute("aria-label", "Sources and info");
+/** What the panel on the right has. */
+/** @type {"info" | "places"} */ let drawerKind = "info";
 /** Counts what the drawer has shown, so that late answers for another file are left out. */
 let drawn = 0;
 /** @type {any} */ let opener = null;
 
-function infoButton() {
-  const button = el(
-    "button",
-    { className: "info", onclick: toggleDrawer, title: "Sources & Info: where the data is, and what it is about" },
-    icon("M8 1.5a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zM8 7.2v4M8 4.6v.4"),
-  );
-  button.setAttribute("aria-label", "Sources & Info");
+/** A button in the banner that opens and closes the panel on the right. */
+function drawerButton(kind, picture, text, title) {
+  const button = el("button", { className: `opens-drawer ${kind}`, onclick: () => toggleDrawer(kind), title }, icon(picture), text);
+  button.dataset.drawer = kind;
   button.setAttribute("aria-controls", "drawer");
-  button.setAttribute("aria-expanded", String(!drawer.hidden));
+  button.setAttribute("aria-expanded", String(!drawer.hidden && drawerKind === kind));
+  return button;
+}
+
+function infoButton() {
+  const button = drawerButton("info", "M8 1.5a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zM8 7.2v4M8 4.6v.4", "", "Sources & Info: where the data is, and what it is about");
+  button.setAttribute("aria-label", "Sources & Info");
   return button;
 }
 
 function setDrawer(open) {
   drawer.hidden = !open;
-  for (const button of document.querySelectorAll(".info")) button.setAttribute("aria-expanded", String(open));
+  drawer.setAttribute("aria-label", drawerKind === "places" ? "Places" : "Sources and info");
+  for (const button of tools.querySelectorAll("button")) button.setAttribute("aria-expanded", String(open && button.dataset.drawer === drawerKind));
 }
 
-function openDrawer() {
-  opener = document.activeElement;
+function openDrawer(/** @type {"info" | "places"} */ kind) {
+  // From one to the other, the way back is still the first button.
+  if (drawer.hidden) opener = document.activeElement;
+  drawerKind = kind;
   setDrawer(true);
-  fillDrawer();
+  if (kind === "places") fillPlaces();
+  else fillDrawer();
   drawer.scrollTop = 0;
   drawer.querySelector("button")?.focus();
 }
@@ -1555,12 +1566,12 @@ function closeDrawer() {
   setDrawer(false);
   drawn += 1;
   // The page around the map is made again for each file, and its button too.
-  const button = opener?.isConnected && opener !== document.body ? opener : [...document.querySelectorAll(".info")].at(-1);
-  button?.focus({ preventScroll: true });
+  const button = opener?.isConnected && opener !== document.body ? opener : tools.querySelector(`.${drawerKind}`);
+  /** @type {HTMLElement | null} */ (button)?.focus({ preventScroll: true });
 }
 
-function toggleDrawer() {
-  if (drawer.hidden) openDrawer();
+function toggleDrawer(kind) {
+  if (drawer.hidden || drawerKind !== kind) openDrawer(kind);
   else closeDrawer();
 }
 
@@ -1574,7 +1585,9 @@ function website(text, url) {
   return el("li", {}, link(text, () => vscode.postMessage({ type: "open", text: url }), url));
 }
 
+/** Show the sources and info, unless the panel has something else. */
 function fillDrawer() {
+  if (drawerKind !== "info") return;
   const mine = ++drawn;
   const current = () => mine === drawn;
   const { name, description, about: paragraphs, websites } = model();

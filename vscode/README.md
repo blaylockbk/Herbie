@@ -13,6 +13,10 @@ choose the run, the variable, the area and the colors, and get to the data behin
 
 ![The side bar with the apps, and the runs and lead times of the HRRR that are available](https://raw.githubusercontent.com/blaylockbk/Herbie/main/vscode/images/browse.png)
 
+> **This extension is in preview.** Bugs are expected.
+> [Suggestions](https://github.com/blaylockbk/Herbie/issues) and
+> [pull requests](https://github.com/blaylockbk/Herbie/pulls) are welcome.
+
 > **You need [uv](https://docs.astral.sh/uv/getting-started/installation/).** Install it on
 > the computer where the extension runs. You do not have to install Python or Herbie; see
 > [Requirements](#requirements).
@@ -482,9 +486,12 @@ latitude and longitude, such as `40.76, -111.89`. Enter takes the first one. You
 **Pick a Point** on a map of **Explore & Map**. All apps have the same points. In
 **Wildfires**, choose fires in the table instead. The value is that of the nearest grid point.
 
-Click the pin of a point, or of a city in the search, to save it, such as your home or a ski resort. **Saved
-places** then has it in every app, also after a restart: click a place to use it, and its pin
-to remove it from the list. If you turn on Settings Sync in VS Code, your places are synced too.
+Every app that uses places has the button **Places** at the top right. It is for the places that you look at often, such as your home or a ski resort.
+It opens a panel, where you can search a place to add it, click a name to change it, tick a place to use it
+in the app, or remove it. In **Cross-Section**, **A** and **B** put a place at an end of the line. The list
+**Saved places** beside each search box has the same places, also after a restart. On a map, **Pick a Point** and
+then **Save Place…** saves a point too. If you turn on
+Settings Sync in VS Code, your places are synced too.
 
 A time series shows either some runs with all their lead times, or every run that has a
 forecast for a range of valid times (a time-lagged ensemble). There is one plot for each
@@ -503,6 +510,8 @@ first view back after you have moved the map.
 **Add Variables** has all variables and the specialized plots, the pinned ones first. Click as many as
 you like, and click one again to remove it.
 
+At first, the newest run that is complete is used. A run that is still being published has only its first lead times.
+
 Each file needs its own download, so the page shows how many files and about how many MB it
 will be. Fewer lead times (`0-48/3`) or more hours between the runs make it faster.
 
@@ -512,7 +521,7 @@ indices, computed with [MetPy](https://unidata.github.io/MetPy/). For the HRRR, 
 
 ### Gridded point forecast
 
-![A table of the temperature and the wind in Salt Lake City from four models](https://raw.githubusercontent.com/blaylockbk/Herbie/main/vscode/images/point-forecast.jpg)
+![A table of the temperature and the wind in Monterey, California, from four models](https://raw.githubusercontent.com/blaylockbk/Herbie/main/vscode/images/point-forecast.jpg)
 
 **Gridded Point Forecast** shows how models differ at your points. Each variable has a table with a row for each model and a
 column for each time, and the default colors of the maps with their legend.
@@ -531,6 +540,8 @@ time, for other hours, or with another definition.
 At first, the newest run that is complete is used. **Save Values** saves the tables (CSV).
 
 ### Cross-sections
+
+![The wind between Monterey and Salt Lake City, a map with the line, and the panel with the saved places](https://raw.githubusercontent.com/blaylockbk/Herbie/main/vscode/images/cross-section.jpg)
 
 1. Open **Cross-Section**, and search for the two cities, or type a latitude and longitude. Your saved
    places and points are in a list next to the search. **⇄** swaps the two ends.

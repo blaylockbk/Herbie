@@ -2750,6 +2750,11 @@ def series_files(p: dict) -> list[tuple[str, list[int]]]:
     return found
 
 
+#: How many runs without their last lead time `begin` looks at. More would take long for a
+#: product that never has it.
+MOST_PARTIAL = 6
+
+
 def begin(p: dict) -> dict:
     """
     Return a run with its lead times and fields, to choose from.
@@ -2777,6 +2782,7 @@ def begin(p: dict) -> dict:
     hours = [(hour, minute) for hour in model.cycles for minute in minutes_of(model)]
     problem: Exception | None = None
     partial: dict | None = None
+    tried = 0
     # A chosen day is not silently replaced by another one.
     runs = [
         run
@@ -2820,6 +2826,9 @@ def begin(p: dict) -> dict:
                 inventory(p | choice | {"step": last_step, "provider": provider})
             except HerbieError:
                 partial = partial or result
+                tried += 1
+                if tried == MOST_PARTIAL:
+                    return partial
                 continue
             return result
         if partial:

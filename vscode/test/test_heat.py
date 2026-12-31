@@ -115,3 +115,21 @@ def test_newest_whole_run(monkeypatch):
     p = {"model": "HRRR", "options": {}, "provider": "any"}
     assert server.begin(p)["run"] == seen[0]
     assert server.begin(p | {"whole": "0-48/3"})["run"] < seen[0]
+
+
+def test_no_run_is_whole(monkeypatch):
+    """The newest run is used then, and not all older ones are asked for."""
+    from herbie.v2._errors import DataNotFoundError
+
+    asked = []
+
+    def inventory(p):
+        asked.append(p["run"])
+        if p["step"] > 1:
+            raise DataNotFoundError("404")
+        return {"fields": [TMP], "specials": [], "winds": []}
+
+    monkeypatch.setattr(server, "inventory", inventory)
+    p = {"model": "HRRR", "options": {}, "provider": "any", "whole": ""}
+    assert server.begin(p)["run"] == asked[0]
+    assert len(set(asked)) == server.MOST_PARTIAL

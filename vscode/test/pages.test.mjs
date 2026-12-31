@@ -229,11 +229,24 @@ for (const app of APPS) {
 }
 
 test("the side bar lists the apps and marks the open one", async () => {
-  const { page, problems, post } = await open();
+  const { page, problems, post, sent } = await open();
   await page.locator(".app").nth(APPS.length - 1).waitFor();
   await post({ type: "tabs", open: ["series"], active: "series" });
   await page.locator("[aria-current=page]", { hasText: "Time Series" }).first().waitFor();
+  const preview = page.locator("#preview");
+  assert.match(await preview.innerText(), /in preview.*Bugs are expected.*welcome/);
+  await preview.getByRole("button", { name: "Close" }).click();
+  assert.equal(await preview.count(), 0);
+  assert(sent.some(({ type }) => type === "closePreview"), "It stays closed.");
   assert.match(await page.locator("footer").innerText(), /Downloads: \/data\s+Herbie 1 · Extension 2\s+GitHub/);
+  assert.deepEqual(problems, []);
+  await page.close();
+});
+
+test("the note about the preview does not come back", async () => {
+  const { page, problems } = await open(undefined, "", (webview, media) => sidebarPage(webview, media, false));
+  await page.locator(".app").first().waitFor();
+  assert.equal(await page.locator("#preview").count(), 0);
   assert.deepEqual(problems, []);
   await page.close();
 });
@@ -824,6 +837,124 @@ test("a cross-section has movies", async () => {
   assert.deepEqual(drawn, [[0, false], [6, true]]);
   assert.deepEqual(problems, []);
   await page.close();
+});
+
+test("a long movie of a cross-section is loaded only once", async () => {
+  const scripts = { "/media/section.js": (text) => text.replace("MOST_DRAWN = 200", "MOST_DRAWN = 3") };
+  const { page, problems, sent } = await open(APPS.find(({ id }) => id === "section"), "", sidebarPage, { events: { grid: LONG_GRID }, scripts });
+  await page.locator(".fold").click();
+  const box = page.locator("td.available").first();
+  await box.click();
+  await page.waitForTimeout(400);
+  await box.click(); // The whole run.
+  await page.getByRole("button", { name: "Done" }).click();
+  for (const [i, place] of ["40, -110", "42, -108"].entries()) {
+    const search = page.locator(".ends input").nth(i);
+    await search.fill(place);
+    await search.press("Enter");
+  }
+  await page.getByRole("button", { name: "Draw Cross-Section" }).click();
+  await page.waitForFunction((count) => document.querySelectorAll(".frames button").length === count, LONG.length);
+  const waiting = () => page.locator(".frames .waiting, .frames .loading").count();
+  // The two images: the cross-section, and the map beside it.
+  const asked = () => ["section", "moment"].map((name) => sent.filter(({ method }) => method === name).length);
+  const visit = async () => {
+    for (const i of LONG) {
+      await page.locator(".frames button").nth(i).click();
+      await page.waitForFunction((at) => document.querySelector(".frames .now")?.getAttribute("data-at") === String(at), i);
+      await page.waitForTimeout(60);
+    }
+  };
+  await visit();
+  await page.waitForFunction(() => !document.querySelector(".frames .waiting, .frames .loading"));
+  const before = asked();
+  assert.equal(before[0], LONG.length);
+  await visit();
+  assert.equal(await waiting(), 0, "An image was lost.");
+  assert.deepEqual(asked(), before, "An image was loaded again.");
+  assert.deepEqual(problems, []);
+  await page.close();
+});
+
+test("apps with all lead times begin with a run that is complete", async () => {
+  for (const id of ["series", "plume", "heat", "fires", "sounding", "section"]) {
+    const { page, sent } = await open(APPS.find((app) => app.id === id));
+    await page.locator(READY[id]).first().waitFor();
+    const asked = () => sent.find(({ method }) => method === "begin");
+    for (let i = 0; i < 50 && !asked(); i++) await page.waitForTimeout(50);
+    assert.equal("whole" in asked().params, !["sounding", "section"].includes(id), id);
+    await page.close();
+  }
+});
+
+test("the panel on the right has the saved places", async () => {
+  const { page, problems, post, sent } = await open(APPS.find(({ id }) => id === "series"));
+  await page.locator("text=Draw Time Series").waitFor();
+  const button = page.getByRole("button", { name: "Places", exact: true });
+  await button.click();
+  assert.equal(await button.getAttribute("aria-expanded"), "true");
+  const panel = page.locator("#drawer");
+  const last = (type) => sent.filter((message) => message.type === type).at(-1)?.place;
+  // A new place is saved, and not used as a point.
+  const search = panel.locator(".place-search input");
+  await search.fill("50, 10");
+  await search.press("Enter");
+  await page.waitForTimeout(100);
+  assert.deepEqual([last("savePlace").lat, last("savePlace").lon], [50, 10]);
+  assert.equal(await page.locator(".points .chips").first().locator(".chip").count(), 1);
+  // The extension answers with all saved places.
+  const home = { name: "Home", lat: 50, lon: 10 };
+  await post({ type: "places", places: [home] });
+  const use = panel.getByRole("checkbox", { name: "Use Home here" });
+  await use.check();
+  await page.locator(".chip", { hasText: "Home" }).waitFor();
+  assert.equal(await use.evaluate((box) => box === document.activeElement), true, "The keyboard stays there.");
+  await use.uncheck();
+  assert.equal(await page.locator(".chip", { hasText: "Home" }).count(), 0);
+  // The point of the page is not saved yet.
+  await panel.getByRole("button", { name: /^Save/ }).click();
+  assert.equal(last("savePlace").name, "Test");
+  // Escape takes an old name back, and leaves the panel open.
+  const name = panel.getByRole("textbox", { name: "Name of Home" });
+  await name.fill("Cabin");
+  await name.press("Escape");
+  assert.equal(await name.inputValue(), "Home");
+  await name.fill("Cabin");
+  await name.press("Enter");
+  assert.deepEqual(last("savePlace"), { ...home, name: "Cabin" });
+  await panel.getByRole("button", { name: /^Remove Home/ }).click();
+  assert.equal(last("forgetPlace").lat, 50);
+  await page.keyboard.press("Escape");
+  assert.equal(await panel.isVisible(), false);
+  // The list beside the search box has the same places.
+  await page.getByLabel("Saved places", { exact: true }).selectOption({ label: "Home" });
+  await page.locator(".chip", { hasText: "Home" }).waitFor();
+  assert.deepEqual(problems, []);
+  await page.close();
+});
+
+test("each app that uses places has the same panel for them", async () => {
+  const problems = [];
+  for (const app of APPS) {
+    const { page, problems: own } = await open(app);
+    await page.locator(READY[app.id]).first().waitFor();
+    const has = ["series", "plume", "heat", "sounding", "section"].includes(app.id);
+    const button = page.getByRole("button", { name: "Places", exact: true });
+    assert.equal(await button.count(), has ? 1 : 0, app.title);
+    if (has) {
+      await button.click();
+      await page.locator("#drawer").getByRole("heading", { name: "Saved places" }).waitFor();
+      // The other button changes what the panel shows.
+      const banner = await page.locator("header").boundingBox();
+      assert(banner.x + banner.width <= (await page.locator("#drawer").boundingBox()).x + 1, "The panel is beside the page.");
+      await page.getByRole("button", { name: "Sources & Info" }).click();
+      assert.equal(await page.locator("#drawer .saved-places").count(), 0, app.title);
+      assert.equal(await button.getAttribute("aria-expanded"), "false", app.title);
+    }
+    problems.push(...own);
+    await page.close();
+  }
+  assert.deepEqual(problems, []);
 });
 
 test("another storm can be chosen, or the one that is shown is kept", async () => {

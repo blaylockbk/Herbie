@@ -1,11 +1,12 @@
 // @ts-check
-/* global icon, PIN, HerbieMap, bytes, ask, el, group, labeled, select, vscode, state, look, pad, model, options, remember, today */
+/* global icon, HerbieMap, bytes, ask, el, group, labeled, select, vscode, state, look, pad, model, options, remember, today */
 /* global fieldItems, fieldMenu, sectionView, heatView, isHeat */
 /* global framesOf, sameFile, tellClicks, useRuns, useOne, useFiles, pointView */
 /* global dataTable, link */
 /* global isPlume, allMembers, memberLines, memberLegend, memberView, togetherText */
 /* global saveButton, dataButton, imageMenu, pythonButton */
-/* global zoomButtons, OVERLAYS, LAYERS, COLORS, layerMenu, colorMenu, numberOf, placeSearch */
+/* global zoomButtons, OVERLAYS, LAYERS, COLORS, layerMenu, colorMenu, numberOf, MOST_BYTES, space */
+/* global placeChooser, refreshPlaces */
 /* global openApp, isFires, datePicker, firstDay, lastDay, setDate, validTime, utc, fromNow, period, inUnits, paintMap, scaleParts, pretty, short, colorMaps */
 // Time series and soundings at points.
 "use strict";
@@ -82,13 +83,23 @@ const sameKey = (field) => {
 
 const samePlace = (a, b) => Math.hypot(a.lat - b.lat, a.lon - b.lon) < 0.005;
 
-function addPoint(point) {
+/** Use a point too. `show` also makes it the one of the skew-T, and shows it. */
+function addPoint(point, show = false) {
   if (!state.points.some((other) => samePlace(other, point))) state.points.push(point);
+  if (show) state.sounding.point = state.points.findIndex((other) => samePlace(other, point));
   remember();
+  if (show) pointsChanged();
 }
 
-/** The search box for places that is on the page. */
-/** @type {null | { element: HTMLElement, refresh: () => void }} */ let searchBox = null;
+/** Do not use a point any more. If it is a saved place, it stays saved. */
+function dropPoint(point) {
+  const at = state.points.indexOf(point);
+  if (at < 0) return;
+  state.points.splice(at, 1);
+  if (at < state.sounding.point) state.sounding.point--;
+  remember();
+  pointsChanged();
+}
 
 /** Show the points again, after another application has changed them. */
 let pointsChanged = () => {};
@@ -96,7 +107,6 @@ let pointsChanged = () => {};
 /** Take the saved places, and give the points their names. */
 function usePlaces(places) {
   state.places = places;
-  searchBox?.refresh();
   if (isFires) return;
   let renamed = false;
   state.points = state.points.map((point) => {
@@ -106,51 +116,7 @@ function usePlaces(places) {
   });
   if (renamed) remember();
   pointsChanged();
-}
-
-/** A button that saves a point as a place, or removes it from the saved ones. */
-function star(point) {
-  const saved = state.places.find((place) => samePlace(place, point));
-  const name = point.name || "this point";
-  const title = saved ? `Remove ${saved.name} from your saved places` : `Save ${name} for later`;
-  const button = el("button", {
-    ...{ className: "pin star", title, ariaLabel: title },
-    onclick: () => vscode.postMessage({ type: saved ? "forgetPlace" : "savePlace", place: saved ?? point }),
-  }, icon(PIN));
-  button.setAttribute("aria-pressed", String(Boolean(saved)));
-  return button;
-}
-
-/** The saved places; a click shows one, or takes it away again. */
-function savedPlaces() {
-  const chips = el("div", { className: "chips" });
-  const box = group("Saved places", chips);
-  const fill = () => {
-    box.hidden = !state.places.length;
-    chips.replaceChildren(
-      ...state.places.map((place) => {
-        const index = state.points.findIndex((point) => samePlace(point, place));
-        const toggle = el("button", {
-          title: `${index < 0 ? "Use" : "Do not use"} ${spot(place)}`,
-          onclick: () => {
-            if (index < 0) {
-              state.sounding.point = state.points.push({ ...place }) - 1;
-            } else {
-              state.points.splice(index, 1);
-            }
-            remember();
-            pointsChanged();
-            // The buttons are new now; keep the place of the keyboard.
-            /** @type {any} */ (chips.children[state.places.indexOf(place)])?.lastChild.focus();
-          },
-        }, place.name);
-        toggle.setAttribute("aria-pressed", String(index >= 0));
-        return el("span", { className: "chip place" }, star(place), toggle);
-      }),
-    );
-  };
-  fill();
-  return { box, fill };
+  refreshPlaces();
 }
 
 /** The points as chips, each with a button to remove it. */
@@ -161,14 +127,9 @@ function chipList(empty, changed) {
       ...state.points.map((point) => {
         const remove = el("button", {
           title: `Remove ${point.name || "this point"}`,
-          onclick: () => {
-            state.points.splice(state.points.indexOf(point), 1);
-            remember();
-            pointsChanged();
-          },
+          onclick: () => dropPoint(point),
         }, "✕");
-        // Fires come and go, so only other points can be saved.
-        return el("span", { className: "chip" }, isFires ? "" : star(point), spot(point), remove);
+        return el("span", { className: "chip" }, spot(point), remove);
       }),
     );
     if (!state.points.length) list.append(el("span", { className: "dim" }, empty));
@@ -190,22 +151,48 @@ function readPlace(text) {
 /** The list of points, and the ways to add one. */
 function pointList(changed) {
   const hint = "Search a city to begin, or click Pick a Point on a map of Explore & Map.";
-  const saved = savedPlaces();
-  const list = chipList(hint, () => (saved.fill(), changed()));
-  searchBox = placeSearch((place) => {
-    addPoint(place);
-    // A skew-T is for one point: the last one that was chosen.
-    state.sounding.point = state.points.findIndex((point) => samePlace(point, place));
-    pointsChanged();
-  });
+  // A skew-T is for one point: the last one that was chosen.
+  const places = placeChooser((place) => addPoint(place, true));
+  const list = chipList(hint, () => (places.fill(), changed()));
   return el(
     "section",
     {},
     el("h3", {}, "Points"),
-    searchBox.element,
+    places.element,
     list,
-    saved.box,
   );
+}
+
+/**
+ * A tab for each point, if there are several, so that nobody has to scroll through all of them.
+ * @param {any[]} points
+ * @param {() => number} now which one is open
+ * @param {(i: number) => void} go
+ */
+function pointTabs(points, now, go) {
+  const tabs = el("div", { className: "tabs", role: "tablist", ariaLabel: "Points", hidden: points.length < 2 });
+  const use = (i) => {
+    go(i);
+    mark();
+  };
+  const mark = () =>
+    [...tabs.children].forEach((tab, i) => {
+      tab.setAttribute("aria-selected", String(i === now()));
+      /** @type {HTMLElement} */ (tab).tabIndex = i === now() ? 0 : -1;
+    });
+  points.forEach((point, i) => {
+    const text = point.name || `${point.lat.toFixed(2)}, ${point.lon.toFixed(2)}`;
+    tabs.append(el("button", { role: "tab", title: spot(point), onclick: () => use(i) }, text));
+  });
+  tabs.addEventListener("keydown", (event) => {
+    const move = { ArrowLeft: -1, ArrowRight: 1 }[event.key];
+    if (!move) return;
+    event.preventDefault();
+    use((now() + move + points.length) % points.length);
+    /** @type {HTMLElement | undefined} */ (tabs.children[now()])?.focus();
+  });
+  mark();
+  return tabs;
 }
 
 /** The table stays while the user chooses another run or model. */
@@ -328,13 +315,17 @@ function chooseFire(fire, point) {
 /** In Ensemble Time Series, the map and the list of variables are those of the mean. */
 const ofMean = () => (isPlume ? { member: "mean" } : {});
 
+/** The apps that show all lead times of a run, and not one of them. */
+const needsWholeRun = () => ["series", "plume", "heat", "fires"].includes(state.view);
+
 /** Ask for a run, or the newest one, with its lead times and variables. */
 async function loadStart(run = "") {
   const mine = ++series.token;
   const file = { model: state.model, options: options(), provider: state.provider, run, ...ofMean() };
   // Without a run, it is the newest one, or that of the day which the user chose.
   if (!run && state.picked) Object.assign(file, { day: state.date });
-  if (isHeat) Object.assign(file, { whole: state.series.steps });
+  // One that is still on its way would leave most of these plots empty.
+  if (needsWholeRun()) Object.assign(file, { whole: state.series.steps });
   const asked = (series.coming = state.anchor?.run === run ? run : "");
   let start;
   try {
@@ -375,7 +366,7 @@ function runPicker(changed) {
     "Run",
     datePicker({ text: "Initialization date", value: day, min: firstDay(), max: lastDay(), onchange }),
     labeled("Time", hour),
-    el("button", { onclick: newest, title: "Use the newest run that has files" }, "Newest Run"),
+    el("button", { onclick: newest, title: needsWholeRun() ? "Use the newest run that has all its files" : "Use the newest run that has files" }, "Newest Run"),
   );
 }
 
@@ -817,37 +808,15 @@ function seriesPlots(output, request, results) {
       onclick: () => vscode.postMessage({ type: "saveText", name: `${save()}.csv`, text: table() }),
     }, "Save Values…"),
   );
-  // Each point has its own tab, so that nobody has to scroll through all of them.
   const keyOf = ({ lat, lon }) => `${lat},${lon}`;
   let shown = Math.max(0, request.points.findIndex((point) => keyOf(point) === series.tab));
-  const tabs = el("div", { className: "tabs", role: "tablist", hidden: request.points.length < 2 });
-  tabs.setAttribute("aria-label", "Points");
-  const go = (i) => {
+  const tabs = pointTabs(request.points, () => shown, (i) => {
     shown = i;
     series.tab = keyOf(request.points[i]);
-    showTab();
     draw();
     // The map goes along, and shows the same time.
     if (active) activate({ ...active, point: i });
-  };
-  request.points.forEach((point, i) => {
-    const text = point.name || `${point.lat.toFixed(2)}, ${point.lon.toFixed(2)}`;
-    tabs.append(el("button", { role: "tab", title: spot(point), onclick: () => go(i) }, text));
   });
-  const showTab = () => {
-    [...tabs.children].forEach((tab, i) => {
-      tab.setAttribute("aria-selected", String(i === shown));
-      /** @type {HTMLElement} */ (tab).tabIndex = i === shown ? 0 : -1;
-    });
-  };
-  tabs.addEventListener("keydown", (event) => {
-    const move = { ArrowLeft: -1, ArrowRight: 1 }[event.key];
-    if (!move) return;
-    event.preventDefault();
-    go((shown + move + request.points.length) % request.points.length);
-    /** @type {HTMLElement} */ (tabs.children[shown]).focus();
-  });
-  showTab();
   if (isPlume) buttons.prepend(memberView(() => draw()));
   output.replaceChildren(el("div", {}, tabs, charts, buttons), side);
   /** @type {null | { run: string, step: number, point: number, field: number }} */ let active = null;
@@ -1269,8 +1238,6 @@ function barbRow(wind, x, y, south, svg) {
 
 const pad2 = (number) => String(number).padStart(2, "0");
 
-/** How many parts of maps are kept, enough to repeat a movie with some layers. */
-const MOST_KEPT = 500;
 /** Milliseconds for one map of a movie at the normal speed. */
 const PACE = 500;
 const SPEEDS = [0.5, 1, 2, 4];
@@ -1606,7 +1573,12 @@ function momentMap(place, request, player, unitsNew, section) {
   /** @type {any} */ let colors = null;
   let shown = "";
   /** @type {null | Promise<void>} */ let running = null;
+  /** The parts of maps that are here, those used last at the end. Their number has no limit, only their size, so that a long movie with some layers can repeat. */
   const cache = new Map();
+  let kept = 0;
+  const mostKept = () => Math.min(MOST_BYTES, space.most);
+  /** About how many bytes a part takes. The values and the winds are long texts, and the rest is small. */
+  const sizeOf = (data) => Object.values(data).reduce((sum, value) => sum + (typeof value === "string" ? value.length : 0), 5e4);
   /** @type {Map<string, Promise<any>>} */ const coming = new Map();
 
   if (series.mapField) series.mapField = every.find((field) => sameKey(field) === sameKey(series.mapField)) ?? null;
@@ -1724,10 +1696,16 @@ function momentMap(place, request, player, unitsNew, section) {
 
   /** Ask for a part of a map, unless it is here or on its way. */
   async function get(at, method, params) {
-    if (cache.has(at)) return cache.get(at);
+    if (cache.has(at)) {
+      const data = cache.get(at);
+      cache.delete(at);
+      cache.set(at, data);
+      return data;
+    }
     if (!coming.has(at)) {
       const made = ask(method, params).then((data) => {
         cache.set(at, data);
+        kept += sizeOf(data);
         tellPlayer();
       });
       coming.set(at, made.finally(() => {
@@ -1737,7 +1715,13 @@ function momentMap(place, request, player, unitsNew, section) {
       tellPlayer();
     }
     await coming.get(at);
-    return cache.get(at);
+    const data = cache.get(at);
+    for (const [old, part] of cache) {
+      if (kept <= mostKept() || old === at) break;
+      cache.delete(old);
+      kept -= sizeOf(part);
+    }
+    return data;
   }
 
   /** What is on top of a map, and how to ask for it. */
@@ -1795,7 +1779,6 @@ function momentMap(place, request, player, unitsNew, section) {
         shown = wish;
         await show(answer, question);
         const notes = await showLayers(answer, question, key);
-        while (cache.size > MOST_KEPT) cache.delete(cache.keys().next().value);
         status.className = "status";
         status.textContent = notes.join(" ");
       } catch (error) {
@@ -1905,8 +1888,11 @@ function momentMap(place, request, player, unitsNew, section) {
     map.marker = at === null ? null : map.line[at];
     map.draw();
   }
-  /** How many maps are kept, with their layers. */
-  const room = () => Math.floor(MOST_KEPT / (2 + layers.overlays.size));
+  /** How many maps have space, with their layers. The names of layers are before the keys of maps, which begin with "[". */
+  const room = () => {
+    const maps = [...cache.keys()].filter((at) => at.startsWith("[")).length;
+    return maps ? Math.max(4, Math.floor((0.9 * mostKept() * maps) / kept)) : 4;
+  };
   const keyOf = (item) => keyFor(wanted(item)) + JSON.stringify([[...layers.overlays], layers.barbs]);
   return Object.assign(follow, { room, keyOf, load, has, isLoading, repaint, point, goThrough: (list) => (moments = list) });
 }
@@ -1939,6 +1925,7 @@ function soundingView(place, begin) {
   const status = el("p", { className: "status", role: "status" });
   const output = el("div");
   const points = el("div", { className: "controls" });
+  const tabs = el("div");
   const step = leadTime(steps, run, () => load());
   const levels = [
     ["Every 50 hPa (faster)", 50],
@@ -1974,6 +1961,7 @@ function soundingView(place, begin) {
     const wanted = () => mine === loads && output.isConnected;
     status.className = "status busy";
     status.textContent = "Looking for the levels…";
+    output.classList.add("old"); // The diagram that is there is for another point or time.
     try {
       const asked = params();
       const result = await ask("sounding", asked, (event) => {
@@ -1992,17 +1980,21 @@ function soundingView(place, begin) {
       if (!wanted()) return;
       status.className = "status error";
       status.textContent = error.message;
+      output.replaceChildren();
+      save.hidden = python.hidden = data.hidden = true;
+    } finally {
+      if (wanted()) output.classList.remove("old");
     }
   }
   function fillPoints() {
     wish.point = Math.min(wish.point, Math.max(0, state.points.length - 1));
     draw.disabled = !state.points.length;
     hint.textContent = state.points.length ? "" : "Add a point first.";
+    tabs.replaceChildren(pointTabs(state.points, () => wish.point, (i) => {
+      wish.point = i;
+      load();
+    }));
     points.replaceChildren(
-      ...(state.points.length < 2 ? [] : [group("Point", select(state.points.map((point, i) => [spot(point), i]), wish.point, (i) => {
-        wish.point = i;
-        load();
-      }))]),
       runPicker(begin),
       step,
       group("Levels", select(levels, wish.every, (i) => {
@@ -2018,7 +2010,7 @@ function soundingView(place, begin) {
     // Another point replaces the diagram that is there.
     if (drawn && next && !samePlace(drawn, next)) load();
   };
-  place.replaceChildren(pointList(pointsNew), el("h3", {}, "Time"), points, el("div", { className: "buttons" }, draw, hint, save, python, data), status, output);
+  place.replaceChildren(pointList(pointsNew), el("h3", {}, "Time and levels"), points, el("div", { className: "buttons" }, draw, save, python, data, hint), tabs, status, output);
   useOne({ run, step: series.step });
   if (wish.now) {
     wish.now = false;

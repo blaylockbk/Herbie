@@ -1,5 +1,5 @@
 // @ts-check
-/* global el, ask, state, readPlace, star, samePlace */
+/* global el, ask, state, readPlace, samePlace */
 // A search box for places, with the names of cities from GeoNames.
 "use strict";
 
@@ -8,15 +8,16 @@ const peopleText = (count) => (count ? `${count.toLocaleString()} people` : "");
 /**
  * A search box for a city, or for a latitude and longitude.
  * @param {(place: { name: string, lat: number, lon: number }) => void} choose
+ * @param {() => any[]} [known] places that are chosen already, and the words that say so
  */
-function placeSearch(choose) {
+function placeSearch(choose, known = () => state.points, words = "already a point") {
   /** @type {any[]} */ let found = [];
   let asked = 0;
   /** Whether Enter was pressed before the answer was there. */
   let hurry = false;
   /** @type {any} */ let timer;
   const input = el("input", {
-    ...{ type: "search", placeholder: "Search a city, such as Salt Lake City, or type 40.76, -111.89", spellcheck: false },
+    ...{ type: "search", placeholder: "Search a city, or type 40.76, -111.89", spellcheck: false },
     ariaLabel: "Search a place by name, or type its latitude and longitude",
     oninput: () => {
       hurry = false;
@@ -62,17 +63,16 @@ function placeSearch(choose) {
   function fill() {
     list.replaceChildren(
       ...found.map((place) => {
-        const words = [place.region, peopleText(place.population)].filter(Boolean).join(" · ");
-        const isUsed = state.points.some((point) => samePlace(point, place));
+        const isKnown = known().some((other) => samePlace(other, place));
+        const about = [place.region, peopleText(place.population), isKnown && words].filter(Boolean).join(" · ");
         return el(
           "li",
           {},
-          star(place),
           el(
             "button",
             { className: "model", title: `${place.lat.toFixed(3)}, ${place.lon.toFixed(3)}`, onclick: () => take(place) },
             el("strong", {}, place.name),
-            el("span", { className: "dim" }, isUsed ? `${words} · already a point` : words),
+            el("span", { className: "dim" }, about),
           ),
         );
       }),
@@ -92,9 +92,12 @@ function placeSearch(choose) {
       found = [{ name: `Point ${state.points.length + 1}`, region: `${typed.lat}, ${typed.lon}`, population: 0, ...typed }];
       tell("");
     } else {
-      show();
       // Only the first time takes long enough to see this.
-      const slow = setTimeout(() => mine === asked && tell("Getting the names of cities, once, about 14 MB…", true), 700);
+      const slow = setTimeout(() => {
+        if (mine !== asked) return;
+        tell("Getting the names of cities, once, about 14 MB…", true);
+        show();
+      }, 700);
       try {
         const { places } = await ask("findPlaces", { text });
         if (mine !== asked) return;
@@ -146,13 +149,5 @@ function placeSearch(choose) {
   };
   // Later, because the box is not on the page yet.
   setTimeout(() => document.addEventListener("pointerdown", outside));
-  /** Show the stars again after a place was saved. */
-  const refresh = () => {
-    if (menu.hidden) return;
-    const all = [...list.querySelectorAll("button")];
-    const held = all.indexOf(/** @type {any} */ (document.activeElement));
-    fill();
-    list.querySelectorAll("button")[held]?.focus();
-  };
-  return { element, refresh };
+  return element;
 }

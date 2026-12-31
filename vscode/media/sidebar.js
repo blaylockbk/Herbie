@@ -10,6 +10,14 @@ const folder = /** @type {HTMLElement} */ (document.getElementById("folder"));
 const version = /** @type {HTMLElement} */ (document.getElementById("version"));
 folder.addEventListener("click", () => vscode.postMessage({ type: "command", name: "chooseSaveDirectory" }));
 
+// The note about the preview is not in the page if the user closed it before.
+const preview = document.getElementById("preview");
+preview?.querySelector("button")?.addEventListener("click", () => {
+  preview.remove();
+  /** @type {HTMLElement | null} */ (list.querySelector(".app"))?.focus({ preventScroll: true }); // Its button had the keyboard.
+  vscode.postMessage({ type: "closePreview" });
+});
+
 /** @type {{ id: string, title: string, about: string }[]} */
 let apps = [];
 /** @type {string[]} */

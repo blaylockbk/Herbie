@@ -16,10 +16,10 @@ header { background: color-mix(in srgb, var(--vscode-foreground) 15%, var(--vsco
 /* While the files are open, their field is a tab of the panel below: one shape with one outline. */
 .bar:has(.fold[aria-expanded="true"])::after { content: ""; flex: 1; box-sizing: border-box; width: 100%; max-width: 980px; min-height: 9px; margin-bottom: -11px; background: var(--vscode-editor-background); border: solid var(--blue); border-width: 0 2px; }
 .bar:has(.fold[hidden]) { display: none; }
-.tools { flex: none; margin: 3px 0 0 auto; }
-.info { display: flex; align-items: center; justify-content: center; width: 28px; height: 28px; padding: 0; border-radius: 4px; color: inherit; background: none; }
-.info:hover, .info[aria-expanded="true"] { background: var(--vscode-toolbar-hoverBackground, #8883); }
-.info svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; }
+.tools { flex: none; display: flex; gap: 4px; margin: 3px 0 0 auto; }
+.opens-drawer { display: flex; align-items: center; justify-content: center; gap: 5px; min-width: 28px; height: 28px; padding: 0 5px; border-radius: 4px; color: inherit; background: none; }
+.opens-drawer:hover, .opens-drawer[aria-expanded="true"] { background: var(--vscode-toolbar-hoverBackground, #8883); }
+.opens-drawer svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; }
 /* The model of a row in Compare Models. The small words above the boxes take no space. */
 .choice { flex: 0 1 auto; display: flex; flex-wrap: wrap; align-items: flex-start; gap: 12px; min-width: 0; }
 .choice > * { position: relative; margin-top: 3px; }
@@ -120,7 +120,7 @@ h3 { font-size: 1em; margin: 18px 0 6px; }
 button { font: inherit; cursor: pointer; padding: 4px 11px; border: 1px solid var(--vscode-button-border, transparent); border-radius: 2px; color: var(--vscode-button-secondaryForeground); background: var(--vscode-button-secondaryBackground); }
 button:hover { background: var(--vscode-button-secondaryHoverBackground); }
 button.primary { color: var(--vscode-button-foreground); background: var(--vscode-button-background); }
-button.primary:hover:not(:disabled) { background: var(--vscode-button-hoverBackground); }
+button.primary:hover:not(:disabled) { background: var(--vscode-button-hoverBackground, var(--vscode-button-background)); }
 button:disabled { opacity: 0.5; cursor: default; }
 button.link { padding: 0; margin-right: 10px; border: 0; background: none; color: var(--vscode-textLink-foreground); text-align: left; }
 button.link:hover { text-decoration: underline; }
@@ -192,10 +192,16 @@ td.cell:focus-visible { outline: 2px solid var(--vscode-focusBorder); outline-of
 .hint strong { color: var(--vscode-foreground); }
 
 .detail:not(:empty) { margin-top: 10px; }
-.buttons { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; }
+.buttons { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 8px 0; }
 .heading { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 8px; }
 .heading h2 { flex: 1; margin: 4px 0; }
 .drawer { position: fixed; inset: 0 0 0 auto; z-index: 6; box-sizing: border-box; width: min(460px, 92vw); padding: 14px 20px 24px; overflow: auto; overscroll-behavior: contain; background: var(--vscode-editorWidget-background, var(--vscode-editor-background)); border-left: 2px solid var(--blue); box-shadow: -4px 0 16px #0005; }
+/* In a wide window it is beside the page, so that everything stays in reach. */
+@media (min-width: 1000px) {
+  .drawer { width: 380px; box-shadow: none; }
+  body:has(.drawer:not([hidden])) { padding-right: 400px; }
+  body:has(.drawer:not([hidden])) :is(.files, .files-shade) { right: 392px; }
+}
 .drawer p { margin: 0 0 8px; line-height: 1.45; }
 .drawer ul { margin: 0; padding: 0; list-style: none; }
 .drawer li { margin: 5px 0; }
@@ -247,8 +253,16 @@ td.cell:focus-visible { outline: 2px solid var(--vscode-focusBorder); outline-of
 .place-search > input { width: 100%; padding: 6px 8px; }
 .place-menu { position: absolute; top: calc(100% + 2px); left: 0; right: 0; z-index: 3; margin: 0; padding: 6px; background: var(--vscode-editorWidget-background, var(--vscode-editor-background)); border: 1px solid var(--vscode-widget-border, #8886); border-radius: 4px; box-shadow: 0 4px 14px #0005; }
 .place-menu p { margin: 4px 6px; }
-.place-menu .star { flex: none; padding: 3px 6px; outline: none; }
-.place-menu .star:focus-visible { outline: 1px solid var(--vscode-focusBorder); }
+/* The saved places are beside the search box, which has the rest of the line. */
+.place-chooser { display: flex; flex-wrap: wrap; align-items: stretch; gap: 6px; max-width: 620px; margin-bottom: 8px; }
+.place-chooser .place-search { flex: 1 1 220px; margin: 0; }
+.place-chooser select { flex: none; width: 140px; }
+.saved-places li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin: 0; padding: 5px 0; border-bottom: 1px solid var(--vscode-panel-border, #8883); }
+.saved-places input[type="checkbox"] { flex: none; margin: 0; }
+.saved-places input:not([type="checkbox"]), .saved-places li > span:first-child { flex: 1 1 120px; min-width: 0; }
+.saved-places input:not([type="checkbox"]):not(:hover, :focus) { background: none; border-color: transparent; }
+.saved-places .close { padding: 2px 7px; background: none; }
+.saved-places .end-letter { flex: none; padding: 2px 8px; }
 .points section > .group { width: fit-content; }
 
 .map { scroll-margin: 8px; }
@@ -291,7 +305,7 @@ button[aria-pressed="true"] { outline: 2px solid var(--red); }
 .stage.figured > .map-view { position: absolute; inset: 0 0 auto; visibility: hidden; }
 .stage:not(.figured) > .figure-view { display: none; }
 .figure-view .figure { transition: opacity 0.2s; }
-.figure-view.old .figure { opacity: 0.45; }
+.old .figure { opacity: 0.45; }
 .under { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 6px 16px; max-width: 1500px; }
 .under > .colors { flex: 1 1 300px; min-width: 0; }
 .under > .dim { margin: 6px 0; }
@@ -348,14 +362,6 @@ button[aria-pressed="true"] { outline: 2px solid var(--red); }
 .chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 8px; }
 .chip { display: inline-flex; align-items: center; gap: 4px; padding: 2px 4px 2px 9px; border-radius: 11px; background: var(--vscode-button-secondaryBackground); color: var(--vscode-button-secondaryForeground); }
 .chip button { padding: 0 5px; border: 0; background: none; color: inherit; font-size: 0.85em; }
-.chip .star { padding: 0 4px 0 0; outline: none; }
-.place-menu .star[aria-pressed="false"], .chip .star[aria-pressed="false"] { opacity: 0.45; }
-.place-menu .star:hover, .chip .star:hover { opacity: 1; }
-.chip .star:focus-visible { outline: 1px solid var(--vscode-focusBorder); }
-.chip.place { padding-left: 7px; }
-.chip.place button:last-child { padding: 2px 6px 2px 2px; font-size: 1em; outline: none; }
-.chip.place button:last-child:focus-visible { outline: 1px solid var(--vscode-focusBorder); }
-.chip.place:has(button:last-child[aria-pressed="true"]) { color: #fff; background: var(--blue); }
 fieldset .chips { align-items: center; min-height: 26px; margin: 0; max-width: 600px; }
 .points .controls { margin-top: 6px; }
 .controls select.wide { width: 340px; max-width: 80vw; }
@@ -510,9 +516,6 @@ details.group[open] { flex-basis: 100%; width: fit-content; padding-bottom: 10px
 .ends { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 8px 14px; max-width: 1100px; }
 .end-name { display: flex; align-items: center; gap: 8px; margin-bottom: 5px; }
 .end-name b { flex: none; width: 20px; line-height: 20px; border-radius: 50%; text-align: center; font-size: 0.9em; color: #fff; background: var(--red); }
-.end-choice { display: flex; flex-wrap: wrap; gap: 6px; }
-.end-choice .place-search { flex: 1 1 220px; }
-.end-choice select { width: 130px; }
 .about-shade { margin: 6px 0 0; }
 .section-plot { position: relative; cursor: crosshair; }
 .section-plot img { display: block; }

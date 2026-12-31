@@ -10,12 +10,16 @@ type Message =
   | { type: "ready" }
   | { type: "openApp"; app: string }
   | { type: "pinApp"; name: string; pinned: boolean }
+  | { type: "closePreview" }
   | { type: "command"; name: string };
 
 const COMMANDS = new Set(["chooseSaveDirectory", "installUv", "restart", "showLog", "choosePath", "useReleased"]);
 
 /** Key that says that the user has been here before. */
 const VISITED = "visited";
+
+/** Key that says that the user has closed the note about the preview. */
+const PREVIEW_CLOSED = "previewClosed";
 
 /**
  * The list of applications in the side bar.
@@ -49,7 +53,7 @@ export class Sidebar implements vscode.WebviewViewProvider {
         this.view = undefined;
       }
     });
-    view.webview.html = sidebarPage(view.webview, this.media);
+    view.webview.html = sidebarPage(view.webview, this.media, !this.memory.get(PREVIEW_CLOSED));
   }
 
   /** Show the versions and the download folder below the list. */
@@ -118,6 +122,8 @@ export class Sidebar implements vscode.WebviewViewProvider {
       }
       case "pinApp":
         return this.appPins.set(message.name, message.pinned);
+      case "closePreview":
+        return this.memory.update(PREVIEW_CLOSED, true);
       case "command":
         if (COMMANDS.has(message.name)) {
           await vscode.commands.executeCommand(`herbie.${message.name}`);
