@@ -189,8 +189,8 @@ log_level = "WARNING"
 testpaths = ["tests"]
 xfail_strict = true
 filterwarnings = [
-    # Inside of cfgrib, which has to change it.
-    "ignore:In a future version of xarray:FutureWarning:cfgrib.xarray_store",
+    # From cfgrib, which has to change it. `pytest.warns` hides where it is from.
+    "ignore:In a future version of xarray the default value for compat:FutureWarning",
 ]
 markers = [
     "live: talks to real data servers; run with `pytest -m live`",
