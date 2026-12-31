@@ -90,7 +90,13 @@ H.write_grib("t2m.grib2", ":TMP:2 m above", partition_by="step")
 # If such a file already exists this is an error, unless you add overwrite=True.
 
 members = GEFS("2026-12-20", step=24, member=range(5))          # 5 files
+
+both = HRRR("2026-12-20", product=["sfc", "prs"])               # 2 files
+both.inventory(":TMP:")                                         # the column "product" tells which file
+both.write_grib("t.grib2", ":TMP:", unique_fields=True)         # each field once
 ```
+
+`unique_fields=True` leaves out fields that are the same in the file of another product. It works in `inventory()`, `contents()`, `download()`, `write_grib()` and `xarray()`; with a single product it has no effect. The product named first keeps the field. Products with other grids or other values keep all their fields.
 
 Missing files are left out with a warning. `write_grib()` downloads what it needs, so do not call `download()` first. Use `errors="raise"` in `inventory()`, `download()`, `write_grib()` or `xarray()` if all are needed. `H[0]` and `for one in H` give the objects of single files.
 

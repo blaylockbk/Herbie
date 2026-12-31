@@ -743,6 +743,21 @@ class HerbieModel(ABC):
         )
         return self._checks[url].exists is True
 
+    def _grib_size(self) -> int | None:
+        """Return the size of the file that the inventory is about, if known."""
+        location = str(self._index_df["source"][0])
+        if not _http.is_remote(location):
+            path = Path(location)
+            return path.stat().st_size if path.is_file() else None
+        if _http.is_packed(location):
+            return None
+        if self._known(location).size is None:
+            answer = _http.check(location)
+            if answer.size is None:
+                return None
+            self._checks[location] = answer
+        return self._known(location).size
+
     def _find_grib(self) -> tuple[str, str] | None:
         """Return ``(source, url or path)`` of the first file that exists."""
         self._locate()
@@ -1015,7 +1030,11 @@ class HerbieModel(ABC):
         raise self._not_found("files", [folder.url for folder in folders])
 
     def inventory(
-        self, search: Search | None = None, *, translate: bool = True
+        self,
+        search: Search | None = None,
+        *,
+        unique_fields: bool = False,
+        translate: bool = True,
     ) -> pl.DataFrame:
         """
         Return the fields in the file as a Polars DataFrame.
@@ -1042,6 +1061,10 @@ class HerbieModel(ABC):
                 Several of either kind; a field must match all of them::
 
                     ["TMP|RH", pl.col("level").str.ends_with("mb")]
+        unique_fields
+            Has no effect on one file. With several products, as in
+            ``HRRR(date, product=["sfc", "prs"])``, it leaves out fields that are
+            the same in the file of another product.
         translate
             If a search string matches nothing, try it with the names used by
             the other centre, so ``"TMP:2 m above ground"`` also works for
@@ -1118,7 +1141,11 @@ class HerbieModel(ABC):
         )
 
     def contents(
-        self, search: Search | None = None, *, translate: bool = True
+        self,
+        search: Search | None = None,
+        *,
+        unique_fields: bool = False,
+        translate: bool = True,
     ) -> Contents:
         """
         List the variables in the file, with readable names, levels and sizes.
@@ -1128,7 +1155,7 @@ class HerbieModel(ABC):
 
         Parameters
         ----------
-        search, translate
+        search, unique_fields, translate
             Same as for :meth:`inventory`.
 
         Examples
@@ -1163,6 +1190,7 @@ class HerbieModel(ABC):
         self,
         search: Search | None = None,
         *,
+        unique_fields: bool = False,
         source: str | None = None,
         max_workers: int = 5,
         overwrite: bool | None = None,
@@ -1180,6 +1208,8 @@ class HerbieModel(ABC):
         ----------
         search
             Same as for :meth:`inventory`.
+        unique_fields
+            Has no effect on one file; see :meth:`inventory`.
         source
             Download from this source, for example ``'aws'``.
         max_workers
@@ -1266,6 +1296,7 @@ class HerbieModel(ABC):
         path: Path | str,
         search: Search | None = ...,
         *,
+        unique_fields: bool = ...,
         partition_by: None = ...,
         max_workers: int = ...,
         overwrite: bool | None = ...,
@@ -1278,6 +1309,7 @@ class HerbieModel(ABC):
         path: Path | str,
         search: Search | None = ...,
         *,
+        unique_fields: bool = ...,
         partition_by: str | Sequence[str],
         max_workers: int = ...,
         overwrite: bool | None = ...,
@@ -1289,6 +1321,7 @@ class HerbieModel(ABC):
         path: Path | str,
         search: Search | None = None,
         *,
+        unique_fields: bool = False,
         partition_by: str | Sequence[str] | None = None,
         max_workers: int = 5,
         overwrite: bool | None = None,
@@ -1308,6 +1341,8 @@ class HerbieModel(ABC):
             ``overwrite=True``.
         search
             Same as for :meth:`inventory`.
+        unique_fields
+            Has no effect on one file; see :meth:`inventory`.
         partition_by
             Write one file for each value of these inventory columns, such as
             ``"variable"`` or ``["variable", "level"]``. The value is added to
@@ -1335,6 +1370,7 @@ class HerbieModel(ABC):
         return HerbieCollection([self]).write_grib(
             path,
             search,
+            unique_fields=unique_fields,
             partition_by=partition_by,
             errors="raise",
             translate=translate,
@@ -1375,6 +1411,7 @@ class HerbieModel(ABC):
         self,
         search: Search | None = ...,
         *,
+        unique_fields: bool = ...,
         write_to: Path | str | bool | None = ...,
         partition_by: None = ...,
         engine: Literal["cfgrib", "gribberish"] = ...,
@@ -1389,6 +1426,7 @@ class HerbieModel(ABC):
         self,
         search: Search | None = ...,
         *,
+        unique_fields: bool = ...,
         write_to: Path | str | bool | None = ...,
         partition_by: str | Sequence[str],
         engine: Literal["cfgrib", "gribberish"] = ...,
@@ -1402,6 +1440,7 @@ class HerbieModel(ABC):
         self,
         search: Search | None = None,
         *,
+        unique_fields: bool = False,
         write_to: Path | str | bool | None = None,
         partition_by: str | Sequence[str] | None = None,
         engine: Literal["cfgrib", "gribberish"] = "cfgrib",
@@ -1418,6 +1457,8 @@ class HerbieModel(ABC):
         ----------
         search
             Same as for :meth:`inventory`.
+        unique_fields
+            Has no effect on one file; see :meth:`inventory`.
         write_to
             Keep the GRIB file here. An existing file is only replaced with
             ``overwrite=True``.
