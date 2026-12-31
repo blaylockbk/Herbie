@@ -247,6 +247,27 @@ def test_the_command_has_what_it_needs():
     assert set(re.findall(r'"(\w+)"', listed)) == models
 
 
+def test_python_that_h5py_does_not_have_yet(monkeypatch):
+    """The extension starts there without h5py, and only these models do not work."""
+    import tomllib
+
+    import metadata
+
+    root = Path(__file__).parents[2]
+    project = tomllib.loads((root / "pyproject.toml").read_text("utf-8"))["project"]
+    extra = project["optional-dependencies"]["vscode"]
+    limited = [one for one in extra if one.startswith(("h5py", "h5netcdf"))]
+    assert len(limited) == 2
+    assert all("python_version < '3.15'" in one for one in limited)
+    assert any("<3.15" in line for line in metadata.inline(netcdf.PACKAGES))
+    assert not any("<3.15" in line for line in metadata.inline())
+    netcdf.require_h5py()
+    monkeypatch.setattr(sys, "version_info", (3, 15, 3))
+    monkeypatch.setattr(netcdf, "find_spec", lambda _: None)
+    with pytest.raises(ValueError, match="Python 3.15"):
+        netcdf.require_h5py()
+
+
 def test_minutes_after_the_lead_time():
     """A quarter hour of the UKV is in the time of the title; others have none."""
     late = server.minutes_late({"model": "UKV", "options": {"minute": 15}})

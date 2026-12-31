@@ -26,6 +26,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, ClassVar
 from urllib.parse import unquote, urlparse
+from uuid import uuid4
 
 import polars as pl
 
@@ -878,7 +879,8 @@ def write(ds: xr.Dataset, path: Path) -> None:
         for name in ds.data_vars
         if ds[name].ndim
     }
-    part = path.with_name(path.name + ".part")
+    # Another program can save the same part at this moment.
+    part = path.with_name(f"{path.name}.{uuid4().hex[:8]}.part")
     try:
         ds.to_netcdf(part, engine="h5netcdf", encoding=encoding)
         part.replace(path)

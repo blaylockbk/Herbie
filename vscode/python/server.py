@@ -1532,7 +1532,7 @@ def read_layer(p: dict, field: dict) -> Any:
     keys = [*_CFGRIB_READ_KEYS, *maps.READ_KEYS]
     with _drawing:
         data = model.xarray(
-            search, remove_file=False, backend_kwargs={"read_keys": keys}
+            search, remove_grib=False, backend_kwargs={"read_keys": keys}
         )
         arrays = data_arrays(data.load())
         if not arrays:

@@ -115,6 +115,8 @@ export function serverArguments(source: Source, server: string): string[] {
 const NETCDF_MODELS = ["ERA5", "UKMOGlobal", "UKV"];
 /** What the `herbie` command needs to read their files, which others do not need. */
 const NETCDF_PACKAGES = ["h5netcdf", "h5py"];
+/** There is no wheel of h5py for Python 3.15 yet. The same limit is in pyproject.toml and python/metadata.py. */
+const NETCDF_PYTHON = "<3.15";
 
 /** Arguments of the same program that run the `herbie` command, before the `words` that say what it does. */
 export function commandArguments(source: Source, words: string[] = []): string[] {
@@ -122,7 +124,7 @@ export function commandArguments(source: Source, words: string[] = []): string[]
     return ["-m", "herbie.cli"];
   }
   const model = words[words.indexOf("-m") + 1] ?? "";
-  const more = NETCDF_MODELS.includes(model) ? NETCDF_PACKAGES.flatMap((name) => ["--with", name]) : [];
+  const more = NETCDF_MODELS.includes(model) ? ["--python", NETCDF_PYTHON, ...NETCDF_PACKAGES.flatMap((name) => ["--with", name])] : [];
   // For uvx, `herbie` is a program of the package herbie-data, which is then the editable copy.
   return [...(source.local ? ["--from", "herbie-data"] : []), ...packageArguments(source), ...more, "herbie"];
 }

@@ -15,8 +15,10 @@ from __future__ import annotations
 
 import copy
 import re
+import sys
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, replace
+from importlib.util import find_spec
 from pathlib import Path
 from typing import Any
 
@@ -279,6 +281,16 @@ def parts_of(arrays: Sequence[Any]) -> list[Part]:
     return found
 
 
+def require_h5py() -> None:
+    """Say why these files cannot be read, if the package for them is missing."""
+    if sys.version_info >= (3, 15) and find_spec("h5py") is None:
+        raise ValueError(
+            "Models with NetCDF files need the package h5py, which the extension does "
+            "not install on Python 3.15 yet. Choose an environment that has an older "
+            "Python in the setting herbie.path."
+        )
+
+
 class Reader:
     """Reads fields of these files, and keeps what is slow to get."""
 
@@ -299,6 +311,7 @@ class Reader:
         """Return the variable of a file."""
         import polars as pl
 
+        require_h5py()
         if sel is None and not model.REMOTE_READ:
             rows = model.inventory(pl.col("filename") == file)
             if rows.height and not model._whole_path(rows["source"][0]).is_file():
