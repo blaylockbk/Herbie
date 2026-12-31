@@ -195,6 +195,8 @@ In a notebook, a Herbie object shows what you would want to know about it:
 - code to copy for the next step
 - links to pages about the model, behind the ⓘ in the corner
 
+A label tells what kind of object it is: `HerbieModel` for one file, and `HerbieCollection` for several. A collection also has the sources, links and local files of each of its files. Open "Sources and files", and go from one file to the next with the arrows.
+
 ## Model Template System
 
 Model templates have been redesigned.
