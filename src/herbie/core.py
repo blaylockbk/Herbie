@@ -893,7 +893,10 @@ class Herbie:
             )
             df["valid_time"] = df["reference_time"] + pd.to_timedelta(f"{self.fxx}h")
             df["start_byte"] = df["start_byte"].astype(int)
-            df["end_byte"] = df["start_byte"].shift(-1) - 1
+            # Submessages (12.1 and 12.2, often U and V wind) are fields in one
+            # GRIB message, so they share the start byte and the end byte.
+            next_byte = df["start_byte"].shift(-1)
+            df["end_byte"] = next_byte.mask(next_byte == df["start_byte"]).bfill() - 1
             df["range"] = df.apply(
                 lambda x: f"{x.start_byte:.0f}-{x.end_byte:.0f}".replace("nan", ""),
                 axis=1,
@@ -1138,7 +1141,8 @@ class Herbie:
                 source_desc = f"local file {grib_source}" if is_local else grib_source
                 print(f"📇 Download subset: {self.__repr__()}\n from {source_desc}")
 
-            idx_df = self.inventory(search).copy()
+            # Get a message once, even if several of its submessages match.
+            idx_df = self.inventory(search).drop_duplicates("start_byte").copy()
 
             if len(idx_df) == 0:
                 msg = f"🦨 No GRIB messages matched {search=}; nothing was downloaded."
