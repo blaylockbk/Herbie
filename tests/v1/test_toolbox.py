@@ -10,6 +10,8 @@ import pandas as pd
 import pytest
 import xarray as xr
 
+pytest.importorskip("cartopy", reason="the toolbox needs the [extras]")
+
 from herbie.toolbox import pressure, units, wind
 
 # ── Wind ───────────────────────────────────────────────────────────────────
@@ -120,7 +122,6 @@ def test_units(convert, given, expected):
 @pytest.fixture
 def maps():
     """Return the toolbox, and close all figures afterwards."""
-    pytest.importorskip("cartopy", reason="maps need the [extras]")
     import matplotlib as mpl
 
     mpl.use("agg")
@@ -171,7 +172,9 @@ def test_extent_of_a_map(maps):
 def test_the_domain_on_a_map(maps, method):
     """From a dataset, or from arrays of longitudes and latitudes."""
     lon, lat = np.meshgrid(np.arange(-110.0, -99), np.arange(35.0, 41))
-    grid = xr.Dataset(coords={"longitude": (("y", "x"), lon), "latitude": (("y", "x"), lat)})
+    grid = xr.Dataset(
+        coords={"longitude": (("y", "x"), lon), "latitude": (("y", "x"), lat)}
+    )
     easy = maps.EasyMap(add_coastlines=False).DOMAIN(grid, method=method, text="x")
     assert easy.domain_polygon_latlon.bounds == (-110, 35, -100, 40)
     assert easy.DOMAIN(lon, lat, method=method).domain_polygon.area == 50
@@ -194,7 +197,9 @@ def test_a_small_globe_and_a_scale(maps):
     assert easy.ax.texts[-1].get_text() == "500 km"
     # 500 km are 5.2 of 20 degrees on the parallel at the bottom of the map.
     x, _ = easy.ax.lines[-1].get_data()
-    assert x[1] - x[0] == pytest.approx(500 / 111.2 / np.cos(np.deg2rad(31.5)) / 20, rel=0.05)
+    assert x[1] - x[0] == pytest.approx(
+        500 / 111.2 / np.cos(np.deg2rad(31.5)) / 20, rel=0.05
+    )
 
 
 def test_only_maps_are_accepted(maps):

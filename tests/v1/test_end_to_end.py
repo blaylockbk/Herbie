@@ -49,8 +49,10 @@ CASES = {
     "ifs": (
         GLOBAL_GRID,
         {"product": "oper", "fxx": 6},
-        "https://storage.googleapis.com/ecmwf-open-data/20240301/12z/ifs/0p25/oper/"
-        "20240301120000-6h-oper-fc.grib2",
+        (
+            "https://storage.googleapis.com/ecmwf-open-data/20240301/12z/ifs/0p25/oper/"
+            "20240301120000-6h-oper-fc.grib2"
+        ),
     ),
 }
 

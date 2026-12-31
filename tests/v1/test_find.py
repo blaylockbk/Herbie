@@ -177,7 +177,7 @@ def test_files_on_azure_are_signed(web, signing, hrrr_file):
     ids=["no-href", "empty", "not-json", "busy"],
 )
 def test_azure_is_skipped_without_a_signature(signing, hrrr_file, answer):
-    """This once stopped the whole search."""
+    """It once stopped the whole search."""
     signing.answer = lambda url: answer
     H = Herbie(RUN, model="hrrr", priority=["azure", "aws"])
     assert (H.grib_source, H.idx_source) == ("aws", "aws")

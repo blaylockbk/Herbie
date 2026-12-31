@@ -40,6 +40,7 @@ class Case(NamedTuple):
     options: dict[str, Any]
 
     def __str__(self) -> str:
+        """Return the name of the test."""
         date = "" if self.date in (YESTERDAY, NOON) else f"-{self.date}"
         values = "".join(f"-{value}" for value in self.options.values())
         return f"{self.model}{date}{values}".replace(" ", "T")
@@ -55,8 +56,8 @@ smoke = pytest.mark.smoke
 """Also for each pull request. Only models in the cloud, which is seldom down."""
 cannot_open = pytest.mark.xfail(
     raises=NotImplementedError,
-    strict=True,
-    reason="crs.py does not have the size of the Earth for this model",
+    strict=False,
+    reason="corrected by the pull request #593; remove this when it is merged",
 )
 
 CASES = [
@@ -107,7 +108,14 @@ CASES = [
     # ── NOAA, ensembles ──
     case("gefs", NOON, T2M, smoke, product="atmos.5", member="mean", fxx=12),
     case("gefs", "2023-01-01 06:00", T2M, product="atmos.25", member="mean", fxx=12),
-    case("gefs", "2023-06-08", ":PMTF:1 hybrid.*:aerosol=Dust Dry:aerosol_size >=2e-07", product="chem.5", member="c00", fxx=3),
+    case(
+        "gefs",
+        "2023-06-08",
+        ":PMTF:1 hybrid.*:aerosol=Dust Dry:aerosol_size >=2e-07",
+        product="chem.5",
+        member="c00",
+        fxx=3,
+    ),
     *(
         case(
             "gefs_reforecast",
@@ -129,7 +137,9 @@ CASES = [
     case("aigefs", NOON, ":TMP:500 mb", product="pres", member=0, fxx=6),
     case("hgefs", NOON, ":TMP:500 mb", product="pres", member="avg", fxx=6),
     *(
-        case("eagle_ensemble", "2025-09-01 12:00", s, *marks, product=p, member=3, fxx=6)
+        case(
+            "eagle_ensemble", "2025-09-01 12:00", s, *marks, product=p, member=3, fxx=6
+        )
         for p, s, *marks in (
             ("pres", ":TMP:500 mb"),
             ("sfc", T2M),
@@ -291,7 +301,9 @@ def test_several_files_as_one_dataset(tmp_path):
     """Two runs with two lead times each."""
     runs = pd.date_range("2024-01-01", periods=2, freq="1h")
     with watch() as unanswered:
-        FH = FastHerbie(runs, fxx=range(2), model="hrrr", priority="aws", save_dir=tmp_path)
+        FH = FastHerbie(
+            runs, fxx=range(2), model="hrrr", priority="aws", save_dir=tmp_path
+        )
     if FH.file_not_exists and unanswered:
         raise ServerDidNotAnswer(*next(iter(unanswered.items())))
     ds = FH.xarray(T2M)

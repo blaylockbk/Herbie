@@ -120,7 +120,9 @@ def test_what_counts_as_an_outage(error, expected):
     assert explain(error) == expected
 
 
-@pytest.mark.parametrize(("status", "outage"), [(404, False), (403, False), (503, True)])
+@pytest.mark.parametrize(
+    ("status", "outage"), [(404, False), (403, False), (503, True)]
+)
 def test_statuses(status, outage):
     """Only those that mean "not now"."""
     response = requests.Response()

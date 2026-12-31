@@ -153,7 +153,8 @@ def test_wgrib2(with_index):
     df = with_index(WGRIB2).inventory()
     assert (df.reference_time == pd.Timestamp("2011-04-27 18:00")).all()
     assert df.forecast_time.tolist() == ["anl", "0-1 hour acc fcst"]
-    assert df.search_this.tolist() == [
+    # Older versions of pandas write "nan" for a column that a line does not have.
+    assert df.search_this.str.replace(":nan:", ":").tolist() == [
         ":TMP:2 m above ground:anl:",
         ":APCP:surface:0-1 hour acc fcst:prob >0.254:",
     ]

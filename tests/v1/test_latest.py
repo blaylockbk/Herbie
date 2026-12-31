@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import itertools
 from types import SimpleNamespace
 
 import pandas as pd
@@ -103,7 +104,7 @@ def test_every_run_is_tried(monkeypatch, capsys, model, freq, options):
         HerbieLatest(model=model, periods=3, **options)
     assert len(runs) == 3
     assert runs[0] == runs[0].floor(freq)
-    assert {a - b for a, b in zip(runs, runs[1:], strict=False)} == {pd.Timedelta(freq)}
+    assert {a - b for a, b in itertools.pairwise(runs)} == {pd.Timedelta(freq)}
     assert capsys.readouterr().out == ""
 
 

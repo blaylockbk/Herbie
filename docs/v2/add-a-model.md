@@ -157,12 +157,12 @@ uv run python scripts/update_model_table.py
 **4. Test it.** Add the address of one real file to `tests/v2/test_model_urls.py`. The other tests find new models by themselves, and check that the options, types and lists agree:
 
 ```bash
-uv run pytest tests/v2
-uv run pytest tests/v2/test_live.py -m live -k MyModel
+uv run pytest tests/v2 -n auto
+uv run pytest tests/live/test_v2.py -m live -k MyModel
 uv run ruff format src/herbie/v2 tests/v2
 uv run ruff check src/herbie/v2 tests/v2
 ```
 
-The second command uses the real servers: it looks for the newest run, downloads one field and opens it.
+The second command uses the real servers: it looks for the newest run, downloads one field and opens it. If a server does not answer, the test is skipped, and the last lines say so.
 
 **5. Open a pull request.** Thank you!

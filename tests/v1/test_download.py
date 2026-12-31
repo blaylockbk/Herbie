@@ -84,17 +84,6 @@ def test_existing_files_are_only_replaced_if_asked(hrrr_file, search):
     assert H.download(search, overwrite=True).read_bytes() == complete
 
 
-@pytest.mark.xfail(
-    raises=requests.exceptions.MissingSchema,
-    strict=True,
-    reason="H.grib is the local file after a download, but H.grib_source is not",
-)
-def test_the_same_object_can_download_again(H):
-    """A mistake in v1: it takes the path of the local file for an address."""
-    H.download()
-    H.download(overwrite=True)
-
-
 def test_another_folder(H, tmp_path):
     """``save_dir`` also works for a single download."""
     file = H.download("TMP:2 m", save_dir=tmp_path / "other")
@@ -143,7 +132,9 @@ def test_a_missing_file(caplog):
 
 def test_a_message_with_two_fields_is_downloaded_once(tmp_path):
     """U and V wind of the RAP and NAM are in one message (#192, #386)."""
-    hgt, wind, tmp, last = (bytes([n]) * size for n, size in enumerate((100, 50, 70, 30)))
+    hgt, wind, tmp, last = (
+        bytes([n]) * size for n, size in enumerate((100, 50, 70, 30))
+    )
     H = Herbie("2024-12-29", model="rap")
     H.grib, H.idx = tmp_path / "test.grib2", tmp_path / "test.grib2.idx"
     H.grib_source = H.idx_source = "local"

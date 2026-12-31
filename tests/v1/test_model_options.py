@@ -50,7 +50,10 @@ DOMAINS = {"alaska": "ak", "hawaii": "hi", "puerto rico": "pr", "na": "na"}
         ({"model": "ifs", "date": "2024-01-31"}, {"resolution": "0p4-beta"}),
         ({"model": "ifs", "date": "2024-02-01"}, {"resolution": "0p25"}),
         ({"model": "ifs", "date": "2026-10-20"}, {"resolution": "0p1"}),
-        ({"model": "gdps", "product": "15km/grib2/lat_lon"} | CANADA, {"product": "15km"}),
+        (
+            {"model": "gdps", "product": "15km/grib2/lat_lon"} | CANADA,
+            {"product": "15km"},
+        ),
         ({"model": "rdps", "product": "10km"} | CANADA, {"product": "10km/grib2"}),
         ({"model": "geps", "product": "raw"} | CANADA, {"product": "geps-raw"}),
         ({"model": "hiresw"}, {"domain": "conus", "member": 1}),
@@ -129,9 +132,7 @@ def test_files_that_cannot_exist_are_refused(options, message):
         Herbie(options.pop("date", DATE), **options)
 
 
-@pytest.mark.parametrize(
-    "model", ["hrdps", "rdps", "gdps", "reps", "geps", "href"]
-)
+@pytest.mark.parametrize("model", ["hrdps", "rdps", "gdps", "reps", "geps", "href"])
 def test_what_is_missing_is_explained(model, capsys):
     """These models need more than a date; the text has ideas and a link."""
     with pytest.raises(AttributeError):
@@ -187,7 +188,9 @@ def test_storms(storms, model, storm, number, name, label):
     H = Herbie("2025-09-30", model=model, product="storm.atm", storm=storm)
     assert (H.storm, H.storm_name) == (number, name)
     assert H.PRODUCTS["storm.atm"] == label
-    assert f"/{number}.2025093000.{model.replace('hafs', 'hfs')}." in H.SOURCES["nomads"]
+    assert (
+        f"/{number}.2025093000.{model.replace('hafs', 'hfs')}." in H.SOURCES["nomads"]
+    )
 
 
 def test_a_name_that_no_storm_has(storms):

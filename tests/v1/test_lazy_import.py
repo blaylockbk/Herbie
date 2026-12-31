@@ -60,8 +60,10 @@ def test_the_accessor_is_there_in_any_order(code):
     [
         "importlib.reload(herbie)",
         "importlib.reload(herbie._accessor_hook).install()",
-        "[sys.modules.pop(n) for n in [*sys.modules] if n.startswith('herbie')]\n"
-        "import herbie",
+        (
+            "[sys.modules.pop(n) for n in [*sys.modules] if n.startswith('herbie')]\n"
+            "import herbie"
+        ),
     ],
 )
 def test_herbie_can_be_loaded_again(again):

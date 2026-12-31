@@ -254,13 +254,11 @@
     ncei_13km_forecast: https://www.ncei.noaa.gov/oa/prod-model/rapid-refresh/access/rap-130-13km/forecast/202003/20200315/rap_130_20200315_0000_006.grb2
     ncei_20km_analysis: https://www.ncei.noaa.gov/oa/prod-model/rapid-refresh/access/rap-130-13km/analysis/202003/20200315/rap_252_20200315_0000_006.grb2
     ncei_20km_forecast: https://www.ncei.noaa.gov/oa/prod-model/rapid-refresh/access/rap-130-13km/forecast/202003/20200315/rap_252_20200315_0000_006.grb2
-    saved as: rap_130_20200315_0000_006.grb2
 2020-03-15 fxx=6 product=rap-252-20km
     ncei_13km_analysis: https://www.ncei.noaa.gov/oa/prod-model/rapid-refresh/access/rap-252-20km/analysis/202003/20200315/rap_130_20200315_0000_006.grb2
     ncei_13km_forecast: https://www.ncei.noaa.gov/oa/prod-model/rapid-refresh/access/rap-252-20km/forecast/202003/20200315/rap_130_20200315_0000_006.grb2
     ncei_20km_analysis: https://www.ncei.noaa.gov/oa/prod-model/rapid-refresh/access/rap-252-20km/analysis/202003/20200315/rap_252_20200315_0000_006.grb2
     ncei_20km_forecast: https://www.ncei.noaa.gov/oa/prod-model/rapid-refresh/access/rap-252-20km/forecast/202003/20200315/rap_252_20200315_0000_006.grb2
-    saved as: rap_130_20200315_0000_006.grb2
 
 ## gfs
 2024-06-05 12:00 fxx=6 product=pgrb2.0p25
@@ -792,22 +790,16 @@
 ## aigefs
 2026-01-05 fxx=6 member=0 product=pres
     nomads: https://nomads.ncep.noaa.gov/pub/data/nccf/com/aigefs/prod/aigefs.20260105/00/mem000/model/atmos/grib2/aigefs.t00z.pres.f006.grib2
-    saved as: aigefs.t00z.pres.f006.grib2
 2026-01-05 fxx=6 member=0 product=sfc
     nomads: https://nomads.ncep.noaa.gov/pub/data/nccf/com/aigefs/prod/aigefs.20260105/00/mem000/model/atmos/grib2/aigefs.t00z.sfc.f006.grib2
-    saved as: aigefs.t00z.sfc.f006.grib2
 2026-01-05 fxx=6 member=mem005 product=pres
     nomads: https://nomads.ncep.noaa.gov/pub/data/nccf/com/aigefs/prod/aigefs.20260105/00/mem005/model/atmos/grib2/aigefs.t00z.pres.f006.grib2
-    saved as: aigefs.t00z.pres.f006.grib2
 2026-01-05 fxx=6 member=mem005 product=sfc
     nomads: https://nomads.ncep.noaa.gov/pub/data/nccf/com/aigefs/prod/aigefs.20260105/00/mem005/model/atmos/grib2/aigefs.t00z.sfc.f006.grib2
-    saved as: aigefs.t00z.sfc.f006.grib2
 2026-01-05 fxx=6 member=avg product=pres
     nomads: https://nomads.ncep.noaa.gov/pub/data/nccf/com/aigefs/prod/aigefs.20260105/00/ensstat/products/atmos/grib2/aigefs.t00z.pres.avg.f006.grib2
-    saved as: aigefs.t00z.pres.avg.f006.grib2
 2026-01-05 fxx=6 member=avg product=sfc
     nomads: https://nomads.ncep.noaa.gov/pub/data/nccf/com/aigefs/prod/aigefs.20260105/00/ensstat/products/atmos/grib2/aigefs.t00z.sfc.avg.f006.grib2
-    saved as: aigefs.t00z.sfc.avg.f006.grib2
 
 ## hgefs
 2026-01-05 fxx=6 member=avg product=pres
@@ -1054,7 +1046,6 @@
     azure: https://ai4edataeuwest.blob.core.windows.net/ecmwf/20240131/00z/0p4-beta/oper/20240131000000-6h-oper-fc.grib2
     azure-scda: https://ai4edataeuwest.blob.core.windows.net/ecmwf/20240131/00z/0p4-beta/scda/20240131000000-6h-scda-fc.grib2
     azure-waef: https://ai4edataeuwest.blob.core.windows.net/ecmwf/20240131/00z/0p4-beta/oper/20240131000000-6h-oper-fc.grib2
-    saved as: 20240131000000-6h-oper-fc.grib2
 2024-02-26 fxx=6 product=oper
     google: https://storage.googleapis.com/ecmwf-open-data/20240226/00z/0p25/oper/20240226000000-6h-oper-fc.grib2
     aws: https://ecmwf-forecasts.s3.eu-central-1.amazonaws.com/20240226/00z/0p25/oper/20240226000000-6h-oper-fc.grib2
@@ -1062,7 +1053,6 @@
     azure: https://ai4edataeuwest.blob.core.windows.net/ecmwf/20240226/00z/0p25/oper/20240226000000-6h-oper-fc.grib2
     azure-scda: https://ai4edataeuwest.blob.core.windows.net/ecmwf/20240226/00z/0p25/scda/20240226000000-6h-scda-fc.grib2
     azure-waef: https://ai4edataeuwest.blob.core.windows.net/ecmwf/20240226/00z/0p25/oper/20240226000000-6h-oper-fc.grib2
-    saved as: 20240226000000-6h-oper-fc.grib2
 2024-02-26 fxx=6 product=enfo
     google: https://storage.googleapis.com/ecmwf-open-data/20240226/00z/0p25/enfo/20240226000000-6h-enfo-ef.grib2
     aws: https://ecmwf-forecasts.s3.eu-central-1.amazonaws.com/20240226/00z/0p25/enfo/20240226000000-6h-enfo-ef.grib2
@@ -1070,7 +1060,6 @@
     azure: https://ai4edataeuwest.blob.core.windows.net/ecmwf/20240226/00z/0p25/enfo/20240226000000-6h-enfo-ef.grib2
     azure-scda: https://ai4edataeuwest.blob.core.windows.net/ecmwf/20240226/00z/0p25/enfo/20240226000000-6h-enfo-ef.grib2
     azure-waef: https://ai4edataeuwest.blob.core.windows.net/ecmwf/20240226/00z/0p25/enfo/20240226000000-6h-enfo-ef.grib2
-    saved as: 20240226000000-6h-enfo-ef.grib2
 2024-02-26 fxx=6 product=wave
     google: https://storage.googleapis.com/ecmwf-open-data/20240226/00z/0p25/wave/20240226000000-6h-wave-fc.grib2
     aws: https://ecmwf-forecasts.s3.eu-central-1.amazonaws.com/20240226/00z/0p25/wave/20240226000000-6h-wave-fc.grib2
@@ -1078,7 +1067,6 @@
     azure: https://ai4edataeuwest.blob.core.windows.net/ecmwf/20240226/00z/0p25/wave/20240226000000-6h-wave-fc.grib2
     azure-scda: https://ai4edataeuwest.blob.core.windows.net/ecmwf/20240226/00z/0p25/wave/20240226000000-6h-wave-fc.grib2
     azure-waef: https://ai4edataeuwest.blob.core.windows.net/ecmwf/20240226/00z/0p25/waef/20240226000000-6h-waef-fc.grib2
-    saved as: 20240226000000-6h-wave-fc.grib2
 2024-02-26 fxx=6 product=waef
     google: https://storage.googleapis.com/ecmwf-open-data/20240226/00z/0p25/waef/20240226000000-6h-waef-ef.grib2
     aws: https://ecmwf-forecasts.s3.eu-central-1.amazonaws.com/20240226/00z/0p25/waef/20240226000000-6h-waef-ef.grib2
@@ -1086,7 +1074,6 @@
     azure: https://ai4edataeuwest.blob.core.windows.net/ecmwf/20240226/00z/0p25/waef/20240226000000-6h-waef-ef.grib2
     azure-scda: https://ai4edataeuwest.blob.core.windows.net/ecmwf/20240226/00z/0p25/waef/20240226000000-6h-waef-ef.grib2
     azure-waef: https://ai4edataeuwest.blob.core.windows.net/ecmwf/20240226/00z/0p25/waef/20240226000000-6h-waef-ef.grib2
-    saved as: 20240226000000-6h-waef-ef.grib2
 2024-02-26 fxx=6 product=scda
     google: https://storage.googleapis.com/ecmwf-open-data/20240226/00z/0p25/scda/20240226000000-6h-scda-fc.grib2
     aws: https://ecmwf-forecasts.s3.eu-central-1.amazonaws.com/20240226/00z/0p25/scda/20240226000000-6h-scda-fc.grib2
@@ -1094,7 +1081,6 @@
     azure: https://ai4edataeuwest.blob.core.windows.net/ecmwf/20240226/00z/0p25/scda/20240226000000-6h-scda-fc.grib2
     azure-scda: https://ai4edataeuwest.blob.core.windows.net/ecmwf/20240226/00z/0p25/scda/20240226000000-6h-scda-fc.grib2
     azure-waef: https://ai4edataeuwest.blob.core.windows.net/ecmwf/20240226/00z/0p25/scda/20240226000000-6h-scda-fc.grib2
-    saved as: 20240226000000-6h-scda-fc.grib2
 2024-02-26 fxx=6 product=scwv
     google: https://storage.googleapis.com/ecmwf-open-data/20240226/00z/0p25/scwv/20240226000000-6h-scwv-fc.grib2
     aws: https://ecmwf-forecasts.s3.eu-central-1.amazonaws.com/20240226/00z/0p25/scwv/20240226000000-6h-scwv-fc.grib2
@@ -1102,7 +1088,6 @@
     azure: https://ai4edataeuwest.blob.core.windows.net/ecmwf/20240226/00z/0p25/scwv/20240226000000-6h-scwv-fc.grib2
     azure-scda: https://ai4edataeuwest.blob.core.windows.net/ecmwf/20240226/00z/0p25/scwv/20240226000000-6h-scwv-fc.grib2
     azure-waef: https://ai4edataeuwest.blob.core.windows.net/ecmwf/20240226/00z/0p25/scwv/20240226000000-6h-scwv-fc.grib2
-    saved as: 20240226000000-6h-scwv-fc.grib2
 2024-02-26 fxx=6 resolution=0p4-beta product=oper
     google: https://storage.googleapis.com/ecmwf-open-data/20240226/00z/0p4-beta/oper/20240226000000-6h-oper-fc.grib2
     aws: https://ecmwf-forecasts.s3.eu-central-1.amazonaws.com/20240226/00z/0p4-beta/oper/20240226000000-6h-oper-fc.grib2
@@ -1110,7 +1095,6 @@
     azure: https://ai4edataeuwest.blob.core.windows.net/ecmwf/20240226/00z/0p4-beta/oper/20240226000000-6h-oper-fc.grib2
     azure-scda: https://ai4edataeuwest.blob.core.windows.net/ecmwf/20240226/00z/0p4-beta/scda/20240226000000-6h-scda-fc.grib2
     azure-waef: https://ai4edataeuwest.blob.core.windows.net/ecmwf/20240226/00z/0p4-beta/oper/20240226000000-6h-oper-fc.grib2
-    saved as: 20240226000000-6h-oper-fc.grib2
 2024-02-26 06:00 fxx=6 product=scda
     google: https://storage.googleapis.com/ecmwf-open-data/20240226/06z/0p25/scda/20240226060000-6h-scda-fc.grib2
     aws: https://ecmwf-forecasts.s3.eu-central-1.amazonaws.com/20240226/06z/0p25/scda/20240226060000-6h-scda-fc.grib2
@@ -1118,7 +1102,6 @@
     azure: https://ai4edataeuwest.blob.core.windows.net/ecmwf/20240226/06z/0p25/scda/20240226060000-6h-scda-fc.grib2
     azure-scda: https://ai4edataeuwest.blob.core.windows.net/ecmwf/20240226/06z/0p25/scda/20240226060000-6h-scda-fc.grib2
     azure-waef: https://ai4edataeuwest.blob.core.windows.net/ecmwf/20240226/06z/0p25/scda/20240226060000-6h-scda-fc.grib2
-    saved as: 20240226060000-6h-scda-fc.grib2
 2026-10-21 00:00 fxx=6 resolution=0p1 levtype=sfc product=oper
     google: https://storage.googleapis.com/ecmwf-open-data/20261021/00z/ifs/0p1/oper/20261021000000-6h-oper-fc-sfc.grib2
     aws: https://ecmwf-forecasts.s3.eu-central-1.amazonaws.com/20261021/00z/ifs/0p1/oper/20261021000000-6h-oper-fc-sfc.grib2
@@ -1126,7 +1109,6 @@
     azure: https://ai4edataeuwest.blob.core.windows.net/ecmwf/20261021/00z/ifs/0p1/oper/20261021000000-6h-oper-fc-sfc.grib2
     azure-scda: https://ai4edataeuwest.blob.core.windows.net/ecmwf/20261021/00z/ifs/0p1/scda/20261021000000-6h-scda-fc-sfc.grib2
     azure-waef: https://ai4edataeuwest.blob.core.windows.net/ecmwf/20261021/00z/ifs/0p1/oper/20261021000000-6h-oper-fc-sfc.grib2
-    saved as: 20261021000000-6h-oper-fc-sfc.grib2
 2026-10-21 00:00 fxx=6 resolution=0p1 levtype=pl product=oper
     google: https://storage.googleapis.com/ecmwf-open-data/20261021/00z/ifs/0p1/oper/20261021000000-6h-oper-fc-pl.grib2
     aws: https://ecmwf-forecasts.s3.eu-central-1.amazonaws.com/20261021/00z/ifs/0p1/oper/20261021000000-6h-oper-fc-pl.grib2
@@ -1134,7 +1116,6 @@
     azure: https://ai4edataeuwest.blob.core.windows.net/ecmwf/20261021/00z/ifs/0p1/oper/20261021000000-6h-oper-fc-pl.grib2
     azure-scda: https://ai4edataeuwest.blob.core.windows.net/ecmwf/20261021/00z/ifs/0p1/scda/20261021000000-6h-scda-fc-pl.grib2
     azure-waef: https://ai4edataeuwest.blob.core.windows.net/ecmwf/20261021/00z/ifs/0p1/oper/20261021000000-6h-oper-fc-pl.grib2
-    saved as: 20261021000000-6h-oper-fc-pl.grib2
 2026-10-21 06:00 fxx=6 resolution=0p1 levtype=sfc product=oper
     google: https://storage.googleapis.com/ecmwf-open-data/20261021/06z/ifs/0p1/oper/20261021060000-6h-oper-fc-sfc.grib2
     aws: https://ecmwf-forecasts.s3.eu-central-1.amazonaws.com/20261021/06z/ifs/0p1/oper/20261021060000-6h-oper-fc-sfc.grib2
@@ -1142,7 +1123,6 @@
     azure: https://ai4edataeuwest.blob.core.windows.net/ecmwf/20261021/06z/ifs/0p1/oper/20261021060000-6h-oper-fc-sfc.grib2
     azure-scda: https://ai4edataeuwest.blob.core.windows.net/ecmwf/20261021/06z/ifs/0p1/scda/20261021060000-6h-scda-fc-sfc.grib2
     azure-waef: https://ai4edataeuwest.blob.core.windows.net/ecmwf/20261021/06z/ifs/0p1/oper/20261021060000-6h-oper-fc-sfc.grib2
-    saved as: 20261021060000-6h-oper-fc-sfc.grib2
 2026-10-21 06:00 fxx=6 resolution=0p1 levtype=pl product=oper
     google: https://storage.googleapis.com/ecmwf-open-data/20261021/06z/ifs/0p1/oper/20261021060000-6h-oper-fc-pl.grib2
     aws: https://ecmwf-forecasts.s3.eu-central-1.amazonaws.com/20261021/06z/ifs/0p1/oper/20261021060000-6h-oper-fc-pl.grib2
@@ -1150,7 +1130,6 @@
     azure: https://ai4edataeuwest.blob.core.windows.net/ecmwf/20261021/06z/ifs/0p1/oper/20261021060000-6h-oper-fc-pl.grib2
     azure-scda: https://ai4edataeuwest.blob.core.windows.net/ecmwf/20261021/06z/ifs/0p1/scda/20261021060000-6h-scda-fc-pl.grib2
     azure-waef: https://ai4edataeuwest.blob.core.windows.net/ecmwf/20261021/06z/ifs/0p1/oper/20261021060000-6h-oper-fc-pl.grib2
-    saved as: 20261021060000-6h-oper-fc-pl.grib2
 
 ## aifs
 2025-01-01 fxx=6 product=oper

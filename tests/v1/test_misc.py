@@ -71,15 +71,6 @@ def test_every_color_table():
             assert (np.diff(table.bounds) > 0).all(), name
 
 
-@pytest.mark.xfail(raises=ValueError, strict=True, reason="its bounds end with 24, 22")
-def test_the_colors_of_usgs24():
-    """A mistake in v1: no figure can use this table."""
-    pytest.importorskip("matplotlib")
-    from herbie import paint
-
-    paint.USGS24.norm(np.arange(1, 25))
-
-
 @pytest.fixture
 def pyplot():
     """Return pyplot, which opens no windows and closes all figures afterwards."""

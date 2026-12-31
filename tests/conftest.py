@@ -48,12 +48,12 @@ def pytest_configure(config: pytest.Config) -> None:
     """Report outages, and never send live requests from several processes."""
     config.pluginmanager.register(OutageReporter(), "herbie-outages")
     chosen = config.option.markexpr or ""
-    if getattr(config.option, "numprocesses", None) and "live" in chosen:
-        if "not live" not in chosen:
-            raise pytest.UsageError(
-                "Run live tests without -n: NOMADS blocks clients that send too many "
-                "requests, and Herbie can only count them within one process."
-            )
+    live = "live" in chosen and "not live" not in chosen
+    if live and getattr(config.option, "numprocesses", None):
+        raise pytest.UsageError(
+            "Run live tests without -n: NOMADS blocks clients that send too many "
+            "requests, and Herbie can only count them within one process."
+        )
 
 
 @pytest.hookimpl(optionalhook=True)

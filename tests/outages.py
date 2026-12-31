@@ -205,19 +205,22 @@ class OutageReporter:
         """Record requests during the whole run, as some threads outlive a test."""
         with pytest.MonkeyPatch.context() as patch:
             if any(item.get_closest_marker("live") for item in session.items):
-                patch.setattr(HTTPAdapter, "send", lambda *a, **k: TRAFFIC.send(*a, **k))
+                patch.setattr(
+                    HTTPAdapter, "send", lambda *a, **k: TRAFFIC.send(*a, **k)
+                )
             return (yield)
 
     @pytest.hookimpl(wrapper=True)
     def pytest_runtest_makereport(self, item, call):
         """Turn a failure into a skip if a server did not answer."""
         report = yield
-        if report.failed and call.excinfo and item.get_closest_marker("live"):
-            if problem := explain(call.excinfo.value):
-                self.skipped[problem].append(_short_name(item))
-                file, line, _ = item.location
-                report.outcome = "skipped"
-                report.longrepr = (file, (line or 0) + 1, f"No answer from {problem}")
+        if not (report.failed and call.excinfo and item.get_closest_marker("live")):
+            return report
+        if problem := explain(call.excinfo.value):
+            self.skipped[problem].append(_short_name(item))
+            file, line, _ = item.location
+            report.outcome = "skipped"
+            report.longrepr = (file, (line or 0) + 1, f"No answer from {problem}")
         return report
 
     def lines(self) -> Iterator[str]:

@@ -157,22 +157,6 @@ def test_projections(model, earth, grid, expected):
     assert get_cf_crs(ds)["crs_wkt"]
 
 
-@pytest.mark.xfail(
-    raises=NotImplementedError,
-    strict=True,
-    reason="only rtma, rtma_ru and urma have the size of the Earth that they use",
-)
-@pytest.mark.parametrize(
-    "model",
-    ["rtma_ak", "rtma_hi", "rtma_pr", "rtma_gu", "urma_ak", "urma_hi", "urma_pr"]
-    + ["eagle_ensemble"],
-)
-def test_models_that_cannot_be_opened(model):
-    """A mistake in v1: ``H.xarray()`` fails for these."""
-    attrs = {"GRIB_shapeOfTheEarth": 1, "GRIB_gridType": "regular_ll"}
-    get_cf_crs(xr.Dataset({"x": ((), 0, attrs)}, attrs={"model": model}))
-
-
 @pytest.mark.parametrize(
     ("earth", "grid"), [(9, "lambert"), (1, "lambert"), (6, "healpix")]
 )

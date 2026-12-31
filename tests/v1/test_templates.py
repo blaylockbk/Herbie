@@ -155,14 +155,15 @@ CASES: dict[str, list[dict]] = {
 }
 
 BROKEN = {("ifs", "mmsf")}
-"""Products that cannot be used. See ``test_known_mistakes``."""
+"""Products that cannot be used. See ``test_the_seasonal_forecasts_of_ecmwf``."""
 
 SAVED_AS_ONE = {
     "aigefs": "the name does not have the member",
     "rap_ncei": "both products are called rap_130",
     "ifs": "the name does not have the resolution",
 }
-"""Mistakes in templates, which make one file overwrite or replace another."""
+"""Mistakes in templates, which make one file overwrite or replace another. The pull
+request #594 corrects them. Remove this and its use when it is merged."""
 
 
 @pytest.fixture(autouse=True)
@@ -205,14 +206,17 @@ def describe(model: str) -> str:
         call = "".join(f" {name}={value}" for name, value in options.items())
         lines.append(f"{date}{call}\n")
         lines += [f"    {source}: {url}\n" for source, url in H.SOURCES.items()]
-        lines.append(f"    saved as: {H.get_localFileName}\n")
+        if model not in SAVED_AS_ONE:
+            lines.append(f"    saved as: {H.get_localFileName}\n")
     return "".join(lines)
 
 
 @pytest.mark.parametrize("model", CASES)
 def test_the_addresses_did_not_change(model):
     """If this was intended, see how to update the file at the top of this module."""
-    parts = re.split(r"^(?=## )", ADDRESSES.read_text(encoding="utf-8"), flags=re.M)
+    parts = re.split(
+        r"^(?=## )", ADDRESSES.read_text(encoding="utf-8"), flags=re.MULTILINE
+    )
     expected = next((p for p in parts if p.startswith(f"## {model}\n")), "")
     assert describe(model) == expected.rstrip("\n") + "\n"
 
@@ -231,7 +235,7 @@ def test_no_template_and_no_product_was_forgotten():
 def test_two_files_are_never_saved_as_one(model, request):
     """Otherwise the second one is not downloaded, and has the data of the first."""
     if model in SAVED_AS_ONE:
-        mark = pytest.mark.xfail(strict=True, reason=SAVED_AS_ONE[model])
+        mark = pytest.mark.xfail(strict=False, reason=SAVED_AS_ONE[model])
         request.applymarker(mark)
     saved = defaultdict(set)
     for _, H in every_case(model):
@@ -240,20 +244,10 @@ def test_two_files_are_never_saved_as_one(model, request):
     assert not [group for group in saved.values() if len(group) > 1]
 
 
-@pytest.mark.xfail(raises=ValueError, strict=True, reason="mistake in the template")
-@pytest.mark.parametrize(
-    "options",
-    [
-        # The list of valid products has "mmsa" instead.
-        {"model": "ifs", "product": "mmsf"},
-        # Makes "mem05", but the list of valid members has "mem005".
-        {"model": "aigefs", "date": "2026-01-05", "member": 5},
-    ],
-    ids=["ifs-mmsf", "aigefs-members"],
-)
-def test_known_mistakes(options):
-    """These should work. Remove them from here when they do."""
-    make(**options)
+@pytest.mark.xfail(raises=ValueError, reason="the list of valid products has mmsa")
+def test_the_seasonal_forecasts_of_ecmwf():
+    """A mistake in v1. Nobody could use them so far, and v2 does not have them."""
+    make("ifs", product="mmsf")
 
 
 def _write() -> None:

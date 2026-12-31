@@ -48,7 +48,9 @@ def distance_km(lat1, lon1, lat2, lon2):
 
 def test_points_of_the_grid():
     """They have their own value, and no distance."""
-    ds = pick(grid([[1, 2], [3, 4]]), places((45, 100), (46, 100), (45, 101), (46, 101)))
+    ds = pick(
+        grid([[1, 2], [3, 4]]), places((45, 100), (46, 100), (45, 101), (46, 101))
+    )
     assert ds.a.values.tolist() == [1, 3, 2, 4]
     np.testing.assert_allclose(ds.point_grid_distance, 0, atol=0.01)
 
@@ -106,7 +108,9 @@ def test_the_mean_equals_a_direct_calculation():
     lat, lon = np.arange(30, 45, 0.5), np.arange(250, 270, 0.5)
     values = rng.normal(280, 10, (lat.size, lon.size))
     values[rng.random(values.shape) < 0.2] = np.nan
-    points = places(*zip(rng.uniform(31, 43, 40), rng.uniform(252, 268, 40), strict=True))
+    points = places(
+        *zip(rng.uniform(31, 43, 40), rng.uniform(252, 268, 40), strict=True)
+    )
     result = pick(grid(values, lat, lon), points, "weighted", k=4, max_distance=45)
 
     expected = []
@@ -227,7 +231,9 @@ def test_a_saved_tree_is_used_again(moving, save_dir, capsys):
 )
 def test_a_tree_is_for_one_grid(moving, capsys, latitude, longitude, trees):
     """The nests of the HAFS move, and still have the same model and size."""
-    pick(moving(latitude, longitude), places((latitude, longitude)), use_cached_tree=True)
+    pick(
+        moving(latitude, longitude), places((latitude, longitude)), use_cached_tree=True
+    )
     ds = pick(moving(10, 260), places((12, 263)), use_cached_tree=True)
     assert ds.a.item() == 13
     assert ds.point_grid_distance.item() < 0.01
