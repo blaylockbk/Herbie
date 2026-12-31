@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+from datetime import UTC, datetime, timedelta
 
 import pytest
 
@@ -69,6 +70,7 @@ from herbie.v2 import (
     GEFSWaveReforecast,
     GFSWave,
     GraphCastGFS,
+    HRRRCast,
     RAPHistorical,
     SeaIce,
     Smoke,
@@ -118,6 +120,29 @@ def test_aigefs_members_and_statistics(member, path):
     """Members and ensemble statistics are in different folders."""
     url = AIGEFS(RUN, step=6, member=member).SOURCES["nomads"].url
     assert url.endswith(f"aigefs.20261222/12/{path}")
+
+
+@pytest.mark.parametrize(
+    ("member", "name"),
+    [(None, "m00"), (17, "m17"), ("mean", "avg"), ("spread", "spr"), ("prob", "prob")],
+)
+def test_hrrrcast_members_and_statistics(member, name):
+    """All members and statistics of a run are in one folder."""
+    url = HRRRCast("2026-12-30 06:00", step=6, member=member).SOURCES["aws"].url
+    assert url == (
+        "https://noaa-gsl-experimental-pds.s3.amazonaws.com/"
+        f"HRRRCast/20261230/06/hrrrcast.{name}.t06z.pgrb2.f06"
+    )
+
+
+def test_hrrrcast_schedule():
+    """Every sixth run is longer, and old runs are deleted from the server."""
+    assert HRRRCast("2026-12-30 18:00").steps == list(range(49))
+    assert HRRRCast("2026-12-30 19:00").steps == list(range(19))
+    now = datetime.now(UTC).replace(tzinfo=None, minute=0, second=0, microsecond=0)
+    gone = "The server only keeps the last two days of HRRRCast."
+    assert gone in HRRRCast(now - timedelta(days=3))._reasons()
+    assert not HRRRCast(now - timedelta(hours=8))._reasons()
 
 
 @pytest.mark.parametrize(

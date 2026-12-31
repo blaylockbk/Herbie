@@ -27,7 +27,7 @@ FAMILIES = {
     "Global ensembles": "GEFS GEFS_BC GEFSReforecast NAEFS CMCE FENS",
     "ECMWF": "IFS AIFS",
     "Germany and France": "ICON AICON ARPEGE AROME AROME_OM MFWAM",
-    "AI models": "AIGFS AIGEFS HGEFS GraphCastGFS FourCastNetGFS",
+    "AI models": "AIGFS AIGEFS HGEFS HRRRCast GraphCastGFS FourCastNetGFS",
     "Regional": "HRRR HRRRAK RRFS RRFSFireWx REFS RAP RAPHistorical NAM HIRESW HREF",
     "Analyses, blends and guidance": (
         "RTMA RTMA_AK RTMA_RU URMA CDAS CORe NLDAS NBM NBMQMD LAMP NDFD DAFS SPCPost UVI"
@@ -65,6 +65,8 @@ REQUIRED = {
     "NWPS": {"office": "box"},
 }
 NO_FILES_LEFT = ("HREF",)
+DELETED_SOON = ("HRRRCast",)
+"""Models that a cloud archive only keeps for some days."""
 
 
 def dates(model: type, sources: list[str]) -> str:
@@ -78,7 +80,8 @@ def dates(model: type, sources: list[str]) -> str:
         return f"Since {first}"
     if sources == ["DWD"]:
         return "Last 24 hours"
-    if len(sources) == 1 and sources[0] in DAYS_ONLY:
+    only_days = len(sources) == 1 and sources[0] in DAYS_ONLY
+    if only_days or model.__name__ in DELETED_SOON:
         return "Last few days"
     return "Archive"
 
