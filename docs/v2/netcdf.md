@@ -6,6 +6,7 @@ Most models in Herbie have GRIB files. These have NetCDF files:
 |---|---|---|
 | `UKMOGlobal` | Met Office global model, 10 km | The last two years |
 | `UKV` | Met Office model for the UK, 2 km | The last two years |
+| `ERA5` | ECMWF reanalysis, hourly, 0.25 degrees | From 1940 until about three months ago |
 
 They need two more packages: `pip install 'herbie-data[v2,netcdf]'`.
 
@@ -68,3 +69,42 @@ rain.xarray(":precipitation_rate:")
 Its map projection works with cartopy: `ds.herbie.crs`.
 
 The data is licensed under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). Name the Met Office if you publish something made with it.
+
+## ERA5
+
+`ERA5` reads the [archive of NSF NCAR](https://registry.opendata.aws/nsf-ncar-era5/) on AWS. You do not need an account.
+
+```python
+from herbie.v2 import ERA5
+
+ERA5("2025-01-05 04:00").xarray(":2t:")
+ERA5("2025-01-05 04:00", product="pl").xarray(":[tz]:", sel={"level": 500})
+```
+
+Its files have a day or a month of one variable and are about 1 GB large. Herbie reads only the hour that you ask for, and several hours of the same file at once:
+
+```python
+import polars as pl
+
+days = pl.datetime_range(pl.datetime(2025, 1, 1), pl.datetime(2025, 1, 31), "6h", eager=True)
+denver = {"latitude": 39.7, "longitude": -105}
+ds = ERA5(days.to_list()).xarray(":2t:", sel=denver)
+```
+
+`H.download()` saves one small file for each hour. To get the original files, use `H.download(":2t:", whole=True)`.
+
+Rain, radiation and other accumulations come from short forecasts that start at 06 and 18 UTC and have the steps 1 to 12. They are for the hour before. Rain from 06 to 07 UTC is:
+
+```python
+H = ERA5("2025-01-05 06:00", step=1, product="accumu")
+ds = H.xarray(":(lsp|cp):")
+rain = ds["lsp"] + ds["cp"]
+```
+
+For long time series over the whole world, Google's Zarr store may be better. It needs `gcsfs` and the `[zarr]` extra:
+
+```python
+ds = ERA5.from_zarr("arco", "analysis")
+```
+
+ERA5 is made by ECMWF for the Copernicus Climate Change Service. Follow its [licence](https://apps.ecmwf.int/datasets/licences/copernicus/).

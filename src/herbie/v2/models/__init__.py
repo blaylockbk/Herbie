@@ -13,6 +13,7 @@ from herbie.v2.models.aviation import CIP, DAFS, GTGN
 from herbie.v2.models.canada import GDPS, HRDPS, RDPS
 from herbie.v2.models.cfs import CFS
 from herbie.v2.models.ecmwf import AIFS, IFS
+from herbie.v2.models.era5 import ERA5
 from herbie.v2.models.galwem import GALWEM
 from herbie.v2.models.gefs import GEFS, GEFSReforecast, GEFSWaveReforecast
 from herbie.v2.models.gfs import GDAS, GFS, GDASWave, GFSWave
@@ -48,6 +49,7 @@ __all__ = [
     "CIP",
     "CMCE",
     "DAFS",
+    "ERA5",
     "ETSS",
     "FENS",
     "GALWEM",

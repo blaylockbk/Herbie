@@ -7,7 +7,7 @@ v2 (Preview)
    stable release. For production use, see the :ref:`User Guide` for the
    current stable API.
 
-Herbie v2 finds, downloads and opens weather model data from 71 models and
+Herbie v2 finds, downloads and opens weather model data from 72 models and
 observation products. Each has its own class:
 
 .. code-block:: python

@@ -156,6 +156,7 @@ Both stop with an error if one of the requested files is missing, so a combined 
 For [models with NetCDF files](../v2/netcdf.md), `--sel` gets only a part of each file:
 
 ```bash
+herbie download -m era5 -d "2025-01-05 04:00" --product pl --subset ":t:" --sel level=500
 herbie download -m ukv -d 2026-12-28 -f 6 --subset wind_speed_at_10m --sel latitude=50:52 longitude=-2:1
 ```
 

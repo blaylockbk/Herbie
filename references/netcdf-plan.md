@@ -1,6 +1,21 @@
 # Plan: NetCDF models in Herbie v2
 
-Status: proposal. No code has been written. Measurements are from 2026-12-30.
+Status: phases 0 to 3 are done, for `UKMOGlobal`, `UKV` and `ERA5`. Phase 4 is open. Measurements are from 2026-12-30 and 31. The rest of this page is the plan as it was; these parts were done differently:
+
+- **No VirtualiZarr.** `_hdf5.py` finds the chunks of a selection with h5py and gets them all at the same time with Herbie's own requests. That was as fast or faster in every case that was measured (one run each, seconds):
+
+  | Task | h5netcdf + s3fs | VirtualiZarr | `_hdf5.py` |
+  |---|---|---|---|
+  | ERA5 2 m temperature, 1 hour | 7.9 | 6.8 | 3.1 |
+  | The same, 48 hours | 25.2 | 8.3 | 3.7 |
+  | One place, 744 hours | 19.0 | 6.6 | 4.6 |
+  | GraphCast, one field | 1.3 | 9.1 | 1.3 |
+
+  It needs only h5py and h5netcdf, works with Python 3.11, and has the retries and limits of the other downloads. So there is no `engine=` for NetCDF, and no `s3fs`.
+- **Levels are in hPa** in `sel=`, and coordinates have the names of the GRIB models, such as `isobaricInhPa`.
+- **Variables are named after the files**, with the level and period: `wind_gust_at_10m_max_1h`.
+- **`whole=True`** of `download()` gets the original ERA5 files.
+- Values of ERA5 agree with ARCO-ERA5: 2 m temperature within 0.0008 K, 500 hPa temperature within 0.0004 K, hourly rain within 0.0013 mm.
 
 **Target:** the release *after* the one that introduces v2 (2026.12.0). One small naming change is worth making *before* that release; see [Phase 0](#phase-0-before-v2-is-released).
 
@@ -12,7 +27,7 @@ Status: proposal. No code has been written. Measurements are from 2026-12-30.
 2. The inventory is made from a **bucket listing**. One row is one file, which for ERA5 and the Met Office is one variable. `search=` works as it does for the Canadian models.
 3. A new argument `sel=` cuts *inside* a file, by coordinate: `sel={"level": 500}`.
 4. Small files are downloaded whole. Large files that hold many times are read remotely, only the chunks that are needed.
-5. `h5netcdf` is the default reader. **VirtualiZarr is an optional engine**, used for many times from one file, where it was about 3 times as fast. For one field it gains little or nothing, and it needs Python 3.12.
+5. (Changed, see above.) `h5netcdf` is the default reader. **VirtualiZarr is an optional engine**, used for many times from one file, where it was about 3 times as fast. For one field it gains little or nothing, and it needs Python 3.12.
 
 ## What it should look like
 

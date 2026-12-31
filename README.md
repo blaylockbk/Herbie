@@ -36,7 +36,7 @@ See also the [DeepWiki](https://deepwiki.com/blaylockbk/Herbie) generated docs.
 
 > ### 🧪 The Herbie v2 API is available as a preview
 >
-> It has a class for each of 71 models and observation products, faster downloads, and many files at once. Try it next to your v1 code, which keeps working:
+> It has a class for each of 72 models and observation products, faster downloads, and many files at once. Try it next to your v1 code, which keeps working:
 >
 > ```bash
 > pip install "herbie-data[v2,cfgrib]"

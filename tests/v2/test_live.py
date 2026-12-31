@@ -33,6 +33,7 @@ ARCHIVE = {
     "GEFSReforecast": "2017-08-22",
     "GEFSWaveReforecast": "2010-01-05 03:00",
     "GraphCastGFS": "2026-04-01",
+    "ERA5": "2025-01-05 06:00",
     "NAM": "2026-10-15",
     "RAPHistorical": "2023-06-15",
 }

@@ -75,7 +75,7 @@ Find out all of this before you write code:
 - **The index.** Is it `x.grib2.idx`, `x.idx`, or missing?
 - **Every server**, as mirrors can use other folders or lack some products.
 
-Files must be GRIB, or NetCDF-4 with one variable in each file in a public S3 bucket. For the second kind use `NetCDFModel` with a `BucketSource`; `ukmo.py` is an example. Classic NetCDF, BUFR and other formats do not fit.
+Files must be GRIB, or NetCDF-4 with one variable in each file in a public S3 bucket. For the second kind use `NetCDFModel` with a `BucketSource`; `ukmo.py` is an example, and `era5.py` has files with many times. Classic NetCDF, BUFR and other formats do not fit.
 
 ### 2. Write the template
 

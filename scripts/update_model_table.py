@@ -25,7 +25,7 @@ LLMS_END = "<!-- end of models -->\n"
 FAMILIES = {
     "Global": "GFS GDAS CFS GALWEM NAVGEM NAVGEM_GODAE",
     "Global ensembles": "GEFS GEFS_BC GEFSReforecast NAEFS CMCE FENS",
-    "ECMWF": "IFS AIFS",
+    "ECMWF": "IFS AIFS ERA5",
     "Met Office": "UKMOGlobal UKV",
     "AI models": "AIGFS AIGEFS HGEFS GraphCastGFS FourCastNetGFS",
     "Regional": "HRRR HRRRAK RRFS RRFSFireWx REFS RAP RAPHistorical NAM HIRESW HREF",

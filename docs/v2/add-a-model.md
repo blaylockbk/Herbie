@@ -135,7 +135,7 @@ class MyOcean(NetCDFModel):
         }
 ```
 
-The names of coordinates are changed to those of the other models, and a map projection is read from the file. If a file holds many times, also set `REMOTE_READ = True` and define `_time_dims()`. See [NetCDF models](netcdf.md) for what users can do with it.
+The names of coordinates are changed to those of the other models, and a map projection is read from the file. If a file holds many times, also set `REMOTE_READ = True` and define `_time_dims()`, as in [`era5.py`](https://github.com/blaylockbk/Herbie/blob/main/src/herbie/v2/models/era5.py). See [NetCDF models](netcdf.md) for what users can do with it.
 
 ## Share it as a plugin
 

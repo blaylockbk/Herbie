@@ -13,7 +13,7 @@ H = Herbie.GFS("2026-12-20", step=24)  # the same
 
 *Runs* are the dates that can be downloaded. NOMADS and the MSC Datamart delete files after a few days; the cloud archives keep them. [Data sources](sources.md) describes each server.
 
-`UKMOGlobal` and `UKV` have NetCDF files, which work a little differently: see [NetCDF models](netcdf.md).
+`UKMOGlobal`, `UKV` and `ERA5` have NetCDF files, which work a little differently: see [NetCDF models](netcdf.md).
 
 A test on the real servers checks every model each night.
 
