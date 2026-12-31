@@ -27,8 +27,8 @@ def make_custom_cmaps(name, colors, bounds: list = None, N: int = None):
     segment_cmap = mcolors.LinearSegmentedColormap.from_list(name + "2", colors, N=N)
 
     # When data is NaN, set color to transparent
-    linear_cmap.set_bad("#ffffff00")
-    segment_cmap.set_bad("#ffffff00")
+    linear_cmap = linear_cmap.with_extremes(bad="#ffffff00")
+    segment_cmap = segment_cmap.with_extremes(bad="#ffffff00")
 
     for cm in [linear_cmap, segment_cmap]:
         mpl.colormaps.register(cmap=cm, force=True)
@@ -788,7 +788,7 @@ class LandTan:
             (1, "#dadada"),
         ],
     )
-    cmap.set_bad("#97b6e1")
+    cmap = cmap.with_extremes(bad="#97b6e1")
     plt.colormaps.register(cmap, force=True)
 
 
@@ -802,7 +802,7 @@ class LandBrown:
             (1, "#6b3d22"),
         ],
     )
-    cmap.set_bad("#97b6e1")
+    cmap = cmap.with_extremes(bad="#97b6e1")
     plt.colormaps.register(cmap, force=True)
 
 
@@ -820,7 +820,7 @@ class LandGreen:
             (1.00, "snow"),
         ],
     )
-    cmap.set_bad("#97b6e1")
+    cmap = cmap.with_extremes(bad="#97b6e1")
     plt.colormaps.register(cmap, force=True)
 
 

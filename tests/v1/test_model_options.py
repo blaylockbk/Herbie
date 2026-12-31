@@ -33,7 +33,10 @@ DOMAINS = {"alaska": "ak", "hawaii": "hi", "puerto rico": "pr", "na": "na"}
         ({"model": "rrfs", "product": "prs"}, {"product": "prslev", "domain": "conus"}),
         ({"model": "rrfs", "product": "2d"}, {"product": "2dfld"}),
         # Only for the CONUS.
-        ({"model": "refs", "product": "ffri", "domain": "ak"}, {"domain": "conus"}),
+        (
+            {"model": "refs", "product": "ffri", "domain": "ak", "fxx": 1},
+            {"domain": "conus"},
+        ),
         ({"model": "gefs", "product": "wave", "member": "avg"}, {"member": "mean"}),
         ({"model": "gefs", "product": "atmos.5", "member": "mean"}, {"member": "avg"}),
         ({"model": "gefs", "product": "atmos.5", "member": 0}, {"member": "c00"}),

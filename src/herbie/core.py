@@ -448,7 +448,7 @@ class Herbie:
             # than 14 days ago. NOMADS doesn't keep data that old,
             # (I think this is true of all models).
             if "nomads" in self.priority:
-                expired = pd.Timestamp.utcnow().tz_localize(None) - pd.Timedelta(
+                expired = pd.Timestamp.now("UTC").tz_localize(None) - pd.Timedelta(
                     days=14
                 )
                 if self.date < expired:

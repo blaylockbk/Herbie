@@ -44,13 +44,14 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           fetch-depth: 2
 
       - name: Install uv
-        uses: astral-sh/setup-uv@v6
+        uses: astral-sh/setup-uv@v10.4.2
         with:
+          prune-cache: true
           python-version: ${{ matrix.python-version }}
 
       - name: Install the project
@@ -85,9 +86,10 @@ jobs:
     name: Real servers (smoke test)
     timeout-minutes: 15 # It takes about 1.
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v6
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2
         with:
+          prune-cache: true
           python-version: "3.13"
       - run: uv sync --extra extras --extra v2 --extra gribberish
       # One process: NOMADS blocks clients that send too many requests.
@@ -98,9 +100,10 @@ jobs:
     runs-on: ubuntu-latest
     name: v1 without the [v2] extra
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v6
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2
         with:
+          prune-cache: true
           python-version: "3.13"
       - name: Install only the core dependencies
         run: |
@@ -115,8 +118,10 @@ jobs:
     runs-on: ubuntu-latest
     name: Ruff and ty (v2)
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v6
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          prune-cache: true
       - run: uv sync --extra extras --extra v2 --extra gribberish
       - run: uv run --no-sync ruff format --check src/herbie/v2 src/herbie/cli.py tests
       - run: uv run --no-sync ruff check src/herbie/v2 src/herbie/cli.py tests

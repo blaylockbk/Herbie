@@ -82,6 +82,7 @@ def test_options_of_a_member():
         server.member_file(GEFS | {"model": "HRRR", "member": 1})
 
 
+@pytest.mark.filterwarnings("ignore:Mean of empty slice", "ignore:Degrees of freedom")
 def test_sums():
     """The mean and the spread are those of all members, also with gaps."""
     rng = np.random.default_rng(1)

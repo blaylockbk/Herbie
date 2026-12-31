@@ -835,7 +835,9 @@ class EasyMap:
         """Add rivers to map."""
         kwargs.setdefault("linewidth", 0.3)
         kwargs = {**self.kwargs, **kwargs}
-        kwargs = {**{"color": self.water}, **kwargs}
+        if "color" not in kwargs:
+            # Not `color`, as that is also for the inside, which a river has not.
+            kwargs = {**{"edgecolor": self.water}, **kwargs}
 
         self.ax.add_feature(feature.RIVERS.with_scale(self.scale), **kwargs)
         if self.verbose == "debug":

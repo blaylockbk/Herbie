@@ -188,6 +188,10 @@ addopts = "-rsfEX -p pytester --strict-markers -m 'not live'"
 log_level = "WARNING"
 testpaths = ["tests"]
 xfail_strict = true
+filterwarnings = [
+    # Inside of cfgrib, which has to change it.
+    "ignore:In a future version of xarray:FutureWarning:cfgrib.xarray_store",
+]
 markers = [
     "live: talks to real data servers; run with `pytest -m live`",
     "smoke: the few live tests that also run for each pull request",

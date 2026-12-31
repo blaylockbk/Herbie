@@ -60,7 +60,7 @@ def HerbieLatest(
 
         # Create a list of recent dates to try
         dates = pd.date_range(
-                pd.Timestamp.utcnow().floor(freq).tz_localize(None),
+                pd.Timestamp.now("UTC").floor(freq).tz_localize(None),
                 periods=periods,
                 freq=f"-{freq}",
             )
@@ -86,7 +86,7 @@ def HerbieLatest(
     else:
         # Create a list of recent dates to try
         dates = pd.date_range(
-            pd.Timestamp.utcnow().floor(freq).tz_localize(None),
+            pd.Timestamp.now("UTC").floor(freq).tz_localize(None),
             periods=periods,
             freq=f"-{freq}",
         )

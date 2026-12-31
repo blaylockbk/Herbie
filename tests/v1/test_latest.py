@@ -108,7 +108,6 @@ def test_every_run_is_tried(monkeypatch, capsys, model, freq, options):
     assert capsys.readouterr().out == ""
 
 
-@pytest.mark.filterwarnings("ignore:Timestamp.utcnow")
 def test_the_newest_file(web):
     """The one before the current run, if that is not published yet."""
     now = pd.Timestamp.now("utc").tz_localize(None).floor("6h")

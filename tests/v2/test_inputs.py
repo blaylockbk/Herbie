@@ -81,6 +81,7 @@ def test_local_path_does_not_depend_on_priority():
     assert first.local_path == other.local_path
 
 
+@pytest.mark.filterwarnings("ignore:No model has the source")
 def test_general_settings_are_used(settings):
     """Settings apply when the argument is not given."""
     settings |= {"priority": ["google", "aws", "elsewhere"], "overwrite": True}

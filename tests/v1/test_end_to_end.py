@@ -75,7 +75,7 @@ def test_from_a_date_to_a_value(web, model):
     assert file.read_bytes().startswith(messages[2])
     assert len(file.read_bytes()) - len(messages[2]) == (model == "ifs")
 
-    ds = H.xarray(search)
+    ds = H.xarray(search, remove_grib=False)
     assert ds.attrs["model"] == model
     assert ds.valid_time == pd.Timestamp(run) + pd.Timedelta(hours=options["fxx"])
     place = {"latitude": abs(ds.latitude - 40), "longitude": abs(ds.longitude - 260)}

@@ -27,21 +27,18 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           fetch-depth: 2
 
-      - name: Set up Conda (Miniforge + Mamba)
+      - name: Set up Conda (Miniforge)
         uses: conda-incubator/setup-miniconda@v4
         with:
           python-version: ${{ matrix.python-version }}
-          miniconda-version: latest
-          use-mamba: true
-          auto-update-conda: true
+          miniforge-version: latest
           environment-file: ci/environment.yml
-          mamba-version: "*"
           activate-environment: herbie-test
-          auto-activate-base: false
+          auto-activate: false
           channels: conda-forge
           conda-remove-defaults: "true"
           channel-priority: true
