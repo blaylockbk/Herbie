@@ -57,7 +57,11 @@ jobs:
           cache: npm
           cache-dependency-path: vscode/package-lock.json
       - run: npm ci
-      - run: npm run test:pages
+      - run: set -o pipefail; npm run test:pages 2>&1 | tee pages.log
+      - name: Say what failed
+        # Everyone can read these notes; the log is only for people who sign in.
+        if: failure()
+        run: node test/failed.mjs pages.log
 
   extension:
     # Runs in a real VS Code, with Herbie of this commit and real data.
@@ -82,7 +86,11 @@ jobs:
       - run: npm ci
       - run: npm run check
       - name: Run tests in VS Code
-        run: ${{ runner.os == 'Linux' && 'xvfb-run -a' || '' }} npm test
+        run: set -o pipefail; ${{ runner.os == 'Linux' && 'xvfb-run -a' || '' }} npm test 2>&1 | tee vscode.log
+      - name: Say what failed
+        # Everyone can read these notes; the log is only for people who sign in.
+        if: failure()
+        run: node test/failed.mjs vscode.log
       - name: Make a VSIX, to see that it works
         env:
           HERBIE_VERSION: "2026.12.0" # Only for this check; the file is not kept.

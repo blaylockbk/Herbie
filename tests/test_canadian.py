@@ -7,9 +7,12 @@ like to help support this, please let me know in a new issue/PR/or discussion.
 DRAGONS:
 
 At ~00Z the HRDPS servers are cleared of the previous day's forecasts.
-The next forecast arrives at ~06Z. During the interim period these tests will fail.
+The next forecast arrives at ~06Z. During the interim period these tests are skipped.
+
+The server often does not answer, above all on GitHub, and then they are skipped too.
 """
 
+import functools
 import sys
 from datetime import datetime, timedelta
 
@@ -38,6 +41,27 @@ geps_url = f"https://dd.weather.gc.ca/{yesterday_12z:%Y%m%d}/WXO-DD/ensemble/gep
 
 save_dir = config["default"]["save_dir"] / "Herbie-Tests-Data/"
 
+
+def needs_server(url):
+    """Skip a test if the folder is not there, or if the server does not answer."""
+
+    def decorate(test):
+        @functools.wraps(test)
+        def run(*args):
+            try:
+                is_there = requests.head(url, timeout=5).ok
+                if is_there:
+                    test(*args)
+            except (requests.ConnectionError, requests.Timeout) as error:
+                pytest.skip(f"dd.weather.gc.ca did not answer: {error}")
+            if not is_there:
+                pytest.skip(f"{url} is not there")
+
+        return run
+
+    return decorate
+
+
 # Remove all previous test data
 for i in (save_dir / "hrdps").rglob("*"):
     if i.is_file():
@@ -45,13 +69,7 @@ for i in (save_dir / "hrdps").rglob("*"):
 
 
 class TestHRDPS:
-    @pytest.mark.skipif(
-        not requests.head(
-            hrdps_continental_url,
-            timeout=5,
-        ).ok,
-        reason=f"{hrdps_continental_url} not reachable",
-    )
+    @needs_server(hrdps_continental_url)
     def test_hrdps_download(self):
         H = Herbie(
             yesterday_12z,
@@ -67,13 +85,7 @@ class TestHRDPS:
         assert H.get_localFilePath().exists()
         f.unlink()
 
-    @pytest.mark.skipif(
-        not requests.head(
-            hrdps_north_url,
-            timeout=5,
-        ).ok,
-        reason=f"{hrdps_north_url} not reachable",
-    )
+    @needs_server(hrdps_north_url)
     def test_hrdps_north_download(self):
         H = Herbie(
             yesterday_12z,
@@ -89,13 +101,7 @@ class TestHRDPS:
         assert H.get_localFilePath().exists()
         f.unlink()
 
-    @pytest.mark.skipif(
-        not requests.head(
-            hrdps_continental_url,
-            timeout=5,
-        ).ok,
-        reason=f"{hrdps_continental_url} not reachable",
-    )
+    @needs_server(hrdps_continental_url)
     def test_hrdps_xarray(self):
         H = Herbie(
             yesterday_12z,
@@ -113,13 +119,7 @@ class TestHRDPS:
 
 
 class TestRDPS:
-    @pytest.mark.skipif(
-        not requests.head(
-            rdps_url,
-            timeout=5,
-        ).ok,
-        reason=f"{rdps_url} not reachable",
-    )
+    @needs_server(rdps_url)
     def test_rdps_download(self):
         H = Herbie(
             yesterday_12z,
@@ -136,13 +136,7 @@ class TestRDPS:
 
 
 class TestGDPS:
-    @pytest.mark.skipif(
-        not requests.head(
-            gdps_url,
-            timeout=5,
-        ).ok,
-        reason=f"{gdps_url} not reachable",
-    )
+    @needs_server(gdps_url)
     def test_gdps_download(self):
         H = Herbie(
             yesterday_12z,
@@ -157,6 +151,7 @@ class TestGDPS:
         assert H.get_localFilePath().exists()
         f.unlink()
 
+    @needs_server(gdps_url)
     def test_gdps_alias_download(self):
         H = Herbie(
             yesterday_12z,
@@ -172,14 +167,9 @@ class TestGDPS:
         assert H.get_localFilePath().exists()
         f.unlink()
 
+
 class TestREPS:
-    @pytest.mark.skipif(
-        not requests.head(
-            reps_url,
-            timeout=5,
-        ).ok,
-        reason=f"{reps_url} not reachable",
-    )
+    @needs_server(reps_url)
     def test_reps_download(self):
         H = Herbie(
             yesterday_12z,
@@ -197,13 +187,7 @@ class TestREPS:
 
 
 class TestGEPS:
-    @pytest.mark.skipif(
-        not requests.head(
-            geps_url,
-            timeout=5,
-        ).ok,
-        reason=f"{geps_url} not reachable",
-    )
+    @needs_server(geps_url)
     def test_geps_download(self):
         H = Herbie(
             yesterday_12z,
@@ -222,13 +206,7 @@ class TestGEPS:
 
 
 @pytest.mark.skipif(sys.version_info < (3, 11), reason="Requires Python > 3.10")
-@pytest.mark.skipif(
-    not requests.head(
-        hrdps_continental_url,
-        timeout=5,
-    ).ok,
-    reason=f"{hrdps_continental_url} not reachable",
-)
+@needs_server(hrdps_continental_url)
 def test_hrdps_to_netcdf():
     """Check that a xarray Dataset can be written to a NetCDF file.
 

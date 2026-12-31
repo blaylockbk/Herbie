@@ -165,6 +165,7 @@ async function open(app, now = "", other = sidebarPage, changed = {}) {
   const page = await browser.newPage();
   if (now) await page.clock.setFixedTime(now);
   page.setDefaultTimeout(10_000);
+  page.setDefaultNavigationTimeout(30_000); // The first page of a slow computer.
   const problems = [];
   const sent = [];
   page.on("pageerror", (error) => problems.push(String(error.stack)));
