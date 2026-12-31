@@ -259,6 +259,14 @@ class FastHerbie:
     @staticmethod
     def _concat_steps(steps: dict, **kwargs) -> xr.Dataset:
         """Concatenate Datasets, grouped by lead time, along time and step."""
+        # The defaults of xarray when this was written. It will change them.
+        kwargs = {
+            "compat": "no_conflicts",
+            "data_vars": "all",
+            "coords": "different",
+            "join": "outer",
+            **kwargs,
+        }
         return xr.combine_nested(
             [
                 xr.combine_nested(steps[step], concat_dim="time", **kwargs)

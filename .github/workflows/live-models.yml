@@ -1,8 +1,11 @@
 name: Live models
 
 # Weather centres rename files and retire models without notice. Every night,
-# find, read and open recent files of all v2 models on the real servers, and
+# find, read and open files of all models of v1 and v2 on the real servers, and
 # open an issue when something is not where a template expects it.
+#
+# A server that does not answer never fails this. It is a note on the run, and in
+# its summary, with the number of tests that were skipped because of it.
 
 on:
   schedule:
@@ -24,9 +27,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v6
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2
         with:
+          prune-cache: true
           python-version: "3.13"
       - run: uv sync --extra extras --extra v2 --extra gribberish
 
@@ -35,7 +39,7 @@ jobs:
         shell: bash
         run: |
           set -o pipefail
-          uv run --no-sync pytest tests/v2 -m live --no-cov --tb=short -q 2>&1 | tee live.txt
+          uv run --no-sync pytest tests/live -m live --tb=short -q 2>&1 | tee live.txt
 
       - name: Report in an issue
         if: failure()

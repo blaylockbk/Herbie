@@ -27,21 +27,18 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           fetch-depth: 2
 
-      - name: Set up Conda (Miniforge + Mamba)
+      - name: Set up Conda (Miniforge)
         uses: conda-incubator/setup-miniconda@v4
         with:
           python-version: ${{ matrix.python-version }}
-          miniconda-version: latest
-          use-mamba: true
-          auto-update-conda: true
+          miniforge-version: latest
           environment-file: ci/environment.yml
-          mamba-version: "*"
           activate-environment: herbie-test
-          auto-activate-base: false
+          auto-activate: false
           channels: conda-forge
           conda-remove-defaults: "true"
           channel-priority: true
@@ -51,13 +48,13 @@ jobs:
         run: pip install --editable=.
 
       - name: Run tests
-        timeout-minutes: 25 # They take about 5.
+        timeout-minutes: 15 # They take about 1.
         shell: bash -el {0}
         env:
           TMPDIR: ${{ runner.temp }}
         run: |
           set -o pipefail
-          pytest -o faulthandler_timeout=300 2>&1 | tee pytest.log
+          pytest -n auto -o faulthandler_timeout=300 2>&1 | tee pytest.log
 
       - name: Name the failed tests
         # Everyone can read these notes; the log is only for people who sign in.

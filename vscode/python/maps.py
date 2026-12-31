@@ -696,7 +696,7 @@ def measure(one: Layer, about: str, units: str) -> tuple[Layer, str]:
         case "K" if about == "humidex":
             return to("°C"), "temperature"  # Labeled K, but the values are in °C.
         # A difference or a spread is not a temperature.
-        case "K" if 150 < float(one.values.mean()) < 350:
+        case "K" if 150 < float(np.ma.filled(one.values.mean(), np.nan)) < 350:
             return to("°C", offset=-273.15), "temperature"
         case "m s-1":
             return one, "speed"
@@ -1924,7 +1924,9 @@ def interactive(one: Layer, look: Style) -> dict[str, Any]:
     """Return the values themselves, for a map that is drawn by the page."""
     step = int(np.ceil((one.values.size / 7e6) ** 0.5))
     values = one.values[::step, ::step]
-    low, high = float(values.min()), float(values.max())
+    # A map without any value has no range either, and NaN is not valid JSON.
+    some = values.compressed() if values.count() else np.zeros(1)
+    low, high = float(some.min()), float(some.max())
     scale = (high - low) / 65534 or 1.0
     codes = np.ma.round((values.astype("float64") - low) / scale).filled(65535)
     # Latitude and longitude of some places, as points on a sphere, which can

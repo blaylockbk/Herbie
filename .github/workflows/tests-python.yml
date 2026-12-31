@@ -19,42 +19,39 @@ jobs:
     strategy:
       fail-fast: false # One run shows the failures of all versions.
       matrix:
+        # All supported versions of Python on the fastest system, and one version on
+        # the others, as a problem with both a version and a system is very rare.
         include:
           - os: ubuntu-latest
             python-version: "3.11"
           - os: ubuntu-latest
-            python-version: "3.11"
-            resolution: "lowest-direct"
-          - os: ubuntu-latest
             python-version: "3.12"
           - os: ubuntu-latest
             python-version: "3.13"
+            options: "--cov=herbie --cov-report=term:skip-covered"
           - os: ubuntu-latest
             python-version: "3.14"
+          # The oldest packages that pyproject.toml allows, with the oldest Python.
           - os: ubuntu-latest
-            python-version: "3.13"
+            python-version: "3.11"
             resolution: "lowest-direct"
           - os: macos-latest
             python-version: "3.13"
-            continue-on-error: true
           - os: windows-latest
             python-version: "3.13"
-            continue-on-error: true
-          - os: windows-latest
-            python-version: "3.14"
-            continue-on-error: true
 
     name: Python ${{ matrix.python-version }} • ${{ matrix.os }}${{ matrix.resolution && format(' • {0}', matrix.resolution) || '' }}
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           fetch-depth: 2
 
       - name: Install uv
-        uses: astral-sh/setup-uv@v6
+        uses: astral-sh/setup-uv@v10.4.2
         with:
+          prune-cache: true
           python-version: ${{ matrix.python-version }}
 
       - name: Install the project
@@ -62,13 +59,14 @@ jobs:
         run: uv sync --extra extras --extra v2 --extra gribberish ${{ matrix.resolution && format('--resolution {0}', matrix.resolution) || '' }}
 
       - name: Run tests
-        timeout-minutes: 25 # They take about 5.
+        # Nothing here uses the internet, so only a change of Herbie can break it.
+        timeout-minutes: 15 # They take about 1.
         shell: bash -el {0}
         env:
           TMPDIR: ${{ runner.temp }}
         run: |
           set -o pipefail
-          uv run pytest -o faulthandler_timeout=300 2>&1 | tee pytest.log
+          uv run --no-sync pytest -n auto -o faulthandler_timeout=300 ${{ matrix.options }} 2>&1 | tee pytest.log
 
       - name: Name the failed tests
         # Everyone can read these notes; the log is only for people who sign in.
@@ -81,34 +79,50 @@ jobs:
             grep -a -A 60 '^Timeout' pytest.log | grep -aE 'herbie|tests' | head -n 4 || true
           } | sed 's/^/::error::/'
 
+  real-servers:
+    # The most used models from the real servers, for v1 and v2. A server that does not
+    # answer never fails this: it is a note on the run. All models: live-models.yml.
+    runs-on: ubuntu-latest
+    name: Real servers (smoke test)
+    timeout-minutes: 15 # It takes about 1.
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          prune-cache: true
+          python-version: "3.13"
+      - run: uv sync --extra extras --extra v2 --extra gribberish
+      # One process: NOMADS blocks clients that send too many requests.
+      - run: uv run --no-sync pytest tests/live -m "live and smoke" --tb=short
+
   v1-only:
     # The v1 API must keep working for a plain `pip install herbie-data`.
     runs-on: ubuntu-latest
     name: v1 without the [v2] extra
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v6
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2
         with:
+          prune-cache: true
           python-version: "3.13"
       - name: Install only the core dependencies
         run: |
           uv venv
-          uv pip install --editable . pytest pytest-cov scipy  # scipy writes NetCDF
+          uv pip install --editable . pytest pytest-xdist scipy  # scipy writes NetCDF
       - name: polars and rich are absent, v1 imports, v2 explains itself
         run: uv run --no-sync python tests/check_plain_install.py
-      - name: Run core v1 tests
-        run: >
-          uv run --no-sync pytest tests/test_hrrr.py tests/test_init.py
-          tests/test_end_byte_last_message.py
-          tests/test_subset_range_validation.py
+      - name: Run the v1 tests
+        run: uv run --no-sync pytest tests/v1 -n auto
 
   lint:
     runs-on: ubuntu-latest
     name: Ruff and ty (v2)
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v6
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          prune-cache: true
       - run: uv sync --extra extras --extra v2 --extra gribberish
-      - run: uv run --no-sync ruff format --check src/herbie/v2 src/herbie/cli.py tests/v2
-      - run: uv run --no-sync ruff check src/herbie/v2 src/herbie/cli.py tests/v2
+      - run: uv run --no-sync ruff format --check src/herbie/v2 src/herbie/cli.py tests
+      - run: uv run --no-sync ruff check src/herbie/v2 src/herbie/cli.py tests
       - run: uv run --no-sync ty check src/herbie/v2 src/herbie/cli.py

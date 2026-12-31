@@ -363,8 +363,9 @@ def series_figure(p: dict) -> dict:
             if member is not None:
                 style = MEMBERS.get(member, MEMBERS["other"])
             ax.plot(
-                *(times, values, "." if plot.get("dots") else "-"),
+                *(times, values),
                 **style,
+                linestyle="none" if plot.get("dots") else "-",
                 markersize=4,
                 marker="." if plot.get("dots") or len(times) < 2 else None,
                 label=f"{line['run']} UTC" if member is None else _group(member),

@@ -68,6 +68,7 @@ def test_points_are_evenly_spaced_on_the_map(model):
     np.testing.assert_allclose(np.diff(y, axis=0), spacing, atol=0.1)
 
 
+@pytest.mark.filterwarnings("ignore:The accessor `ds.herbie.nearest_points`")
 def test_the_nearest_point_in_alaska():
     """It was in the Arctic Ocean for Fairbanks: the map had its center on the equator."""
     pytest.importorskip("cartopy")

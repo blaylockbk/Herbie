@@ -19,6 +19,7 @@ dependencies:
   - pygrib
   - pytest
   - pytest-cov
+  - pytest-xdist
   - requests
   - scikit-learn
   - toml
