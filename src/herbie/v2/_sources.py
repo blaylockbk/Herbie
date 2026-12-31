@@ -18,6 +18,10 @@ EccodesGribSource
     A GribSource preset for ECMWF IFS/AIFS, whose index uses JSON lines
     instead of the wgrib2 format and replaces the file extension.
 
+LocalSource
+    A GRIB file on this computer or a network drive, such as the output of your
+    own model.
+
 DirectorySource
     A web directory where *each file* holds a single GRIB message.
     Inventory is built by scraping the directory listing and parsing
@@ -31,6 +35,7 @@ import warnings
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from importlib import import_module
+from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
@@ -78,6 +83,37 @@ class EccodesGribSource(GribSource):
 
     index_suffixes: list[str] = field(default_factory=lambda: [".index"])
     index_replaces_extension: bool = True
+
+
+@dataclass
+class LocalSource(GribSource):
+    """
+    A GRIB file on this computer, or on a drive that it can use.
+
+    ``LocalSource("/data/wrf/2026122012/wrf_d02_f06.grib2")``
+
+    The file is used where it is. Herbie never changes it or writes next to it:
+    selected fields are saved in ``save_dir``. An index is used if there is one,
+    and otherwise the fields are read from the file itself.
+    """
+
+    index_suffixes: list[str] = field(default_factory=lambda: [".idx", ".index"])
+
+    def __post_init__(self) -> None:
+        """Write the path in full, as the folder that Python works in can change."""
+        self.url = str(Path(self.url).expanduser().absolute())
+
+    @property
+    def path(self) -> Path:
+        """Where the file is."""
+        return Path(self.url)
+
+    @property
+    def index_urls(self) -> list[str]:
+        """Paths where the index may be, in the order they are tried."""
+        path = self.path
+        stem = path.with_suffix("") if self.index_replaces_extension else path
+        return [f"{stem}{suffix}" for suffix in self.index_suffixes]
 
 
 # ---------------------------------------------------------------------------

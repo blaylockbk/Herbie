@@ -162,6 +162,7 @@ See :doc:`/v2/add-a-model`.
 
    GribSource
    EccodesGribSource
+   LocalSource
    DirectorySource
 
 .. autofunction:: mirrors

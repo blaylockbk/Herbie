@@ -27,6 +27,7 @@ Quick start
 from __future__ import annotations
 
 from importlib.util import find_spec as _find_spec
+from typing import TYPE_CHECKING
 
 _missing = [_name for _name in ("polars", "rich") if _find_spec(_name) is None]
 if _missing:
@@ -44,11 +45,23 @@ from herbie.v2._errors import (
     HerbieError,
     SourceUnavailableError,
 )
-from herbie.v2._namespace import Herbie, load_plugins
+from herbie.v2._namespace import Herbie, load_plugins, load_waiting
 from herbie.v2._scan import scan
 from herbie.v2.models import *
 
 globals().update(load_plugins())
+
+
+if not TYPE_CHECKING:  # Editors should still notice a wrong name.
+
+    def __getattr__(name: str) -> type[HerbieModel]:
+        """Find a model of a plugin that was still being imported before."""
+        if not name.startswith("_"):
+            globals().update(load_waiting())
+            if name in Herbie.available_models():
+                return Herbie[name]
+        raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+
 
 __all__ = [
     "DataNotFoundError",

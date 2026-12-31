@@ -62,6 +62,7 @@ Everything that a template needs is in `herbie.v2.templates`.
 | `GribSource(url)` | A GRIB file with an index at `url + ".idx"` |
 | `GribSource(url, index_suffixes=[])` | A GRIB file without an index. Herbie reads the fields from the file itself |
 | `EccodesGribSource(url)` | A GRIB file with an index in the format of ECMWF |
+| `LocalSource(path)` | A GRIB file on this computer, with or without an index |
 | `DirectorySource(url, file_pattern=...)` | A folder with one file for each field, as in Canada. If the folder is very large, `listing` can name a shorter list, as in `navy.py` |
 
 If several servers have the same file, `mirrors()` saves typing:
@@ -75,6 +76,38 @@ def _build_sources(self):
         f"rap.{self.date:%Y%m%d}/rap.t{self.date:%H}z.awp130pgrbf{self.step:02d}.grib2",
         {"aws": aws("noaa-rap-pds"), "nomads": f"{NOMADS}/rap/prod"},
     )
+```
+
+### Files on your computer
+
+Use `LocalSource` for files that you already have, such as the output of your own model:
+
+```python
+from herbie.v2.templates import HerbieModel, LocalSource
+
+
+class MyLocalWRF(HerbieModel):
+    """WRF forecasts on this computer."""
+
+    MODEL_NAME = "MyLocalWRF"
+    MODEL_DESCRIPTION = "WRF of our group, on the data drive"
+
+    def _build_sources(self):
+        folder = f"/data/wrf/{self.date:%Y%m%d%H}"
+        return {"disk": LocalSource(f"{folder}/wrf_d02_f{self.step:02d}.grib2")}
+```
+
+Herbie uses the file where it is. It never copies the whole file, changes it, or writes next to it: `H.download()` returns its path, and `H.download(search)` saves the selected fields in `save_dir`. An index (`.idx` or `.index`) next to the file is used. Without one, Herbie reads the fields from the file, and remembers them in `save_dir` until the file changes.
+
+You can list a server after it, for files that are not on the disk:
+
+```python
+def _build_sources(self):
+    path = f"{self.date:%Y%m%d%H}/wrf_d02_f{self.step:02d}.grib2"
+    return {
+        "disk": LocalSource(f"/data/wrf/{path}"),
+        "work": GribSource(f"https://data.example.com/wrf/{path}"),
+    }
 ```
 
 ### Options
@@ -127,6 +160,22 @@ from herbie.v2 import Herbie
 
 Herbie.MyWRF("2026-12-20 12:00")
 ```
+
+A model needs its own name; a plugin cannot replace a model that Herbie has. To change one, make a subclass with another name, such as `class MyHRRR(HRRR)`. If a plugin cannot be loaded, Herbie gives a warning that says why, and everything else works.
+
+Templates for v1 are registered as `herbie.plugins`. One package can have both, so its users can choose:
+
+```toml
+[project.entry-points."herbie.plugins"]
+my_wrf = "my_package.v1:my_wrf"
+
+[project.entry-points."herbie.v2.models"]
+MyWRF = "my_package.v2:MyWRF"
+```
+
+Keep the two in separate modules, so that the templates for v1 also work for people without the `v2` extra.
+
+The [Herbie Plugin Tutorial](https://github.com/blaylockbk/herbie-plugin-tutorial) is a complete package with examples of both, which you can copy.
 
 ## Add it to Herbie
 

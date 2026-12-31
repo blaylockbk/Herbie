@@ -14,6 +14,7 @@ import zlib
 from collections.abc import Generator, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
+from pathlib import Path
 from threading import BoundedSemaphore, Lock
 from typing import Any, Literal
 from urllib.parse import urlsplit
@@ -258,7 +259,9 @@ class Check:
 
 
 def check(url: str) -> Check:
-    """Find out whether *url* exists, without downloading it."""
+    """Find out whether *url*, or a local file, exists, without downloading it."""
+    if not is_remote(url):
+        return _check_path(Path(url))
     try:
         with open_url(url, method="HEAD", attempts=CHECK_ATTEMPTS) as response:
             status = response.status_code
@@ -283,6 +286,15 @@ def check(url: str) -> Check:
         return Check("unknown", detail=f"HTTP {status}")
     except SourceUnavailableError as error:
         return Check("unknown", detail=str(error))
+
+
+def _check_path(path: Path) -> Check:
+    try:
+        if path.is_file():
+            return Check("found", path.stat().st_size, ranges=True)
+    except OSError as error:  # Such as a folder that one may not look into.
+        return Check("unknown", detail=f"{path}: {error.strerror or error}")
+    return Check("missing", detail=f"There is no file {path}")
 
 
 def _is_noaa(url: str) -> bool:

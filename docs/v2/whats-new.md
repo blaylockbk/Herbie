@@ -206,7 +206,9 @@ Each model is now a class of its own, a subclass of `HerbieModel`. Your editor t
 
 `MODEL_ORIGIN` says who makes a model: `HRRR.MODEL_ORIGIN` is `"NOAA"`, and `IFS.MODEL_ORIGIN` is `"ECMWF"`.
 
-[Adding a model](add-a-model.md) takes one short class, and a plugin can add models to Herbie from another package.
+[Adding a model](add-a-model.md) takes one short class. It can be for files on a server, or for those on your own computer, such as the output of your own WRF runs (`LocalSource`).
+
+A [plugin](add-a-model.md#share-it-as-a-plugin) can add models to Herbie from another package. The same package can have models for v1 and v2. The [Herbie Plugin Tutorial](https://github.com/blaylockbk/herbie-plugin-tutorial) is a working example with both.
 
 ## Inventory Improvements
 
@@ -437,6 +439,7 @@ Language models know Herbie v1 best. [`llms.txt`](ai-assistants.md) tells them w
 - Dates as text start with the year, and times with a time zone are converted to UTC.
 - Without `step`, you get the first lead time of the product, which is not 0 for every model.
 - Files are saved in `~/herbie-data`, so v2 does not see files that v1 downloaded.
+- Since Herbie 2027.1.0, `ds.herbie.pick_points(points)` returns a DataFrame instead of an xarray Dataset, **also for v1**: a pandas DataFrame if `points` is one, and a Polars DataFrame if it is one of Polars. The columns have the same names as before. Remove `.to_dataframe()` if your code has it; to get a Dataset, use `df.set_index(["point", ...]).to_xarray()` with the names of the other dimensions. See [Pick points](../user_guide/tutorial/accessor_notebooks/pick_points.ipynb).
 - The NAVGEM archive on GODAE is only in v2, as `NAVGEM_GODAE`. The v1 template `navgem_godae` was removed because its files moved to another server and it no longer worked.
 
 The [migration guide](migration-guide.rst) has the details.

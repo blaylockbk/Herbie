@@ -10,6 +10,7 @@ Where "hrrr" is the name of the template class located in models/hrrr.py.
 """
 
 import sys
+import warnings
 from importlib.metadata import entry_points
 
 from herbie import _config_path
@@ -57,13 +58,52 @@ def __getattr__(name: str):
 #                   Import Custom Templates from Plugins
 # ======================================================================
 
-for ep in entry_points(group="herbie.plugins"):
-    cls = ep.load()
-    globals()[cls.__name__] = cls
-    print(
-        f"""Herbie: Added model {ANSI.green}"{cls.__name__}"{ANSI.reset} """
-        f"from {ANSI.blue}{ep.dist.name}{ANSI.reset}."
-    )
+
+def load_plugins() -> dict[str, type]:
+    """
+    Return the templates that other packages provide, by the name of the model.
+
+    A package registers its templates in its ``pyproject.toml``::
+
+        [project.entry-points."herbie.plugins"]
+        my_model = "my_package.v1:my_model"
+
+    Templates for ``herbie.v2`` have their own group, ``herbie.v2.models``. One
+    package can have both.
+
+    A plugin that does not work gives a warning; everything else keeps working.
+    """
+    loaded = {}
+    for ep in entry_points(group="herbie.plugins"):
+        try:
+            cls = ep.load()
+        # A plugin can fail in any way, and must not break Herbie.
+        except Exception as error:
+            problem = f"{type(error).__name__}: {error}"
+        else:
+            if isinstance(cls, type) and callable(getattr(cls, "template", None)):
+                # Herbie(model=...) can be written in any letter case.
+                loaded[cls.__name__.lower()] = cls
+                source = ep.dist.name if ep.dist else ep.value
+                print(
+                    f"""Herbie: Added model {ANSI.green}"{cls.__name__}"{ANSI.reset} """
+                    f"from {ANSI.blue}{source}{ANSI.reset}."
+                )
+                continue
+            problem = "it is not a class with a method named template"
+            if any(
+                base.__name__ == "HerbieModel" for base in getattr(cls, "__mro__", ())
+            ):
+                problem = 'it is a model for v2, which belongs in "herbie.v2.models"'
+        warnings.warn(
+            f"The Herbie plugin {ep.name!r} ({ep.value}) was not loaded: {problem}.",
+            UserWarning,
+            stacklevel=2,
+        )
+    return loaded
+
+
+globals().update(load_plugins())
 
 
 # ======================================================================

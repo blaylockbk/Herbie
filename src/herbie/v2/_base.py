@@ -51,6 +51,7 @@ from herbie.v2._inventory import (
     has_wrong_ranges,
     read_directory,
     read_index,
+    read_local_headers,
     search_key,
     show_search,
 )
@@ -65,6 +66,7 @@ from herbie.v2._search_map import Translation
 from herbie.v2._sources import (
     DirectorySource,
     GribSource,
+    LocalSource,
     Source,
     ZarrCatalogEntry,
 )
@@ -474,8 +476,13 @@ class HerbieModel(ABC):
         end = time.monotonic() + parse_duration(timeout).total_seconds()
         while True:
             # The index appears a little after the file it describes.
-            indexed = any(True for _ in self._index_candidates())
-            if self._find_grib() and (not indexed or self._find_index()):
+            # A file on this computer is read without one.
+            grib = self._find_grib()
+            if grib and (
+                not any(self._index_candidates())
+                or not _http.is_remote(grib[1])
+                or self._find_index()
+            ):
                 return self
             if time.monotonic() + seconds > end:
                 reasons = " ".join(self._reasons())
@@ -703,10 +710,20 @@ class HerbieModel(ABC):
         The folders are those of the model's main source, so ``rclone sync``
         of that bucket gives the same layout. It does not depend on
         ``priority``.
+
+        A file that the model has on this computer (``LocalSource``) is not
+        copied here; see :attr:`grib` for its place. Only what is made from it is
+        saved in this folder.
         """
-        main = next(iter(self._all_sources.values()))
+        sources = list(self._all_sources.values())
+        remote = [s for s in sources if not isinstance(s, LocalSource)]
+        main = remote[0] if remote else sources[0]
+        if isinstance(main, LocalSource):
+            name = main.path.as_posix().replace(":", "").strip("/")
+        else:
+            name = urlparse(main.url).path.strip("/")
         # Windows does not allow a colon, which a few archives have in their names.
-        name = urlparse(main.url).path.strip("/").replace(":", "-")
+        name = name.replace(":", "-")
         # Compressed files are unpacked while they are downloaded.
         path = self.save_dir / name.removesuffix(".gz")
         if isinstance(main, DirectorySource):
@@ -722,6 +739,18 @@ class HerbieModel(ABC):
         if search is None:
             return full
         return full.with_name(f"{full.name}__subset-{search_key(search)}")
+
+    def _has_subset(self, path: Path) -> bool:
+        """
+        Return True if a subset that was saved before can be used again.
+
+        The output of one's own model changes if the model is run again, so a file on
+        this computer must not be newer than its subset.
+        """
+        if not path.is_file():
+            return False
+        source = self._local_source()
+        return source is None or source.stat().st_mtime <= path.stat().st_mtime
 
     # ── Looking for files ──────────────────────────────────────────────────
 
@@ -792,6 +821,22 @@ class HerbieModel(ABC):
                         break
         return self._grib
 
+    def _local_source(self) -> Path | None:
+        """
+        Return the file that the model has on this computer, if it is used.
+
+        It is not used if a server comes before it in the order of the sources, or
+        if the file was already found somewhere else.
+        """
+        if self._has_local_file() or (self.grib and _http.is_remote(self.grib)):
+            return None
+        for source in self.SOURCES.values():
+            if not isinstance(source, LocalSource):
+                return None
+            if source.path.is_file():
+                return source.path
+        return None
+
     def _local_index(self) -> Path | None:
         path = self.local_path
         if self.overwrite or not path.is_file():
@@ -806,11 +851,19 @@ class HerbieModel(ABC):
         return None
 
     def _index_candidates(self) -> Iterator[tuple[str, str, str]]:
-        """Yield ``(source, index URL, GRIB URL)``, the active source first."""
+        """
+        Yield ``(source, index URL, GRIB URL)``, the active source first.
+
+        A file that the model has on this computer only has its own index. Its
+        fields can be read from the file, so there is no need to ask a server.
+        """
+        local = self._local_source()
         active = self.grib_source
         for name in sorted(self.SOURCES, key=lambda name: name != active):
             source = self.SOURCES[name]
-            if isinstance(source, GribSource):
+            if isinstance(source, GribSource) and (
+                local is None or source.url == str(local)
+            ):
                 for url in source.index_urls:
                     yield name, url, source.url
 
@@ -843,8 +896,12 @@ class HerbieModel(ABC):
                 f"No {what} found for {self!r}, but some servers could not be "
                 "checked, so it may exist:\n" + "\n".join([*unsure, reasons]).rstrip()
             )
+        looked = [
+            f"{name} ({source.url})" if isinstance(source, LocalSource) else name
+            for name, source in self.SOURCES.items()
+        ]
         return DataNotFoundError(
-            f"No {what} found for {self!r}. Looked at: {', '.join(self.SOURCES)}. "
+            f"No {what} found for {self!r}. Looked at: {', '.join(looked)}. "
             + (reasons or "It may not be available yet, or no longer.")
         )
 
@@ -953,7 +1010,8 @@ class HerbieModel(ABC):
 
     def _read_published_index(self) -> pl.DataFrame | None:
         """Return the first index that a server has, or None."""
-        local_grib = str(self.local_path) if self._has_local_file() else None
+        path = self.local_path if self._has_local_file() else self._local_source()
+        local_grib = str(path) if path else None
         for name, url, grib_url in self._index_candidates():
             # Asking for the index itself saves two requests per file compared
             # with first checking that the GRIB file and the index exist.
@@ -991,7 +1049,7 @@ class HerbieModel(ABC):
         if grib := self._find_grib():
             try:
                 df = self._read_headers(grib[1])
-            except (DataNotFoundError, SourceUnavailableError, ValueError) as error:
+            except (OSError, RuntimeError, ValueError) as error:
                 problem = f" Its fields could not be listed: {error}"
             except ImportError as error:
                 problem = f" {error}"
@@ -999,6 +1057,8 @@ class HerbieModel(ABC):
                 self._index = ("headers", grib[1])
                 return df
 
+        if grib and not _http.is_remote(grib[1]):
+            raise DataNotFoundError(f"{grib[1]} could not be used.{problem}")
         if not self._has_index and grib:
             raise DataNotFoundError(
                 f"No index is published for {self.MODEL_NAME} files.{problem} "
@@ -1018,7 +1078,11 @@ class HerbieModel(ABC):
         raise error
 
     def _read_headers(self, url: str) -> pl.DataFrame:
-        """List the fields of a remote file without an index, and remember them."""
+        """List the fields of a file without an index, and remember them."""
+        if not _http.is_remote(url):
+            return read_local_headers(
+                Path(url), save_to=self._scan_path, overwrite=self.overwrite
+            )
         return scan_remote(
             url,
             self._known(url),
@@ -1281,7 +1345,7 @@ class HerbieModel(ABC):
         self._locate()
         search = self._as_search(search)
         dest = self._subset_path(search)
-        if dest.is_file() and not overwrite:
+        if self._has_subset(dest) and not overwrite:
             if verbose:
                 console.print(f"[dim]Already exists → {dest}[/dim]")
             return dest
@@ -1291,6 +1355,10 @@ class HerbieModel(ABC):
         )
         if search is None and one_file:
             name, url = self._grib_to_download(source)
+            if not _http.is_remote(url):
+                if verbose:
+                    console.print(f"[dim]It is on this computer → {url}[/dim]")
+                return Path(url)
             if verbose:
                 console.print(
                     f"[bold]Downloading[/bold] {self.MODEL_NAME} from {name} "
@@ -1318,8 +1386,10 @@ class HerbieModel(ABC):
 
         groups = create_download_groups(df)
         if verbose:
+            remote = _http.is_remote(df["source"][0])
             console.print(
-                f"[bold]Downloading[/bold] {plural(df.height, 'field')} of "
+                f"[bold]{'Downloading' if remote else 'Copying'}[/bold] "
+                f"{plural(df.height, 'field')} of "
                 f"{self.MODEL_NAME} in {plural(groups.height, 'range')} "
                 f"from {self._describe(df['source'][0])} "
                 f"→ [yellow]{dest.name}[/yellow]"
@@ -1421,9 +1491,12 @@ class HerbieModel(ABC):
         )
 
     def _grib_to_download(self, source: str | None) -> tuple[str, str]:
-        """Return ``(source, URL)`` of the remote file to download."""
+        """Return ``(source, URL or path)`` of the file to download."""
         if source is not None:
-            return source, self.SOURCES[source].url
+            url = self.SOURCES[source].url
+            if not _http.is_remote(url) and not self._check(url):
+                raise self._not_found("GRIB file", [url])
+            return source, url
         # A local copy is only still here if the caller wants to replace it.
         if self.grib_source == "local":
             self._grib = None
@@ -1437,13 +1510,11 @@ class HerbieModel(ABC):
         return self._grib
 
     def _describe(self, location: str) -> str:
-        """Return the source name for a URL, or 'local'."""
-        if not _http.is_remote(location):
-            return "local"
+        """Return the source name for a URL or path, or 'local'."""
         for name, source in self.SOURCES.items():
             if location.startswith(source.url):
                 return name
-        return _http.host_of(location)
+        return _http.host_of(location) if _http.is_remote(location) else "local"
 
     # ── xarray ─────────────────────────────────────────────────────────────
 
@@ -1551,9 +1622,10 @@ class HerbieModel(ABC):
         self._locate()
         search = self._as_search(search)
         local = self._subset_path(search)
-        existed = local.is_file()
+        existed = self._has_subset(local)
         if overwrite or not existed:
-            self.download(
+            # A whole file can be somewhere else on this computer.
+            local = self.download(
                 search, overwrite=overwrite, translate=translate, **download_kwargs
             )
         ds = _xarray.load_xarray(local, engine=engine, backend_kwargs=backend_kwargs)

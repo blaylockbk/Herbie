@@ -114,6 +114,8 @@ t2m = tree["heightAboveGround_2"].to_dataset()["t2m"]
 
 Variables have the short names of ecCodes: `TMP:2 m` is `t2m`, `UGRD:10 m` is `u10`. The accessor `ds.herbie` works with both versions: `ds.herbie.crs`, `ds.herbie.with_wind()`, `ds.herbie.pick_points(points)`.
 
+`ds.herbie.pick_points(points)` gives the values at places. `points` is a DataFrame of pandas or Polars with the columns `latitude` and `longitude`, and the result is a DataFrame of the same library, not a Dataset: do not call `.to_dataframe()`. It has a row for each point (and each level, step and so on). The columns of `points` begin with `point_`, such as `point_stid`; `latitude` and `longitude` are those of the grid point, `point_grid_distance` is in km, and the variables follow. `method="weighted"` gives the distance-weighted mean of 4 grid points.
+
 HRRR and GFS are also available as Zarr stores with many runs, which is better for long time series at a point. This needs `herbie-data[v2,zarr]`. The dynamical.org stores use Icechunk and require Python 3.12 or newer. `HRRR.list_zarr_sources()` lists the stores.
 
 ```python
@@ -259,7 +261,7 @@ These also behave differently:
 - A missing file raises `DataNotFoundError` when its data is asked for. In v1 it was a `ValueError`, or `None` from `download()` without a search.
 - Without `step`, you get the first lead time of the product. That is 0 for most models, but 1 for the NBM.
 - Unknown options are an error. v1 accepted and ignored them.
-- Custom v1 templates and plugins (`herbie.plugins`) do not work in v2. Write a `HerbieModel` class, and register it as `herbie.v2.models`.
+- Custom v1 templates and plugins (`herbie.plugins`) do not work in v2. Write a `HerbieModel` class, and register it as `herbie.v2.models`. One package can have both. For files on the user's computer, use `LocalSource(path)` instead of `GribSource(url)`; both are in `herbie.v2.templates`.
 
 After converting, compare the inventories of one file in both versions, such as the number of rows for the same search.
 

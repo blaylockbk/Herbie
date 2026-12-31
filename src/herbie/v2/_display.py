@@ -25,6 +25,7 @@ from rich.panel import Panel
 from rich.table import Table
 from rich.text import Text
 
+from herbie.v2 import _http
 from herbie.v2._base import clock, spans
 from herbie.v2._console import console
 from herbie.v2._contents import Contents, format_size, plural
@@ -646,6 +647,11 @@ def _option_table(options: Sequence[OptionView]) -> Table:
     return table
 
 
+def _link(url: str) -> str:
+    """Return the style of a link; a local path is not one, and can have spaces."""
+    return f"link {url}" if _http.is_remote(url) else ""
+
+
 def print_status(model: HerbieModel) -> None:
     """Print the status, options, sources and local files of a model object."""
     item = view(model)
@@ -656,10 +662,10 @@ def print_status(model: HerbieModel) -> None:
     for source in item.sources:
         address = Text(LOOKED_UP, "dim")
         if source.url:
-            address = Text(source.url, style=f"link {source.url}")
+            address = Text(source.url, style=_link(source.url))
         for ending, url, state in source.indexes:
             if state != "missing":
-                address.append(f" {ending}", style=f"cyan link {url}")
+                address.append(f" {ending}", style=f"cyan {_link(url)}".strip())
         table.add_row(
             Text(source.name + (" *" if source.active else ""), "bold cyan"),
             _status_line(source.state, WORDS[source.state]),
