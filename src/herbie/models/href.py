@@ -12,7 +12,7 @@ The High Resolution Ensemble Forecast (HREF) produces ensemble products from sev
 12Z (CONUS and Hawaii)
 18Z (CONUS, Alaska, and Puerto Rico)
 
-URL structure: https://nomads.ncep.noaa.gov/pub/data/nccf/com/href/prod/href.{YYYYMMDD}/ensprod/href.t{HH}z.{domain}.{product}.f{hh}.grib2
+URL structure: https://nomads.hpc.noaa.gov/pub/data/nccf/com/href/prod/href.{YYYYMMDD}/ensprod/href.t{HH}z.{domain}.{product}.f{hh}.grib2
 
 where `HH` is the model initialization time and `hh` is the forecast lead time.
 
@@ -51,7 +51,7 @@ class href:
             )
         self.DESCRIPTION = "The High Resolution Ensemble Forecast (HREF)"
         self.DETAILS = {
-            "Product description": "https://nomads.ncep.noaa.gov/",
+            "Product description": "https://nomads.hpc.noaa.gov/",
         }
         self.PRODUCTS = {
             "mean": "Arithmetic mean of all members.",
@@ -63,7 +63,7 @@ class href:
             "eas": "Ensemble Agreement Scale (EAS) probability, which is a smoothed fractional probability, where the size of the neighborhood for computing the fractional probability varies over a 10-100 km radius (smaller radius used where model members agree closely; larger radius used where there is less agreement). Only for precipitation and snow probability products.",
         }
         self.SOURCES = {
-            "nomads": f"https://nomads.ncep.noaa.gov/pub/data/nccf/com/href/prod/href.{self.date:%Y%m%d}/ensprod/href.t{self.date:%H}z.{self.domain}.{self.product}.f{self.fxx:02d}.grib2"
+            "nomads": f"https://nomads.hpc.noaa.gov/pub/data/nccf/com/href/prod/href.{self.date:%Y%m%d}/ensprod/href.t{self.date:%H}z.{self.domain}.{self.product}.f{self.fxx:02d}.grib2"
         }
         self.IDX_SUFFIX = [".grib2.idx", ".idx"]
         self.LOCALFILE = f"{self.get_remoteFileName}"

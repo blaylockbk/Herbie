@@ -33,13 +33,13 @@ class rtma:
             PATH = f"rtma2p5.{self.date:%Y%m%d}/rtma2p5.t{self.date:%H}z.2dvar{self.product}_ndfd.grb2_wexp"
             self.SOURCES = {
                 "aws": f"https://noaa-rtma-pds.s3.amazonaws.com/{PATH}",
-                "nomads": f"https://nomads.ncep.noaa.gov/pub/data/nccf/com/rtma/prod/{PATH}",
+                "nomads": f"https://nomads.hpc.noaa.gov/pub/data/nccf/com/rtma/prod/{PATH}",
             }
         else:
             PATH = f"rtma2p5.{self.date:%Y%m%d}/rtma2p5.{self.date:%Y%m%d%H}.{self.product}.184.grb2"
             self.SOURCES = {
                 "aws": f"https://noaa-rtma-pds.s3.amazonaws.com/{PATH}",
-                "nomads": f"https://nomads.ncep.noaa.gov/pub/data/nccf/com/rtma/prod/{PATH}",
+                "nomads": f"https://nomads.hpc.noaa.gov/pub/data/nccf/com/rtma/prod/{PATH}",
             }
 
         self.IDX_SUFFIX = [".grb2.idx", ".idx", ".grib.idx"]
@@ -62,7 +62,7 @@ class rtma_ru:
         PATH = f"rtma2p5_ru.{self.date:%Y%m%d}/rtma2p5_ru.t{self.date:%H%M}z.2dvar{self.product}_ndfd.grb2"
         self.SOURCES = {
             "aws": f"https://noaa-rtma-pds.s3.amazonaws.com/{PATH}",
-            "nomads": f"https://nomads.ncep.noaa.gov/pub/data/nccf/com/rtma/prod/{PATH}",
+            "nomads": f"https://nomads.hpc.noaa.gov/pub/data/nccf/com/rtma/prod/{PATH}",
         }
 
         self.IDX_SUFFIX = [".grb2.idx", ".idx", ".grib.idx"]
@@ -85,7 +85,7 @@ class rtma_ak:
         PATH = f"akrtma.{self.date:%Y%m%d}/akrtma.t{self.date:%H}z.2dvar{self.product}_ndfd_3p0.grb2"
         self.SOURCES = {
             "aws": f"https://noaa-rtma-pds.s3.amazonaws.com/{PATH}",
-            "nomads": f"https://nomads.ncep.noaa.gov/pub/data/nccf/com/rtma/prod/{PATH}",
+            "nomads": f"https://nomads.hpc.noaa.gov/pub/data/nccf/com/rtma/prod/{PATH}",
         }
 
         self.IDX_SUFFIX = [".grb2.idx", ".idx", ".grib.idx"]
@@ -108,7 +108,7 @@ class rtma_hi:
         PATH = f"hirtma.{self.date:%Y%m%d}/hirtma.t{self.date:%H}z.2dvar{self.product}_ndfd.grb2"
         self.SOURCES = {
             "aws": f"https://noaa-rtma-pds.s3.amazonaws.com/{PATH}",
-            "nomads": f"https://nomads.ncep.noaa.gov/pub/data/nccf/com/rtma/prod/{PATH}",
+            "nomads": f"https://nomads.hpc.noaa.gov/pub/data/nccf/com/rtma/prod/{PATH}",
         }
 
         self.IDX_SUFFIX = [".grb2.idx", ".idx", ".grib.idx"]
@@ -131,7 +131,7 @@ class rtma_pr:
         PATH = f"prrtma.{self.date:%Y%m%d}/prrtma.t{self.date:%H}z.2dvar{self.product}_ndfd.grb2"
         self.SOURCES = {
             "aws": f"https://noaa-rtma-pds.s3.amazonaws.com/{PATH}",
-            "nomads": f"https://nomads.ncep.noaa.gov/pub/data/nccf/com/rtma/prod/{PATH}",
+            "nomads": f"https://nomads.hpc.noaa.gov/pub/data/nccf/com/rtma/prod/{PATH}",
         }
 
         self.IDX_SUFFIX = [".grb2.idx", ".idx", ".grib.idx"]
@@ -154,7 +154,7 @@ class rtma_gu:
         PATH = f"gurtma.{self.date:%Y%m%d}/gurtma.t{self.date:%H}z.2dvar{self.product}_ndfd.grb2"
         self.SOURCES = {
             "aws": f"https://noaa-rtma-pds.s3.amazonaws.com/{PATH}",
-            "nomads": f"https://nomads.ncep.noaa.gov/pub/data/nccf/com/rtma/prod/{PATH}",
+            "nomads": f"https://nomads.hpc.noaa.gov/pub/data/nccf/com/rtma/prod/{PATH}",
         }
 
         self.IDX_SUFFIX = [".grb2.idx", ".idx", ".grib.idx"]

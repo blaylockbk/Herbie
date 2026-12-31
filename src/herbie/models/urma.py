@@ -34,13 +34,13 @@ class urma:
             PATH = f"urma2p5.{self.date:%Y%m%d}/urma2p5.t{self.date:%H}z.2dvar{self.product}_ndfd.grb2_wexp"
             self.SOURCES = {
                 "aws": f"https://noaa-urma-pds.s3.amazonaws.com/{PATH}",
-                "nomads": f"https://nomads.ncep.noaa.gov/pub/data/nccf/com/urma/prod/{PATH}",
+                "nomads": f"https://nomads.hpc.noaa.gov/pub/data/nccf/com/urma/prod/{PATH}",
             }
         elif self.product == "pcp_01":
             PATH = f"urma2p5.{self.date:%Y%m%d}/urma2p5.{self.date:%Y%m%d%H}.{self.product}h.wexp.grb2"
             self.SOURCES = {
                 "aws": f"https://noaa-urma-pds.s3.amazonaws.com/{PATH}",
-                "nomads": f"https://nomads.ncep.noaa.gov/pub/data/nccf/com/urma/prod/{PATH}",
+                "nomads": f"https://nomads.hpc.noaa.gov/pub/data/nccf/com/urma/prod/{PATH}",
             }
                 
         else:
@@ -68,7 +68,7 @@ class urma_ak:
         PATH = f"akurma.{self.date:%Y%m%d}/akurma.t{self.date:%H}z.2dvar{self.product}_ndfd_3p0.grb2"
         self.SOURCES = {
             "aws": f"https://noaa-urma-pds.s3.amazonaws.com/{PATH}",
-            "nomads": f"https://nomads.ncep.noaa.gov/pub/data/nccf/com/urma/prod/{PATH}",
+            "nomads": f"https://nomads.hpc.noaa.gov/pub/data/nccf/com/urma/prod/{PATH}",
         }
 
         self.IDX_SUFFIX = [".grb2.idx", ".idx", ".grib.idx"]
@@ -91,7 +91,7 @@ class urma_hi:
         PATH = f"hiurma.{self.date:%Y%m%d}/hiurma.t{self.date:%H}z.2dvar{self.product}_ndfd.grb2"
         self.SOURCES = {
             "aws": f"https://noaa-urma-pds.s3.amazonaws.com/{PATH}",
-            "nomads": f"https://nomads.ncep.noaa.gov/pub/data/nccf/com/urma/prod/{PATH}",
+            "nomads": f"https://nomads.hpc.noaa.gov/pub/data/nccf/com/urma/prod/{PATH}",
         }
 
         self.IDX_SUFFIX = [".grb2.idx", ".idx", ".grib.idx"]
@@ -114,7 +114,7 @@ class urma_pr:
         PATH = f"prurma.{self.date:%Y%m%d}/prurma.t{self.date:%H}z.2dvar{self.product}_ndfd.grb2"
         self.SOURCES = {
             "aws": f"https://noaa-urma-pds.s3.amazonaws.com/{PATH}",
-            "nomads": f"https://nomads.ncep.noaa.gov/pub/data/nccf/com/urma/prod/{PATH}",
+            "nomads": f"https://nomads.hpc.noaa.gov/pub/data/nccf/com/urma/prod/{PATH}",
         }
 
         self.IDX_SUFFIX = [".grb2.idx", ".idx", ".grib.idx"]

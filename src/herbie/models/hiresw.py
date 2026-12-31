@@ -49,7 +49,7 @@ class hiresw:
             member = ""
         
         self.SOURCES = {
-            "nomads": f"https://nomads.ncep.noaa.gov/pub/data/nccf/com/hiresw/prod/hiresw.{self.date:%Y%m%d}/hiresw.t{self.date:%H}z.{self.product}.f{self.fxx:02d}.{self.domain}{member}.grib2",
+            "nomads": f"https://nomads.hpc.noaa.gov/pub/data/nccf/com/hiresw/prod/hiresw.{self.date:%Y%m%d}/hiresw.t{self.date:%H}z.{self.product}.f{self.fxx:02d}.{self.domain}{member}.grib2",
         }
         self.EXPECT_IDX_FILE = "remote"
         self.LOCALFILE = f"{self.get_remoteFileName}"

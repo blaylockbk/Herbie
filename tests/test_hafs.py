@@ -33,7 +33,7 @@ def test_hafs_unlisted_storm_id_does_not_crash(tmp_path, model, storm):
     assert H.PRODUCTS["storm.atm"] == "93W"
     assert (
         H.SOURCES["nomads"]
-        == f"https://nomads.ncep.noaa.gov/pub/data/nccf/com/hafs/prod/hfs{flavor}.20250930/00/93w.2025093000.hfs{flavor}.storm.atm.f000.grb2"
+        == f"https://nomads.hpc.noaa.gov/pub/data/nccf/com/hafs/prod/hfs{flavor}.20250930/00/93w.2025093000.hfs{flavor}.storm.atm.f000.grb2"
     )
 
 
@@ -110,23 +110,23 @@ def test_hafs_missing_storm_raises(tmp_path):
 def test_storms_reads_inphfsa_and_inphfsb():
     """Storms.id_to_name should aggregate storms from both inphfsa and inphfsb."""
     responses = {
-        "https://nomads.ncep.noaa.gov/pub/data/nccf/com/hafs/prod/inphfsa/": Mock(
+        "https://nomads.hpc.noaa.gov/pub/data/nccf/com/hafs/prod/inphfsa/": Mock(
             ok=True,
             text='<a href="message1">message1</a><a href="message2">message2</a>',
         ),
-        "https://nomads.ncep.noaa.gov/pub/data/nccf/com/hafs/prod/inphfsa/message1": Mock(
+        "https://nomads.hpc.noaa.gov/pub/data/nccf/com/hafs/prod/inphfsa/message1": Mock(
             ok=True,
             text="JTWC 98S INVEST 261126 0000\n",
         ),
-        "https://nomads.ncep.noaa.gov/pub/data/nccf/com/hafs/prod/inphfsa/message2": Mock(
+        "https://nomads.hpc.noaa.gov/pub/data/nccf/com/hafs/prod/inphfsa/message2": Mock(
             ok=True,
             text="",
         ),
-        "https://nomads.ncep.noaa.gov/pub/data/nccf/com/hafs/prod/inphfsb/": Mock(
+        "https://nomads.hpc.noaa.gov/pub/data/nccf/com/hafs/prod/inphfsb/": Mock(
             ok=True,
             text='<a href="message1">message1</a>',
         ),
-        "https://nomads.ncep.noaa.gov/pub/data/nccf/com/hafs/prod/inphfsb/message1": Mock(
+        "https://nomads.hpc.noaa.gov/pub/data/nccf/com/hafs/prod/inphfsb/message1": Mock(
             ok=True,
             text="NHC 96C INVEST 261125 0000\n",
         ),

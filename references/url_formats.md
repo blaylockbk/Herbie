@@ -12,7 +12,7 @@ HRRR is very clean (yeah, I added a little complexity when I created Pando).
 
 ```
 https://noaa-hrrr-bdp-pds.s3.amazonaws.com/
-https://nomads.ncep.noaa.gov/pub/data/nccf/com/hrrr/prod/
+https://nomads.hpc.noaa.gov/pub/data/nccf/com/hrrr/prod/
 https://storage.googleapis.com/high-resolution-rapid-refresh/
 https://noaahrrr.blob.core.windows.net/hrrr/
     hrrr.20211103/
@@ -54,7 +54,7 @@ https://pando-rgw02.chpc.utah.edu/
 Start Date : 2014-07-30  
 End Date: Current
 
-- https://nomads.ncep.noaa.gov/pub/data/nccf/com/hrrr/prod/hrrr.20211103/conus/hrrr.t00z.wrfnatf00.grib2
+- https://nomads.hpc.noaa.gov/pub/data/nccf/com/hrrr/prod/hrrr.20211103/conus/hrrr.t00z.wrfnatf00.grib2
 - https://noaa-hrrr-bdp-pds.s3.amazonaws.com/hrrr.20211103/conus/hrrr.t00z.wrfnatf01.grib2
 - https://storage.googleapis.com/high-resolution-rapid-refresh/hrrr.20140821/conus/hrrr.t00z.wrfnatf00.grib2
 - https://noaahrrr.blob.core.windows.net/hrrr/hrrr.20211102/conus/hrrr.t00z.wrfnatf00.grib2
@@ -66,7 +66,7 @@ End Date: Current
 Much more complex; lots of model domain options, historical files are all over the place and incomplete.
 
 ```
-https://nomads.ncep.noaa.gov/pub/data/nccf/com/rap/prod/
+https://nomads.hpc.noaa.gov/pub/data/nccf/com/rap/prod/
 https://noaa-rap-pds.s3.amazonaws.com/
 https://storage.googleapis.com/rapid-refresh/
     rap.20211103/
@@ -141,7 +141,7 @@ End Date: two days ago or yesterday??
 Start Date: 2005-01   
 End Date: 2020-05 
 
-- https://nomads.ncep.noaa.gov/pub/data/nccf/com/rap/prod/rap.20211103/rap.t00z.awip32f00.grib2
+- https://nomads.hpc.noaa.gov/pub/data/nccf/com/rap/prod/rap.20211103/rap.t00z.awip32f00.grib2
 - https://noaa-rap-pds.s3.amazonaws.com/rap.20211103/rap.t00z.awip32f00.grib2
 - https://storage.googleapis.com/rapid-refresh/rap.20211103/rap.t00z.awip32f00.grib2
 - https://www.ncei.noaa.gov/data/rapid-refresh/access/historical/forecast/202005/20200517/rap_252_20200517_0000_000.grb2
