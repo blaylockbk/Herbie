@@ -250,6 +250,7 @@ def test_dynamical_reads_the_selected_product_after_legacy_zarr_is_gone(
 
 def test_plain_zarr_source_passes_xarray_options(
     monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
 ) -> None:
     """A plain Zarr URL still gets the entry defaults and caller overrides."""
     from herbie.v2._sources import ZarrCatalogEntry
@@ -268,6 +269,7 @@ def test_plain_zarr_source_passes_xarray_options(
     assert url == entry.url
     assert options["decode_times"] is False
     assert options["chunks"] == "auto"
+    assert "Opening zarr" in capsys.readouterr().out
 
 
 def test_the_zarr_stores_of_a_model_are_listed(capsys):
