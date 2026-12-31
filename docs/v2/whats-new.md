@@ -282,6 +282,8 @@ When loading GRIB data with multiple hypercubes, Herbie now returns an **xarray 
 
 Each group of the tree has the fields that fit together. See [Opening data with xarray](example_datatree.ipynb).
 
+Since Herbie 2027.1.0, variables with several levels of the same kind are in one group, even if they are at different levels. All pressure levels are in `isobaricInhPa`, where there were `isobaricInhPa_2`, `isobaricInhPa_3` and so on before. A variable is NaN at the levels that it does not have. A number in the name of a group is now always the level. Before, a group could replace another one with the same name, and its fields were lost: the whole surface file of the HRRR had no 2 m temperature.
+
 cfgrib skips fields that it cannot tell apart, and calls variables `unknown` that ecCodes has no name for. Herbie keeps these fields and gives them names:
 
 - percentiles become a dimension: `t2m_percentile`

@@ -102,7 +102,7 @@ both.write_grib("t.grib2", ":TMP:", unique_fields=True)         # each field onc
 
 Missing files are left out with a warning. `write_grib()` downloads what it needs, so do not call `download()` first. Use `errors="raise"` in `inventory()`, `download()`, `write_grib()` or `xarray()` if all are needed. `H[0]` and `for one in H` give the objects of single files, and `H[:3]` is a collection of the first three.
 
-`xarray()` returns a `Dataset` if all fields fit in one, and otherwise a `DataTree` with a node for each kind of level:
+`xarray()` returns a `Dataset` if all fields fit in one, and otherwise a `DataTree` with a node for each kind of level. All pressure levels are in one node, `isobaricInhPa`, and a variable is NaN at the levels that it does not have (use `.dropna("isobaricInhPa", how="all")`). Fields at a single height have their own node, named after it:
 
 ```python
 from herbie.v2 import HRRR

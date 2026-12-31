@@ -21,6 +21,7 @@ import numpy as np
 import xarray as xr
 
 from herbie.v2._inventory import threshold
+from herbie.v2._tree import make_tree
 from herbie.v2._variables import abbreviation, name_of
 
 if TYPE_CHECKING:
@@ -45,74 +46,6 @@ _CFGRIB_READ_KEYS = [
     "earthMajorAxisInMetres",
     "earthMinorAxisInMetres",
 ]
-
-# Coordinates that are spatial, temporal, or structural — not the vertical
-# level type that causes cfgrib to split into separate datasets.
-_SPLIT_SKIP_COORDS = frozenset(
-    {
-        "latitude",
-        "longitude",
-        "x",
-        "y",
-        "time",
-        "step",
-        "valid_time",
-        "gribfile_projection",
-        "number",  # ensemble member
-        "realization",
-    }
-)
-
-
-def _node_name(ds: xr.Dataset) -> str:
-    """
-    Name a DataTree node after its level coordinates.
-
-    These are what kept cfgrib from merging this dataset with the others.
-
-    Rules
-    -----
-    * Skip coordinates in ``_SPLIT_SKIP_COORDS``.
-    * For array coordinates (multiple levels, e.g. pressure levels) use the
-      coordinate name alone: ``"isobaricInhPa"``.
-    * For scalar coordinates (single level, e.g. 2 m AGL) include the value:
-      ``"heightAboveGround_2"``.
-    * Multiple qualifying coordinates are joined with ``"__"``.
-    * Falls back to ``"unknown"`` when no qualifying coordinate is found.
-    """
-    parts = []
-    for name in sorted(ds.coords):
-        if name in _SPLIT_SKIP_COORDS:
-            continue
-        coord = ds.coords[name]
-        if coord.ndim == 0:
-            raw = coord.values.item()
-            val_str = (
-                str(int(raw))
-                if isinstance(raw, float) and raw.is_integer()
-                else str(raw)
-            )
-            parts.append(f"{name}_{val_str}")
-        else:
-            parts.append(name)
-    return "__".join(parts) if parts else "unknown"
-
-
-def _make_datatree(datasets: list[xr.Dataset]) -> xr.DataTree:
-    """
-    Put cfgrib datasets in a DataTree, with nodes named after their level.
-
-    Duplicate names (rare but possible) are disambiguated with a ``_N`` suffix.
-    """
-    mapping: dict[str, xr.Dataset] = {}
-    seen: dict[str, int] = {}
-    for ds in datasets:
-        name = _node_name(ds)
-        if name in mapping:
-            seen[name] = seen.get(name, 1) + 1
-            name = f"{name}_{seen[name]}"
-        mapping[name] = ds
-    return xr.DataTree.from_dict(mapping)
 
 
 def join_options(
@@ -212,8 +145,8 @@ def load_xarray(
     """
     Open a local GRIB file (or subset file) with an xarray backend.
 
-    ``cfgrib`` returns a Dataset for one hypercube or a DataTree for multiple
-    hypercubes. ``gribberish`` always opens the file as a DataTree.
+    ``cfgrib`` returns a Dataset if all variables fit in one, and otherwise a
+    DataTree with a branch for each kind of level. ``gribberish`` always opens the file as a DataTree.
 
     ``backend_kwargs`` are passed to ``cfgrib.open_datasets`` for the
     cfgrib engine and to ``xarray.open_datatree`` for gribberish.
@@ -259,10 +192,7 @@ def load_xarray(
             stacklevel=3,
         )
 
-    if len(datasets) == 1:
-        return datasets[0]
-
-    return _make_datatree(datasets)
+    return make_tree(datasets)
 
 
 # ---------------------------------------------------------------------------
