@@ -1,7 +1,7 @@
 {
   "name": "herbie-data",
   "displayName": "Herbie Data",
-  "description": "Explore weather model data with Herbie: interactive maps, ensembles, time series, skew-T diagrams, cross-sections and downloads for more than 60 models, such as HRRR, GFS and IFS.",
+  "description": "Explore weather model data with Herbie: interactive maps, ensembles, time series, skew-T diagrams, cross-sections and downloads for 80+ models and observation products, such as HRRR, GFS and IFS.",
   "version": "0.1.0",
   "publisher": "brian-blaylock",
   "license": "MIT",
