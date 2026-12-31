@@ -252,6 +252,37 @@ def test_fields_on_other_levels_become_branches(tmp_path):
     assert float(tree["surface_0/t"].mean()) == 1
 
 
+def test_each_kind_of_level_has_one_branch(tmp_path):
+    """No list of levels gets its own branch, and none replaces the one of 2 m."""
+
+    def fields(parameter: dict, kind: str, *levels: int) -> list[dict]:
+        return [parameter | {"typeOfLevel": kind, "level": n} for n in levels]
+
+    air, wind, height = number(0, 0, 0), number(0, 2, 2), number(0, 3, 5)
+    path = write(
+        tmp_path / "x.grib2",
+        *fields(air, "isobaricInhPa", 1000, 850, 500),
+        *fields(wind, "isobaricInhPa", 1000, 850, 500, 250),
+        *fields(height, "isobaricInhPa", 700),
+        *fields(air, "heightAboveGround", 2),
+        *fields(height, "heightAboveGround", 1, 2),
+        *fields(number(0, 16, 195), "heightAboveGround", 1000, 4000),
+    )
+    tree = load_xarray(path)
+    assert set(tree.children) == {
+        "heightAboveGround_2",
+        "heightAboveGround",
+        "isobaricInhPa",
+    }
+    assert float(tree["heightAboveGround_2/t2m"].mean()) == 8
+    levels = tree["isobaricInhPa"].to_dataset()
+    assert levels.isobaricInhPa.values.tolist() == [1000, 850, 700, 500, 250]
+    means = levels.mean(["latitude", "longitude"])
+    np.testing.assert_array_equal(means.t, [0, 1, np.nan, 2, np.nan])
+    np.testing.assert_array_equal(means.u, [3, 4, np.nan, 5, 6])
+    np.testing.assert_array_equal(means.gh, [np.nan, np.nan, 7, np.nan, np.nan])
+
+
 def test_two_threads_leave_cfgrib_as_it_was():
     """A thread that waits must not take the changes of the other for the original."""
     dataset = pytest.importorskip("cfgrib.dataset")
