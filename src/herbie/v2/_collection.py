@@ -864,7 +864,7 @@ class HerbieCollection:
         for part in parts:
             sources = set(part.rows["source"])
             path = part.model._subset_path(part.search)
-            if sources & done or not path.is_file():
+            if sources & done or not part.model._has_subset(path):
                 continue
             if places := _places_in_subset(
                 df.filter(pl.col("source").is_in(sources)), path

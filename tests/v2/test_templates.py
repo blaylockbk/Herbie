@@ -5,6 +5,7 @@ from __future__ import annotations
 import ast
 import importlib
 import inspect
+import os
 import pkgutil
 import subprocess
 import sys
@@ -147,3 +148,62 @@ def test_a_broken_plugin_only_warns(monkeypatch):
         assert _namespace.load_plugins() == {"MyModel": MyModel}
     assert [str(w.message).split("'")[1] for w in caught] == ["Missing", "Number"]
     assert Herbie["mymodel"] is MyModel
+
+
+def test_a_template_for_v1_is_explained(monkeypatch):
+    """Registering it in the group of v2 is an easy mistake."""
+
+    class old:
+        def template(self): ...
+
+    monkeypatch.setitem(sys.modules, "oldplugin", type(sys)("oldplugin"))
+    sys.modules["oldplugin"].old = old
+    entry = EntryPoint("old", "oldplugin:old", "herbie.v2.models")
+    monkeypatch.setattr(_namespace, "entry_points", lambda group: [entry])
+    with pytest.warns(UserWarning, match='belongs in "herbie.plugins"'):
+        assert _namespace.load_plugins() == {}
+
+
+@pytest.mark.parametrize(
+    "code",
+    [
+        # Python begins with the plugin, which imports Herbie, which looks for plugins.
+        "from early_plugin import EARLY; from herbie.v2 import Herbie, EARLY as same",
+        "from early_plugin import EARLY; from herbie.v2 import Herbie; same = Herbie.EARLY",
+        "from early_plugin import EARLY; from herbie.v2 import Herbie; same = Herbie['early']",
+        "from herbie.v2 import Herbie, EARLY; same = Herbie.EARLY",
+    ],
+)
+def test_a_plugin_can_be_imported_first(tmp_path, code):
+    """The order of the imports makes no difference."""
+    (tmp_path / "early_plugin.py").write_text(
+        "from herbie.v2.templates import HerbieModel\n"
+        "class EARLY(HerbieModel):\n"
+        "    MODEL_NAME = 'EARLY'\n"
+        "    def _build_sources(self): return {}\n"
+    )
+    info = tmp_path / "early_plugin-1.0.dist-info"
+    info.mkdir()
+    (info / "METADATA").write_text(
+        "Metadata-Version: 2.1\nName: early-plugin\nVersion: 1.0\n"
+    )
+    (info / "entry_points.txt").write_text(
+        "[herbie.v2.models]\nEARLY = early_plugin:EARLY\n"
+    )
+    check = "; assert same is EARLY; assert 'EARLY' in Herbie.available_models()"
+    out = subprocess.run(
+        [sys.executable, "-W", "error::UserWarning", "-c", code + check],
+        capture_output=True,
+        text=True,
+        env=os.environ | {"PYTHONPATH": str(tmp_path)},
+        check=False,
+    )
+    assert out.returncode == 0, out.stderr
+
+
+def test_wrong_names_are_still_errors():
+    """Looking for models of plugins does not hide them."""
+    with pytest.raises(AttributeError, match="no attribute 'HRRX'"):
+        _ = Herbie.HRRX
+    with pytest.raises(ImportError):
+        from herbie.v2 import HRRX  # noqa: F401  # ty: ignore[unresolved-import]

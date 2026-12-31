@@ -267,7 +267,7 @@ These also behave differently:
 - A missing file raises `DataNotFoundError` when its data is asked for. In v1 it was a `ValueError`, or `None` from `download()` without a search.
 - Without `step`, you get the first lead time of the product. That is 0 for most models, but 1 for the NBM.
 - Unknown options are an error. v1 accepted and ignored them.
-- Custom v1 templates and plugins (`herbie.plugins`) do not work in v2. Write a `HerbieModel` class, and register it as `herbie.v2.models`.
+- Custom v1 templates and plugins (`herbie.plugins`) do not work in v2. Write a `HerbieModel` class, and register it as `herbie.v2.models`. One package can have both. For files on the user's computer, use `LocalSource(path)` instead of `GribSource(url)`; both are in `herbie.v2.templates`.
 
 After converting, compare the inventories of one file in both versions, such as the number of rows for the same search.
 

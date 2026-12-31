@@ -50,3 +50,17 @@ There are two types of custom template to Herbie:
 1. **Public Template**: Add a template to the Herbie source code and make a pull request to extend the functionality to Herbie. A model template class must be created and added to `herbie/models` and imported in the `herbie/models/__init__`. Then make a pull request to make your new template available to others 🙂.
 
 1. **Plugin Templates**: These are Python packages that, when installed, Herbie loads its templates. Please follow [Herbie Plugin Tutorial](https://github.com/blaylockbk/herbie-plugin-tutorial) for an example.
+
+## Register a plugin
+
+A plugin names its templates in its `pyproject.toml`. Those for v1 and [v2](../../v2/add-a-model.md#share-it-as-a-plugin) have different names, and one package can have both:
+
+```toml
+[project.entry-points."herbie.plugins"]
+my_wrf = "my_package.v1:my_wrf"
+
+[project.entry-points."herbie.v2.models"]
+MyWRF = "my_package.v2:MyWRF"
+```
+
+The name of the class is the name of the model: `Herbie("2024-01-01", model="my_wrf")`. It can have capital letters, as `model=` ignores the difference. If a plugin cannot be loaded, Herbie gives a warning that says why, and everything else works.

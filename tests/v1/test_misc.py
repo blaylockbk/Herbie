@@ -6,6 +6,7 @@ import inspect
 import os
 import sys
 import tomllib
+from importlib.metadata import EntryPoint
 from types import ModuleType
 
 import numpy as np
@@ -169,3 +170,42 @@ def test_files_of_users(monkeypatch, tmp_path):
     H = herbie.Herbie("2024-01-01", model="my_wrf")
     assert H.grib_source.startswith("local")
     assert os.fspath(H.grib) == os.fspath(H.get_localFilePath()) == str(file)
+
+
+def test_plugins(monkeypatch, capsys):
+    """Names can have capitals, and one that is broken does not stop the others."""
+
+    class PLUGIN_DEMO:
+        def template(self):
+            self.DESCRIPTION, self.DETAILS = "Mine", {}
+            self.PRODUCTS = {"sfc": "surface"}
+            self.SOURCES = {"local": "nowhere.grib2"}
+            self.LOCALFILE = f"{self.get_remoteFileName}"
+
+    HerbieModel = type("HerbieModel", (), {})  # v2 is not always installed.
+    module = ModuleType("goodplugin")
+    module.PLUGIN_DEMO, module.number = PLUGIN_DEMO, 1
+    module.ForV2 = type("ForV2", (HerbieModel,), {})
+    monkeypatch.setitem(sys.modules, "goodplugin", module)
+    group = "herbie.plugins"
+    plugins = [
+        EntryPoint("missing", "no_such_package:model", group),
+        EntryPoint("number", "goodplugin:number", group),
+        EntryPoint("v2", "goodplugin:ForV2", group),
+        EntryPoint("demo", "goodplugin:PLUGIN_DEMO", group),
+    ]
+    monkeypatch.setattr(herbie.models, "entry_points", lambda group: plugins)
+    with pytest.warns(UserWarning, match="was not loaded") as caught:
+        loaded = herbie.models.load_plugins()
+    assert loaded == {"plugin_demo": PLUGIN_DEMO}
+    messages = [str(w.message) for w in caught]
+    assert len(messages) == 3
+    assert "No module named 'no_such_package'" in messages[0]
+    assert "method named template" in messages[1]
+    assert '"herbie.v2.models"' in messages[2]
+    assert "PLUGIN_DEMO" in capsys.readouterr().out
+
+    monkeypatch.setattr(herbie.models, "plugin_demo", PLUGIN_DEMO, raising=False)
+    H = herbie.Herbie("2024-01-01", model="PLUGIN_DEMO")
+    assert H.model == "plugin_demo"
+    assert not H

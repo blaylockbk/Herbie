@@ -266,7 +266,11 @@ def read_index(index: str | Path, source_url: str) -> pl.DataFrame:
     """Read an index file, given by its URL or path; see :func:`parse_index`."""
     if _http.is_remote(str(index)):
         return parse_index(_http.get_text(str(index)), source_url)
-    return parse_index(Path(index).read_text(encoding="utf-8"), source_url)
+    try:
+        text = Path(index).read_text(encoding="utf-8")
+    except FileNotFoundError:
+        raise DataNotFoundError(f"There is no index {index}") from None
+    return parse_index(text, source_url)
 
 
 # ---------------------------------------------------------------------------
@@ -767,9 +771,30 @@ def read_remote_headers(
     return _read_eccodes(text, url)
 
 
-def read_local_headers(path: Path) -> pl.DataFrame:
-    """Return the inventory of a local file, without making an index for it."""
-    return _read_eccodes(_eccodes_index(path), str(path))
+def read_local_headers(
+    path: Path, *, save_to: Path | None = None, overwrite: bool = False
+) -> pl.DataFrame:
+    """
+    Return the inventory of a local file, without making an index next to it.
+
+    The result is kept in *save_to* and used again while the file is the same,
+    unless *overwrite* is True.
+    """
+    if save_to is None:
+        return _read_eccodes(_eccodes_index(path), str(path))
+    status = path.stat()
+    key = {
+        "format": _SCAN_FORMAT,
+        "size": status.st_size,
+        "modified": status.st_mtime_ns,
+    }
+    if not overwrite:
+        saved = _read_scan(save_to, key, str(path))
+        if saved is not None:
+            return saved
+    text = _eccodes_index(path)
+    _save_scan(save_to, f"{json.dumps(key)}\n{text}")
+    return _read_eccodes(text, str(path))
 
 
 def generate_local_index(
