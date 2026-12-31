@@ -141,6 +141,9 @@ class ifs:
         self.IDX_SUFFIX = [".index"]
         self.IDX_STYLE = "eccodes"  # 'wgrib2' or 'eccodes'
         self.LOCALFILE = f"{self.get_remoteFileName}"
+        if self.resolution == "0p4-beta":
+            # In February 2024, the files of 0p25 have the same name.
+            self.LOCALFILE = f"{self.resolution}_{self.LOCALFILE}"
 
 
 class aifs:
