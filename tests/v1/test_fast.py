@@ -14,6 +14,7 @@ import pandas as pd
 import pytest
 import xarray as xr
 
+import herbie.fast
 from herbie import FastHerbie
 from herbie.fast import Herbie_latest
 
@@ -86,6 +87,44 @@ def test_the_table_of_files(missing):
     df = FastHerbie(DATES, fxx=range(2)).df()
     assert df.shape == (3, 2)
     assert df.columns.tolist() == ["F00", "F01"]
+
+
+@pytest.mark.parametrize(
+    ("dates", "fxx"),
+    [
+        (DATES, [0, 6]),
+        (DATES[::-1], [0, 6]),
+        ([str(date) for date in DATES], [6, 0]),
+        (DATES[::-1], range(6, -1, -3)),
+    ],
+)
+def test_the_table_has_each_file_in_its_place(missing, dates, fxx):
+    """It keeps the order that was given, but the objects are sorted (#598)."""
+    df = FastHerbie(dates, fxx=fxx).df()
+    assert list(df.index) == list(dates)
+    assert list(df.columns) == [f"F{step:02d}" for step in fxx]
+    for date in dates:
+        for step in fxx:
+            H = df.loc[date, f"F{step:02d}"]
+            assert (H.date, H.fxx) == (pd.to_datetime(date), step)
+
+
+def test_the_table_without_an_object(missing, monkeypatch):
+    """One that could not be made leaves only its own place empty (#598)."""
+
+    class FailsOnce(herbie.fast.Herbie):
+        def __init__(self, date, fxx=0, **kwargs):
+            super().__init__(date, fxx, **kwargs)
+            if (self.date, fxx) == (DATES[0], 0):
+                raise ValueError("no such file")
+
+    monkeypatch.setattr("herbie.fast.Herbie", FailsOnce)
+    df = FastHerbie(DATES, fxx=[0, 6]).df()
+    assert df.loc[DATES[0], "F00"] is None
+    assert df.isna().sum().sum() == 1
+    for date in DATES[1:]:
+        assert df.loc[date, "F00"].date == date
+    assert df.loc[DATES[0], "F06"].fxx == 6
 
 
 def test_the_default_lead_time_is_not_shared(missing):

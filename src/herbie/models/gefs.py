@@ -243,7 +243,7 @@ class aigefs:
         elif self.member == "control":
             self.member = "mem000"
         elif isinstance(self.member, int):
-            self.member = f"mem{self.member:02d}"
+            self.member = f"mem{self.member:03d}"
 
         filedir = f"aigefs.{self.date:%Y%m%d/%H}"
         if self.member in ["spr", "avg"]:
@@ -280,6 +280,9 @@ class aigefs:
 
         self.IDX_SUFFIX = [".grib2.idx"]
         self.LOCALFILE = f"{self.get_remoteFileName}"
+        if self.member not in ["spr", "avg"]:
+            # The files of all members have the same name, in different folders.
+            self.LOCALFILE = f"{self.member}.{self.LOCALFILE}"
 
 
 class hgefs:

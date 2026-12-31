@@ -909,7 +909,7 @@ class USGS24:
         24: {"color": "#e8e8e8", "label": "Snow and Ice"},
     }
     colors = np.array([v["color"] for k, v in landuse.items()])
-    bounds = np.array(list(landuse) + [22])
+    bounds = np.array(list(landuse) + [25])
     labels = np.array([f"{k}  " + v["label"] for k, v in landuse.items()])
     cmap = mcolors.LinearSegmentedColormap.from_list(name, colors, N=len(bounds) - 1)
     norm = mcolors.BoundaryNorm(boundaries=bounds, ncolors=len(bounds))

@@ -54,11 +54,6 @@ def case(model, date, search, *marks, **options):
 
 smoke = pytest.mark.smoke
 """Also for each pull request. Only models in the cloud, which is seldom down."""
-cannot_open = pytest.mark.xfail(
-    raises=NotImplementedError,
-    strict=False,
-    reason="corrected by the pull request #593; remove this when it is merged",
-)
 
 CASES = [
     # ── NOAA, yesterday ──
@@ -81,30 +76,18 @@ CASES = [
     case("nbm", "2025-03-04 12:00", ":TMP:2 m above ground:1 hour fcst:$", fxx=1),
     case("nbmqmd", "2025-03-04 12:00", ":APCP:", product="co", fxx=1),
     *(
-        case(model, NOON, T2M, *marks, product="anl")
-        for model, *marks in (
-            ("rtma",),
-            ("rtma_ru",),
-            ("rtma_ak", cannot_open),
-            ("rtma_hi", cannot_open),
-            ("rtma_pr", cannot_open),
-            ("rtma_gu", cannot_open),
-        )
+        case(model, NOON, T2M, product="anl")
+        for model in ("rtma", "rtma_ru", "rtma_ak", "rtma_hi", "rtma_pr", "rtma_gu")
     ),
     *(
-        case(model, YESTERDAY, T2M, *marks, product="anl")
-        for model, *marks in (
-            ("urma",),
-            ("urma_ak", cannot_open),
-            ("urma_hi", cannot_open),
-            ("urma_pr", cannot_open),
-        )
+        case(model, YESTERDAY, T2M, product="anl")
+        for model in ("urma", "urma_ak", "urma_hi", "urma_pr")
     ),
     case("rrfs", NOON, T2M, fxx=12, product="2dfld"),
     case("rrfs", NOON, T2M, fxx=12, product="2dfldnomads", member=1),
     case("rrfs", NOON, ":TMP:2 m", fxx=12, product="subh"),
     case("refs", NOON, T2M, fxx=12, product="mean"),
-    case("hiresw", NOON, T2M, cannot_open, product="arw_2p5km", domain="guam", fxx=6),
+    case("hiresw", NOON, T2M, product="arw_2p5km", domain="guam", fxx=6),
     # ── NOAA, ensembles ──
     case("gefs", NOON, T2M, smoke, product="atmos.5", member="mean", fxx=12),
     case("gefs", "2023-01-01 06:00", T2M, product="atmos.25", member="mean", fxx=12),
@@ -135,6 +118,7 @@ CASES = [
     ),
     case("gefs_wave_reforecast", "2010-01-06 03:00", ":HTSGW:.*:3 hour", member=10),
     case("aigefs", NOON, ":TMP:500 mb", product="pres", member=0, fxx=6),
+    case("aigefs", NOON, ":TMP:500 mb", product="pres", member=10, fxx=6),
     case("hgefs", NOON, ":TMP:500 mb", product="pres", member="avg", fxx=6),
     *(
         case(
@@ -143,7 +127,7 @@ CASES = [
         for p, s, *marks in (
             ("pres", ":TMP:500 mb"),
             ("sfc", T2M),
-            ("pgrb2.0p25", T2M, cannot_open),
+            ("pgrb2.0p25", T2M),
         )
     ),
     # ── CFS ──

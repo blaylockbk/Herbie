@@ -157,14 +157,6 @@ CASES: dict[str, list[dict]] = {
 BROKEN = {("ifs", "mmsf")}
 """Products that cannot be used. See ``test_the_seasonal_forecasts_of_ecmwf``."""
 
-SAVED_AS_ONE = {
-    "aigefs": "the name does not have the member",
-    "rap_ncei": "both products are called rap_130",
-    "ifs": "the name does not have the resolution",
-}
-"""Mistakes in templates, which make one file overwrite or replace another. The pull
-request #594 corrects them. Remove this and its use when it is merged."""
-
 
 @pytest.fixture(autouse=True)
 def storms(monkeypatch):
@@ -206,8 +198,7 @@ def describe(model: str) -> str:
         call = "".join(f" {name}={value}" for name, value in options.items())
         lines.append(f"{date}{call}\n")
         lines += [f"    {source}: {url}\n" for source, url in H.SOURCES.items()]
-        if model not in SAVED_AS_ONE:
-            lines.append(f"    saved as: {H.get_localFileName}\n")
+        lines.append(f"    saved as: {H.get_localFileName}\n")
     return "".join(lines)
 
 
@@ -232,11 +223,8 @@ def test_no_template_and_no_product_was_forgotten():
 
 
 @pytest.mark.parametrize("model", CASES)
-def test_two_files_are_never_saved_as_one(model, request):
+def test_two_files_are_never_saved_as_one(model):
     """Otherwise the second one is not downloaded, and has the data of the first."""
-    if model in SAVED_AS_ONE:
-        mark = pytest.mark.xfail(strict=False, reason=SAVED_AS_ONE[model])
-        request.applymarker(mark)
     saved = defaultdict(set)
     for _, H in every_case(model):
         address = next(iter(H.SOURCES.values()))

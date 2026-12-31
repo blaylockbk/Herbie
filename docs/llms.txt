@@ -10,6 +10,8 @@ The package is named `herbie-data` on PyPI and conda-forge, and is imported as `
 pip install "herbie-data[v2,cfgrib]"     # or: uv add "herbie-data[v2,cfgrib]"
 ```
 
+The conda package includes v2 and cfgrib, and has no extras: `conda install -c conda-forge "herbie-data>=2026.12.0"`.
+
 ### When to use v1 or v2
 
 Look at the imports first. `from herbie import ...` is v1 and `from herbie.v2 import ...` is v2.
@@ -112,7 +114,7 @@ t2m = tree["heightAboveGround_2"].to_dataset()["t2m"]
 
 Variables have the short names of ecCodes: `TMP:2 m` is `t2m`, `UGRD:10 m` is `u10`. The accessor `ds.herbie` works with both versions: `ds.herbie.crs`, `ds.herbie.with_wind()`, `ds.herbie.pick_points(points)`.
 
-HRRR and GFS are also available as Zarr stores with many runs, which is better for long time series at a point. This needs `herbie-data[v2,zarr]`. `HRRR.list_zarr_sources()` lists the stores.
+HRRR and GFS are also available as Zarr stores with many runs, which is better for long time series at a point. This needs `herbie-data[v2,zarr]`. The dynamical.org stores use Icechunk and require Python 3.12 or newer. `HRRR.list_zarr_sources()` lists the stores.
 
 ```python
 from herbie.v2 import HRRR

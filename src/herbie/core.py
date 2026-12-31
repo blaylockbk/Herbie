@@ -925,7 +925,7 @@ class Herbie:
                 + df.loc[:, "variable":]
                 .astype(str)
                 .apply(lambda x: x.str.cat(sep=":"), axis=1)
-                .replace(":nan:", ":")
+                .str.replace(r"(:nan)+(?=:|$)", "", regex=True)
                 + ":"
             )
 
@@ -1310,7 +1310,8 @@ class Herbie:
         if (
             self.overwrite
             and self.grib_source
-            and self.grib_source.startswith("local")
+            # After a download, `grib` is the local file, but `grib_source` is not.
+            and (self.grib_source.startswith("local") or isinstance(self.grib, Path))
             and search in [None, ":"]
         ):
             # Search for the grib files on the remote archives again

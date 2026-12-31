@@ -153,11 +153,24 @@ def test_wgrib2(with_index):
     df = with_index(WGRIB2).inventory()
     assert (df.reference_time == pd.Timestamp("2011-04-27 18:00")).all()
     assert df.forecast_time.tolist() == ["anl", "0-1 hour acc fcst"]
-    # Older versions of pandas write "nan" for a column that a line does not have.
-    assert df.search_this.str.replace(":nan:", ":").tolist() == [
+    assert df.search_this.tolist() == [
         ":TMP:2 m above ground:anl:",
         ":APCP:surface:0-1 hour acc fcst:prob >0.254:",
     ]
+
+
+# From blend.t12z.core.f006.co.grib2.idx of 2026-12-30.
+NBM = """\
+13:13065024:d=2026123012:CAPE:surface:6 hour fcst:
+14:14331634:d=2026123012:CAPE:surface:6 hour fcst:ens std dev
+70:67587712:d=2026123012:CAPE:surface:6 hour fcst:10% level
+"""
+
+
+def test_search_for_a_field_without_more_columns(with_index):
+    """Empty columns are not in the text, so ``$`` finds only the forecast (#592)."""
+    df = with_index(NBM).inventory(":CAPE:surface:6 hour fcst:$")
+    assert df.grib_message.tolist() == [13]
 
 
 def test_submessages(with_index):
