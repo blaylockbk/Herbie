@@ -696,7 +696,7 @@ def measure(one: Layer, about: str, units: str) -> tuple[Layer, str]:
         case "K" if about == "humidex":
             return to("°C"), "temperature"  # Labeled K, but the values are in °C.
         # A difference or a spread is not a temperature.
-        case "K" if one.values.count() and 150 < float(one.values.mean()) < 350:
+        case "K" if 150 < float(np.ma.filled(one.values.mean(), np.nan)) < 350:
             return to("°C", offset=-273.15), "temperature"
         case "m s-1":
             return one, "speed"
