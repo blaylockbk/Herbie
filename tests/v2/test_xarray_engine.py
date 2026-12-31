@@ -55,7 +55,7 @@ def test_herbie_xarray_forwards_engine_to_loader(tmp_path, monkeypatch):
         "herbie.v2._xarray.load_xarray",
         return_value=expected,
     ) as load:
-        result = model.xarray(engine="gribberish", remove_grib=False)
+        result = model.xarray(engine="gribberish", remove_file=False)
 
     assert result is expected
     load.assert_called_once_with(

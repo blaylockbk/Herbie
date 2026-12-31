@@ -22,6 +22,7 @@ import requests
 from herbie.v2 import HerbieModel, models
 from herbie.v2._errors import SourceUnavailableError
 from herbie.v2._inventory import _multi_field_lock
+from herbie.v2._netcdf import NetCDFModel
 from herbie.v2._sources import GribSource
 
 pytestmark = pytest.mark.live
@@ -127,6 +128,8 @@ def look(
     assert contents.to_polars().height, "The file has no fields."
     if not default:
         return H, None
+    if isinstance(H, NetCDFModel):
+        return H, H.download(contents.example)[0]
     first = H.inventory(contents.example)["start_byte"][0]
     return H, H.download([contents.example, pl.col("start_byte") == first])
 
@@ -168,6 +171,12 @@ def test_model_is_where_we_look(case, looks):
     if H is None:
         pytest.skip("No storm with this product in the last two days.")
     if file is None:
+        return
+
+    if isinstance(H, NetCDFModel):
+        xr = pytest.importorskip("xarray")
+        with xr.open_dataset(file, engine="h5netcdf", decode_timedelta=True) as ds:
+            assert max(ds[name].size for name in ds.data_vars) > 100_000
         return
 
     # ecCodes fails if the other threads, which make indexes, use it as well.

@@ -48,6 +48,7 @@ from herbie.v2 import (
     RTOFS,
     STOFS2D,
     STOFS3D,
+    UKV,
     URMA,
     UVI,
     CORe,
@@ -66,6 +67,7 @@ from herbie.v2 import (
     SourceUnavailableError,
     SPCPost,
     StageIV,
+    UKMOGlobal,
 )
 from herbie.v2._hosts import NOMADS
 from herbie.v2._http import is_slow
@@ -686,3 +688,40 @@ def test_storms_of_the_old_hurricane_model(monkeypatch):
     page = '"zita08p.2026122212.hwrfprs.core.0p015.f000.grb2" "x.txt"'
     monkeypatch.setattr(hurricane._http, "get_text", lambda url: page)
     assert HWRF.storms(RUN) == ["zita08p"]
+
+
+def test_met_office_files_start_with_the_time_they_are_for():
+    """The quarter hours of UKV have their own files."""
+    bucket = "https://met-office-atmospheric-model-data.s3.amazonaws.com"
+    assert UKMOGlobal("2026-12-28", step=6).SOURCES["aws"].url == (
+        f"{bucket}/global-deterministic-10km/20261228T0000Z/20261228T0600Z-PT0006H00M-"
+    )
+    assert UKV("2026-12-28 03:00", step=30, minute=15).SOURCES["aws"].url == (
+        f"{bucket}/uk-deterministic-2km/20261228T0300Z/20261229T0915Z-PT0030H15M-"
+    )
+
+
+@pytest.mark.parametrize(
+    ("name", "expected"),
+    [
+        ("wind_gust_at_10m_max-PT03H", ("10 m above ground", "max over 3 h")),
+        ("precipitation_accumulation-PT01H", ("surface", "accumulated over 1 h")),
+        ("temperature_on_pressure_levels", ("pressure levels", None)),
+        ("temperature_at_screen_level", ("screen level", None)),
+    ],
+)
+def test_met_office_names_tell_level_and_statistic(name, expected):
+    """They become columns of the inventory."""
+    source = UKMOGlobal("2026-12-28", step=6).SOURCES["aws"]
+    row = source.read_name(f"x/20261228T0600Z-PT0006H00M-{name}.nc")
+    assert (row["level"], row["statistic"]) == expected
+
+
+def test_met_office_lead_times_depend_on_the_run():
+    """Only some runs are long."""
+    assert UKV("2026-12-28 03:00").steps[-1] == 120
+    assert UKV("2026-12-28 06:00").steps[-1] == 54
+    assert UKV("2026-12-28 04:00").steps[-1] == 12
+    assert UKV("2026-12-28 04:00", minute=45).steps[-1] == 11
+    assert UKMOGlobal("2026-12-28 06:00").steps[-1] == 69
+    assert UKMOGlobal("2026-12-28 12:00").steps[-3:] == [156, 162, 168]

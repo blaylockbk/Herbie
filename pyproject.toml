@@ -115,6 +115,11 @@ cfgrib = [
     "eccodes>=2.45.0",
     "eccodeslib>=2.44.1.8; sys_platform != 'win32'",
 ]
+# Models with NetCDF files, such as ERA5 and those of the Met Office.
+netcdf = [
+    "h5netcdf>=1.6.0",
+    "h5py>=3.12.0",
+]
 zarr = [
     "aiohttp>=3.13.5",
     "dask>=2026.3.0",

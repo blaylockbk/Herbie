@@ -34,6 +34,7 @@ from herbie.v2.models.rrfs import REFS, RRFS, RRFSFireWx
 from herbie.v2.models.rtma import RTMA, RTMA_AK, RTMA_RU, URMA
 from herbie.v2.models.spc import SPCPost
 from herbie.v2.models.surge import ETSS, PETSS, STOFS2D, STOFS3D
+from herbie.v2.models.ukmo import UKV, UKMOGlobal
 from herbie.v2.models.uvi import UVI
 from herbie.v2.models.waves import GLWU, NWPS, FENSWave
 
@@ -90,6 +91,7 @@ __all__ = [
     "RTOFS",
     "STOFS2D",
     "STOFS3D",
+    "UKV",
     "URMA",
     "UVI",
     "CORe",
@@ -107,4 +109,5 @@ __all__ = [
     "SeaIce",
     "Smoke",
     "StageIV",
+    "UKMOGlobal",
 ]

@@ -56,6 +56,16 @@ def list_bucket(
     return {html.unescape(name): int(size) for name, size in found}
 
 
+def list_all(address: str, prefix: str) -> dict[str, int]:
+    """List every file in a public S3 bucket whose name starts with *prefix*."""
+    files: dict[str, int] = {}
+    while True:
+        more = list_bucket(address, prefix, after=next(reversed(files), ""))
+        files |= more
+        if len(more) < 1000:
+            return files
+
+
 def list_page(address: str) -> dict[str, None]:
     """List the files on a web page that shows a folder."""
     names = re.findall(r'href="([^"?/]+)"', _http.get_text(address))

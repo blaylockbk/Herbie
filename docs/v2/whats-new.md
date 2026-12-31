@@ -19,8 +19,9 @@ Herbie v2 introduces:
 - better **parallel downloads**
 - improved **Jupyter notebook display**
 - support for **Zarr model sources**
+- **NetCDF models**: the models of the Met Office
 - more flexible **inventory filtering**
-- templates for **69 models and observation products**, from HRRR to radar mosaics (MRMS), checked against the real servers every night
+- templates for **71 models and observation products**, from HRRR to radar mosaics (MRMS), checked against the real servers every night
 
 ## Performance
 
@@ -74,7 +75,7 @@ uv run python scripts/benchmark_v1_v2.py
 
 ## Supported Models
 
-Herbie v2 has a class for each of these 69 models and products. `herbie list` shows them in a terminal, and `herbie list gefs` shows every option of one model.
+Herbie v2 has a class for each of these 71 models and products. `herbie list` shows them in a terminal, and `herbie list gefs` shows every option of one model.
 
 *Runs* are the dates that can be downloaded. NOMADS and the MSC Datamart delete files after a few days; the cloud archives keep them.
 
@@ -356,6 +357,20 @@ ds = HRRR.from_zarr("dynamical", "analysis")
 ```
 
 See [Zarr stores](example_zarr.ipynb).
+
+## NetCDF Models
+
+The global and UK models of the Met Office are published as NetCDF. Herbie finds and opens them in the same way, and reads only the part that you need:
+
+```python
+from herbie.v2 import UKV
+
+UKV("2026-12-28", step=6).xarray(":temperature_at_screen_level:")
+```
+
+They need the `[netcdf]` extra: `pip install 'herbie-data[v2,netcdf]'`. See [NetCDF models](netcdf.md).
+
+The names `H.file` and `H.file_source` work for all models, and are the same as `H.grib` and `H.grib_source`. The option `remove_grib=` of `H.xarray()` is now `remove_file=`.
 
 ## The Newest Run
 

@@ -26,6 +26,7 @@ FAMILIES = {
     "Global": "GFS GDAS CFS GALWEM NAVGEM NAVGEM_GODAE",
     "Global ensembles": "GEFS GEFS_BC GEFSReforecast NAEFS CMCE FENS",
     "ECMWF": "IFS AIFS",
+    "Met Office": "UKMOGlobal UKV",
     "AI models": "AIGFS AIGEFS HGEFS GraphCastGFS FourCastNetGFS",
     "Regional": "HRRR HRRRAK RRFS RRFSFireWx REFS RAP RAPHistorical NAM HIRESW HREF",
     "Analyses, blends and guidance": (
@@ -65,6 +66,8 @@ def dates(model: type, sources: list[str]) -> str:
     """Say which runs can be downloaded."""
     if model.__name__ in NO_FILES_LEFT:
         return f"Ended {model.LAST_RUN:%Y-%m}, no files left"
+    if model.KEEPS:
+        return f"Last {round(model.KEEPS.days / 365)} years"
     first = f"{model.FIRST_RUN:%Y-%m}" if model.FIRST_RUN else ""
     if model.LAST_RUN:
         return f"{first} to {model.LAST_RUN:%Y-%m}"

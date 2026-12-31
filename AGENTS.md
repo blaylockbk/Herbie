@@ -1,6 +1,6 @@
 # Working on Herbie
 
-For people and coding agents who change this repository. Herbie finds, downloads and opens weather model data (GRIB2). Most contributions add or repair a **model template**, so most of this file is about that.
+For people and coding agents who change this repository. Herbie finds, downloads and opens weather model data (GRIB2, and NetCDF for a few models). Most contributions add or repair a **model template**, so most of this file is about that.
 
 ## Rules
 
@@ -13,7 +13,7 @@ For people and coding agents who change this repository. Herbie finds, downloads
 ## Set up and check
 
 ```bash
-uv sync --extra extras --extra v2 --extra gribberish
+uv sync --extra extras --extra v2 --extra gribberish --extra netcdf
 
 uv run pytest tests/v2 --no-cov          # offline, about a minute
 uv run ruff format src/herbie/v2 src/herbie/cli.py tests/v2
@@ -75,7 +75,7 @@ Find out all of this before you write code:
 - **The index.** Is it `x.grib2.idx`, `x.idx`, or missing?
 - **Every server**, as mirrors can use other folders or lack some products.
 
-Only add GRIB files. Systems that publish only NetCDF or BUFR do not fit.
+Files must be GRIB, or NetCDF-4 with one variable in each file in a public S3 bucket. For the second kind use `NetCDFModel` with a `BucketSource`; `ukmo.py` is an example. Classic NetCDF, BUFR and other formats do not fit.
 
 ### 2. Write the template
 

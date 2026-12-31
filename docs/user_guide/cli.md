@@ -153,6 +153,12 @@ herbie download -m hrrr -d 2023-03-15 -f 0 1 2 3 --subset ":TMP:2 m" --combine t
 
 Both stop with an error if one of the requested files is missing, so a combined file is always complete. `--combine` does not replace a file that already exists, unless you add `--overwrite`.
 
+For [models with NetCDF files](../v2/netcdf.md), `--sel` gets only a part of each file:
+
+```bash
+herbie download -m ukv -d 2026-12-28 -f 6 --subset wind_speed_at_10m --sel latitude=50:52 longitude=-2:1
+```
+
 ## Use in scripts
 
 Results go to stdout; progress, notices and errors go to stderr. `download` prints the path of each file it saved.

@@ -510,9 +510,9 @@ def test_xarray_follows_the_overwrite_setting(fake, ncep_file, server):
     """As ``download()`` does; an old file must not be opened instead."""
     H = HerbieCollection([fake.ncep(overwrite=True)])
     with patch("herbie.v2._xarray.load_xarray"):
-        H.xarray("TMP", remove_grib=False)
+        H.xarray("TMP", remove_file=False)
         server.requests.clear()
-        H.xarray("TMP", remove_grib=False)
+        H.xarray("TMP", remove_file=False)
     assert server.count("GET")["/main/fake.2026122212.f06.grib2"]
 
 
