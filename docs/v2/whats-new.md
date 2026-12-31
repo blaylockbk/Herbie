@@ -364,6 +364,15 @@ H.xarray(":TMP:2 m")                                # one dataset
 2. The fields you choose are downloaded in parallel
 3. `download()` keeps a file for each original, and `write_grib()` writes one new GRIB file. You need not call `download()` first
 
+**Several products, each field once.** The files of a model often have fields in common: the surface and pressure files of the HRRR share about 160. The inventory has a `product` column that shows where a field is from, and `unique_fields=True` leaves the repeats out. The product that you name first keeps the field. Only true copies are left out: products on other grids, or with other values under the same name, keep all their fields.
+
+```python
+H = HRRR("2025-01-01", product=["sfc", "prs"])
+
+H.inventory(unique_fields=True)                     # also for contents(), download() and xarray()
+H.write_grib("both.grib2", ":500 mb:", unique_fields=True)
+```
+
 See [Many files at once](many-files.ipynb).
 
 ## Zarr Support
