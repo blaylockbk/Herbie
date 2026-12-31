@@ -16,6 +16,7 @@ from herbie.v2._sources import (
     DirectorySource,
     EccodesGribSource,
     GribSource,
+    LocalSource,
     Source,
     ZarrCatalogEntry,
 )
@@ -31,6 +32,7 @@ __all__ = [
     "GribSource",
     "HerbieModel",
     "ListedModel",
+    "LocalSource",
     "NetCDFModel",
     "Option",
     "Source",

@@ -207,7 +207,9 @@ Each model is now a class of its own, a subclass of `HerbieModel`. Your editor t
 
 `MODEL_ORIGIN` says who makes a model: `HRRR.MODEL_ORIGIN` is `"NOAA"`, and `IFS.MODEL_ORIGIN` is `"ECMWF"`.
 
-[Adding a model](add-a-model.md) takes one short class, and a plugin can add models to Herbie from another package.
+[Adding a model](add-a-model.md) takes one short class. It can be for files on a server, or for those on your own computer, such as the output of your own WRF runs (`LocalSource`).
+
+A [plugin](add-a-model.md#share-it-as-a-plugin) can add models to Herbie from another package. The same package can have models for v1 and v2. The [Herbie Plugin Tutorial](https://github.com/blaylockbk/herbie-plugin-tutorial) is a working example with both.
 
 ## Inventory Improvements
 

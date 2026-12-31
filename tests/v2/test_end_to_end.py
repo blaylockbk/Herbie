@@ -7,7 +7,7 @@ The files are at their real addresses, but small and on this computer, see
 from __future__ import annotations
 
 import json
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import numpy as np
@@ -109,7 +109,7 @@ def test_a_missing_run_leaves_the_rest(web):
 
 def test_the_newest_run(web):
     """``latest()`` goes back until there is a file."""
-    now = datetime.now().replace(minute=0, second=0, microsecond=0)
+    now = datetime.now(UTC).replace(tzinfo=None, minute=0, second=0, microsecond=0)
     old = HRRR(now - timedelta(days=1))
     put(web, old)
     newest = HRRR.latest(look_back="30h")

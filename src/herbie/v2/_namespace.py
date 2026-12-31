@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import sys
 import warnings
-from importlib.metadata import entry_points
-from typing import Any, NoReturn
+from collections.abc import Iterable
+from importlib.metadata import EntryPoint, entry_points
+from typing import TYPE_CHECKING, Any, NoReturn
 
 from herbie.v2 import models
 from herbie.v2._base import HerbieModel
@@ -25,7 +27,18 @@ OLD_NAMES: dict[str, tuple[str, dict[str, str]]] = {
 }
 
 
-class Herbie:
+class _Models(type):
+    """Finds models of plugins that could not be loaded together with Herbie."""
+
+    if not TYPE_CHECKING:  # Editors should still notice a wrong name.
+
+        def __getattr__(cls, name: str) -> Any:
+            if not name.startswith("_") and name in load_waiting():
+                return vars(cls)[name]
+            raise AttributeError(f"type object 'Herbie' has no attribute {name!r}")
+
+
+class Herbie(metaclass=_Models):
     """
     All models in one place.
 
@@ -151,6 +164,7 @@ class Herbie:
     @classmethod
     def available_models(cls) -> list[str]:
         """Return the names of all models, including those from plugins."""
+        load_waiting()
         return sorted(
             name
             for name, item in vars(cls).items()
@@ -167,6 +181,29 @@ class Herbie:
         )
 
 
+_waiting: list[EntryPoint] = []
+"""Plugins that Python was still importing when Herbie wanted to load them."""
+
+
+def load_waiting() -> dict[str, type[HerbieModel]]:
+    """Load the plugins that had to wait, and return their models."""
+    ready = [entry for entry in _waiting if not _is_being_imported(entry)]
+    for entry in ready:
+        _waiting.remove(entry)
+    return _load(ready) if ready else {}
+
+
+def _is_being_imported(entry: EntryPoint) -> bool:
+    """
+    Return True if Python has begun, but not finished, to import a plugin.
+
+    This happens if someone imports the package of the plugin first. It imports
+    Herbie, which finds the plugin before its models are defined.
+    """
+    spec = getattr(sys.modules.get(entry.module), "__spec__", None)
+    return getattr(spec, "_initializing", False)
+
+
 def load_plugins() -> dict[str, type[HerbieModel]]:
     """
     Add the models that other packages provide.
@@ -176,10 +213,19 @@ def load_plugins() -> dict[str, type[HerbieModel]]:
         [project.entry-points."herbie.v2.models"]
         MyModel = "mypackage.models:MyModel"
 
+    Templates for v1 have their own group, ``herbie.plugins``. One package can
+    have both.
+
     A plugin that does not work gives a warning; everything else keeps working.
     """
+    entries = list(entry_points(group="herbie.v2.models"))
+    _waiting[:] = [entry for entry in entries if _is_being_imported(entry)]
+    return _load(entry for entry in entries if entry not in _waiting)
+
+
+def _load(entries: Iterable[EntryPoint]) -> dict[str, type[HerbieModel]]:
     loaded: dict[str, type[HerbieModel]] = {}
-    for entry in entry_points(group="herbie.v2.models"):
+    for entry in entries:
         try:
             model = entry.load()
         # A plugin can fail in any way, and must not break Herbie.
@@ -188,6 +234,10 @@ def load_plugins() -> dict[str, type[HerbieModel]]:
         else:
             if not (isinstance(model, type) and issubclass(model, HerbieModel)):
                 problem = "it is not a subclass of HerbieModel"
+                if callable(getattr(model, "template", None)):
+                    problem = (
+                        'it is a template for v1, which belongs in "herbie.plugins"'
+                    )
             elif model.__name__ in models.__all__:
                 problem = "Herbie already has a model with that name"
             else:
@@ -198,6 +248,6 @@ def load_plugins() -> dict[str, type[HerbieModel]]:
             f"The Herbie plugin {entry.name!r} ({entry.value}) was not loaded: "
             f"{problem}.",
             UserWarning,
-            stacklevel=2,
+            stacklevel=3,
         )
     return loaded
