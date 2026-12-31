@@ -32,7 +32,7 @@ _NOT_A_LEVEL = frozenset(
         "realization",
     }
 )
-_PRESSURE = "isobaricInhPa"
+_PRESSURE, _PASCAL = "isobaricInhPa", "isobaricInPa"
 
 
 def make_tree(datasets: Sequence[xr.Dataset]) -> xr.Dataset | xr.DataTree:
@@ -44,7 +44,9 @@ def make_tree(datasets: Sequence[xr.Dataset]) -> xr.Dataset | xr.DataTree:
     - Variables at one pressure level join those with several. At other kinds of
       levels they stay apart, as nobody wants ``t2m`` to have a dimension for the
       height, which is NaN at 80 m.
+    - Levels above 1 hPa, which GRIB2 has in Pa, are in hPa like all others.
     """
+    datasets = [_in_hectopascal(ds) for ds in datasets]
     groups: list[list[xr.Dataset]] = []
     # Those with several levels come first, as only they can take others in.
     for ds in sorted(datasets, key=lambda ds: _profile(ds) is None):
@@ -149,7 +151,7 @@ def _belongs(group: Sequence[xr.Dataset], ds: xr.Dataset) -> bool:
         return False
     if level not in ds.dims and level != _PRESSURE:
         return False
-    if any(not set(ds.data_vars).isdisjoint(other.data_vars) for other in group):
+    if any(_overlaps(other, ds, level) for other in group):
         return False
     if _attributes(first) != _attributes(ds):
         return False
@@ -160,6 +162,37 @@ def _belongs(group: Sequence[xr.Dataset], ds: xr.Dataset) -> bool:
         for name in first.coords
         if name != level
     )
+
+
+def _overlaps(one: xr.Dataset, other: xr.Dataset, level: str) -> bool:
+    """Return True if both have a variable that cannot be continued in the other."""
+    both = set(one.data_vars) & set(other.data_vars)
+    if not both:
+        return False
+    if np.intersect1d(one[level].values, other[level].values).size:
+        return True
+    return any(
+        one[name].attrs.get(key) != other[name].attrs.get(key)
+        for name in both
+        for key in ("GRIB_paramId", "GRIB_stepType", "units")
+    )
+
+
+def _in_hectopascal(ds: xr.Dataset) -> xr.Dataset:
+    """Return the dataset with its pressure levels in hPa, if they are in Pa."""
+    if _PASCAL not in ds.coords:
+        return ds
+    old = ds[_PASCAL].variable
+    # Rounded, so that .sel(isobaricInhPa=0.07) finds the level at 7 Pa.
+    levels = np.round(np.asarray(old.values, dtype=float) / 100, 6)
+    attrs = {**old.attrs, "units": "hPa"}
+    ds = ds.rename({_PASCAL: _PRESSURE}).assign_coords(
+        {_PRESSURE: ([_PRESSURE for _ in old.dims], levels, attrs)}
+    )
+    for var in ds.data_vars.values():
+        if "GRIB_typeOfLevel" in var.attrs:
+            var.attrs["GRIB_typeOfLevel"] = _PRESSURE
+    return ds
 
 
 def _attributes(ds: xr.Dataset) -> dict[Any, Any]:
@@ -183,11 +216,14 @@ def _join(group: Sequence[xr.Dataset]) -> xr.Dataset:
         levels = levels[::-1]
     place = {level: number for number, level in enumerate(levels.tolist())}
 
-    variables: dict[Any, xr.Variable] = {}
+    pieces: dict[Any, list[_Piece]] = {}
     for ds, values in zip(group, own, strict=True):
-        places = np.array([place[level] for level in values.tolist()])
+        source = np.full(len(levels), -1)
+        source[[place[level] for level in values.tolist()]] = np.arange(len(values))
         for key, var in ds.data_vars.items():
-            variables[key] = _spread(var.variable, name, places, len(levels), longest)
+            pieces.setdefault(key, []).append((var.variable, source))
+    dims = next(v.dims for v in longest.data_vars.values() if name in v.dims)
+    variables = {key: _spread(parts, name, dims) for key, parts in pieces.items()}
     old = longest[name].variable
     coords = {key: coord.variable for key, coord in longest.coords.items()}
     coords[name] = xr.Variable(name, levels, old.attrs, old.encoding)
@@ -196,23 +232,21 @@ def _join(group: Sequence[xr.Dataset]) -> xr.Dataset:
     return joined
 
 
-def _spread(
-    var: xr.Variable, name: str, places: np.ndarray, size: int, longest: xr.Dataset
-) -> xr.Variable:
-    """Return a variable with *size* levels, of which it only has those in *places*."""
-    if name in var.dims and np.array_equal(places, np.arange(size)):
-        return var
-    if name in var.dims:
-        dims = var.dims
-    else:
-        # At the same position as in the other variables.
-        other = next(v for v in longest.data_vars.values() if name in v.dims)
-        dims = tuple(d for d in other.dims if d == name or d in var.dims)
-    array = _WithGaps(var, dims, dims.index(name), places, size)
+_Piece = tuple[xr.Variable, np.ndarray]
+"""Values at some levels, and which of them is at each level of all; -1 is none."""
+
+
+def _spread(pieces: Sequence[_Piece], level: str, dims: tuple[Any, ...]) -> xr.Variable:
+    """Return a variable with all levels, from pieces that have some of them."""
+    first, source = pieces[0]
+    if level in first.dims and np.array_equal(source, np.arange(len(source))):
+        return first
+    # The level is at the same position as in the other variables.
+    dims = tuple(dim for dim in dims if dim == level or dim in first.dims)
     # As xr.open_dataset() does it: read when needed, and only once.
-    lazy: Any = indexing.LazilyIndexedArray(array)
+    lazy: Any = indexing.LazilyIndexedArray(_WithGaps(pieces, dims, level))
     lazy = indexing.MemoryCachedArray(indexing.CopyOnWriteArray(lazy))
-    return xr.Variable(dims, lazy, var.attrs, var.encoding)
+    return xr.Variable(dims, lazy, first.attrs, first.encoding)
 
 
 class _WithGaps(BackendArray):
@@ -224,21 +258,15 @@ class _WithGaps(BackendArray):
     """
 
     def __init__(
-        self,
-        var: xr.Variable,
-        dims: tuple[Any, ...],
-        axis: int,
-        places: np.ndarray,
-        size: int,
+        self, pieces: Sequence[_Piece], dims: tuple[Any, ...], level: str
     ) -> None:
-        self.var = var
+        self.pieces = pieces
         self.dims = dims
-        self.axis = axis
-        self.source = np.full(size, -1)
-        self.source[places] = np.arange(len(places))
-        sizes = {**var.sizes, dims[axis]: size}
+        self.level = level
+        first, source = pieces[0]
+        sizes = {**first.sizes, level: len(source)}
         self.shape = tuple(sizes[dim] for dim in dims)
-        self.dtype = np.result_type(var.dtype, np.float32)
+        self.dtype = np.result_type(np.float32, *(var.dtype for var, _ in pieces))
 
     def __getitem__(self, key: indexing.ExplicitIndexer) -> Any:
         return indexing.explicit_indexing_adapter(
@@ -246,20 +274,27 @@ class _WithGaps(BackendArray):
         )
 
     def _read(self, key: tuple[Any, ...]) -> np.ndarray:
-        level = self.dims[self.axis]
+        level = self.level
         others = dict(zip(self.dims, key, strict=True))
-        wanted = self.source[others.pop(level)]
-        part = self.var.isel(others)
+        level_key = others.pop(level)
+        parts = [
+            (var.isel(others), np.atleast_1d(source[level_key]))
+            for var, source in self.pieces
+        ]
+        first, wanted = parts[0]
         # A number as the key removes the dimension.
-        kept = [dim for dim in self.dims if dim in part.dims or dim == level]
+        kept = [dim for dim in self.dims if dim in first.dims or dim == level]
         axis = kept.index(level)
-        there = np.atleast_1d(wanted) >= 0
-        sizes = {**part.sizes, level: len(there)}
+        sizes = {**first.sizes, level: len(wanted)}
         values = np.full([sizes[dim] for dim in kept], np.nan, dtype=self.dtype)
-        if there.any():
+        for part, wanted in parts:
+            there = wanted >= 0
+            if not there.any():
+                continue
             if level in part.dims:
-                found = part.isel({level: np.atleast_1d(wanted)[there]}).values
+                found = part.isel({level: wanted[there]}).values
             else:
                 found = np.expand_dims(part.values, axis)
             values[(slice(None),) * axis + (there,)] = found
-        return values if np.ndim(wanted) else values.take(0, axis=axis)
+        one = isinstance(level_key, (int, np.integer))
+        return values.take(0, axis=axis) if one else values

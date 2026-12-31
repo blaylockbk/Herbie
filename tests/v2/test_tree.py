@@ -61,6 +61,36 @@ def test_pressure_levels_are_one_dataset():
         assert ds[name].attrs == {"GRIB_stepType": "instant"}
 
 
+def test_levels_in_pascal_continue_the_others():
+    """As in the GFS, which has levels up to 1 Pa."""
+    pascal = "isobaricInPa"
+    ds = make_tree(
+        [
+            dataset("t", [70.0, 7.0], pascal),
+            dataset("gh", 40.0, pascal),
+            dataset("t", [1000.0, 1.0]),
+            dataset("u", [1000.0, 500.0, 1.0]),
+        ]
+    )
+    assert isinstance(ds, xr.Dataset)
+    assert ds.isobaricInhPa.values.tolist() == [1000, 500, 1, 0.7, 0.4, 0.07]
+    assert ds.isobaricInhPa.attrs["units"] == "hPa"
+    corner = ds.isel(y=0, x=0)
+    np.testing.assert_array_equal(corner.t, [1000, np.nan, 1, 70, np.nan, 7])
+    np.testing.assert_array_equal(corner.gh, [np.nan] * 4 + [40, np.nan])
+    assert corner.t.sel(isobaricInhPa=0.7) == 70
+    assert make_tree([dataset("t", 40.0, pascal)]).isobaricInhPa == 0.4
+
+
+def test_another_variable_with_the_same_name_is_not_a_continuation():
+    """The mean of some hours is not the value of a moment."""
+    parts = [
+        dataset("t", [1000.0, 850.0]),
+        dataset("t", [500.0, 250.0], step_type="avg"),
+    ]
+    assert list(make_tree(parts).children) == ["isobaricInhPa", "isobaricInhPa_avg"]
+
+
 def test_single_pressure_levels_stay_apart():
     """If no variable has several, nothing is gained with a dimension."""
     tree = make_tree([dataset("t", 500.0), dataset("gh", 850.0)])
