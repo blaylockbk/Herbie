@@ -925,7 +925,7 @@ class Herbie:
                 + df.loc[:, "variable":]
                 .astype(str)
                 .apply(lambda x: x.str.cat(sep=":"), axis=1)
-                .replace(":nan:", ":")
+                .str.replace(r"(:nan)+(?=:|$)", "", regex=True)
                 + ":"
             )
 

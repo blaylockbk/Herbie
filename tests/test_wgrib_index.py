@@ -77,3 +77,17 @@ def test_wgrib2_index_is_unchanged(herbie_with_index):
         ":TMP:2 m above ground:anl:",
         ":APCP:surface:0-1 hour acc fcst:prob >0.254:",
     ]
+
+
+# Lines from blend.t12z.core.f006.co.grib2.idx of 2026-12-30
+NBM_INDEX = """\
+13:13065024:d=2026123012:CAPE:surface:6 hour fcst:
+14:14331634:d=2026123012:CAPE:surface:6 hour fcst:ens std dev
+70:67587712:d=2026123012:CAPE:surface:6 hour fcst:10% level
+"""
+
+
+def test_search_field_without_extra_columns(herbie_with_index):
+    """Empty columns are not part of the search text, so `$` finds the forecast."""
+    df = herbie_with_index(NBM_INDEX).inventory(":CAPE:surface:6 hour fcst:$")
+    assert df.grib_message.tolist() == [13]
