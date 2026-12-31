@@ -326,12 +326,15 @@ class HerbieAccessor:
         method : {'nearest', 'weighted'}
             Method for point picking:
             - 'nearest': Get value at nearest grid point
-            - 'weighted': Inverse-distance weighted mean of k nearest points
+            - 'weighted': Inverse-distance weighted mean of k nearest points.
+              Missing values are left out. Do not use it for angles, such as
+              wind direction; average the U and V wind instead.
         k : int, optional
             Number of nearest neighbors. Defaults to 1 for 'nearest',
             4 for 'weighted'
         max_distance : float
-            Maximum distance in km for valid neighbors (default: 500)
+            Maximum distance in km for valid neighbors (default: 500). Points
+            without any neighbor within this distance are removed.
         use_cached_tree : bool or 'replant'
             Whether to cache the BallTree spatial index:
             - True: Use cached tree if exists, create and cache if not

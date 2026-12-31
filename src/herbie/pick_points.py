@@ -213,9 +213,9 @@ class GridPointPicker:
             # Add point metadata as coordinates
             ds_points = add_point_coordinates(ds_points, point_data, points.columns)
 
-            k_points.append(ds_points.drop_vars("point"))
+            k_points.append(ds_points)
 
-        return k_points
+        return [ds.drop_vars("point") for ds in align_k_points(k_points)]
 
 
 # Standalone utility functions
@@ -377,6 +377,32 @@ def add_point_coordinates(
     return ds
 
 
+def align_k_points(k_points: list[xr.Dataset]) -> list[xr.Dataset]:
+    """Give every neighbor the same points, so that they can be combined.
+
+    A point can have fewer than k neighbors within ``max_distance``. The missing
+    ones become NaN. Neighbors are sorted by distance, so the first neighbor has
+    every point that has any.
+    """
+    if not k_points:
+        return k_points
+
+    first = k_points[0]
+    # The bare variables, as a DataArray would bring the distances of `first` along.
+    requested = {
+        name: coord.variable
+        for name, coord in first.coords.items()
+        if name.startswith("point_") and name != "point_grid_distance"
+    }
+
+    return [
+        ds
+        if ds.sizes["point"] == first.sizes["point"]
+        else ds.reindex(point=first["point"]).assign_coords(requested)
+        for ds in k_points
+    ]
+
+
 def aggregate_results(
     k_points: list[xr.Dataset],
     method: str,
@@ -405,8 +431,11 @@ def compute_weighted_mean(k_points: list[xr.Dataset]) -> xr.Dataset:
     for latitude, longitude, and point_grid_distance coordinates to show which
     grid points were used in the interpolation.
 
+    Neighbors with a missing value are left out, and the weights of the others are
+    used. The result is NaN only if all neighbors are missing.
+
     Special handling for zero-distance cases: if a point is exactly on a grid point,
-    use that grid point's value without weighted averaging.
+    use that grid point's value without weighted averaging, also if it is NaN.
     """
     combined = xr.concat(k_points, dim="k")
 
@@ -452,8 +481,8 @@ def compute_weighted_mean(k_points: list[xr.Dataset]) -> xr.Dataset:
         # Override weights for exact match cases
         weights = xr.where(is_exact_match, exact_mask.astype(float), weights)
 
-    # Build result dataset with only data variables reduced, excluding NaN
-    # values from both numerator and denominator weights.
+    # Average the DATA VARIABLES (reduces k dimension). Neighbors that are NaN are
+    # left out, and so are those beyond max_distance, which have no weight.
     clean_weights = weights.fillna(0.0)
     result_data_vars = {
         var_name: combined[var_name].weighted(clean_weights).mean(dim="k")
