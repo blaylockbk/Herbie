@@ -1,0 +1,9 @@
+**
+!package.json
+!CHANGELOG.md
+!ABOUT.md
+!ACKNOWLEDGMENTS.md
+!LICENSE
+!dist/extension.js
+!media/**
+!python/*.py

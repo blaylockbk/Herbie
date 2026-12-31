@@ -14,8 +14,8 @@ Design principles
 
 A model subclass must define ``MODEL_NAME``, ``MODEL_DESCRIPTION``, ``PARAMS``
 and ``_build_sources()``, and should have an ``__init__`` that names its options
-so that editors can suggest them. It may define ``MODEL_WEBSITES`` (links shown
-in notebooks), ``ZARR_SOURCES``, ``_validate_params()``, and what is known about
+so that editors can suggest them. It may define ``MODEL_ORIGIN`` (who makes the
+model), ``MODEL_WEBSITES`` (links shown in notebooks), ``ZARR_SOURCES``, ``_validate_params()``, and what is known about
 its schedule: ``CYCLES``, ``MINUTES``, ``STEPS``, ``FIRST_RUN``, ``LAST_RUN``
 and ``REPLACED_BY``. The schedule explains why a file was not found; it never stops
 anyone from trying, so an outdated value does no harm.
@@ -118,6 +118,18 @@ def spans(steps: Sequence[int]) -> str:
 # ---------------------------------------------------------------------------
 
 
+ORIGINS = {
+    "DWD": "Deutscher Wetterdienst, the weather service of Germany",
+    "ECCC": "Environment and Climate Change Canada",
+    "ECMWF": "European Centre for Medium-Range Weather Forecasts",
+    "Météo-France": "Météo-France, the weather service of France",
+    "NOAA": "National Oceanic and Atmospheric Administration (United States)",
+    "US Air Force": "United States Air Force, 557th Weather Wing",
+    "US Navy": "United States Navy, Fleet Numerical Meteorology and Oceanography Center",
+}
+"""Full names of those in ``MODEL_ORIGIN``, which joins several with " + "."""
+
+
 class HerbieModel(ABC):
     """
     One model file: a run, a lead time, and the model's own options.
@@ -159,6 +171,8 @@ class HerbieModel(ABC):
     # --- Subclasses define these ---
     MODEL_NAME: ClassVar[str] = ""
     MODEL_DESCRIPTION: ClassVar[str] = ""
+    MODEL_ORIGIN: ClassVar[str] = ""
+    """Who makes the model, in short, such as "NOAA"; see also ``ORIGINS``."""
     MODEL_WEBSITES: ClassVar[dict[str, str]] = {}
     PARAMS: ClassVar[Mapping[str, Option]] = {}
     """The model's own options, with their defaults and possible values."""
@@ -826,7 +840,7 @@ class HerbieModel(ABC):
         reasons = " ".join(self._reasons())
         if unsure:
             return SourceUnavailableError(
-                f"No {what} was found for {self!r}, but some servers could not be "
+                f"No {what} found for {self!r}, but some servers could not be "
                 "checked, so it may exist:\n" + "\n".join([*unsure, reasons]).rstrip()
             )
         return DataNotFoundError(

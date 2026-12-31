@@ -50,6 +50,7 @@ class GEFS(HerbieModel):
 
     MODEL_NAME = "GEFS"
     MODEL_DESCRIPTION = "NOAA Global Ensemble Forecast System"
+    MODEL_ORIGIN = "NOAA"
     MODEL_WEBSITES = {
         "NCEP products": "https://www.nco.ncep.noaa.gov/pmb/products/gens/",
         "NCEP model page": "https://www.emc.ncep.noaa.gov/emc/pages/numerical_forecast_systems/gefs.php",
@@ -326,6 +327,7 @@ class GEFSReforecast(HerbieModel):
 
     MODEL_NAME = "GEFSReforecast"
     MODEL_DESCRIPTION = "GEFS version 12 reforecast, 2000–2019"
+    MODEL_ORIGIN = "NOAA"
     MODEL_WEBSITES = {
         "AWS Open Data": "https://registry.opendata.aws/noaa-gefs-reforecast/",
         "Description": "https://noaa-gefs-retrospective.s3.amazonaws.com/Description_of_reforecast_data.pdf",
@@ -426,6 +428,7 @@ class GEFSWaveReforecast(HerbieModel):
 
     MODEL_NAME = "GEFSWaveReforecast"
     MODEL_DESCRIPTION = "GEFS version 12 wave reforecast, 2000–2019"
+    MODEL_ORIGIN = "NOAA"
     MODEL_WEBSITES = {
         "AWS Open Data": "https://registry.opendata.aws/noaa-wave-ensemble-reforecast/",
         "NCEP waves": "https://polar.ncep.noaa.gov/waves/",

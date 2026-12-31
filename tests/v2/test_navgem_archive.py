@@ -82,11 +82,12 @@ def test_the_folder_alone_is_not_enough(archive):
 
 
 def test_new_runs_are_listed_by_the_server(server):
-    """The list of files is up to a day old, so it is not used for them."""
+    """For a month, the list of files lacks those of the run at 18 UTC."""
     now = datetime.now(UTC).replace(tzinfo=None, hour=12, minute=0, second=0)
-    new = NAVGEM_GODAE(now - timedelta(days=1), 6).SOURCES["godae"]
-    assert new.listing.startswith("?P=*_00600F0RL2")
-    assert NAVGEM_GODAE(now - timedelta(days=5), 6).SOURCES["godae"].listing == (
+    for days in (1, 35):
+        new = NAVGEM_GODAE(now - timedelta(days=days), 6).SOURCES["godae"]
+        assert new.listing.startswith("?P=*_00600F0RL2")
+    assert NAVGEM_GODAE(now - timedelta(days=50), 6).SOURCES["godae"].listing == (
         "index.asc"
     )
 

@@ -101,6 +101,7 @@ They are not part of a plain `pip install herbie-data`, which keeps the v1 API a
 | `pip install "herbie-data[v2,cfgrib]"` | xarray with cfgrib |
 | `pip install "herbie-data[v2,gribberish]"` | xarray with gribberish (Python 3.12+) |
 | `pip install "herbie-data[v2,zarr]"` | Zarr stores |
+| `pip install "herbie-data[vscode]"` | what the VS Code extension needs in your own environment (it includes `v2`) |
 
 `herbie show-versions` in a terminal, or `herbie.show_versions()` in Python, lists every package with its version, grouped by these extras, and the command that installs what is missing. Please include it when you report a problem.
 
@@ -202,6 +203,8 @@ A label tells what kind of object it is: `HerbieModel` for one file, and `Herbie
 Model templates have been redesigned.
 
 Each model is now a class of its own, a subclass of `HerbieModel`. Your editor therefore suggests the products and options of that model, and unknown options are an error that names the right ones.
+
+`MODEL_ORIGIN` says who makes a model: `HRRR.MODEL_ORIGIN` is `"NOAA"`, and `IFS.MODEL_ORIGIN` is `"ECMWF"`.
 
 [Adding a model](add-a-model.md) takes one short class, and a plugin can add models to Herbie from another package.
 
@@ -316,6 +319,18 @@ scan("s3://noaa-hrrr-bdp-pds/hrrr.20261220/conus/hrrr.t12z.wrfsfcf06.grib2")
 ```
 
 In a notebook, `H` by itself shows the run, where it is available, its contents once they have been read, the model's options, and code to copy for the next step. Displaying an object never uses the network. An object for [many files](many-files.ipynb) has the same view, with a table of the runs and lead times that were found.
+
+## The Herbie Logo on Your Figures
+
+The new logo comes with Herbie. `add_logo` puts it above the upper right corner of a Matplotlib plot:
+
+```python
+from herbie.v2.logo import add_logo
+
+add_logo(ax)
+```
+
+It is drawn as shapes, so it stays sharp at any size and in PDF files. You can change the place, the height and the words before it.
 
 ## Where Is My File?
 

@@ -1,0 +1,6 @@
+node_modules/
+dist/
+dist-test/
+media/logo/
+*.vsix
+.vscode-test/

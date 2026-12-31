@@ -93,6 +93,7 @@ class HRDPS(HerbieModel):
 
     MODEL_NAME = "HRDPS"
     MODEL_DESCRIPTION = "Canadian High Resolution Deterministic Prediction System"
+    MODEL_ORIGIN = "ECCC"
     MODEL_WEBSITES = {
         "About the model": "https://eccc-msc.github.io/open-data/en/msc-data/nwp_hrdps/readme_hrdps/",
         "File guide": "https://eccc-msc.github.io/open-data/en/msc-data/nwp_hrdps/readme_hrdps-datamart/",
@@ -145,6 +146,7 @@ class RDPS(HerbieModel):
 
     MODEL_NAME = "RDPS"
     MODEL_DESCRIPTION = "Canadian Regional Deterministic Prediction System"
+    MODEL_ORIGIN = "ECCC"
     MODEL_WEBSITES = {
         "About the model": "https://eccc-msc.github.io/open-data/en/msc-data/nwp_rdps/readme_rdps/",
         "File guide": "https://eccc-msc.github.io/open-data/en/msc-data/nwp_rdps/readme_rdps-datamart/",
@@ -188,6 +190,7 @@ class GDPS(HerbieModel):
 
     MODEL_NAME = "GDPS"
     MODEL_DESCRIPTION = "Canadian Global Deterministic Prediction System"
+    MODEL_ORIGIN = "ECCC"
     MODEL_WEBSITES = {
         "About the model": "https://eccc-msc.github.io/open-data/en/msc-data/nwp_gdps/readme_gdps/",
         "File guide": "https://eccc-msc.github.io/open-data/en/msc-data/nwp_gdps/readme_gdps-datamart/",

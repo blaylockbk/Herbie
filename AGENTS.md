@@ -96,6 +96,7 @@ class MyModel(HerbieModel):
 
     MODEL_NAME = "MyModel"  # The same as the name of the class.
     MODEL_DESCRIPTION = "One line about the model"
+    MODEL_ORIGIN = "NOAA"  # Who makes it.
     MODEL_WEBSITES = {"NCEP products": "https://..."}
 
     CYCLES = (0, 6, 12, 18)
@@ -134,6 +135,7 @@ Required, and checked by `tests/v2/test_templates.py`:
 |---|---|
 | `MODEL_NAME` | Equal to the class name |
 | `MODEL_DESCRIPTION`, docstring | Not empty; the docstring explains the options |
+| `MODEL_ORIGIN` | Who makes the model, not whose server has it. Its full name is in `ORIGINS` in `_base.py`; join several with ` + ` |
 | `MODEL_WEBSITES` | At least one `https://` link |
 | `PARAMS` | Each text in `valid` has a description. `default` and `aliases` lead to a valid value. An option without `valid` has a `help` text |
 | `__init__` | Names every option in `PARAMS`. The `Literal` holds exactly the texts of `valid` and `aliases` |

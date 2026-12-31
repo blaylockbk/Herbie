@@ -9,8 +9,8 @@ import polars as pl
 import pytest
 import requests
 
-from herbie.v2 import DataNotFoundError, HerbieModel, _http
-from herbie.v2._download import download_groups
+from herbie.v2 import DataNotFoundError, HerbieModel, _download, _http
+from herbie.v2._download import download_groups, watching
 from herbie.v2._errors import DownloadError, SourceUnavailableError
 from herbie.v2._headers import message_length
 from herbie.v2._sources import DirectorySource
@@ -40,6 +40,19 @@ def test_second_download_uses_the_local_file(fake, server, ncep_file):
     assert not server.requests
 
 
+def test_a_program_can_watch_a_download(fake, ncep_file):
+    """It hears of the bytes until all are here, and of nothing after that."""
+    told = []
+    with watching(lambda now, total: told.append((now, total))):
+        fake.ncep().download()
+        size = len(ncep_file)
+        assert max(told) == (size, size)
+        told.clear()
+        fake.ncep().download()  # It is here already.
+    fake.ncep(save_dir=fake.ncep().save_dir / "other").download()
+    assert not told
+
+
 def test_ecmwf_index_replaces_the_extension(fake, ecmwf_file):
     """``x.grib2`` has the index ``x.index``, and ranges are exact."""
     model = fake.ecmwf()
@@ -53,6 +66,25 @@ def test_falls_back_to_the_next_source(fake, server):
     model = fake.ncep()
     assert model.download().read_bytes() == data
     assert MAIN in server.count("HEAD")
+
+
+def test_a_file_that_is_read_meanwhile(fake, ncep_file, monkeypatch):
+    """Windows does not replace an open file. The same file is as good, others are not."""
+
+    def refuse(part, dest):
+        raise PermissionError(5, "Access is denied")
+
+    model = fake.ncep()
+    path = model.download(":TMP:")
+    data = path.read_bytes()
+    monkeypatch.setattr(_download, "REPLACE_PAUSE", 0)
+    monkeypatch.setattr(_download.os, "replace", refuse)
+    assert model.download(":TMP:", overwrite=True) == path
+    assert path.read_bytes() == data
+    path.write_bytes(b"something else")
+    with pytest.raises(DownloadError, match="could not be written"):
+        model.download(":TMP:", overwrite=True)
+    assert not list(path.parent.glob("*.part"))
 
 
 def test_a_dropped_connection_is_retried(fake, server, ncep_file):

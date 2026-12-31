@@ -403,7 +403,7 @@ def test_no_file_at_a_source_without_an_index(fake, server):
     model = fake.ncep()
     for name in model.SOURCES:
         model.SOURCES[name] = GribSource(f"{server.url}/{name}", index_suffixes=[])
-    with pytest.raises(DataNotFoundError, match="No GRIB file found"):
+    with pytest.raises(DataNotFoundError, match="^No GRIB file found"):
         model.inventory()
 
 

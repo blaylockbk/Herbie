@@ -91,6 +91,7 @@ class IFS(HerbieModel):
 
     MODEL_NAME = "IFS"
     MODEL_DESCRIPTION = "ECMWF Open Data — Integrated Forecast System"
+    MODEL_ORIGIN = "ECMWF"
     MODEL_WEBSITES = {
         "ECMWF open data": "https://www.ecmwf.int/en/forecasts/datasets/open-data",
         "File guide": "https://confluence.ecmwf.int/display/DAC/ECMWF+open+data%3A+real-time+forecasts+from+IFS+and+AIFS",
@@ -288,6 +289,7 @@ class AIFS(HerbieModel):
 
     MODEL_NAME = "AIFS"
     MODEL_DESCRIPTION = "ECMWF Open Data — AI Integrated Forecast System"
+    MODEL_ORIGIN = "ECMWF"
     MODEL_WEBSITES = {
         "Announcement": "https://www.ecmwf.int/en/about/media-centre/news/2025/ecmwfs-ai-forecasts-become-operational",
         "ECMWF open data": "https://www.ecmwf.int/en/forecasts/datasets/open-data",

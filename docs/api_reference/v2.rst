@@ -136,6 +136,18 @@ Errors
    SourceUnavailableError
    DownloadError
 
+For figures
+-----------
+
+.. currentmodule:: herbie.v2.logo
+
+.. autosummary::
+   :toctree: _autosummary
+   :template: autosummary/api.rst
+
+   add_logo
+   logo_width
+
 For writing templates
 ---------------------
 
