@@ -46,18 +46,24 @@ class FakeServer:
     """
     requests: list[tuple[str, str, str | None]] = field(default_factory=list)
     url: str = ""
+    page: int = 1000
+    """How many files of a bucket are listed at once."""
 
     def list_files(self, folder: str, query: str) -> bytes | None:
         """List a folder as a web page, or everything below it as Amazon S3 does."""
         names = sorted(p.removeprefix(folder) for p in self.files if folder in p)
         ask = dict(parse_qsl(query))
         if "list-type" in ask:
-            keys = [
+            after = ask.get("continuation-token") or ask.get("start-after", "")
+            names = [n for n in names if n.startswith(ask["prefix"]) and n > after]
+            page = names[: int(ask.get("max-keys", self.page))]
+            text = "".join(
                 f"<Key>{escape(name)}</Key><Size>{len(self.files[folder + name])}</Size>"
-                for name in names
-                if name.startswith(ask["prefix"]) and name > ask.get("start-after", "")
-            ]
-            return "".join(keys[: int(ask["max-keys"])]).encode()
+                for name in page
+            )
+            if len(names) > len(page):
+                text += f"<NextContinuationToken>{page[-1]}</NextContinuationToken>"
+            return text.encode()
         links = [
             f'<a href="{escape(n)}">{escape(n)}</a>' for n in names if "/" not in n
         ]
@@ -185,6 +191,15 @@ class FakeInternet:
     def __delitem__(self, url: str) -> None:
         """Remove a file."""
         del self._server.files[self._path(url)]
+
+    @property
+    def page(self) -> int:
+        """How many files of a bucket are listed at once."""
+        return self._server.page
+
+    @page.setter
+    def page(self, size: int) -> None:
+        self._server.page = size
 
     def fail(self, url: str, *faults: str) -> None:
         """Let the next downloads of a file fail; see ``FakeServer.faults``."""

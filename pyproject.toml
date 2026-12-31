@@ -185,7 +185,7 @@ convention = "numpy"
 [tool.pytest.ini_options]
 minversion = "2.0"
 addopts = "-rsfEX -p pytester --strict-markers -m 'not live'"
-log_level = "DEBUG"
+log_level = "WARNING"
 testpaths = ["tests"]
 xfail_strict = true
 markers = [

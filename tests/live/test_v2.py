@@ -1,10 +1,11 @@
-"""Check every model against the real servers: ``pytest tests/v2 -m live``.
+"""Check every model of v2 against the real servers: ``pytest tests/live -m live``.
 
-One test per model and product: a recent run is found and its index is read.
-For the default product of each model, one field is also downloaded and opened. A nightly workflow runs this, because models change without notice.
+One test per model and product: a recent run is found and its index is read. For the
+default product of each model, one field is also downloaded and opened. New models are
+included by themselves. A nightly workflow runs this, as models change without notice.
 
-A server that cannot be reached skips the test; only a file that is not where
-the template says it is, or that cannot be read, fails it.
+Outages skip a test, see ``tests/outages.py``. A file that is not where the template
+says, or cannot be read, fails it.
 """
 
 from __future__ import annotations
@@ -15,14 +16,17 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
-import polars as pl
 import pytest
 import requests
 
-from herbie.v2 import HerbieModel, models
+pl = pytest.importorskip("polars", reason="herbie.v2 needs the [v2] extra")
+
+from herbie.v2 import HerbieModel, _http, cli, models
 from herbie.v2._errors import SourceUnavailableError
 from herbie.v2._inventory import _multi_field_lock
 from herbie.v2._sources import GribSource
+
+from ..outages import TRAFFIC
 
 pytestmark = pytest.mark.live
 
@@ -44,14 +48,44 @@ TRIES = 6
 # Hurricane models only run while there is a storm.
 STORMS = ("HAFSA", "HAFSB", "HMON", "HWRF")
 
+# Also for each pull request. Only models in the cloud, which is seldom down.
+SMOKE = {
+    ("HRRR", "sfc"),
+    ("GFS", "pgrb2.0p25"),
+    ("GEFS", "atmos.5"),
+    ("NBM", "co"),
+    ("RTMA", "anl"),
+    ("IFS", "oper"),
+    ("AIFS", "oper"),
+}
+
 CASES = [
-    (name, product)
+    pytest.param(
+        (name, product),
+        id=f"{name}-{product or 'only'}",
+        marks=[pytest.mark.smoke] if (name, product) in SMOKE else [],
+    )
     for name in models.__all__
     if name not in GONE
     for product in (
         getattr(models, name).PARAMS.get("product", {}).get("valid") or [None]
     )
 ]
+
+
+@pytest.fixture(scope="module", autouse=True)
+def _dead_servers_cost_no_time():
+    """Do not try six times for each file of a server that is known to be down."""
+    limit_for = _http._limit_for
+
+    def ask(host: str):
+        if TRAFFIC.is_down(host):
+            raise SourceUnavailableError(f"https://{host} did not answer before")
+        return limit_for(host)
+
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(_http, "_limit_for", ask)
+        yield
 
 
 def newest_storm(model: Any) -> dict[str, Any] | None:
@@ -93,7 +127,10 @@ def newest_run(model: Any, options: dict[str, Any]) -> HerbieModel:
         tried.append(H)
         if len(tried) == TRIES:
             break
-    tried[-1].resolve()  # Says why there is no file, or that a server is down.
+    # Which of the runs exist cannot be said if a server did not answer.
+    for check in (check for H in tried for check in H._checks.values()):
+        if check.exists is None:
+            raise SourceUnavailableError(check.detail)
     raise AssertionError(f"No file for any of {tried}")
 
 
@@ -160,15 +197,15 @@ def looks(
         }
 
 
-@pytest.mark.parametrize(
-    "case", CASES, ids=[f"{name}-{product or 'only'}" for name, product in CASES]
-)
+def test_the_smoke_tests_exist():
+    """A renamed product does not remove one unnoticed."""
+    assert sum(bool(case.marks) for case in CASES) == len(SMOKE)
+
+
+@pytest.mark.parametrize("case", CASES)
 def test_model_is_where_we_look(case, looks):
     """The newest run can be found, read, and opened."""
-    try:
-        H, file = looks[case].result()
-    except (SourceUnavailableError, requests.RequestException) as error:
-        pytest.skip(f"Server could not be reached: {error}")
+    H, file = looks[case].result()
     if H is None:
         pytest.skip("No storm with this product in the last two days.")
     if file is None:
@@ -188,7 +225,7 @@ def test_model_is_where_we_look(case, looks):
 @pytest.mark.parametrize(
     ("name", "search"),
     [
-        ("HRRR", "TMP:2 m above ground"),
+        pytest.param("HRRR", "TMP:2 m above ground", marks=pytest.mark.smoke),
         ("GFS", "TMP:2 m above ground"),
         ("IFS", "TMP:2 m above ground"),
         ("GDPS", "AirTemp:AGL-2m"),
@@ -197,12 +234,62 @@ def test_model_is_where_we_look(case, looks):
 def test_engines_open_real_fields(name, search, engine, tmp_path):
     """Both engines give 2 m temperature in kelvin."""
     pytest.importorskip(engine)
-    try:
-        H = getattr(models, name).latest(verbose=False, save_dir=tmp_path)
-        ds = H.xarray(search, engine=engine)
-    except (SourceUnavailableError, requests.RequestException) as error:
-        pytest.skip(f"Server could not be reached: {error}")
+    H = getattr(models, name).latest(verbose=False, save_dir=tmp_path)
+    ds = H.xarray(search, engine=engine)
     if engine == "gribberish":  # One group for each kind of level and time.
         ds = ds.leaves[0]
     values = next(iter(ds.data_vars.values())).values
     assert 180 < values.min() < values.max() < 340
+
+
+@pytest.mark.smoke
+@pytest.mark.parametrize(
+    ("name", "options", "sizes"),
+    [
+        ("HRRR", {"step": range(3)}, {"step": 3}),
+        ("GEFS", {"step": [6, 12], "member": [1, 2]}, {"step": 2, "member": 2}),
+        ("IFS", {"step": [0, 6]}, {"step": 2}),
+    ],
+)
+def test_several_files_as_one_dataset(name, options, sizes, tmp_path):
+    """Lead times and members are dimensions, and no value is missing."""
+    day = f"{datetime.now(UTC) - timedelta(days=1):%Y-%m-%d}"
+    H = getattr(models, name)(day, verbose=False, save_dir=tmp_path, **options)
+    ds = H.xarray("TMP:2 m above ground")
+    assert {name: ds.sizes[name] for name in sizes} == sizes
+    assert ds.t2m.notnull().all()
+
+
+@pytest.mark.smoke
+def test_the_command(capsys, tmp_path):
+    """Download a field of yesterday from a terminal."""
+    day = datetime.now(UTC) - timedelta(days=1)
+    code = cli.main(
+        ["download", "-m", "hrrr", "-d", f"{day:%Y-%m-%d}", "-f", "1"]
+        + ["--subset", "TMP:2 m above ground", "-o", str(tmp_path)]
+    )
+    out, err = capsys.readouterr()
+    if code and "did not answer" in err:
+        raise SourceUnavailableError(err)
+    assert code == 0, err
+    assert Path(out.strip()).read_bytes().startswith(b"GRIB")
+
+
+def test_reference_links_still_exist():
+    """No link shown to the user leads to a missing page."""
+    links = {
+        url
+        for name in models.__all__
+        for url in getattr(models, name).MODEL_WEBSITES.values()
+    }
+
+    def status(url: str) -> int | None:
+        try:
+            # Some sites refuse scripts (403) although the page exists.
+            return requests.get(url, timeout=30, stream=True).status_code
+        except requests.RequestException:
+            return None  # It is in the list of servers that did not answer.
+
+    with ThreadPoolExecutor(10) as pool:
+        codes = dict(zip(links, pool.map(status, links), strict=True))
+    assert not [url for url, code in codes.items() if code in (404, 410)]
