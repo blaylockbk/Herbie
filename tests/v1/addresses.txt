@@ -1,0 +1,1236 @@
+## hrrr
+2024-06-05 12:00 fxx=6 product=sfc
+    aws: https://noaa-hrrr-bdp-pds.s3.amazonaws.com/hrrr.20240605/conus/hrrr.t12z.wrfsfcf06.grib2
+    nomads: https://nomads.ncep.noaa.gov/pub/data/nccf/com/hrrr/prod/hrrr.20240605/conus/hrrr.t12z.wrfsfcf06.grib2
+    google: https://storage.googleapis.com/high-resolution-rapid-refresh/hrrr.20240605/conus/hrrr.t12z.wrfsfcf06.grib2
+    azure: https://noaahrrr.blob.core.windows.net/hrrr/hrrr.20240605/conus/hrrr.t12z.wrfsfcf06.grib2
+    pando: https://pando-rgw01.chpc.utah.edu/hrrr/sfc/20240605/hrrr.t12z.wrfsfcf06.grib2
+    pando2: https://pando-rgw02.chpc.utah.edu/hrrr/sfc/20240605/hrrr.t12z.wrfsfcf06.grib2
+    saved as: hrrr.t12z.wrfsfcf06.grib2
+2024-06-05 12:00 fxx=6 product=prs
+    aws: https://noaa-hrrr-bdp-pds.s3.amazonaws.com/hrrr.20240605/conus/hrrr.t12z.wrfprsf06.grib2
+    nomads: https://nomads.ncep.noaa.gov/pub/data/nccf/com/hrrr/prod/hrrr.20240605/conus/hrrr.t12z.wrfprsf06.grib2
+    google: https://storage.googleapis.com/high-resolution-rapid-refresh/hrrr.20240605/conus/hrrr.t12z.wrfprsf06.grib2
+    azure: https://noaahrrr.blob.core.windows.net/hrrr/hrrr.20240605/conus/hrrr.t12z.wrfprsf06.grib2
+    pando: https://pando-rgw01.chpc.utah.edu/hrrr/prs/20240605/hrrr.t12z.wrfprsf06.grib2
+    pando2: https://pando-rgw02.chpc.utah.edu/hrrr/prs/20240605/hrrr.t12z.wrfprsf06.grib2
+    saved as: hrrr.t12z.wrfprsf06.grib2
+2024-06-05 12:00 fxx=6 product=nat
+    aws: https://noaa-hrrr-bdp-pds.s3.amazonaws.com/hrrr.20240605/conus/hrrr.t12z.wrfnatf06.grib2
+    nomads: https://nomads.ncep.noaa.gov/pub/data/nccf/com/hrrr/prod/hrrr.20240605/conus/hrrr.t12z.wrfnatf06.grib2
+    google: https://storage.googleapis.com/high-resolution-rapid-refresh/hrrr.20240605/conus/hrrr.t12z.wrfnatf06.grib2
+    azure: https://noaahrrr.blob.core.windows.net/hrrr/hrrr.20240605/conus/hrrr.t12z.wrfnatf06.grib2
+    pando: https://pando-rgw01.chpc.utah.edu/hrrr/nat/20240605/hrrr.t12z.wrfnatf06.grib2
+    pando2: https://pando-rgw02.chpc.utah.edu/hrrr/nat/20240605/hrrr.t12z.wrfnatf06.grib2
+    saved as: hrrr.t12z.wrfnatf06.grib2
+2024-06-05 12:00 fxx=6 product=subh
+    aws: https://noaa-hrrr-bdp-pds.s3.amazonaws.com/hrrr.20240605/conus/hrrr.t12z.wrfsubhf06.grib2
+    nomads: https://nomads.ncep.noaa.gov/pub/data/nccf/com/hrrr/prod/hrrr.20240605/conus/hrrr.t12z.wrfsubhf06.grib2
+    google: https://storage.googleapis.com/high-resolution-rapid-refresh/hrrr.20240605/conus/hrrr.t12z.wrfsubhf06.grib2
+    azure: https://noaahrrr.blob.core.windows.net/hrrr/hrrr.20240605/conus/hrrr.t12z.wrfsubhf06.grib2
+    pando: https://pando-rgw01.chpc.utah.edu/hrrr/subh/20240605/hrrr.t12z.wrfsubhf06.grib2
+    pando2: https://pando-rgw02.chpc.utah.edu/hrrr/subh/20240605/hrrr.t12z.wrfsubhf06.grib2
+    saved as: hrrr.t12z.wrfsubhf06.grib2
+2024-06-05 12:00 fxx=18 product=subh
+    aws: https://noaa-hrrr-bdp-pds.s3.amazonaws.com/hrrr.20240605/conus/hrrr.t12z.wrfsubhf18.grib2
+    nomads: https://nomads.ncep.noaa.gov/pub/data/nccf/com/hrrr/prod/hrrr.20240605/conus/hrrr.t12z.wrfsubhf18.grib2
+    google: https://storage.googleapis.com/high-resolution-rapid-refresh/hrrr.20240605/conus/hrrr.t12z.wrfsubhf18.grib2
+    azure: https://noaahrrr.blob.core.windows.net/hrrr/hrrr.20240605/conus/hrrr.t12z.wrfsubhf18.grib2
+    pando: https://pando-rgw01.chpc.utah.edu/hrrr/subh/20240605/hrrr.t12z.wrfsubhf18.grib2
+    pando2: https://pando-rgw02.chpc.utah.edu/hrrr/subh/20240605/hrrr.t12z.wrfsubhf18.grib2
+    saved as: hrrr.t12z.wrfsubhf18.grib2
+
+## hrrrak
+2024-06-05 12:00 fxx=6 product=prs
+    nomads: https://nomads.ncep.noaa.gov/pub/data/nccf/com/hrrr/prod/hrrr.20240605/alaska/hrrr.t12z.wrfprsf06.ak.grib2
+    aws: https://noaa-hrrr-bdp-pds.s3.amazonaws.com/hrrr.20240605/alaska/hrrr.t12z.wrfprsf06.ak.grib2
+    google: https://storage.googleapis.com/high-resolution-rapid-refresh/hrrr.20240605/alaska/hrrr.t12z.wrfprsf06.ak.grib2
+    azure: https://noaahrrr.blob.core.windows.net/hrrr/hrrr.20240605/alaska/hrrr.t12z.wrfprsf06.ak.grib2
+    pando: https://pando-rgw01.chpc.utah.edu/hrrrak/prs/20240605/hrrrak.t12z.wrfprsf06.grib2
+    pando2: https://pando-rgw02.chpc.utah.edu/hrrrak/prs/20240605/hrrrak.t12z.wrfprsf06.grib2
+    saved as: hrrr.t12z.wrfprsf06.ak.grib2
+2024-06-05 12:00 fxx=6 product=sfc
+    nomads: https://nomads.ncep.noaa.gov/pub/data/nccf/com/hrrr/prod/hrrr.20240605/alaska/hrrr.t12z.wrfsfcf06.ak.grib2
+    aws: https://noaa-hrrr-bdp-pds.s3.amazonaws.com/hrrr.20240605/alaska/hrrr.t12z.wrfsfcf06.ak.grib2
+    google: https://storage.googleapis.com/high-resolution-rapid-refresh/hrrr.20240605/alaska/hrrr.t12z.wrfsfcf06.ak.grib2
+    azure: https://noaahrrr.blob.core.windows.net/hrrr/hrrr.20240605/alaska/hrrr.t12z.wrfsfcf06.ak.grib2
+    pando: https://pando-rgw01.chpc.utah.edu/hrrrak/sfc/20240605/hrrrak.t12z.wrfsfcf06.grib2
+    pando2: https://pando-rgw02.chpc.utah.edu/hrrrak/sfc/20240605/hrrrak.t12z.wrfsfcf06.grib2
+    saved as: hrrr.t12z.wrfsfcf06.ak.grib2
+2024-06-05 12:00 fxx=6 product=nat
+    nomads: https://nomads.ncep.noaa.gov/pub/data/nccf/com/hrrr/prod/hrrr.20240605/alaska/hrrr.t12z.wrfnatf06.ak.grib2
+    aws: https://noaa-hrrr-bdp-pds.s3.amazonaws.com/hrrr.20240605/alaska/hrrr.t12z.wrfnatf06.ak.grib2
+    google: https://storage.googleapis.com/high-resolution-rapid-refresh/hrrr.20240605/alaska/hrrr.t12z.wrfnatf06.ak.grib2
+    azure: https://noaahrrr.blob.core.windows.net/hrrr/hrrr.20240605/alaska/hrrr.t12z.wrfnatf06.ak.grib2
+    pando: https://pando-rgw01.chpc.utah.edu/hrrrak/nat/20240605/hrrrak.t12z.wrfnatf06.grib2
+    pando2: https://pando-rgw02.chpc.utah.edu/hrrrak/nat/20240605/hrrrak.t12z.wrfnatf06.grib2
+    saved as: hrrr.t12z.wrfnatf06.ak.grib2
+2024-06-05 12:00 fxx=6 product=subh
+    nomads: https://nomads.ncep.noaa.gov/pub/data/nccf/com/hrrr/prod/hrrr.20240605/alaska/hrrr.t12z.wrfsubhf06.ak.grib2
+    aws: https://noaa-hrrr-bdp-pds.s3.amazonaws.com/hrrr.20240605/alaska/hrrr.t12z.wrfsubhf06.ak.grib2
+    google: https://storage.googleapis.com/high-resolution-rapid-refresh/hrrr.20240605/alaska/hrrr.t12z.wrfsubhf06.ak.grib2
+    azure: https://noaahrrr.blob.core.windows.net/hrrr/hrrr.20240605/alaska/hrrr.t12z.wrfsubhf06.ak.grib2
+    pando: https://pando-rgw01.chpc.utah.edu/hrrrak/subh/20240605/hrrrak.t12z.wrfsubhf06.grib2
+    pando2: https://pando-rgw02.chpc.utah.edu/hrrrak/subh/20240605/hrrrak.t12z.wrfsubhf06.grib2
+    saved as: hrrr.t12z.wrfsubhf06.ak.grib2
+
+## nam
+2024-06-05 12:00 fxx=6 product=conusnest.hiresf
+    aws: https://noaa-nam-pds.s3.amazonaws.com/nam.20240605/nam.t12z.conusnest.hiresf06.tm00.grib2
+    nomads: https://nomads.ncep.noaa.gov/pub/data/nccf/com/nam/prod/nam.20240605/nam.t12z.conusnest.hiresf06.tm00.grib2
+    saved as: nam.t12z.conusnest.hiresf06.tm00.grib2
+2024-06-05 12:00 fxx=6 product=firewxnest.hiresf
+    aws: https://noaa-nam-pds.s3.amazonaws.com/nam.20240605/nam.t12z.firewxnest.hiresf06.tm00.grib2
+    nomads: https://nomads.ncep.noaa.gov/pub/data/nccf/com/nam/prod/nam.20240605/nam.t12z.firewxnest.hiresf06.tm00.grib2
+    saved as: nam.t12z.firewxnest.hiresf06.tm00.grib2
+2024-06-05 12:00 fxx=6 product=alaskanest.hiresf
+    aws: https://noaa-nam-pds.s3.amazonaws.com/nam.20240605/nam.t12z.alaskanest.hiresf06.tm00.grib2
+    nomads: https://nomads.ncep.noaa.gov/pub/data/nccf/com/nam/prod/nam.20240605/nam.t12z.alaskanest.hiresf06.tm00.grib2
+    saved as: nam.t12z.alaskanest.hiresf06.tm00.grib2
+2024-06-05 12:00 fxx=6 product=hawaiinest.hiresf
+    aws: https://noaa-nam-pds.s3.amazonaws.com/nam.20240605/nam.t12z.hawaiinest.hiresf06.tm00.grib2
+    nomads: https://nomads.ncep.noaa.gov/pub/data/nccf/com/nam/prod/nam.20240605/nam.t12z.hawaiinest.hiresf06.tm00.grib2
+    saved as: nam.t12z.hawaiinest.hiresf06.tm00.grib2
+2024-06-05 12:00 fxx=6 product=priconest.hiresf
+    aws: https://noaa-nam-pds.s3.amazonaws.com/nam.20240605/nam.t12z.priconest.hiresf06.tm00.grib2
+    nomads: https://nomads.ncep.noaa.gov/pub/data/nccf/com/nam/prod/nam.20240605/nam.t12z.priconest.hiresf06.tm00.grib2
+    saved as: nam.t12z.priconest.hiresf06.tm00.grib2
+2024-06-05 12:00 fxx=6 product=afwaca
+    aws: https://noaa-nam-pds.s3.amazonaws.com/nam.20240605/nam.t12z.afwaca06.tm00.grib2
+    nomads: https://nomads.ncep.noaa.gov/pub/data/nccf/com/nam/prod/nam.20240605/nam.t12z.afwaca06.tm00.grib2
+    saved as: nam.t12z.afwaca06.tm00.grib2
+2024-06-05 12:00 fxx=6 product=awphys
+    aws: https://noaa-nam-pds.s3.amazonaws.com/nam.20240605/nam.t12z.awphys06.tm00.grib2
+    nomads: https://nomads.ncep.noaa.gov/pub/data/nccf/com/nam/prod/nam.20240605/nam.t12z.awphys06.tm00.grib2
+    saved as: nam.t12z.awphys06.tm00.grib2
+2024-06-05 12:00 fxx=6 product=awip12
+    aws: https://noaa-nam-pds.s3.amazonaws.com/nam.20240605/nam.t12z.awip1206.tm00.grib2
+    nomads: https://nomads.ncep.noaa.gov/pub/data/nccf/com/nam/prod/nam.20240605/nam.t12z.awip1206.tm00.grib2
+    saved as: nam.t12z.awip1206.tm00.grib2
+2024-06-05 12:00 fxx=6 product=goes218
+    aws: https://noaa-nam-pds.s3.amazonaws.com/nam.20240605/nam.t12z.goes21806.tm00.grib2
+    nomads: https://nomads.ncep.noaa.gov/pub/data/nccf/com/nam/prod/nam.20240605/nam.t12z.goes21806.tm00.grib2
+    saved as: nam.t12z.goes21806.tm00.grib2
+2024-06-05 12:00 fxx=6 product=bgrdsf
+    aws: https://noaa-nam-pds.s3.amazonaws.com/nam.20240605/nam.t12z.bgrdsf06.tm00.grib2
+    nomads: https://nomads.ncep.noaa.gov/pub/data/nccf/com/nam/prod/nam.20240605/nam.t12z.bgrdsf06.tm00.grib2
+    saved as: nam.t12z.bgrdsf06.tm00.grib2
+2024-06-05 12:00 fxx=6 product=bgrd3d
+    aws: https://noaa-nam-pds.s3.amazonaws.com/nam.20240605/nam.t12z.bgrd3d06.tm00.grib2
+    nomads: https://nomads.ncep.noaa.gov/pub/data/nccf/com/nam/prod/nam.20240605/nam.t12z.bgrd3d06.tm00.grib2
+    saved as: nam.t12z.bgrd3d06.tm00.grib2
+2024-06-05 12:00 fxx=6 product=awip32
+    aws: https://noaa-nam-pds.s3.amazonaws.com/nam.20240605/nam.t12z.awip3206.tm00.grib2
+    nomads: https://nomads.ncep.noaa.gov/pub/data/nccf/com/nam/prod/nam.20240605/nam.t12z.awip3206.tm00.grib2
+    saved as: nam.t12z.awip3206.tm00.grib2
+
+## rap
+2024-06-05 12:00 fxx=6 product=awp130pgrb
+    aws: https://noaa-rap-pds.s3.amazonaws.com/rap.20240605/rap.t12z.awp130pgrbf06.grib2
+    nomads: https://nomads.ncep.noaa.gov/pub/data/nccf/com/rap/prod/rap.20240605/rap.t12z.awp130pgrbf06.grib2
+    google: https://storage.googleapis.com/rapid-refresh/rap.20240605/rap.t12z.awp130pgrbf06.grib2
+    azure: https://noaarap.blob.core.windows.net/rap/rap.20240605/rap.t12z.awp130pgrbf06.grib2
+    saved as: rap.t12z.awp130pgrbf06.grib2
+2024-06-05 12:00 fxx=6 product=awp252pgrb
+    aws: https://noaa-rap-pds.s3.amazonaws.com/rap.20240605/rap.t12z.awp252pgrbf06.grib2
+    nomads: https://nomads.ncep.noaa.gov/pub/data/nccf/com/rap/prod/rap.20240605/rap.t12z.awp252pgrbf06.grib2
+    google: https://storage.googleapis.com/rapid-refresh/rap.20240605/rap.t12z.awp252pgrbf06.grib2
+    azure: https://noaarap.blob.core.windows.net/rap/rap.20240605/rap.t12z.awp252pgrbf06.grib2
+    saved as: rap.t12z.awp252pgrbf06.grib2
+2024-06-05 12:00 fxx=6 product=awp236pgrb
+    aws: https://noaa-rap-pds.s3.amazonaws.com/rap.20240605/rap.t12z.awp236pgrbf06.grib2
+    nomads: https://nomads.ncep.noaa.gov/pub/data/nccf/com/rap/prod/rap.20240605/rap.t12z.awp236pgrbf06.grib2
+    google: https://storage.googleapis.com/rapid-refresh/rap.20240605/rap.t12z.awp236pgrbf06.grib2
+    azure: https://noaarap.blob.core.windows.net/rap/rap.20240605/rap.t12z.awp236pgrbf06.grib2
+    saved as: rap.t12z.awp236pgrbf06.grib2
+2024-06-05 12:00 fxx=6 product=awp130bgrb
+    aws: https://noaa-rap-pds.s3.amazonaws.com/rap.20240605/rap.t12z.awp130bgrbf06.grib2
+    nomads: https://nomads.ncep.noaa.gov/pub/data/nccf/com/rap/prod/rap.20240605/rap.t12z.awp130bgrbf06.grib2
+    google: https://storage.googleapis.com/rapid-refresh/rap.20240605/rap.t12z.awp130bgrbf06.grib2
+    azure: https://noaarap.blob.core.windows.net/rap/rap.20240605/rap.t12z.awp130bgrbf06.grib2
+    saved as: rap.t12z.awp130bgrbf06.grib2
+2024-06-05 12:00 fxx=6 product=awp252bgrb
+    aws: https://noaa-rap-pds.s3.amazonaws.com/rap.20240605/rap.t12z.awp252bgrbf06.grib2
+    nomads: https://nomads.ncep.noaa.gov/pub/data/nccf/com/rap/prod/rap.20240605/rap.t12z.awp252bgrbf06.grib2
+    google: https://storage.googleapis.com/rapid-refresh/rap.20240605/rap.t12z.awp252bgrbf06.grib2
+    azure: https://noaarap.blob.core.windows.net/rap/rap.20240605/rap.t12z.awp252bgrbf06.grib2
+    saved as: rap.t12z.awp252bgrbf06.grib2
+2024-06-05 12:00 fxx=6 product=wrfprs
+    aws: https://noaa-rap-pds.s3.amazonaws.com/rap.20240605/rap.t12z.wrfprsf06.grib2
+    nomads: https://nomads.ncep.noaa.gov/pub/data/nccf/com/rap/prod/rap.20240605/rap.t12z.wrfprsf06.grib2
+    google: https://storage.googleapis.com/rapid-refresh/rap.20240605/rap.t12z.wrfprsf06.grib2
+    azure: https://noaarap.blob.core.windows.net/rap/rap.20240605/rap.t12z.wrfprsf06.grib2
+    saved as: rap.t12z.wrfprsf06.grib2
+2024-06-05 12:00 fxx=6 product=wrfnat
+    aws: https://noaa-rap-pds.s3.amazonaws.com/rap.20240605/rap.t12z.wrfnatf06.grib2
+    nomads: https://nomads.ncep.noaa.gov/pub/data/nccf/com/rap/prod/rap.20240605/rap.t12z.wrfnatf06.grib2
+    google: https://storage.googleapis.com/rapid-refresh/rap.20240605/rap.t12z.wrfnatf06.grib2
+    azure: https://noaarap.blob.core.windows.net/rap/rap.20240605/rap.t12z.wrfnatf06.grib2
+    saved as: rap.t12z.wrfnatf06.grib2
+2024-06-05 12:00 fxx=6 product=awip32
+    aws: https://noaa-rap-pds.s3.amazonaws.com/rap.20240605/rap.t12z.awip32f06.grib2
+    nomads: https://nomads.ncep.noaa.gov/pub/data/nccf/com/rap/prod/rap.20240605/rap.t12z.awip32f06.grib2
+    google: https://storage.googleapis.com/rapid-refresh/rap.20240605/rap.t12z.awip32f06.grib2
+    azure: https://noaarap.blob.core.windows.net/rap/rap.20240605/rap.t12z.awip32f06.grib2
+    saved as: rap.t12z.awip32f06.grib2
+2024-06-05 12:00 fxx=6 product=awp242
+    aws: https://noaa-rap-pds.s3.amazonaws.com/rap.20240605/rap.t12z.awp242f06.grib2
+    nomads: https://nomads.ncep.noaa.gov/pub/data/nccf/com/rap/prod/rap.20240605/rap.t12z.awp242f06.grib2
+    google: https://storage.googleapis.com/rapid-refresh/rap.20240605/rap.t12z.awp242f06.grib2
+    azure: https://noaarap.blob.core.windows.net/rap/rap.20240605/rap.t12z.awp242f06.grib2
+    saved as: rap.t12z.awp242f06.grib2
+2024-06-05 12:00 fxx=6 product=awp200
+    aws: https://noaa-rap-pds.s3.amazonaws.com/rap.20240605/rap.t12z.awp200f06.grib2
+    nomads: https://nomads.ncep.noaa.gov/pub/data/nccf/com/rap/prod/rap.20240605/rap.t12z.awp200f06.grib2
+    google: https://storage.googleapis.com/rapid-refresh/rap.20240605/rap.t12z.awp200f06.grib2
+    azure: https://noaarap.blob.core.windows.net/rap/rap.20240605/rap.t12z.awp200f06.grib2
+    saved as: rap.t12z.awp200f06.grib2
+2024-06-05 12:00 fxx=6 product=awp243
+    aws: https://noaa-rap-pds.s3.amazonaws.com/rap.20240605/rap.t12z.awp243f06.grib2
+    nomads: https://nomads.ncep.noaa.gov/pub/data/nccf/com/rap/prod/rap.20240605/rap.t12z.awp243f06.grib2
+    google: https://storage.googleapis.com/rapid-refresh/rap.20240605/rap.t12z.awp243f06.grib2
+    azure: https://noaarap.blob.core.windows.net/rap/rap.20240605/rap.t12z.awp243f06.grib2
+    saved as: rap.t12z.awp243f06.grib2
+2024-06-05 12:00 fxx=6 product=wrfmsl
+    aws: https://noaa-rap-pds.s3.amazonaws.com/rap.20240605/rap.t12z.wrfmslf06.grib2
+    nomads: https://nomads.ncep.noaa.gov/pub/data/nccf/com/rap/prod/rap.20240605/rap.t12z.wrfmslf06.grib2
+    google: https://storage.googleapis.com/rapid-refresh/rap.20240605/rap.t12z.wrfmslf06.grib2
+    azure: https://noaarap.blob.core.windows.net/rap/rap.20240605/rap.t12z.wrfmslf06.grib2
+    saved as: rap.t12z.wrfmslf06.grib2
+
+## rap_historical
+2005-01-01 fxx=0 product=analysis
+    rap_130: https://www.ncei.noaa.gov/oa/prod-model/rapid-refresh/access/historical/analysis/200501/20050101/rap_130_20050101_0000_000.grb2
+    rap_252: https://www.ncei.noaa.gov/oa/prod-model/rapid-refresh/access/historical/analysis/200501/20050101/rap_252_20050101_0000_000.grb2
+    ruc_252: https://www.ncei.noaa.gov/oa/prod-model/rapid-refresh/access/historical/analysis/200501/20050101/ruc2_252_20050101_0000_000.grb
+    ruc_anl_252: https://www.ncei.noaa.gov/oa/prod-model/rapid-refresh/access/historical/analysis/200501/20050101/ruc2anl_252_20050101_0000_000.grb
+    ruc_236: https://www.ncei.noaa.gov/oa/prod-model/rapid-refresh/access/historical/analysis/200501/20050101/ruc2_236_20050101_0000_000.grb
+    ruc_211: https://www.ncei.noaa.gov/oa/prod-model/rapid-refresh/access/historical/analysis/200501/20050101/ruc_211_20050101_0000_000.grb
+    saved as: rap_130_20050101_0000_000.grb2
+2005-01-01 fxx=6 product=forecast
+    rap_130: https://www.ncei.noaa.gov/oa/prod-model/rapid-refresh/access/historical/forecast/200501/20050101/rap_130_20050101_0000_006.grb2
+    rap_252: https://www.ncei.noaa.gov/oa/prod-model/rapid-refresh/access/historical/forecast/200501/20050101/rap_252_20050101_0000_006.grb2
+    ruc_252: https://www.ncei.noaa.gov/oa/prod-model/rapid-refresh/access/historical/forecast/200501/20050101/ruc2_252_20050101_0000_006.grb
+    ruc_anl_252: https://www.ncei.noaa.gov/oa/prod-model/rapid-refresh/access/historical/forecast/200501/20050101/ruc2anl_252_20050101_0000_006.grb
+    ruc_236: https://www.ncei.noaa.gov/oa/prod-model/rapid-refresh/access/historical/forecast/200501/20050101/ruc2_236_20050101_0000_006.grb
+    ruc_211: https://www.ncei.noaa.gov/oa/prod-model/rapid-refresh/access/historical/forecast/200501/20050101/ruc_211_20050101_0000_006.grb
+    saved as: rap_130_20050101_0000_006.grb2
+2011-04-27 18:00 fxx=0 product=analysis
+    rap_130: https://www.ncei.noaa.gov/oa/prod-model/rapid-refresh/access/historical/analysis/201104/20110427/rap_130_20110427_1800_000.grb2
+    rap_252: https://www.ncei.noaa.gov/oa/prod-model/rapid-refresh/access/historical/analysis/201104/20110427/rap_252_20110427_1800_000.grb2
+    ruc_252: https://www.ncei.noaa.gov/oa/prod-model/rapid-refresh/access/historical/analysis/201104/20110427/ruc2_252_20110427_1800_000.grb
+    ruc_anl_252: https://www.ncei.noaa.gov/oa/prod-model/rapid-refresh/access/historical/analysis/201104/20110427/ruc2anl_252_20110427_1800_000.grb
+    ruc_236: https://www.ncei.noaa.gov/oa/prod-model/rapid-refresh/access/historical/analysis/201104/20110427/ruc2_236_20110427_1800_000.grb
+    ruc_211: https://www.ncei.noaa.gov/oa/prod-model/rapid-refresh/access/historical/analysis/201104/20110427/ruc_211_20110427_1800_000.grb
+    saved as: rap_130_20110427_1800_000.grb2
+2011-04-27 18:00 fxx=6 product=forecast
+    rap_130: https://www.ncei.noaa.gov/oa/prod-model/rapid-refresh/access/historical/forecast/201104/20110427/rap_130_20110427_1800_006.grb2
+    rap_252: https://www.ncei.noaa.gov/oa/prod-model/rapid-refresh/access/historical/forecast/201104/20110427/rap_252_20110427_1800_006.grb2
+    ruc_252: https://www.ncei.noaa.gov/oa/prod-model/rapid-refresh/access/historical/forecast/201104/20110427/ruc2_252_20110427_1800_006.grb
+    ruc_anl_252: https://www.ncei.noaa.gov/oa/prod-model/rapid-refresh/access/historical/forecast/201104/20110427/ruc2anl_252_20110427_1800_006.grb
+    ruc_236: https://www.ncei.noaa.gov/oa/prod-model/rapid-refresh/access/historical/forecast/201104/20110427/ruc2_236_20110427_1800_006.grb
+    ruc_211: https://www.ncei.noaa.gov/oa/prod-model/rapid-refresh/access/historical/forecast/201104/20110427/ruc_211_20110427_1800_006.grb
+    saved as: rap_130_20110427_1800_006.grb2
+2019-11-23 fxx=0 product=analysis
+    rap_130: https://www.ncei.noaa.gov/oa/prod-model/rapid-refresh/access/historical/analysis/201911/20191123/rap_130_20191123_0000_000.grb2
+    rap_252: https://www.ncei.noaa.gov/oa/prod-model/rapid-refresh/access/historical/analysis/201911/20191123/rap_252_20191123_0000_000.grb2
+    ruc_252: https://www.ncei.noaa.gov/oa/prod-model/rapid-refresh/access/historical/analysis/201911/20191123/ruc2_252_20191123_0000_000.grb
+    ruc_anl_252: https://www.ncei.noaa.gov/oa/prod-model/rapid-refresh/access/historical/analysis/201911/20191123/ruc2anl_252_20191123_0000_000.grb
+    ruc_236: https://www.ncei.noaa.gov/oa/prod-model/rapid-refresh/access/historical/analysis/201911/20191123/ruc2_236_20191123_0000_000.grb
+    ruc_211: https://www.ncei.noaa.gov/oa/prod-model/rapid-refresh/access/historical/analysis/201911/20191123/ruc_211_20191123_0000_000.grb
+    saved as: rap_130_20191123_0000_000.grb2
+2019-11-23 fxx=6 product=forecast
+    rap_130: https://www.ncei.noaa.gov/oa/prod-model/rapid-refresh/access/historical/forecast/201911/20191123/rap_130_20191123_0000_006.grb2
+    rap_252: https://www.ncei.noaa.gov/oa/prod-model/rapid-refresh/access/historical/forecast/201911/20191123/rap_252_20191123_0000_006.grb2
+    ruc_252: https://www.ncei.noaa.gov/oa/prod-model/rapid-refresh/access/historical/forecast/201911/20191123/ruc2_252_20191123_0000_006.grb
+    ruc_anl_252: https://www.ncei.noaa.gov/oa/prod-model/rapid-refresh/access/historical/forecast/201911/20191123/ruc2anl_252_20191123_0000_006.grb
+    ruc_236: https://www.ncei.noaa.gov/oa/prod-model/rapid-refresh/access/historical/forecast/201911/20191123/ruc2_236_20191123_0000_006.grb
+    ruc_211: https://www.ncei.noaa.gov/oa/prod-model/rapid-refresh/access/historical/forecast/201911/20191123/ruc_211_20191123_0000_006.grb
+    saved as: rap_130_20191123_0000_006.grb2
+
+## rap_ncei
+2020-03-15 fxx=6 product=rap-130-13km
+    ncei_13km_analysis: https://www.ncei.noaa.gov/oa/prod-model/rapid-refresh/access/rap-130-13km/analysis/202003/20200315/rap_130_20200315_0000_006.grb2
+    ncei_13km_forecast: https://www.ncei.noaa.gov/oa/prod-model/rapid-refresh/access/rap-130-13km/forecast/202003/20200315/rap_130_20200315_0000_006.grb2
+    ncei_20km_analysis: https://www.ncei.noaa.gov/oa/prod-model/rapid-refresh/access/rap-130-13km/analysis/202003/20200315/rap_252_20200315_0000_006.grb2
+    ncei_20km_forecast: https://www.ncei.noaa.gov/oa/prod-model/rapid-refresh/access/rap-130-13km/forecast/202003/20200315/rap_252_20200315_0000_006.grb2
+    saved as: rap_130_20200315_0000_006.grb2
+2020-03-15 fxx=6 product=rap-252-20km
+    ncei_13km_analysis: https://www.ncei.noaa.gov/oa/prod-model/rapid-refresh/access/rap-252-20km/analysis/202003/20200315/rap_130_20200315_0000_006.grb2
+    ncei_13km_forecast: https://www.ncei.noaa.gov/oa/prod-model/rapid-refresh/access/rap-252-20km/forecast/202003/20200315/rap_130_20200315_0000_006.grb2
+    ncei_20km_analysis: https://www.ncei.noaa.gov/oa/prod-model/rapid-refresh/access/rap-252-20km/analysis/202003/20200315/rap_252_20200315_0000_006.grb2
+    ncei_20km_forecast: https://www.ncei.noaa.gov/oa/prod-model/rapid-refresh/access/rap-252-20km/forecast/202003/20200315/rap_252_20200315_0000_006.grb2
+    saved as: rap_130_20200315_0000_006.grb2
+
+## gfs
+2024-06-05 12:00 fxx=6 product=pgrb2.0p25
+    aws: https://noaa-gfs-bdp-pds.s3.amazonaws.com/gfs.20240605/12/atmos/gfs.t12z.pgrb2.0p25.f006
+    nomads: https://nomads.ncep.noaa.gov/pub/data/nccf/com/gfs/prod/gfs.20240605/12/atmos/gfs.t12z.pgrb2.0p25.f006
+    google: https://storage.googleapis.com/global-forecast-system/gfs.20240605/12/atmos/gfs.t12z.pgrb2.0p25.f006
+    azure: https://noaagfs.blob.core.windows.net/gfs/gfs.20240605/12/atmos/gfs.t12z.pgrb2.0p25.f006
+    ncar_gdex: https://data.gdex.ucar.edu/d084001/2024/20240605/gfs.0p25.2024060512.f006.grib2
+    saved as: gfs.t12z.pgrb2.0p25.f006
+2024-06-05 12:00 fxx=6 product=pgrb2.0p50
+    aws: https://noaa-gfs-bdp-pds.s3.amazonaws.com/gfs.20240605/12/atmos/gfs.t12z.pgrb2.0p50.f006
+    nomads: https://nomads.ncep.noaa.gov/pub/data/nccf/com/gfs/prod/gfs.20240605/12/atmos/gfs.t12z.pgrb2.0p50.f006
+    google: https://storage.googleapis.com/global-forecast-system/gfs.20240605/12/atmos/gfs.t12z.pgrb2.0p50.f006
+    azure: https://noaagfs.blob.core.windows.net/gfs/gfs.20240605/12/atmos/gfs.t12z.pgrb2.0p50.f006
+    ncar_gdex: https://data.gdex.ucar.edu/d084001/2024/20240605/gfs.0p25.2024060512.f006.grib2
+    saved as: gfs.t12z.pgrb2.0p50.f006
+2024-06-05 12:00 fxx=6 product=pgrb2.1p00
+    aws: https://noaa-gfs-bdp-pds.s3.amazonaws.com/gfs.20240605/12/atmos/gfs.t12z.pgrb2.1p00.f006
+    nomads: https://nomads.ncep.noaa.gov/pub/data/nccf/com/gfs/prod/gfs.20240605/12/atmos/gfs.t12z.pgrb2.1p00.f006
+    google: https://storage.googleapis.com/global-forecast-system/gfs.20240605/12/atmos/gfs.t12z.pgrb2.1p00.f006
+    azure: https://noaagfs.blob.core.windows.net/gfs/gfs.20240605/12/atmos/gfs.t12z.pgrb2.1p00.f006
+    ncar_gdex: https://data.gdex.ucar.edu/d084001/2024/20240605/gfs.0p25.2024060512.f006.grib2
+    saved as: gfs.t12z.pgrb2.1p00.f006
+2024-06-05 12:00 fxx=6 product=pgrb2b.0p25
+    aws: https://noaa-gfs-bdp-pds.s3.amazonaws.com/gfs.20240605/12/atmos/gfs.t12z.pgrb2b.0p25.f006
+    nomads: https://nomads.ncep.noaa.gov/pub/data/nccf/com/gfs/prod/gfs.20240605/12/atmos/gfs.t12z.pgrb2b.0p25.f006
+    google: https://storage.googleapis.com/global-forecast-system/gfs.20240605/12/atmos/gfs.t12z.pgrb2b.0p25.f006
+    azure: https://noaagfs.blob.core.windows.net/gfs/gfs.20240605/12/atmos/gfs.t12z.pgrb2b.0p25.f006
+    ncar_gdex: https://data.gdex.ucar.edu/d084001/2024/20240605/gfs.0p25.2024060512.f006.grib2
+    saved as: gfs.t12z.pgrb2b.0p25.f006
+2024-06-05 12:00 fxx=6 product=pgrb2b.0p50
+    aws: https://noaa-gfs-bdp-pds.s3.amazonaws.com/gfs.20240605/12/atmos/gfs.t12z.pgrb2b.0p50.f006
+    nomads: https://nomads.ncep.noaa.gov/pub/data/nccf/com/gfs/prod/gfs.20240605/12/atmos/gfs.t12z.pgrb2b.0p50.f006
+    google: https://storage.googleapis.com/global-forecast-system/gfs.20240605/12/atmos/gfs.t12z.pgrb2b.0p50.f006
+    azure: https://noaagfs.blob.core.windows.net/gfs/gfs.20240605/12/atmos/gfs.t12z.pgrb2b.0p50.f006
+    ncar_gdex: https://data.gdex.ucar.edu/d084001/2024/20240605/gfs.0p25.2024060512.f006.grib2
+    saved as: gfs.t12z.pgrb2b.0p50.f006
+2024-06-05 12:00 fxx=6 product=pgrb2b.1p00
+    aws: https://noaa-gfs-bdp-pds.s3.amazonaws.com/gfs.20240605/12/atmos/gfs.t12z.pgrb2b.1p00.f006
+    nomads: https://nomads.ncep.noaa.gov/pub/data/nccf/com/gfs/prod/gfs.20240605/12/atmos/gfs.t12z.pgrb2b.1p00.f006
+    google: https://storage.googleapis.com/global-forecast-system/gfs.20240605/12/atmos/gfs.t12z.pgrb2b.1p00.f006
+    azure: https://noaagfs.blob.core.windows.net/gfs/gfs.20240605/12/atmos/gfs.t12z.pgrb2b.1p00.f006
+    ncar_gdex: https://data.gdex.ucar.edu/d084001/2024/20240605/gfs.0p25.2024060512.f006.grib2
+    saved as: gfs.t12z.pgrb2b.1p00.f006
+2024-06-05 12:00 fxx=6 product=pgrb2full.0p50
+    aws: https://noaa-gfs-bdp-pds.s3.amazonaws.com/gfs.20240605/12/atmos/gfs.t12z.pgrb2full.0p50.f006
+    nomads: https://nomads.ncep.noaa.gov/pub/data/nccf/com/gfs/prod/gfs.20240605/12/atmos/gfs.t12z.pgrb2full.0p50.f006
+    google: https://storage.googleapis.com/global-forecast-system/gfs.20240605/12/atmos/gfs.t12z.pgrb2full.0p50.f006
+    azure: https://noaagfs.blob.core.windows.net/gfs/gfs.20240605/12/atmos/gfs.t12z.pgrb2full.0p50.f006
+    ncar_gdex: https://data.gdex.ucar.edu/d084001/2024/20240605/gfs.0p25.2024060512.f006.grib2
+    saved as: gfs.t12z.pgrb2full.0p50.f006
+2024-06-05 12:00 fxx=6 product=sfluxgrb
+    aws: https://noaa-gfs-bdp-pds.s3.amazonaws.com/gfs.20240605/12/atmos/gfs.t12z.sfluxgrbf006
+    nomads: https://nomads.ncep.noaa.gov/pub/data/nccf/com/gfs/prod/gfs.20240605/12/atmos/gfs.t12z.sfluxgrbf006
+    google: https://storage.googleapis.com/global-forecast-system/gfs.20240605/12/atmos/gfs.t12z.sfluxgrbf006
+    azure: https://noaagfs.blob.core.windows.net/gfs/gfs.20240605/12/atmos/gfs.t12z.sfluxgrbf006
+    ncar_gdex: https://data.gdex.ucar.edu/d084001/2024/20240605/gfs.0p25.2024060512.f006.grib2
+    saved as: gfs.t12z.sfluxgrbf006
+2024-06-05 12:00 fxx=6 product=goesimpgrb2.0p25
+    aws: https://noaa-gfs-bdp-pds.s3.amazonaws.com/gfs.20240605/12/atmos/gfs.t12z.goesimpgrb2.0p25.f006
+    nomads: https://nomads.ncep.noaa.gov/pub/data/nccf/com/gfs/prod/gfs.20240605/12/atmos/gfs.t12z.goesimpgrb2.0p25.f006
+    google: https://storage.googleapis.com/global-forecast-system/gfs.20240605/12/atmos/gfs.t12z.goesimpgrb2.0p25.f006
+    azure: https://noaagfs.blob.core.windows.net/gfs/gfs.20240605/12/atmos/gfs.t12z.goesimpgrb2.0p25.f006
+    ncar_gdex: https://data.gdex.ucar.edu/d084001/2024/20240605/gfs.0p25.2024060512.f006.grib2
+    saved as: gfs.t12z.goesimpgrb2.0p25.f006
+2016-01-15 fxx=6 product=0.5-degree
+    ncei_analysis: https://www.ncei.noaa.gov/data/global-forecast-system/access/grid-004-0.5-degree/analysis/201601/20160115/gfs_4_20160115_0000_006.grb2
+    ncei_forecast: https://www.ncei.noaa.gov/data/global-forecast-system/access/grid-004-0.5-degree/forecast/201601/20160115/gfs_4_20160115_0000_006.grb2
+    ncei_historical_analysis: https://www.ncei.noaa.gov/oa/prod-model/global-forecast-system/access/grid-004-0.5-degree/analysis/201601/20160115/gfs_4_20160115_0000_006.grb2
+    ncar_gdex: https://data.gdex.ucar.edu/d084001/2016/20160115/gfs.0p25.2016011500.f006.grib2
+    saved as: gfs_4_20160115_0000_006.grb2
+2016-01-15 fxx=6 product=1.0-degree
+    ncei_analysis: https://www.ncei.noaa.gov/data/global-forecast-system/access/grid-003-1.0-degree/analysis/201601/20160115/gfs_3_20160115_0000_006.grb2
+    ncei_forecast: https://www.ncei.noaa.gov/data/global-forecast-system/access/grid-003-1.0-degree/forecast/201601/20160115/gfs_3_20160115_0000_006.grb2
+    ncei_historical_analysis: https://www.ncei.noaa.gov/oa/prod-model/global-forecast-system/access/grid-003-1.0-degree/analysis/201601/20160115/gfs_3_20160115_0000_006.grb2
+    ncar_gdex: https://data.gdex.ucar.edu/d084001/2016/20160115/gfs.0p25.2016011500.f006.grib2
+    saved as: gfs_3_20160115_0000_006.grb2
+2020-06-01 fxx=6 product=0.5-degree
+    ncei_analysis: https://www.ncei.noaa.gov/data/global-forecast-system/access/grid-004-0.5-degree/analysis/202006/20200601/gfs_4_20200601_0000_006.grb2
+    ncei_forecast: https://www.ncei.noaa.gov/data/global-forecast-system/access/grid-004-0.5-degree/forecast/202006/20200601/gfs_4_20200601_0000_006.grb2
+    ncei_historical_analysis: https://www.ncei.noaa.gov/oa/prod-model/global-forecast-system/access/grid-004-0.5-degree/analysis/202006/20200601/gfs_4_20200601_0000_006.grb2
+    ncar_gdex: https://data.gdex.ucar.edu/d084001/2020/20200601/gfs.0p25.2020060100.f006.grib2
+    saved as: gfs_4_20200601_0000_006.grb2
+2020-06-01 fxx=6 product=1.0-degree
+    ncei_analysis: https://www.ncei.noaa.gov/data/global-forecast-system/access/grid-003-1.0-degree/analysis/202006/20200601/gfs_3_20200601_0000_006.grb2
+    ncei_forecast: https://www.ncei.noaa.gov/data/global-forecast-system/access/grid-003-1.0-degree/forecast/202006/20200601/gfs_3_20200601_0000_006.grb2
+    ncei_historical_analysis: https://www.ncei.noaa.gov/oa/prod-model/global-forecast-system/access/grid-003-1.0-degree/analysis/202006/20200601/gfs_3_20200601_0000_006.grb2
+    ncar_gdex: https://data.gdex.ucar.edu/d084001/2020/20200601/gfs.0p25.2020060100.f006.grib2
+    saved as: gfs_3_20200601_0000_006.grb2
+
+## gfs_wave
+2024-06-05 12:00 fxx=6 product=arctic.9km
+    aws: https://noaa-gfs-bdp-pds.s3.amazonaws.com/gfs.20240605/12/wave/gridded/gfswave.t12z.arctic.9km.f006.grib2
+    nomads: https://nomads.ncep.noaa.gov/pub/data/nccf/com/gfs/prod/gfs.20240605/12/wave/gridded/gfswave.t12z.arctic.9km.f006.grib2
+    google: https://storage.googleapis.com/global-forecast-system/gfs.20240605/12/wave/gridded/gfswave.t12z.arctic.9km.f006.grib2
+    azure: https://noaahrrr.blob.core.windows.net/gfs/gfs.20240605/12/wave/gridded/gfswave.t12z.arctic.9km.f006.grib2
+    saved as: gfswave.t12z.arctic.9km.f006.grib2
+2024-06-05 12:00 fxx=6 product=atlocn.0p16
+    aws: https://noaa-gfs-bdp-pds.s3.amazonaws.com/gfs.20240605/12/wave/gridded/gfswave.t12z.atlocn.0p16.f006.grib2
+    nomads: https://nomads.ncep.noaa.gov/pub/data/nccf/com/gfs/prod/gfs.20240605/12/wave/gridded/gfswave.t12z.atlocn.0p16.f006.grib2
+    google: https://storage.googleapis.com/global-forecast-system/gfs.20240605/12/wave/gridded/gfswave.t12z.atlocn.0p16.f006.grib2
+    azure: https://noaahrrr.blob.core.windows.net/gfs/gfs.20240605/12/wave/gridded/gfswave.t12z.atlocn.0p16.f006.grib2
+    saved as: gfswave.t12z.atlocn.0p16.f006.grib2
+2024-06-05 12:00 fxx=6 product=epacif.0p16
+    aws: https://noaa-gfs-bdp-pds.s3.amazonaws.com/gfs.20240605/12/wave/gridded/gfswave.t12z.epacif.0p16.f006.grib2
+    nomads: https://nomads.ncep.noaa.gov/pub/data/nccf/com/gfs/prod/gfs.20240605/12/wave/gridded/gfswave.t12z.epacif.0p16.f006.grib2
+    google: https://storage.googleapis.com/global-forecast-system/gfs.20240605/12/wave/gridded/gfswave.t12z.epacif.0p16.f006.grib2
+    azure: https://noaahrrr.blob.core.windows.net/gfs/gfs.20240605/12/wave/gridded/gfswave.t12z.epacif.0p16.f006.grib2
+    saved as: gfswave.t12z.epacif.0p16.f006.grib2
+2024-06-05 12:00 fxx=6 product=global.0p16
+    aws: https://noaa-gfs-bdp-pds.s3.amazonaws.com/gfs.20240605/12/wave/gridded/gfswave.t12z.global.0p16.f006.grib2
+    nomads: https://nomads.ncep.noaa.gov/pub/data/nccf/com/gfs/prod/gfs.20240605/12/wave/gridded/gfswave.t12z.global.0p16.f006.grib2
+    google: https://storage.googleapis.com/global-forecast-system/gfs.20240605/12/wave/gridded/gfswave.t12z.global.0p16.f006.grib2
+    azure: https://noaahrrr.blob.core.windows.net/gfs/gfs.20240605/12/wave/gridded/gfswave.t12z.global.0p16.f006.grib2
+    saved as: gfswave.t12z.global.0p16.f006.grib2
+2024-06-05 12:00 fxx=6 product=global.0p25
+    aws: https://noaa-gfs-bdp-pds.s3.amazonaws.com/gfs.20240605/12/wave/gridded/gfswave.t12z.global.0p25.f006.grib2
+    nomads: https://nomads.ncep.noaa.gov/pub/data/nccf/com/gfs/prod/gfs.20240605/12/wave/gridded/gfswave.t12z.global.0p25.f006.grib2
+    google: https://storage.googleapis.com/global-forecast-system/gfs.20240605/12/wave/gridded/gfswave.t12z.global.0p25.f006.grib2
+    azure: https://noaahrrr.blob.core.windows.net/gfs/gfs.20240605/12/wave/gridded/gfswave.t12z.global.0p25.f006.grib2
+    saved as: gfswave.t12z.global.0p25.f006.grib2
+2024-06-05 12:00 fxx=6 product=gsouth.0p25
+    aws: https://noaa-gfs-bdp-pds.s3.amazonaws.com/gfs.20240605/12/wave/gridded/gfswave.t12z.gsouth.0p25.f006.grib2
+    nomads: https://nomads.ncep.noaa.gov/pub/data/nccf/com/gfs/prod/gfs.20240605/12/wave/gridded/gfswave.t12z.gsouth.0p25.f006.grib2
+    google: https://storage.googleapis.com/global-forecast-system/gfs.20240605/12/wave/gridded/gfswave.t12z.gsouth.0p25.f006.grib2
+    azure: https://noaahrrr.blob.core.windows.net/gfs/gfs.20240605/12/wave/gridded/gfswave.t12z.gsouth.0p25.f006.grib2
+    saved as: gfswave.t12z.gsouth.0p25.f006.grib2
+2024-06-05 12:00 fxx=6 product=wcoast.0p16
+    aws: https://noaa-gfs-bdp-pds.s3.amazonaws.com/gfs.20240605/12/wave/gridded/gfswave.t12z.wcoast.0p16.f006.grib2
+    nomads: https://nomads.ncep.noaa.gov/pub/data/nccf/com/gfs/prod/gfs.20240605/12/wave/gridded/gfswave.t12z.wcoast.0p16.f006.grib2
+    google: https://storage.googleapis.com/global-forecast-system/gfs.20240605/12/wave/gridded/gfswave.t12z.wcoast.0p16.f006.grib2
+    azure: https://noaahrrr.blob.core.windows.net/gfs/gfs.20240605/12/wave/gridded/gfswave.t12z.wcoast.0p16.f006.grib2
+    saved as: gfswave.t12z.wcoast.0p16.f006.grib2
+
+## gdas
+2024-06-05 12:00 fxx=6 product=pgrb2.0p25
+    aws: https://noaa-gfs-bdp-pds.s3.amazonaws.com/gdas.20240605/12/atmos/gdas.t12z.pgrb2.0p25.f006
+    aws-old: https://noaa-gfs-bdp-pds.s3.amazonaws.com/gdas.20240605/12/atmos/gdas.t12z.pgrb2.0p25.f006
+    nomads: https://nomads.ncep.noaa.gov/pub/data/nccf/com/gfs/prod/gdas.20240605/12/atmos/gdas.t12z.pgrb2.0p25.f006
+    google: https://storage.googleapis.com/global-forecast-system/gdas.20240605/12/atmos/gdas.t12z.pgrb2.0p25.f006
+    azure: https://noaagfs.blob.core.windows.net/gfs/gdas.20240605/12/atmos/gdas.t12z.pgrb2.0p25.f006
+    saved as: gdas.t12z.pgrb2.0p25.f006
+2024-06-05 12:00 fxx=6 product=pgrb2.1p00
+    aws: https://noaa-gfs-bdp-pds.s3.amazonaws.com/gdas.20240605/12/atmos/gdas.t12z.pgrb2.1p00.f006
+    aws-old: https://noaa-gfs-bdp-pds.s3.amazonaws.com/gdas.20240605/12/atmos/gdas.t12z.pgrb2.1p00.f006
+    nomads: https://nomads.ncep.noaa.gov/pub/data/nccf/com/gfs/prod/gdas.20240605/12/atmos/gdas.t12z.pgrb2.1p00.f006
+    google: https://storage.googleapis.com/global-forecast-system/gdas.20240605/12/atmos/gdas.t12z.pgrb2.1p00.f006
+    azure: https://noaagfs.blob.core.windows.net/gfs/gdas.20240605/12/atmos/gdas.t12z.pgrb2.1p00.f006
+    saved as: gdas.t12z.pgrb2.1p00.f006
+2024-06-05 12:00 fxx=6 product=sfluxgrb
+    aws: https://noaa-gfs-bdp-pds.s3.amazonaws.com/gdas.20240605/12/atmos/gdas.t12z.sfluxgrbf006
+    aws-old: https://noaa-gfs-bdp-pds.s3.amazonaws.com/gdas.20240605/12/atmos/gdas.t12z.sfluxgrbf006
+    nomads: https://nomads.ncep.noaa.gov/pub/data/nccf/com/gfs/prod/gdas.20240605/12/atmos/gdas.t12z.sfluxgrbf006
+    google: https://storage.googleapis.com/global-forecast-system/gdas.20240605/12/atmos/gdas.t12z.sfluxgrbf006
+    azure: https://noaagfs.blob.core.windows.net/gfs/gdas.20240605/12/atmos/gdas.t12z.sfluxgrbf006
+    saved as: gdas.t12z.sfluxgrbf006
+2021-02-01 fxx=6 product=pgrb2.0p25
+    aws: https://noaa-gfs-bdp-pds.s3.amazonaws.com/gdas.20210201/00/gdas.t00z.pgrb2.0p25.f006
+    aws-old: https://noaa-gfs-bdp-pds.s3.amazonaws.com/gdas.20210201/00/gdas.t00z.pgrb2.0p25.f006
+    nomads: https://nomads.ncep.noaa.gov/pub/data/nccf/com/gfs/prod/gdas.20210201/00/gdas.t00z.pgrb2.0p25.f006
+    google: https://storage.googleapis.com/global-forecast-system/gdas.20210201/00/gdas.t00z.pgrb2.0p25.f006
+    azure: https://noaagfs.blob.core.windows.net/gfs/gdas.20210201/00/gdas.t00z.pgrb2.0p25.f006
+    saved as: gdas.t00z.pgrb2.0p25.f006
+2021-02-01 fxx=6 product=pgrb2.1p00
+    aws: https://noaa-gfs-bdp-pds.s3.amazonaws.com/gdas.20210201/00/gdas.t00z.pgrb2.1p00.f006
+    aws-old: https://noaa-gfs-bdp-pds.s3.amazonaws.com/gdas.20210201/00/gdas.t00z.pgrb2.1p00.f006
+    nomads: https://nomads.ncep.noaa.gov/pub/data/nccf/com/gfs/prod/gdas.20210201/00/gdas.t00z.pgrb2.1p00.f006
+    google: https://storage.googleapis.com/global-forecast-system/gdas.20210201/00/gdas.t00z.pgrb2.1p00.f006
+    azure: https://noaagfs.blob.core.windows.net/gfs/gdas.20210201/00/gdas.t00z.pgrb2.1p00.f006
+    saved as: gdas.t00z.pgrb2.1p00.f006
+2021-02-01 fxx=6 product=sfluxgrb
+    aws: https://noaa-gfs-bdp-pds.s3.amazonaws.com/gdas.20210201/00/gdas.t00z.sfluxgrbf006
+    aws-old: https://noaa-gfs-bdp-pds.s3.amazonaws.com/gdas.20210201/00/gdas.t00z.sfluxgrbf006
+    nomads: https://nomads.ncep.noaa.gov/pub/data/nccf/com/gfs/prod/gdas.20210201/00/gdas.t00z.sfluxgrbf006
+    google: https://storage.googleapis.com/global-forecast-system/gdas.20210201/00/gdas.t00z.sfluxgrbf006
+    azure: https://noaagfs.blob.core.windows.net/gfs/gdas.20210201/00/gdas.t00z.sfluxgrbf006
+    saved as: gdas.t00z.sfluxgrbf006
+
+## gdas_wave
+2024-06-05 12:00 fxx=6 product=arctic.9km
+    aws: https://noaa-gfs-bdp-pds.s3.amazonaws.com/gdas.20240605/12/wave/gridded/gdaswave.t12z.arctic.9km.f006.grib2
+    nomads: https://nomads.ncep.noaa.gov/pub/data/nccf/com/gfs/prod/gdas.20240605/12/wave/gridded/gdaswave.t12z.arctic.9km.f006.grib2
+    google: https://storage.googleapis.com/global-forecast-system/gdas.20240605/12/wave/gridded/gdaswave.t12z.arctic.9km.f006.grib2
+    azure: https://noaahrrr.blob.core.windows.net/gfs/gdas.20240605/12/wave/gridded/gdaswave.t12z.arctic.9km.f006.grib2
+    saved as: gdaswave.t12z.arctic.9km.f006.grib2
+2024-06-05 12:00 fxx=6 product=atlocn.0p16
+    aws: https://noaa-gfs-bdp-pds.s3.amazonaws.com/gdas.20240605/12/wave/gridded/gdaswave.t12z.atlocn.0p16.f006.grib2
+    nomads: https://nomads.ncep.noaa.gov/pub/data/nccf/com/gfs/prod/gdas.20240605/12/wave/gridded/gdaswave.t12z.atlocn.0p16.f006.grib2
+    google: https://storage.googleapis.com/global-forecast-system/gdas.20240605/12/wave/gridded/gdaswave.t12z.atlocn.0p16.f006.grib2
+    azure: https://noaahrrr.blob.core.windows.net/gfs/gdas.20240605/12/wave/gridded/gdaswave.t12z.atlocn.0p16.f006.grib2
+    saved as: gdaswave.t12z.atlocn.0p16.f006.grib2
+2024-06-05 12:00 fxx=6 product=epacif.0p16
+    aws: https://noaa-gfs-bdp-pds.s3.amazonaws.com/gdas.20240605/12/wave/gridded/gdaswave.t12z.epacif.0p16.f006.grib2
+    nomads: https://nomads.ncep.noaa.gov/pub/data/nccf/com/gfs/prod/gdas.20240605/12/wave/gridded/gdaswave.t12z.epacif.0p16.f006.grib2
+    google: https://storage.googleapis.com/global-forecast-system/gdas.20240605/12/wave/gridded/gdaswave.t12z.epacif.0p16.f006.grib2
+    azure: https://noaahrrr.blob.core.windows.net/gfs/gdas.20240605/12/wave/gridded/gdaswave.t12z.epacif.0p16.f006.grib2
+    saved as: gdaswave.t12z.epacif.0p16.f006.grib2
+2024-06-05 12:00 fxx=6 product=global.0p16
+    aws: https://noaa-gfs-bdp-pds.s3.amazonaws.com/gdas.20240605/12/wave/gridded/gdaswave.t12z.global.0p16.f006.grib2
+    nomads: https://nomads.ncep.noaa.gov/pub/data/nccf/com/gfs/prod/gdas.20240605/12/wave/gridded/gdaswave.t12z.global.0p16.f006.grib2
+    google: https://storage.googleapis.com/global-forecast-system/gdas.20240605/12/wave/gridded/gdaswave.t12z.global.0p16.f006.grib2
+    azure: https://noaahrrr.blob.core.windows.net/gfs/gdas.20240605/12/wave/gridded/gdaswave.t12z.global.0p16.f006.grib2
+    saved as: gdaswave.t12z.global.0p16.f006.grib2
+2024-06-05 12:00 fxx=6 product=global.0p25
+    aws: https://noaa-gfs-bdp-pds.s3.amazonaws.com/gdas.20240605/12/wave/gridded/gdaswave.t12z.global.0p25.f006.grib2
+    nomads: https://nomads.ncep.noaa.gov/pub/data/nccf/com/gfs/prod/gdas.20240605/12/wave/gridded/gdaswave.t12z.global.0p25.f006.grib2
+    google: https://storage.googleapis.com/global-forecast-system/gdas.20240605/12/wave/gridded/gdaswave.t12z.global.0p25.f006.grib2
+    azure: https://noaahrrr.blob.core.windows.net/gfs/gdas.20240605/12/wave/gridded/gdaswave.t12z.global.0p25.f006.grib2
+    saved as: gdaswave.t12z.global.0p25.f006.grib2
+2024-06-05 12:00 fxx=6 product=gsouth.0p25
+    aws: https://noaa-gfs-bdp-pds.s3.amazonaws.com/gdas.20240605/12/wave/gridded/gdaswave.t12z.gsouth.0p25.f006.grib2
+    nomads: https://nomads.ncep.noaa.gov/pub/data/nccf/com/gfs/prod/gdas.20240605/12/wave/gridded/gdaswave.t12z.gsouth.0p25.f006.grib2
+    google: https://storage.googleapis.com/global-forecast-system/gdas.20240605/12/wave/gridded/gdaswave.t12z.gsouth.0p25.f006.grib2
+    azure: https://noaahrrr.blob.core.windows.net/gfs/gdas.20240605/12/wave/gridded/gdaswave.t12z.gsouth.0p25.f006.grib2
+    saved as: gdaswave.t12z.gsouth.0p25.f006.grib2
+2024-06-05 12:00 fxx=6 product=wcoast.0p16
+    aws: https://noaa-gfs-bdp-pds.s3.amazonaws.com/gdas.20240605/12/wave/gridded/gdaswave.t12z.wcoast.0p16.f006.grib2
+    nomads: https://nomads.ncep.noaa.gov/pub/data/nccf/com/gfs/prod/gdas.20240605/12/wave/gridded/gdaswave.t12z.wcoast.0p16.f006.grib2
+    google: https://storage.googleapis.com/global-forecast-system/gdas.20240605/12/wave/gridded/gdaswave.t12z.wcoast.0p16.f006.grib2
+    azure: https://noaahrrr.blob.core.windows.net/gfs/gdas.20240605/12/wave/gridded/gdaswave.t12z.wcoast.0p16.f006.grib2
+    saved as: gdaswave.t12z.wcoast.0p16.f006.grib2
+
+## graphcast
+2024-02-05 fxx=6 product=pgrb2.0p25
+    aws: https://noaa-nws-graphcastgfs-pds.s3.amazonaws.com/graphcastgfs.20240205/00/forecasts_13_levels/graphcastgfs.t00z.pgrb2.0p25.f006
+    saved as: graphcastgfs.t00z.pgrb2.0p25.f006
+2025-06-05 fxx=6 product=pgrb2.0p25
+    aws: https://noaa-nws-graphcastgfs-pds.s3.amazonaws.com/graphcastgfs.20250605/00/forecasts_13_levels/graphcastgfs.t00z.pgrb2.0p25.f006
+    saved as: graphcastgfs.t00z.pgrb2.0p25.f006
+
+## aigfs
+2026-01-05 fxx=6 product=sfc
+    nomads: https://nomads.ncep.noaa.gov/pub/data/nccf/com/aigfs/prod/aigfs.20260105/00/model/atmos/grib2/aigfs.t00z.sfc.f006.grib2
+    saved as: aigfs.t00z.sfc.f006.grib2
+2026-01-05 fxx=6 product=pres
+    nomads: https://nomads.ncep.noaa.gov/pub/data/nccf/com/aigfs/prod/aigfs.20260105/00/model/atmos/grib2/aigfs.t00z.pres.f006.grib2
+    saved as: aigfs.t00z.pres.f006.grib2
+
+## nbm
+2024-06-05 12:00 fxx=6 product=co
+    nomads: https://nomads.ncep.noaa.gov/pub/data/nccf/com/blend/prod/blend.20240605/12/core/blend.t12z.core.f006.co.grib2
+    aws: https://noaa-nbm-grib2-pds.s3.amazonaws.com/blend.20240605/12/core/blend.t12z.core.f006.co.grib2
+    saved as: blend.t12z.core.f006.co.grib2
+2024-06-05 12:00 fxx=6 product=ak
+    nomads: https://nomads.ncep.noaa.gov/pub/data/nccf/com/blend/prod/blend.20240605/12/core/blend.t12z.core.f006.ak.grib2
+    aws: https://noaa-nbm-grib2-pds.s3.amazonaws.com/blend.20240605/12/core/blend.t12z.core.f006.ak.grib2
+    saved as: blend.t12z.core.f006.ak.grib2
+2024-06-05 12:00 fxx=6 product=gu
+    nomads: https://nomads.ncep.noaa.gov/pub/data/nccf/com/blend/prod/blend.20240605/12/core/blend.t12z.core.f006.gu.grib2
+    aws: https://noaa-nbm-grib2-pds.s3.amazonaws.com/blend.20240605/12/core/blend.t12z.core.f006.gu.grib2
+    saved as: blend.t12z.core.f006.gu.grib2
+2024-06-05 12:00 fxx=6 product=hi
+    nomads: https://nomads.ncep.noaa.gov/pub/data/nccf/com/blend/prod/blend.20240605/12/core/blend.t12z.core.f006.hi.grib2
+    aws: https://noaa-nbm-grib2-pds.s3.amazonaws.com/blend.20240605/12/core/blend.t12z.core.f006.hi.grib2
+    saved as: blend.t12z.core.f006.hi.grib2
+2024-06-05 12:00 fxx=6 product=pr
+    nomads: https://nomads.ncep.noaa.gov/pub/data/nccf/com/blend/prod/blend.20240605/12/core/blend.t12z.core.f006.pr.grib2
+    aws: https://noaa-nbm-grib2-pds.s3.amazonaws.com/blend.20240605/12/core/blend.t12z.core.f006.pr.grib2
+    saved as: blend.t12z.core.f006.pr.grib2
+
+## nbmqmd
+2024-06-05 12:00 fxx=6 product=co
+    nomads: https://nomads.ncep.noaa.gov/pub/data/nccf/com/blend/prod/blend.20240605/12/qmd/blend.t12z.qmd.f006.co.grib2
+    aws: https://noaa-nbm-grib2-pds.s3.amazonaws.com/blend.20240605/12/qmd/blend.t12z.qmd.f006.co.grib2
+    saved as: blend.t12z.qmd.f006.co.grib2
+2024-06-05 12:00 fxx=6 product=ak
+    nomads: https://nomads.ncep.noaa.gov/pub/data/nccf/com/blend/prod/blend.20240605/12/qmd/blend.t12z.qmd.f006.ak.grib2
+    aws: https://noaa-nbm-grib2-pds.s3.amazonaws.com/blend.20240605/12/qmd/blend.t12z.qmd.f006.ak.grib2
+    saved as: blend.t12z.qmd.f006.ak.grib2
+2024-06-05 12:00 fxx=6 product=gu
+    nomads: https://nomads.ncep.noaa.gov/pub/data/nccf/com/blend/prod/blend.20240605/12/qmd/blend.t12z.qmd.f006.gu.grib2
+    aws: https://noaa-nbm-grib2-pds.s3.amazonaws.com/blend.20240605/12/qmd/blend.t12z.qmd.f006.gu.grib2
+    saved as: blend.t12z.qmd.f006.gu.grib2
+2024-06-05 12:00 fxx=6 product=hi
+    nomads: https://nomads.ncep.noaa.gov/pub/data/nccf/com/blend/prod/blend.20240605/12/qmd/blend.t12z.qmd.f006.hi.grib2
+    aws: https://noaa-nbm-grib2-pds.s3.amazonaws.com/blend.20240605/12/qmd/blend.t12z.qmd.f006.hi.grib2
+    saved as: blend.t12z.qmd.f006.hi.grib2
+2024-06-05 12:00 fxx=6 product=pr
+    nomads: https://nomads.ncep.noaa.gov/pub/data/nccf/com/blend/prod/blend.20240605/12/qmd/blend.t12z.qmd.f006.pr.grib2
+    aws: https://noaa-nbm-grib2-pds.s3.amazonaws.com/blend.20240605/12/qmd/blend.t12z.qmd.f006.pr.grib2
+    saved as: blend.t12z.qmd.f006.pr.grib2
+
+## rtma
+2024-06-05 12:00 fxx=0 product=anl
+    aws: https://noaa-rtma-pds.s3.amazonaws.com/rtma2p5.20240605/rtma2p5.t12z.2dvaranl_ndfd.grb2_wexp
+    nomads: https://nomads.ncep.noaa.gov/pub/data/nccf/com/rtma/prod/rtma2p5.20240605/rtma2p5.t12z.2dvaranl_ndfd.grb2_wexp
+    saved as: rtma2p5.t12z.2dvaranl_ndfd.grb2_wexp
+2024-06-05 12:00 fxx=0 product=err
+    aws: https://noaa-rtma-pds.s3.amazonaws.com/rtma2p5.20240605/rtma2p5.t12z.2dvarerr_ndfd.grb2_wexp
+    nomads: https://nomads.ncep.noaa.gov/pub/data/nccf/com/rtma/prod/rtma2p5.20240605/rtma2p5.t12z.2dvarerr_ndfd.grb2_wexp
+    saved as: rtma2p5.t12z.2dvarerr_ndfd.grb2_wexp
+2024-06-05 12:00 fxx=0 product=ges
+    aws: https://noaa-rtma-pds.s3.amazonaws.com/rtma2p5.20240605/rtma2p5.t12z.2dvarges_ndfd.grb2_wexp
+    nomads: https://nomads.ncep.noaa.gov/pub/data/nccf/com/rtma/prod/rtma2p5.20240605/rtma2p5.t12z.2dvarges_ndfd.grb2_wexp
+    saved as: rtma2p5.t12z.2dvarges_ndfd.grb2_wexp
+2024-06-05 12:00 fxx=0 product=pcp
+    aws: https://noaa-rtma-pds.s3.amazonaws.com/rtma2p5.20240605/rtma2p5.2024060512.pcp.184.grb2
+    nomads: https://nomads.ncep.noaa.gov/pub/data/nccf/com/rtma/prod/rtma2p5.20240605/rtma2p5.2024060512.pcp.184.grb2
+    saved as: rtma2p5.2024060512.pcp.184.grb2
+
+## rtma_ru
+2024-06-05 12:15 fxx=0 product=anl
+    aws: https://noaa-rtma-pds.s3.amazonaws.com/rtma2p5_ru.20240605/rtma2p5_ru.t1215z.2dvaranl_ndfd.grb2
+    nomads: https://nomads.ncep.noaa.gov/pub/data/nccf/com/rtma/prod/rtma2p5_ru.20240605/rtma2p5_ru.t1215z.2dvaranl_ndfd.grb2
+    saved as: rtma2p5_ru.t1215z.2dvaranl_ndfd.grb2
+2024-06-05 12:15 fxx=0 product=ges
+    aws: https://noaa-rtma-pds.s3.amazonaws.com/rtma2p5_ru.20240605/rtma2p5_ru.t1215z.2dvarges_ndfd.grb2
+    nomads: https://nomads.ncep.noaa.gov/pub/data/nccf/com/rtma/prod/rtma2p5_ru.20240605/rtma2p5_ru.t1215z.2dvarges_ndfd.grb2
+    saved as: rtma2p5_ru.t1215z.2dvarges_ndfd.grb2
+
+## rtma_ak
+2024-06-05 12:00 fxx=0 product=anl
+    aws: https://noaa-rtma-pds.s3.amazonaws.com/akrtma.20240605/akrtma.t12z.2dvaranl_ndfd_3p0.grb2
+    nomads: https://nomads.ncep.noaa.gov/pub/data/nccf/com/rtma/prod/akrtma.20240605/akrtma.t12z.2dvaranl_ndfd_3p0.grb2
+    saved as: akrtma.t12z.2dvaranl_ndfd_3p0.grb2
+2024-06-05 12:00 fxx=0 product=err
+    aws: https://noaa-rtma-pds.s3.amazonaws.com/akrtma.20240605/akrtma.t12z.2dvarerr_ndfd_3p0.grb2
+    nomads: https://nomads.ncep.noaa.gov/pub/data/nccf/com/rtma/prod/akrtma.20240605/akrtma.t12z.2dvarerr_ndfd_3p0.grb2
+    saved as: akrtma.t12z.2dvarerr_ndfd_3p0.grb2
+2024-06-05 12:00 fxx=0 product=ges
+    aws: https://noaa-rtma-pds.s3.amazonaws.com/akrtma.20240605/akrtma.t12z.2dvarges_ndfd_3p0.grb2
+    nomads: https://nomads.ncep.noaa.gov/pub/data/nccf/com/rtma/prod/akrtma.20240605/akrtma.t12z.2dvarges_ndfd_3p0.grb2
+    saved as: akrtma.t12z.2dvarges_ndfd_3p0.grb2
+
+## rtma_hi
+2024-06-05 12:00 fxx=0 product=anl
+    aws: https://noaa-rtma-pds.s3.amazonaws.com/hirtma.20240605/hirtma.t12z.2dvaranl_ndfd.grb2
+    nomads: https://nomads.ncep.noaa.gov/pub/data/nccf/com/rtma/prod/hirtma.20240605/hirtma.t12z.2dvaranl_ndfd.grb2
+    saved as: hirtma.t12z.2dvaranl_ndfd.grb2
+2024-06-05 12:00 fxx=0 product=err
+    aws: https://noaa-rtma-pds.s3.amazonaws.com/hirtma.20240605/hirtma.t12z.2dvarerr_ndfd.grb2
+    nomads: https://nomads.ncep.noaa.gov/pub/data/nccf/com/rtma/prod/hirtma.20240605/hirtma.t12z.2dvarerr_ndfd.grb2
+    saved as: hirtma.t12z.2dvarerr_ndfd.grb2
+2024-06-05 12:00 fxx=0 product=ges
+    aws: https://noaa-rtma-pds.s3.amazonaws.com/hirtma.20240605/hirtma.t12z.2dvarges_ndfd.grb2
+    nomads: https://nomads.ncep.noaa.gov/pub/data/nccf/com/rtma/prod/hirtma.20240605/hirtma.t12z.2dvarges_ndfd.grb2
+    saved as: hirtma.t12z.2dvarges_ndfd.grb2
+
+## rtma_pr
+2024-06-05 12:00 fxx=0 product=anl
+    aws: https://noaa-rtma-pds.s3.amazonaws.com/prrtma.20240605/prrtma.t12z.2dvaranl_ndfd.grb2
+    nomads: https://nomads.ncep.noaa.gov/pub/data/nccf/com/rtma/prod/prrtma.20240605/prrtma.t12z.2dvaranl_ndfd.grb2
+    saved as: prrtma.t12z.2dvaranl_ndfd.grb2
+2024-06-05 12:00 fxx=0 product=err
+    aws: https://noaa-rtma-pds.s3.amazonaws.com/prrtma.20240605/prrtma.t12z.2dvarerr_ndfd.grb2
+    nomads: https://nomads.ncep.noaa.gov/pub/data/nccf/com/rtma/prod/prrtma.20240605/prrtma.t12z.2dvarerr_ndfd.grb2
+    saved as: prrtma.t12z.2dvarerr_ndfd.grb2
+2024-06-05 12:00 fxx=0 product=ges
+    aws: https://noaa-rtma-pds.s3.amazonaws.com/prrtma.20240605/prrtma.t12z.2dvarges_ndfd.grb2
+    nomads: https://nomads.ncep.noaa.gov/pub/data/nccf/com/rtma/prod/prrtma.20240605/prrtma.t12z.2dvarges_ndfd.grb2
+    saved as: prrtma.t12z.2dvarges_ndfd.grb2
+
+## rtma_gu
+2024-06-05 12:00 fxx=0 product=anl
+    aws: https://noaa-rtma-pds.s3.amazonaws.com/gurtma.20240605/gurtma.t12z.2dvaranl_ndfd.grb2
+    nomads: https://nomads.ncep.noaa.gov/pub/data/nccf/com/rtma/prod/gurtma.20240605/gurtma.t12z.2dvaranl_ndfd.grb2
+    saved as: gurtma.t12z.2dvaranl_ndfd.grb2
+2024-06-05 12:00 fxx=0 product=err
+    aws: https://noaa-rtma-pds.s3.amazonaws.com/gurtma.20240605/gurtma.t12z.2dvarerr_ndfd.grb2
+    nomads: https://nomads.ncep.noaa.gov/pub/data/nccf/com/rtma/prod/gurtma.20240605/gurtma.t12z.2dvarerr_ndfd.grb2
+    saved as: gurtma.t12z.2dvarerr_ndfd.grb2
+2024-06-05 12:00 fxx=0 product=ges
+    aws: https://noaa-rtma-pds.s3.amazonaws.com/gurtma.20240605/gurtma.t12z.2dvarges_ndfd.grb2
+    nomads: https://nomads.ncep.noaa.gov/pub/data/nccf/com/rtma/prod/gurtma.20240605/gurtma.t12z.2dvarges_ndfd.grb2
+    saved as: gurtma.t12z.2dvarges_ndfd.grb2
+
+## urma
+2024-06-05 12:00 fxx=0 product=anl
+    aws: https://noaa-urma-pds.s3.amazonaws.com/urma2p5.20240605/urma2p5.t12z.2dvaranl_ndfd.grb2_wexp
+    nomads: https://nomads.ncep.noaa.gov/pub/data/nccf/com/urma/prod/urma2p5.20240605/urma2p5.t12z.2dvaranl_ndfd.grb2_wexp
+    saved as: urma2p5.t12z.2dvaranl_ndfd.grb2_wexp
+2024-06-05 12:00 fxx=0 product=err
+    aws: https://noaa-urma-pds.s3.amazonaws.com/urma2p5.20240605/urma2p5.t12z.2dvarerr_ndfd.grb2_wexp
+    nomads: https://nomads.ncep.noaa.gov/pub/data/nccf/com/urma/prod/urma2p5.20240605/urma2p5.t12z.2dvarerr_ndfd.grb2_wexp
+    saved as: urma2p5.t12z.2dvarerr_ndfd.grb2_wexp
+2024-06-05 12:00 fxx=0 product=ges
+    aws: https://noaa-urma-pds.s3.amazonaws.com/urma2p5.20240605/urma2p5.t12z.2dvarges_ndfd.grb2_wexp
+    nomads: https://nomads.ncep.noaa.gov/pub/data/nccf/com/urma/prod/urma2p5.20240605/urma2p5.t12z.2dvarges_ndfd.grb2_wexp
+    saved as: urma2p5.t12z.2dvarges_ndfd.grb2_wexp
+2024-06-05 12:00 fxx=0 product=pcp_01
+    aws: https://noaa-urma-pds.s3.amazonaws.com/urma2p5.20240605/urma2p5.2024060512.pcp_01h.wexp.grb2
+    nomads: https://nomads.ncep.noaa.gov/pub/data/nccf/com/urma/prod/urma2p5.20240605/urma2p5.2024060512.pcp_01h.wexp.grb2
+    saved as: urma2p5.2024060512.pcp_01h.wexp.grb2
+
+## urma_ak
+2024-06-05 12:00 fxx=0 product=anl
+    aws: https://noaa-urma-pds.s3.amazonaws.com/akurma.20240605/akurma.t12z.2dvaranl_ndfd_3p0.grb2
+    nomads: https://nomads.ncep.noaa.gov/pub/data/nccf/com/urma/prod/akurma.20240605/akurma.t12z.2dvaranl_ndfd_3p0.grb2
+    saved as: akurma.t12z.2dvaranl_ndfd_3p0.grb2
+2024-06-05 12:00 fxx=0 product=err
+    aws: https://noaa-urma-pds.s3.amazonaws.com/akurma.20240605/akurma.t12z.2dvarerr_ndfd_3p0.grb2
+    nomads: https://nomads.ncep.noaa.gov/pub/data/nccf/com/urma/prod/akurma.20240605/akurma.t12z.2dvarerr_ndfd_3p0.grb2
+    saved as: akurma.t12z.2dvarerr_ndfd_3p0.grb2
+2024-06-05 12:00 fxx=0 product=ges
+    aws: https://noaa-urma-pds.s3.amazonaws.com/akurma.20240605/akurma.t12z.2dvarges_ndfd_3p0.grb2
+    nomads: https://nomads.ncep.noaa.gov/pub/data/nccf/com/urma/prod/akurma.20240605/akurma.t12z.2dvarges_ndfd_3p0.grb2
+    saved as: akurma.t12z.2dvarges_ndfd_3p0.grb2
+
+## urma_hi
+2024-06-05 12:00 fxx=0 product=anl
+    aws: https://noaa-urma-pds.s3.amazonaws.com/hiurma.20240605/hiurma.t12z.2dvaranl_ndfd.grb2
+    nomads: https://nomads.ncep.noaa.gov/pub/data/nccf/com/urma/prod/hiurma.20240605/hiurma.t12z.2dvaranl_ndfd.grb2
+    saved as: hiurma.t12z.2dvaranl_ndfd.grb2
+2024-06-05 12:00 fxx=0 product=err
+    aws: https://noaa-urma-pds.s3.amazonaws.com/hiurma.20240605/hiurma.t12z.2dvarerr_ndfd.grb2
+    nomads: https://nomads.ncep.noaa.gov/pub/data/nccf/com/urma/prod/hiurma.20240605/hiurma.t12z.2dvarerr_ndfd.grb2
+    saved as: hiurma.t12z.2dvarerr_ndfd.grb2
+2024-06-05 12:00 fxx=0 product=ges
+    aws: https://noaa-urma-pds.s3.amazonaws.com/hiurma.20240605/hiurma.t12z.2dvarges_ndfd.grb2
+    nomads: https://nomads.ncep.noaa.gov/pub/data/nccf/com/urma/prod/hiurma.20240605/hiurma.t12z.2dvarges_ndfd.grb2
+    saved as: hiurma.t12z.2dvarges_ndfd.grb2
+
+## urma_pr
+2024-06-05 12:00 fxx=0 product=anl
+    aws: https://noaa-urma-pds.s3.amazonaws.com/prurma.20240605/prurma.t12z.2dvaranl_ndfd.grb2
+    nomads: https://nomads.ncep.noaa.gov/pub/data/nccf/com/urma/prod/prurma.20240605/prurma.t12z.2dvaranl_ndfd.grb2
+    saved as: prurma.t12z.2dvaranl_ndfd.grb2
+2024-06-05 12:00 fxx=0 product=err
+    aws: https://noaa-urma-pds.s3.amazonaws.com/prurma.20240605/prurma.t12z.2dvarerr_ndfd.grb2
+    nomads: https://nomads.ncep.noaa.gov/pub/data/nccf/com/urma/prod/prurma.20240605/prurma.t12z.2dvarerr_ndfd.grb2
+    saved as: prurma.t12z.2dvarerr_ndfd.grb2
+2024-06-05 12:00 fxx=0 product=ges
+    aws: https://noaa-urma-pds.s3.amazonaws.com/prurma.20240605/prurma.t12z.2dvarges_ndfd.grb2
+    nomads: https://nomads.ncep.noaa.gov/pub/data/nccf/com/urma/prod/prurma.20240605/prurma.t12z.2dvarges_ndfd.grb2
+    saved as: prurma.t12z.2dvarges_ndfd.grb2
+
+## gefs
+2017-06-05 fxx=6 member=1 product=atmos.5
+    aws: https://noaa-gefs-pds.s3.amazonaws.com/gefs.20170605/00/gep01.t00z.pgrb2af006
+    nomads: https://nomads.ncep.noaa.gov/pub/data/nccf/com/gens/prod/gefs.20170605/00/gep01.t00z.pgrb2af006
+    google: https://storage.googleapis.com/gfs-ensemble-forecast-system/gefs.20170605/00/gep01.t00z.pgrb2af006
+    azure: https://noaagefs.blob.core.windows.net/gefs/gefs.20170605/00/gep01.t00z.pgrb2af006
+    saved as: gep01.t00z.pgrb2af006
+2019-06-05 fxx=6 member=1 product=atmos.5b
+    aws: https://noaa-gefs-pds.s3.amazonaws.com/gefs.20190605/00/pgrb2b/gep01.t00z.pgrb2bf06
+    nomads: https://nomads.ncep.noaa.gov/pub/data/nccf/com/gens/prod/gefs.20190605/00/pgrb2b/gep01.t00z.pgrb2bf06
+    google: https://storage.googleapis.com/gfs-ensemble-forecast-system/gefs.20190605/00/pgrb2b/gep01.t00z.pgrb2bf06
+    azure: https://noaagefs.blob.core.windows.net/gefs/gefs.20190605/00/pgrb2b/gep01.t00z.pgrb2bf06
+    saved as: gep01.t00z.pgrb2bf06
+2024-06-05 12:00 fxx=6 member=30 product=atmos.5
+    aws: https://noaa-gefs-pds.s3.amazonaws.com/gefs.20240605/12/atmos/pgrb2ap5/gep30.t12z.pgrb2a.0p50.f006
+    nomads: https://nomads.ncep.noaa.gov/pub/data/nccf/com/gens/prod/gefs.20240605/12/atmos/pgrb2ap5/gep30.t12z.pgrb2a.0p50.f006
+    google: https://storage.googleapis.com/gfs-ensemble-forecast-system/gefs.20240605/12/atmos/pgrb2ap5/gep30.t12z.pgrb2a.0p50.f006
+    azure: https://noaagefs.blob.core.windows.net/gefs/gefs.20240605/12/atmos/pgrb2ap5/gep30.t12z.pgrb2a.0p50.f006
+    saved as: gep30.t12z.pgrb2a.0p50.f006
+2024-06-05 12:00 fxx=6 member=30 product=atmos.5b
+    aws: https://noaa-gefs-pds.s3.amazonaws.com/gefs.20240605/12/atmos/pgrb2bp5/gep30.t12z.pgrb2b.0p50.f006
+    nomads: https://nomads.ncep.noaa.gov/pub/data/nccf/com/gens/prod/gefs.20240605/12/atmos/pgrb2bp5/gep30.t12z.pgrb2b.0p50.f006
+    google: https://storage.googleapis.com/gfs-ensemble-forecast-system/gefs.20240605/12/atmos/pgrb2bp5/gep30.t12z.pgrb2b.0p50.f006
+    azure: https://noaagefs.blob.core.windows.net/gefs/gefs.20240605/12/atmos/pgrb2bp5/gep30.t12z.pgrb2b.0p50.f006
+    saved as: gep30.t12z.pgrb2b.0p50.f006
+2024-06-05 12:00 fxx=6 member=30 product=atmos.25
+    aws: https://noaa-gefs-pds.s3.amazonaws.com/gefs.20240605/12/atmos/pgrb2sp25/gep30.t12z.pgrb2s.0p25.f006
+    nomads: https://nomads.ncep.noaa.gov/pub/data/nccf/com/gens/prod/gefs.20240605/12/atmos/pgrb2sp25/gep30.t12z.pgrb2s.0p25.f006
+    google: https://storage.googleapis.com/gfs-ensemble-forecast-system/gefs.20240605/12/atmos/pgrb2sp25/gep30.t12z.pgrb2s.0p25.f006
+    azure: https://noaagefs.blob.core.windows.net/gefs/gefs.20240605/12/atmos/pgrb2sp25/gep30.t12z.pgrb2s.0p25.f006
+    saved as: gep30.t12z.pgrb2s.0p25.f006
+2024-06-05 12:00 fxx=6 member=30 product=wave
+    aws: https://noaa-gefs-pds.s3.amazonaws.com/gefs.20240605/12/wave/gridded/gefs.wave.t12z.p30.global.0p25.f006.grib2
+    nomads: https://nomads.ncep.noaa.gov/pub/data/nccf/com/gens/prod/gefs.20240605/12/wave/gridded/gefs.wave.t12z.p30.global.0p25.f006.grib2
+    google: https://storage.googleapis.com/gfs-ensemble-forecast-system/gefs.20240605/12/wave/gridded/gefs.wave.t12z.p30.global.0p25.f006.grib2
+    azure: https://noaagefs.blob.core.windows.net/gefs/gefs.20240605/12/wave/gridded/gefs.wave.t12z.p30.global.0p25.f006.grib2
+    saved as: gefs.wave.t12z.p30.global.0p25.f006.grib2
+2024-06-05 12:00 fxx=6 member=30 product=chem.5
+    aws: https://noaa-gefs-pds.s3.amazonaws.com/gefs.20240605/12/chem/pgrb2ap5/gefs.chem.t12z.a3d_0p50.f006.grib2
+    nomads: https://nomads.ncep.noaa.gov/pub/data/nccf/com/gens/prod/gefs.20240605/12/chem/pgrb2ap5/gefs.chem.t12z.a3d_0p50.f006.grib2
+    google: https://storage.googleapis.com/gfs-ensemble-forecast-system/gefs.20240605/12/chem/pgrb2ap5/gefs.chem.t12z.a3d_0p50.f006.grib2
+    azure: https://noaagefs.blob.core.windows.net/gefs/gefs.20240605/12/chem/pgrb2ap5/gefs.chem.t12z.a3d_0p50.f006.grib2
+    saved as: gefs.chem.t12z.a3d_0p50.f006.grib2
+2024-06-05 12:00 fxx=6 member=30 product=chem.25
+    aws: https://noaa-gefs-pds.s3.amazonaws.com/gefs.20240605/12/chem/pgrb2ap25/gefs.chem.t12z.a2d_0p25.f006.grib2
+    nomads: https://nomads.ncep.noaa.gov/pub/data/nccf/com/gens/prod/gefs.20240605/12/chem/pgrb2ap25/gefs.chem.t12z.a2d_0p25.f006.grib2
+    google: https://storage.googleapis.com/gfs-ensemble-forecast-system/gefs.20240605/12/chem/pgrb2ap25/gefs.chem.t12z.a2d_0p25.f006.grib2
+    azure: https://noaagefs.blob.core.windows.net/gefs/gefs.20240605/12/chem/pgrb2ap25/gefs.chem.t12z.a2d_0p25.f006.grib2
+    saved as: gefs.chem.t12z.a2d_0p25.f006.grib2
+2024-06-05 12:00 fxx=6 member=mean product=atmos.5
+    aws: https://noaa-gefs-pds.s3.amazonaws.com/gefs.20240605/12/atmos/pgrb2ap5/geavg.t12z.pgrb2a.0p50.f006
+    nomads: https://nomads.ncep.noaa.gov/pub/data/nccf/com/gens/prod/gefs.20240605/12/atmos/pgrb2ap5/geavg.t12z.pgrb2a.0p50.f006
+    google: https://storage.googleapis.com/gfs-ensemble-forecast-system/gefs.20240605/12/atmos/pgrb2ap5/geavg.t12z.pgrb2a.0p50.f006
+    azure: https://noaagefs.blob.core.windows.net/gefs/gefs.20240605/12/atmos/pgrb2ap5/geavg.t12z.pgrb2a.0p50.f006
+    saved as: geavg.t12z.pgrb2a.0p50.f006
+2024-06-05 12:00 fxx=6 member=mean product=atmos.25
+    aws: https://noaa-gefs-pds.s3.amazonaws.com/gefs.20240605/12/atmos/pgrb2sp25/geavg.t12z.pgrb2s.0p25.f006
+    nomads: https://nomads.ncep.noaa.gov/pub/data/nccf/com/gens/prod/gefs.20240605/12/atmos/pgrb2sp25/geavg.t12z.pgrb2s.0p25.f006
+    google: https://storage.googleapis.com/gfs-ensemble-forecast-system/gefs.20240605/12/atmos/pgrb2sp25/geavg.t12z.pgrb2s.0p25.f006
+    azure: https://noaagefs.blob.core.windows.net/gefs/gefs.20240605/12/atmos/pgrb2sp25/geavg.t12z.pgrb2s.0p25.f006
+    saved as: geavg.t12z.pgrb2s.0p25.f006
+2024-06-05 12:00 fxx=6 member=mean product=wave
+    aws: https://noaa-gefs-pds.s3.amazonaws.com/gefs.20240605/12/wave/gridded/gefs.wave.t12z.mean.global.0p25.f006.grib2
+    nomads: https://nomads.ncep.noaa.gov/pub/data/nccf/com/gens/prod/gefs.20240605/12/wave/gridded/gefs.wave.t12z.mean.global.0p25.f006.grib2
+    google: https://storage.googleapis.com/gfs-ensemble-forecast-system/gefs.20240605/12/wave/gridded/gefs.wave.t12z.mean.global.0p25.f006.grib2
+    azure: https://noaagefs.blob.core.windows.net/gefs/gefs.20240605/12/wave/gridded/gefs.wave.t12z.mean.global.0p25.f006.grib2
+    saved as: gefs.wave.t12z.mean.global.0p25.f006.grib2
+2023-06-08 fxx=3 member=c00 product=chem.5
+    aws: https://noaa-gefs-pds.s3.amazonaws.com/gefs.20230608/00/chem/pgrb2ap5/gefs.chem.t00z.a3d_0p50.f003.grib2
+    nomads: https://nomads.ncep.noaa.gov/pub/data/nccf/com/gens/prod/gefs.20230608/00/chem/pgrb2ap5/gefs.chem.t00z.a3d_0p50.f003.grib2
+    google: https://storage.googleapis.com/gfs-ensemble-forecast-system/gefs.20230608/00/chem/pgrb2ap5/gefs.chem.t00z.a3d_0p50.f003.grib2
+    azure: https://noaagefs.blob.core.windows.net/gefs/gefs.20230608/00/chem/pgrb2ap5/gefs.chem.t00z.a3d_0p50.f003.grib2
+    saved as: gefs.chem.t00z.a3d_0p50.f003.grib2
+
+## gefs_reforecast
+2000-01-05 fxx=240 member=10 variable_level=tmp_2m product=GEFSv12/reforecast
+    aws: https://noaa-gefs-retrospective.s3.amazonaws.com/GEFSv12/reforecast/2000/2000010500/p10/Days:1-10/tmp_2m_2000010500_p10.grib2
+    saved as: tmp_2m_2000010500_p10.grib2
+2000-01-05 fxx=246 member=0 variable_level=tmp_2m product=GEFSv12/reforecast
+    aws: https://noaa-gefs-retrospective.s3.amazonaws.com/GEFSv12/reforecast/2000/2000010500/c00/Days:10-35/tmp_2m_2000010500_c00.grib2
+    saved as: days10-35.tmp_2m_2000010500_c00.grib2
+2000-01-05 fxx=816 member=9 variable_level=tmp_2m product=GEFSv12/reforecast
+    aws: https://noaa-gefs-retrospective.s3.amazonaws.com/GEFSv12/reforecast/2000/2000010500/p09/Days:10-35/tmp_2m_2000010500_p09.grib2
+    saved as: days10-35.tmp_2m_2000010500_p09.grib2
+2019-12-25 fxx=840 member=10 variable_level=tmp_2m product=GEFSv12/reforecast
+    aws: https://noaa-gefs-retrospective.s3.amazonaws.com/GEFSv12/reforecast/2019/2019122500/p10/Days:10-35/tmp_2m_2019122500_p10.grib2
+    saved as: days10-35.tmp_2m_2019122500_p10.grib2
+2000-01-04 fxx=240 member=4 variable_level=tmp_2m product=GEFSv12/reforecast
+    aws: https://noaa-gefs-retrospective.s3.amazonaws.com/GEFSv12/reforecast/2000/2000010400/p04/Days:1-10/tmp_2m_2000010400_p04.grib2
+    saved as: tmp_2m_2000010400_p04.grib2
+2000-01-06 fxx=246 member=0 variable_level=tmp_2m product=GEFSv12/reforecast
+    aws: https://noaa-gefs-retrospective.s3.amazonaws.com/GEFSv12/reforecast/2000/2000010600/c00/Days:10-16/tmp_2m_2000010600_c00.grib2
+    saved as: days10-16.tmp_2m_2000010600_c00.grib2
+2019-12-31 fxx=384 member=4 variable_level=tmp_2m product=GEFSv12/reforecast
+    aws: https://noaa-gefs-retrospective.s3.amazonaws.com/GEFSv12/reforecast/2019/2019123100/p04/Days:10-16/tmp_2m_2019123100_p04.grib2
+    saved as: days10-16.tmp_2m_2019123100_p04.grib2
+
+## gefs_wave_reforecast
+2010-01-06 03:00 fxx=6 member=10 product=GEFSv12/wave_reforecast
+    aws: https://noaa-nws-gefswaves-reforecast-pds.s3.amazonaws.com/GEFSv12/reforecast/2010/20100106/gridded/gefs.wave.20100106.p10.global.0p25.grib2
+    saved as: gefs.wave.20100106.p10.global.0p25.grib2
+
+## aigefs
+2026-01-05 fxx=6 member=0 product=pres
+    nomads: https://nomads.ncep.noaa.gov/pub/data/nccf/com/aigefs/prod/aigefs.20260105/00/mem000/model/atmos/grib2/aigefs.t00z.pres.f006.grib2
+    saved as: aigefs.t00z.pres.f006.grib2
+2026-01-05 fxx=6 member=0 product=sfc
+    nomads: https://nomads.ncep.noaa.gov/pub/data/nccf/com/aigefs/prod/aigefs.20260105/00/mem000/model/atmos/grib2/aigefs.t00z.sfc.f006.grib2
+    saved as: aigefs.t00z.sfc.f006.grib2
+2026-01-05 fxx=6 member=mem005 product=pres
+    nomads: https://nomads.ncep.noaa.gov/pub/data/nccf/com/aigefs/prod/aigefs.20260105/00/mem005/model/atmos/grib2/aigefs.t00z.pres.f006.grib2
+    saved as: aigefs.t00z.pres.f006.grib2
+2026-01-05 fxx=6 member=mem005 product=sfc
+    nomads: https://nomads.ncep.noaa.gov/pub/data/nccf/com/aigefs/prod/aigefs.20260105/00/mem005/model/atmos/grib2/aigefs.t00z.sfc.f006.grib2
+    saved as: aigefs.t00z.sfc.f006.grib2
+2026-01-05 fxx=6 member=avg product=pres
+    nomads: https://nomads.ncep.noaa.gov/pub/data/nccf/com/aigefs/prod/aigefs.20260105/00/ensstat/products/atmos/grib2/aigefs.t00z.pres.avg.f006.grib2
+    saved as: aigefs.t00z.pres.avg.f006.grib2
+2026-01-05 fxx=6 member=avg product=sfc
+    nomads: https://nomads.ncep.noaa.gov/pub/data/nccf/com/aigefs/prod/aigefs.20260105/00/ensstat/products/atmos/grib2/aigefs.t00z.sfc.avg.f006.grib2
+    saved as: aigefs.t00z.sfc.avg.f006.grib2
+
+## hgefs
+2026-01-05 fxx=6 member=avg product=pres
+    nomads: https://nomads.ncep.noaa.gov/pub/data/nccf/com/hgefs/prod/hgefs.20260105/00/ensstat/products/atmos/grib2/hgefs.t00z.pres.avg.f006.grib2
+    saved as: hgefs.t00z.pres.avg.f006.grib2
+2026-01-05 fxx=6 member=avg product=sfc
+    nomads: https://nomads.ncep.noaa.gov/pub/data/nccf/com/hgefs/prod/hgefs.20260105/00/ensstat/products/atmos/grib2/hgefs.t00z.sfc.avg.f006.grib2
+    saved as: hgefs.t00z.sfc.avg.f006.grib2
+2026-01-05 fxx=6 member=spr product=pres
+    nomads: https://nomads.ncep.noaa.gov/pub/data/nccf/com/hgefs/prod/hgefs.20260105/00/ensstat/products/atmos/grib2/hgefs.t00z.pres.spr.f006.grib2
+    saved as: hgefs.t00z.pres.spr.f006.grib2
+2026-01-05 fxx=6 member=spr product=sfc
+    nomads: https://nomads.ncep.noaa.gov/pub/data/nccf/com/hgefs/prod/hgefs.20260105/00/ensstat/products/atmos/grib2/hgefs.t00z.sfc.spr.f006.grib2
+    saved as: hgefs.t00z.sfc.spr.f006.grib2
+
+## eagle_ensemble
+2025-09-01 12:00 fxx=6 member=control product=pres
+    aws: https://noaa-nws-graphcastgfs-pds.s3.amazonaws.com/EAGLE_ensemble/aigefs.20250901/12/mem000/model/atmos/grib2/aigefs.t12z.pres.f006.grib2
+    saved as: mem000.aigefs.t12z.pres.f006.grib2
+2025-09-01 12:00 fxx=6 member=control product=sfc
+    aws: https://noaa-nws-graphcastgfs-pds.s3.amazonaws.com/EAGLE_ensemble/aigefs.20250901/12/mem000/model/atmos/grib2/aigefs.t12z.sfc.f006.grib2
+    saved as: mem000.aigefs.t12z.sfc.f006.grib2
+2025-09-01 12:00 fxx=6 member=control product=pgrb2.0p25
+    aws: https://noaa-nws-graphcastgfs-pds.s3.amazonaws.com/EAGLE_ensemble/pmlgefs.20250901/12/forecasts_13_levels_c00_model_0/pmlgefsc00.t12z.pgrb2.0p25.f006
+    saved as: pmlgefsc00.t12z.pgrb2.0p25.f006
+2025-09-01 12:00 fxx=6 member=3 product=pres
+    aws: https://noaa-nws-graphcastgfs-pds.s3.amazonaws.com/EAGLE_ensemble/aigefs.20250901/12/mem003/model/atmos/grib2/aigefs.t12z.pres.f006.grib2
+    saved as: mem003.aigefs.t12z.pres.f006.grib2
+2025-09-01 12:00 fxx=6 member=3 product=sfc
+    aws: https://noaa-nws-graphcastgfs-pds.s3.amazonaws.com/EAGLE_ensemble/aigefs.20250901/12/mem003/model/atmos/grib2/aigefs.t12z.sfc.f006.grib2
+    saved as: mem003.aigefs.t12z.sfc.f006.grib2
+2025-09-01 12:00 fxx=6 member=3 product=pgrb2.0p25
+    aws: https://noaa-nws-graphcastgfs-pds.s3.amazonaws.com/EAGLE_ensemble/pmlgefs.20250901/12/forecasts_13_levels_p03_model_3/pmlgefsp03.t12z.pgrb2.0p25.f006
+    saved as: pmlgefsp03.t12z.pgrb2.0p25.f006
+
+## cfs
+2024-06-05 12:00 fxx=6 variable=tmp2m member=1 product=time_series
+    aws: https://noaa-cfs-pds.s3.amazonaws.com/cfs.20240605/12/time_grib_01/tmp2m.01.2024060512.daily.grb2
+    nomads: https://nomads.ncep.noaa.gov/pub/data/nccf/com/cfs/prod/cfs.20240605/12/time_grib_01/tmp2m.01.2024060512.daily.grb2
+    saved as: tmp2m.01.2024060512.daily.grb2
+2024-06-05 12:00 fxx=6 kind=pgbf member=4 product=6_hourly
+    aws: https://noaa-cfs-pds.s3.amazonaws.com/cfs.20240605/12/6hrly_grib_04/pgbf2024060518.04.2024060512.grb2
+    nomads: https://nomads.ncep.noaa.gov/pub/data/nccf/com/cfs/prod/cfs.20240605/12/6hrly_grib_04/pgbf2024060518.04.2024060512.grb2
+    saved as: pgbf2024060518.04.2024060512.grb2
+2024-06-05 12:00 fxx=6 kind=ocnh member=1 month=1 product=monthly_means
+    aws: https://noaa-cfs-pds.s3.amazonaws.com/cfs.20240605/12/monthly_grib_01/ocnh.01.2024060512.202407.avrg.grib.grb2
+    nomads: https://nomads.ncep.noaa.gov/pub/data/nccf/com/cfs/prod/cfs.20240605/12/monthly_grib_01/ocnh.01.2024060512.202407.avrg.grib.grb2
+    saved as: ocnh.01.2024060512.202407.avrg.grib.grb2
+2024-06-05 12:00 fxx=6 kind=flxf member=4 month=1 hour=0 product=monthly_means
+    aws: https://noaa-cfs-pds.s3.amazonaws.com/cfs.20240605/12/monthly_grib_04/flxf.04.2024060512.202407.avrg.grib.00Z.grb2
+    nomads: https://nomads.ncep.noaa.gov/pub/data/nccf/com/cfs/prod/cfs.20240605/12/monthly_grib_04/flxf.04.2024060512.202407.avrg.grib.00Z.grb2
+    saved as: flxf.04.2024060512.202407.avrg.grib.00Z.grb2
+
+## hafsa
+2024-06-05 12:00 fxx=6 storm=13l product=storm.atm
+    nomads: https://nomads.ncep.noaa.gov/pub/data/nccf/com/hafs/prod/hfsa.20240605/12/13l.2024060512.hfsa.storm.atm.f006.grb2
+    saved as: 13l.2024060512.hfsa.storm.atm.f006.grb2
+2024-06-05 12:00 fxx=6 storm=13l product=storm.sat
+    nomads: https://nomads.ncep.noaa.gov/pub/data/nccf/com/hafs/prod/hfsa.20240605/12/13l.2024060512.hfsa.storm.sat.f006.grb2
+    saved as: 13l.2024060512.hfsa.storm.sat.f006.grb2
+2024-06-05 12:00 fxx=6 storm=13l product=parent.atm
+    nomads: https://nomads.ncep.noaa.gov/pub/data/nccf/com/hafs/prod/hfsa.20240605/12/13l.2024060512.hfsa.parent.atm.f006.grb2
+    saved as: 13l.2024060512.hfsa.parent.atm.f006.grb2
+2024-06-05 12:00 fxx=6 storm=13l product=parent.sat
+    nomads: https://nomads.ncep.noaa.gov/pub/data/nccf/com/hafs/prod/hfsa.20240605/12/13l.2024060512.hfsa.parent.sat.f006.grb2
+    saved as: 13l.2024060512.hfsa.parent.sat.f006.grb2
+2024-06-05 12:00 fxx=6 storm=13l product=parent.swath
+    nomads: https://nomads.ncep.noaa.gov/pub/data/nccf/com/hafs/prod/hfsa.20240605/12/13l.2024060512.hfsa.parent.swath.f006.grb2
+    saved as: 13l.2024060512.hfsa.parent.swath.f006.grb2
+2024-06-05 12:00 fxx=6 storm=13l product=ww3
+    nomads: https://nomads.ncep.noaa.gov/pub/data/nccf/com/hafs/prod/hfsa.20240605/12/13l.2024060512.hfsa.ww3.f006.grb2
+    saved as: 13l.2024060512.hfsa.ww3.f006.grb2
+
+## hafsb
+2024-06-05 12:00 fxx=6 storm=00l product=storm.atm
+    nomads: https://nomads.ncep.noaa.gov/pub/data/nccf/com/hafs/prod/hfsb.20240605/12/00l.2024060512.hfsb.storm.atm.f006.grb2
+    saved as: 00l.2024060512.hfsb.storm.atm.f006.grb2
+2024-06-05 12:00 fxx=6 storm=00l product=storm.sat
+    nomads: https://nomads.ncep.noaa.gov/pub/data/nccf/com/hafs/prod/hfsb.20240605/12/00l.2024060512.hfsb.storm.sat.f006.grb2
+    saved as: 00l.2024060512.hfsb.storm.sat.f006.grb2
+2024-06-05 12:00 fxx=6 storm=00l product=parent.atm
+    nomads: https://nomads.ncep.noaa.gov/pub/data/nccf/com/hafs/prod/hfsb.20240605/12/00l.2024060512.hfsb.parent.atm.f006.grb2
+    saved as: 00l.2024060512.hfsb.parent.atm.f006.grb2
+2024-06-05 12:00 fxx=6 storm=00l product=parent.sat
+    nomads: https://nomads.ncep.noaa.gov/pub/data/nccf/com/hafs/prod/hfsb.20240605/12/00l.2024060512.hfsb.parent.sat.f006.grb2
+    saved as: 00l.2024060512.hfsb.parent.sat.f006.grb2
+2024-06-05 12:00 fxx=6 storm=00l product=parent.swath
+    nomads: https://nomads.ncep.noaa.gov/pub/data/nccf/com/hafs/prod/hfsb.20240605/12/00l.2024060512.hfsb.parent.swath.f006.grb2
+    saved as: 00l.2024060512.hfsb.parent.swath.f006.grb2
+2024-06-05 12:00 fxx=6 storm=00l product=ww3
+    nomads: https://nomads.ncep.noaa.gov/pub/data/nccf/com/hafs/prod/hfsb.20240605/12/00l.2024060512.hfsb.ww3.f006.grb2
+    saved as: 00l.2024060512.hfsb.ww3.f006.grb2
+
+## hiresw
+2024-06-05 12:00 fxx=6 product=arw_2p5km
+    nomads: https://nomads.ncep.noaa.gov/pub/data/nccf/com/hiresw/prod/hiresw.20240605/hiresw.t12z.arw_2p5km.f06.conus.grib2
+    saved as: hiresw.t12z.arw_2p5km.f06.conus.grib2
+2024-06-05 12:00 fxx=6 product=fv3_2p5km
+    nomads: https://nomads.ncep.noaa.gov/pub/data/nccf/com/hiresw/prod/hiresw.20240605/hiresw.t12z.fv3_2p5km.f06.conus.grib2
+    saved as: hiresw.t12z.fv3_2p5km.f06.conus.grib2
+2024-06-05 12:00 fxx=6 product=arw_5km
+    nomads: https://nomads.ncep.noaa.gov/pub/data/nccf/com/hiresw/prod/hiresw.20240605/hiresw.t12z.arw_5km.f06.conus.grib2
+    saved as: hiresw.t12z.arw_5km.f06.conus.grib2
+2024-06-05 12:00 fxx=6 product=fv3_5km
+    nomads: https://nomads.ncep.noaa.gov/pub/data/nccf/com/hiresw/prod/hiresw.20240605/hiresw.t12z.fv3_5km.f06.conus.grib2
+    saved as: hiresw.t12z.fv3_5km.f06.conus.grib2
+2024-06-05 12:00 fxx=6 domain=ak member=2 product=arw_2p5km
+    nomads: https://nomads.ncep.noaa.gov/pub/data/nccf/com/hiresw/prod/hiresw.20240605/hiresw.t12z.arw_2p5km.f06.akmem2.grib2
+    saved as: hiresw.t12z.arw_2p5km.f06.akmem2.grib2
+
+## href
+2024-06-05 12:00 fxx=6 domain=conus product=mean
+    nomads: https://nomads.ncep.noaa.gov/pub/data/nccf/com/href/prod/href.20240605/ensprod/href.t12z.conus.mean.f06.grib2
+    saved as: href.t12z.conus.mean.f06.grib2
+2024-06-05 12:00 fxx=6 domain=conus product=pmmn
+    nomads: https://nomads.ncep.noaa.gov/pub/data/nccf/com/href/prod/href.20240605/ensprod/href.t12z.conus.pmmn.f06.grib2
+    saved as: href.t12z.conus.pmmn.f06.grib2
+2024-06-05 12:00 fxx=6 domain=conus product=lpmm
+    nomads: https://nomads.ncep.noaa.gov/pub/data/nccf/com/href/prod/href.20240605/ensprod/href.t12z.conus.lpmm.f06.grib2
+    saved as: href.t12z.conus.lpmm.f06.grib2
+2024-06-05 12:00 fxx=6 domain=conus product=avrg
+    nomads: https://nomads.ncep.noaa.gov/pub/data/nccf/com/href/prod/href.20240605/ensprod/href.t12z.conus.avrg.f06.grib2
+    saved as: href.t12z.conus.avrg.f06.grib2
+2024-06-05 12:00 fxx=6 domain=conus product=sprd
+    nomads: https://nomads.ncep.noaa.gov/pub/data/nccf/com/href/prod/href.20240605/ensprod/href.t12z.conus.sprd.f06.grib2
+    saved as: href.t12z.conus.sprd.f06.grib2
+2024-06-05 12:00 fxx=6 domain=conus product=prob
+    nomads: https://nomads.ncep.noaa.gov/pub/data/nccf/com/href/prod/href.20240605/ensprod/href.t12z.conus.prob.f06.grib2
+    saved as: href.t12z.conus.prob.f06.grib2
+2024-06-05 12:00 fxx=6 domain=conus product=eas
+    nomads: https://nomads.ncep.noaa.gov/pub/data/nccf/com/href/prod/href.20240605/ensprod/href.t12z.conus.eas.f06.grib2
+    saved as: href.t12z.conus.eas.f06.grib2
+2024-06-05 12:00 fxx=6 domain=ak product=mean
+    nomads: https://nomads.ncep.noaa.gov/pub/data/nccf/com/href/prod/href.20240605/ensprod/href.t12z.ak.mean.f06.grib2
+    saved as: href.t12z.ak.mean.f06.grib2
+
+## rrfs
+2024-06-05 12:00 fxx=6 product=prslev
+    aws: https://noaa-rrfs-ops-pds.s3.amazonaws.com/rrfs.20240605/12/rrfs.t12z.prslev.3km.f006.conus.grib2
+    nomads: https://nomads.ncep.noaa.gov/pub/data/nccf/com/rrfs/prod/rrfs.20240605/12/rrfs.t12z.prslev.3km.f006.conus.grib2
+    saved as: rrfs.t12z.prslev.3km.f006.conus.grib2
+2024-06-05 12:00 fxx=6 product=prslevnomads
+    aws: https://noaa-rrfs-ops-pds.s3.amazonaws.com/rrfs.20240605/12/rrfs.t12z.prslevnomads.3km.f006.conus.grib2
+    nomads: https://nomads.ncep.noaa.gov/pub/data/nccf/com/rrfs/prod/rrfs.20240605/12/rrfs.t12z.prslevnomads.3km.f006.conus.grib2
+    saved as: rrfs.t12z.prslevnomads.3km.f006.conus.grib2
+2024-06-05 12:00 fxx=6 product=2dfld
+    aws: https://noaa-rrfs-ops-pds.s3.amazonaws.com/rrfs.20240605/12/rrfs.t12z.2dfld.3km.f006.conus.grib2
+    nomads: https://nomads.ncep.noaa.gov/pub/data/nccf/com/rrfs/prod/rrfs.20240605/12/rrfs.t12z.2dfld.3km.f006.conus.grib2
+    saved as: rrfs.t12z.2dfld.3km.f006.conus.grib2
+2024-06-05 12:00 fxx=6 product=2dfldnomads
+    aws: https://noaa-rrfs-ops-pds.s3.amazonaws.com/rrfs.20240605/12/rrfs.t12z.2dfldnomads.3km.f006.conus.grib2
+    nomads: https://nomads.ncep.noaa.gov/pub/data/nccf/com/rrfs/prod/rrfs.20240605/12/rrfs.t12z.2dfldnomads.3km.f006.conus.grib2
+    saved as: rrfs.t12z.2dfldnomads.3km.f006.conus.grib2
+2024-06-05 12:00 fxx=6 product=subh
+    aws: https://noaa-rrfs-ops-pds.s3.amazonaws.com/rrfs.20240605/12/rrfs.t12z.2dfld.3km.subh.f006.conus.grib2
+    nomads: https://nomads.ncep.noaa.gov/pub/data/nccf/com/rrfs/prod/rrfs.20240605/12/rrfs.t12z.2dfld.3km.subh.f006.conus.grib2
+    saved as: rrfs.t12z.2dfld.3km.subh.f006.conus.grib2
+2024-06-05 12:00 fxx=6 domain=alaska product=prslev
+    aws: https://noaa-rrfs-ops-pds.s3.amazonaws.com/rrfs.20240605/12/rrfs.t12z.prslev.3km.f006.ak.grib2
+    nomads: https://nomads.ncep.noaa.gov/pub/data/nccf/com/rrfs/prod/rrfs.20240605/12/rrfs.t12z.prslev.3km.f006.ak.grib2
+    saved as: rrfs.t12z.prslev.3km.f006.ak.grib2
+2024-06-05 12:00 fxx=6 member=1 product=2dfldnomads
+    aws: https://noaa-rrfs-ops-pds.s3.amazonaws.com/rrfsens.20240605/12/m001/rrfs.t12z.m001.2dfldnomads.3km.f006.conus.grib2
+    nomads: https://nomads.ncep.noaa.gov/pub/data/nccf/com/rrfs/prod/rrfsens.20240605/12/m001/rrfs.t12z.m001.2dfldnomads.3km.f006.conus.grib2
+    saved as: rrfs.t12z.m001.2dfldnomads.3km.f006.conus.grib2
+
+## refs
+2024-06-05 12:00 fxx=6 product=mean
+    aws: https://noaa-rrfs-ops-pds.s3.amazonaws.com/refs.20240605/12/ensprod/refs.t12z.mean.f06.conus.grib2
+    nomads: https://nomads.ncep.noaa.gov/pub/data/nccf/com/refs/prod/refs.20240605/12/ensprod/refs.t12z.mean.f06.conus.grib2
+    saved as: refs.t12z.mean.f06.conus.grib2
+2024-06-05 12:00 fxx=6 product=sprd
+    aws: https://noaa-rrfs-ops-pds.s3.amazonaws.com/refs.20240605/12/ensprod/refs.t12z.sprd.f06.conus.grib2
+    nomads: https://nomads.ncep.noaa.gov/pub/data/nccf/com/refs/prod/refs.20240605/12/ensprod/refs.t12z.sprd.f06.conus.grib2
+    saved as: refs.t12z.sprd.f06.conus.grib2
+2024-06-05 12:00 fxx=6 product=pmmn
+    aws: https://noaa-rrfs-ops-pds.s3.amazonaws.com/refs.20240605/12/ensprod/refs.t12z.pmmn.f06.conus.grib2
+    nomads: https://nomads.ncep.noaa.gov/pub/data/nccf/com/refs/prod/refs.20240605/12/ensprod/refs.t12z.pmmn.f06.conus.grib2
+    saved as: refs.t12z.pmmn.f06.conus.grib2
+2024-06-05 12:00 fxx=6 product=lpmm
+    aws: https://noaa-rrfs-ops-pds.s3.amazonaws.com/refs.20240605/12/ensprod/refs.t12z.lpmm.f06.conus.grib2
+    nomads: https://nomads.ncep.noaa.gov/pub/data/nccf/com/refs/prod/refs.20240605/12/ensprod/refs.t12z.lpmm.f06.conus.grib2
+    saved as: refs.t12z.lpmm.f06.conus.grib2
+2024-06-05 12:00 fxx=6 product=avrg
+    aws: https://noaa-rrfs-ops-pds.s3.amazonaws.com/refs.20240605/12/ensprod/refs.t12z.avrg.f06.conus.grib2
+    nomads: https://nomads.ncep.noaa.gov/pub/data/nccf/com/refs/prod/refs.20240605/12/ensprod/refs.t12z.avrg.f06.conus.grib2
+    saved as: refs.t12z.avrg.f06.conus.grib2
+2024-06-05 12:00 fxx=6 product=prob
+    aws: https://noaa-rrfs-ops-pds.s3.amazonaws.com/refs.20240605/12/ensprod/refs.t12z.prob.f06.conus.grib2
+    nomads: https://nomads.ncep.noaa.gov/pub/data/nccf/com/refs/prod/refs.20240605/12/ensprod/refs.t12z.prob.f06.conus.grib2
+    saved as: refs.t12z.prob.f06.conus.grib2
+2024-06-05 12:00 fxx=6 product=eas
+    aws: https://noaa-rrfs-ops-pds.s3.amazonaws.com/refs.20240605/12/ensprod/refs.t12z.eas.f06.conus.grib2
+    nomads: https://nomads.ncep.noaa.gov/pub/data/nccf/com/refs/prod/refs.20240605/12/ensprod/refs.t12z.eas.f06.conus.grib2
+    saved as: refs.t12z.eas.f06.conus.grib2
+2024-06-05 12:00 fxx=6 product=ffri
+    aws: https://noaa-rrfs-ops-pds.s3.amazonaws.com/refs.20240605/12/ensprod/refs.t12z.ffri.f06.conus.grib2
+    nomads: https://nomads.ncep.noaa.gov/pub/data/nccf/com/refs/prod/refs.20240605/12/ensprod/refs.t12z.ffri.f06.conus.grib2
+    saved as: refs.t12z.ffri.f06.conus.grib2
+2024-06-05 12:00 fxx=6 domain=puerto rico product=mean
+    aws: https://noaa-rrfs-ops-pds.s3.amazonaws.com/refs.20240605/12/ensprod/refs.t12z.mean.f06.pr.grib2
+    nomads: https://nomads.ncep.noaa.gov/pub/data/nccf/com/refs/prod/refs.20240605/12/ensprod/refs.t12z.mean.f06.pr.grib2
+    saved as: refs.t12z.mean.f06.pr.grib2
+
+## nexrad
+2021-10-13 00:07:21 fxx=6 station=KMAF product=level2
+    aws: https://noaa-nexrad-level2.s3.amazonaws.com/2021/10/13/KMAF/KMAF20211013_000721_V06
+    aws-old: https://noaa-nexrad-level2.s3.amazonaws.com/2021/10/13/KMAF/KMAF20211013_000721
+    saved as: KMAF20211013_000721_V06
+
+## navgem_nomads
+2024-06-05 12:00 fxx=6 product=none
+    nomads: https://nomads.ncep.noaa.gov/pub/data/nccf/com/fnmoc/prod/navgem.20240605/navgem_2024060512f006.grib2
+    saved as: navgem_2024060512f006.grib2
+
+## nogaps_ncei
+2010-01-15 fxx=6 product=058_240
+    ncei: https://www.ncei.noaa.gov/data/navy-operational-atmostpheric-prediction-system/access/201001/20100115/nogaps-058_240_20100115_0000_000.grb
+    saved as: nogaps-058_240_20100115_0000_000.grb
+2010-01-15 fxx=6 product=058_056
+    ncei: https://www.ncei.noaa.gov/data/navy-operational-atmostpheric-prediction-system/access/201001/20100115/nogaps-058_056_20100115_0000_000.grb
+    saved as: nogaps-058_056_20100115_0000_000.grb
+2010-01-15 fxx=6 product=008_240
+    ncei: https://www.ncei.noaa.gov/data/navy-operational-atmostpheric-prediction-system/access/201001/20100115/nogaps-008_240_20100115_0000_000.grb
+    saved as: nogaps-008_240_20100115_0000_000.grb
+2010-01-15 fxx=6 product=028_240
+    ncei: https://www.ncei.noaa.gov/data/navy-operational-atmostpheric-prediction-system/access/201001/20100115/nogaps-028_240_20100115_0000_000.grb
+    saved as: nogaps-028_240_20100115_0000_000.grb
+2010-01-15 fxx=6 product=041_240
+    ncei: https://www.ncei.noaa.gov/data/navy-operational-atmostpheric-prediction-system/access/201001/20100115/nogaps-041_240_20100115_0000_000.grb
+    saved as: nogaps-041_240_20100115_0000_000.grb
+2010-01-15 fxx=6 product=078_240
+    ncei: https://www.ncei.noaa.gov/data/navy-operational-atmostpheric-prediction-system/access/201001/20100115/nogaps-078_240_20100115_0000_000.grb
+    saved as: nogaps-078_240_20100115_0000_000.grb
+2010-01-15 fxx=6 product=110_240
+    ncei: https://www.ncei.noaa.gov/data/navy-operational-atmostpheric-prediction-system/access/201001/20100115/nogaps-110_240_20100115_0000_000.grb
+    saved as: nogaps-110_240_20100115_0000_000.grb
+
+## ifs
+2024-01-31 fxx=6 product=oper
+    google: https://storage.googleapis.com/ecmwf-open-data/20240131/00z/0p4-beta/oper/20240131000000-6h-oper-fc.grib2
+    aws: https://ecmwf-forecasts.s3.eu-central-1.amazonaws.com/20240131/00z/0p4-beta/oper/20240131000000-6h-oper-fc.grib2
+    ecmwf: https://data.ecmwf.int/forecasts/20240131/00z/0p4-beta/oper/20240131000000-6h-oper-fc.grib2
+    azure: https://ai4edataeuwest.blob.core.windows.net/ecmwf/20240131/00z/0p4-beta/oper/20240131000000-6h-oper-fc.grib2
+    azure-scda: https://ai4edataeuwest.blob.core.windows.net/ecmwf/20240131/00z/0p4-beta/scda/20240131000000-6h-scda-fc.grib2
+    azure-waef: https://ai4edataeuwest.blob.core.windows.net/ecmwf/20240131/00z/0p4-beta/oper/20240131000000-6h-oper-fc.grib2
+    saved as: 20240131000000-6h-oper-fc.grib2
+2024-02-26 fxx=6 product=oper
+    google: https://storage.googleapis.com/ecmwf-open-data/20240226/00z/0p25/oper/20240226000000-6h-oper-fc.grib2
+    aws: https://ecmwf-forecasts.s3.eu-central-1.amazonaws.com/20240226/00z/0p25/oper/20240226000000-6h-oper-fc.grib2
+    ecmwf: https://data.ecmwf.int/forecasts/20240226/00z/0p25/oper/20240226000000-6h-oper-fc.grib2
+    azure: https://ai4edataeuwest.blob.core.windows.net/ecmwf/20240226/00z/0p25/oper/20240226000000-6h-oper-fc.grib2
+    azure-scda: https://ai4edataeuwest.blob.core.windows.net/ecmwf/20240226/00z/0p25/scda/20240226000000-6h-scda-fc.grib2
+    azure-waef: https://ai4edataeuwest.blob.core.windows.net/ecmwf/20240226/00z/0p25/oper/20240226000000-6h-oper-fc.grib2
+    saved as: 20240226000000-6h-oper-fc.grib2
+2024-02-26 fxx=6 product=enfo
+    google: https://storage.googleapis.com/ecmwf-open-data/20240226/00z/0p25/enfo/20240226000000-6h-enfo-ef.grib2
+    aws: https://ecmwf-forecasts.s3.eu-central-1.amazonaws.com/20240226/00z/0p25/enfo/20240226000000-6h-enfo-ef.grib2
+    ecmwf: https://data.ecmwf.int/forecasts/20240226/00z/0p25/enfo/20240226000000-6h-enfo-ef.grib2
+    azure: https://ai4edataeuwest.blob.core.windows.net/ecmwf/20240226/00z/0p25/enfo/20240226000000-6h-enfo-ef.grib2
+    azure-scda: https://ai4edataeuwest.blob.core.windows.net/ecmwf/20240226/00z/0p25/enfo/20240226000000-6h-enfo-ef.grib2
+    azure-waef: https://ai4edataeuwest.blob.core.windows.net/ecmwf/20240226/00z/0p25/enfo/20240226000000-6h-enfo-ef.grib2
+    saved as: 20240226000000-6h-enfo-ef.grib2
+2024-02-26 fxx=6 product=wave
+    google: https://storage.googleapis.com/ecmwf-open-data/20240226/00z/0p25/wave/20240226000000-6h-wave-fc.grib2
+    aws: https://ecmwf-forecasts.s3.eu-central-1.amazonaws.com/20240226/00z/0p25/wave/20240226000000-6h-wave-fc.grib2
+    ecmwf: https://data.ecmwf.int/forecasts/20240226/00z/0p25/wave/20240226000000-6h-wave-fc.grib2
+    azure: https://ai4edataeuwest.blob.core.windows.net/ecmwf/20240226/00z/0p25/wave/20240226000000-6h-wave-fc.grib2
+    azure-scda: https://ai4edataeuwest.blob.core.windows.net/ecmwf/20240226/00z/0p25/wave/20240226000000-6h-wave-fc.grib2
+    azure-waef: https://ai4edataeuwest.blob.core.windows.net/ecmwf/20240226/00z/0p25/waef/20240226000000-6h-waef-fc.grib2
+    saved as: 20240226000000-6h-wave-fc.grib2
+2024-02-26 fxx=6 product=waef
+    google: https://storage.googleapis.com/ecmwf-open-data/20240226/00z/0p25/waef/20240226000000-6h-waef-ef.grib2
+    aws: https://ecmwf-forecasts.s3.eu-central-1.amazonaws.com/20240226/00z/0p25/waef/20240226000000-6h-waef-ef.grib2
+    ecmwf: https://data.ecmwf.int/forecasts/20240226/00z/0p25/waef/20240226000000-6h-waef-ef.grib2
+    azure: https://ai4edataeuwest.blob.core.windows.net/ecmwf/20240226/00z/0p25/waef/20240226000000-6h-waef-ef.grib2
+    azure-scda: https://ai4edataeuwest.blob.core.windows.net/ecmwf/20240226/00z/0p25/waef/20240226000000-6h-waef-ef.grib2
+    azure-waef: https://ai4edataeuwest.blob.core.windows.net/ecmwf/20240226/00z/0p25/waef/20240226000000-6h-waef-ef.grib2
+    saved as: 20240226000000-6h-waef-ef.grib2
+2024-02-26 fxx=6 product=scda
+    google: https://storage.googleapis.com/ecmwf-open-data/20240226/00z/0p25/scda/20240226000000-6h-scda-fc.grib2
+    aws: https://ecmwf-forecasts.s3.eu-central-1.amazonaws.com/20240226/00z/0p25/scda/20240226000000-6h-scda-fc.grib2
+    ecmwf: https://data.ecmwf.int/forecasts/20240226/00z/0p25/scda/20240226000000-6h-scda-fc.grib2
+    azure: https://ai4edataeuwest.blob.core.windows.net/ecmwf/20240226/00z/0p25/scda/20240226000000-6h-scda-fc.grib2
+    azure-scda: https://ai4edataeuwest.blob.core.windows.net/ecmwf/20240226/00z/0p25/scda/20240226000000-6h-scda-fc.grib2
+    azure-waef: https://ai4edataeuwest.blob.core.windows.net/ecmwf/20240226/00z/0p25/scda/20240226000000-6h-scda-fc.grib2
+    saved as: 20240226000000-6h-scda-fc.grib2
+2024-02-26 fxx=6 product=scwv
+    google: https://storage.googleapis.com/ecmwf-open-data/20240226/00z/0p25/scwv/20240226000000-6h-scwv-fc.grib2
+    aws: https://ecmwf-forecasts.s3.eu-central-1.amazonaws.com/20240226/00z/0p25/scwv/20240226000000-6h-scwv-fc.grib2
+    ecmwf: https://data.ecmwf.int/forecasts/20240226/00z/0p25/scwv/20240226000000-6h-scwv-fc.grib2
+    azure: https://ai4edataeuwest.blob.core.windows.net/ecmwf/20240226/00z/0p25/scwv/20240226000000-6h-scwv-fc.grib2
+    azure-scda: https://ai4edataeuwest.blob.core.windows.net/ecmwf/20240226/00z/0p25/scwv/20240226000000-6h-scwv-fc.grib2
+    azure-waef: https://ai4edataeuwest.blob.core.windows.net/ecmwf/20240226/00z/0p25/scwv/20240226000000-6h-scwv-fc.grib2
+    saved as: 20240226000000-6h-scwv-fc.grib2
+2024-02-26 fxx=6 resolution=0p4-beta product=oper
+    google: https://storage.googleapis.com/ecmwf-open-data/20240226/00z/0p4-beta/oper/20240226000000-6h-oper-fc.grib2
+    aws: https://ecmwf-forecasts.s3.eu-central-1.amazonaws.com/20240226/00z/0p4-beta/oper/20240226000000-6h-oper-fc.grib2
+    ecmwf: https://data.ecmwf.int/forecasts/20240226/00z/0p4-beta/oper/20240226000000-6h-oper-fc.grib2
+    azure: https://ai4edataeuwest.blob.core.windows.net/ecmwf/20240226/00z/0p4-beta/oper/20240226000000-6h-oper-fc.grib2
+    azure-scda: https://ai4edataeuwest.blob.core.windows.net/ecmwf/20240226/00z/0p4-beta/scda/20240226000000-6h-scda-fc.grib2
+    azure-waef: https://ai4edataeuwest.blob.core.windows.net/ecmwf/20240226/00z/0p4-beta/oper/20240226000000-6h-oper-fc.grib2
+    saved as: 20240226000000-6h-oper-fc.grib2
+2024-02-26 06:00 fxx=6 product=scda
+    google: https://storage.googleapis.com/ecmwf-open-data/20240226/06z/0p25/scda/20240226060000-6h-scda-fc.grib2
+    aws: https://ecmwf-forecasts.s3.eu-central-1.amazonaws.com/20240226/06z/0p25/scda/20240226060000-6h-scda-fc.grib2
+    ecmwf: https://data.ecmwf.int/forecasts/20240226/06z/0p25/scda/20240226060000-6h-scda-fc.grib2
+    azure: https://ai4edataeuwest.blob.core.windows.net/ecmwf/20240226/06z/0p25/scda/20240226060000-6h-scda-fc.grib2
+    azure-scda: https://ai4edataeuwest.blob.core.windows.net/ecmwf/20240226/06z/0p25/scda/20240226060000-6h-scda-fc.grib2
+    azure-waef: https://ai4edataeuwest.blob.core.windows.net/ecmwf/20240226/06z/0p25/scda/20240226060000-6h-scda-fc.grib2
+    saved as: 20240226060000-6h-scda-fc.grib2
+2026-10-21 00:00 fxx=6 resolution=0p1 levtype=sfc product=oper
+    google: https://storage.googleapis.com/ecmwf-open-data/20261021/00z/ifs/0p1/oper/20261021000000-6h-oper-fc-sfc.grib2
+    aws: https://ecmwf-forecasts.s3.eu-central-1.amazonaws.com/20261021/00z/ifs/0p1/oper/20261021000000-6h-oper-fc-sfc.grib2
+    ecmwf: https://data.ecmwf.int/forecasts/20261021/00z/ifs/0p1/oper/20261021000000-6h-oper-fc-sfc.grib2
+    azure: https://ai4edataeuwest.blob.core.windows.net/ecmwf/20261021/00z/ifs/0p1/oper/20261021000000-6h-oper-fc-sfc.grib2
+    azure-scda: https://ai4edataeuwest.blob.core.windows.net/ecmwf/20261021/00z/ifs/0p1/scda/20261021000000-6h-scda-fc-sfc.grib2
+    azure-waef: https://ai4edataeuwest.blob.core.windows.net/ecmwf/20261021/00z/ifs/0p1/oper/20261021000000-6h-oper-fc-sfc.grib2
+    saved as: 20261021000000-6h-oper-fc-sfc.grib2
+2026-10-21 00:00 fxx=6 resolution=0p1 levtype=pl product=oper
+    google: https://storage.googleapis.com/ecmwf-open-data/20261021/00z/ifs/0p1/oper/20261021000000-6h-oper-fc-pl.grib2
+    aws: https://ecmwf-forecasts.s3.eu-central-1.amazonaws.com/20261021/00z/ifs/0p1/oper/20261021000000-6h-oper-fc-pl.grib2
+    ecmwf: https://data.ecmwf.int/forecasts/20261021/00z/ifs/0p1/oper/20261021000000-6h-oper-fc-pl.grib2
+    azure: https://ai4edataeuwest.blob.core.windows.net/ecmwf/20261021/00z/ifs/0p1/oper/20261021000000-6h-oper-fc-pl.grib2
+    azure-scda: https://ai4edataeuwest.blob.core.windows.net/ecmwf/20261021/00z/ifs/0p1/scda/20261021000000-6h-scda-fc-pl.grib2
+    azure-waef: https://ai4edataeuwest.blob.core.windows.net/ecmwf/20261021/00z/ifs/0p1/oper/20261021000000-6h-oper-fc-pl.grib2
+    saved as: 20261021000000-6h-oper-fc-pl.grib2
+2026-10-21 06:00 fxx=6 resolution=0p1 levtype=sfc product=oper
+    google: https://storage.googleapis.com/ecmwf-open-data/20261021/06z/ifs/0p1/oper/20261021060000-6h-oper-fc-sfc.grib2
+    aws: https://ecmwf-forecasts.s3.eu-central-1.amazonaws.com/20261021/06z/ifs/0p1/oper/20261021060000-6h-oper-fc-sfc.grib2
+    ecmwf: https://data.ecmwf.int/forecasts/20261021/06z/ifs/0p1/oper/20261021060000-6h-oper-fc-sfc.grib2
+    azure: https://ai4edataeuwest.blob.core.windows.net/ecmwf/20261021/06z/ifs/0p1/oper/20261021060000-6h-oper-fc-sfc.grib2
+    azure-scda: https://ai4edataeuwest.blob.core.windows.net/ecmwf/20261021/06z/ifs/0p1/scda/20261021060000-6h-scda-fc-sfc.grib2
+    azure-waef: https://ai4edataeuwest.blob.core.windows.net/ecmwf/20261021/06z/ifs/0p1/oper/20261021060000-6h-oper-fc-sfc.grib2
+    saved as: 20261021060000-6h-oper-fc-sfc.grib2
+2026-10-21 06:00 fxx=6 resolution=0p1 levtype=pl product=oper
+    google: https://storage.googleapis.com/ecmwf-open-data/20261021/06z/ifs/0p1/oper/20261021060000-6h-oper-fc-pl.grib2
+    aws: https://ecmwf-forecasts.s3.eu-central-1.amazonaws.com/20261021/06z/ifs/0p1/oper/20261021060000-6h-oper-fc-pl.grib2
+    ecmwf: https://data.ecmwf.int/forecasts/20261021/06z/ifs/0p1/oper/20261021060000-6h-oper-fc-pl.grib2
+    azure: https://ai4edataeuwest.blob.core.windows.net/ecmwf/20261021/06z/ifs/0p1/oper/20261021060000-6h-oper-fc-pl.grib2
+    azure-scda: https://ai4edataeuwest.blob.core.windows.net/ecmwf/20261021/06z/ifs/0p1/scda/20261021060000-6h-scda-fc-pl.grib2
+    azure-waef: https://ai4edataeuwest.blob.core.windows.net/ecmwf/20261021/06z/ifs/0p1/oper/20261021060000-6h-oper-fc-pl.grib2
+    saved as: 20261021060000-6h-oper-fc-pl.grib2
+
+## aifs
+2025-01-01 fxx=6 product=oper
+    google: https://storage.googleapis.com/ecmwf-open-data/20250101/00z/aifs/0p25/oper/20250101000000-6h-oper-fc.grib2
+    aws: https://ecmwf-forecasts.s3.eu-central-1.amazonaws.com/20250101/00z/aifs/0p25/oper/20250101000000-6h-oper-fc.grib2
+    ecmwf: https://data.ecmwf.int/forecasts/20250101/00z/aifs/0p25/oper/20250101000000-6h-oper-fc.grib2
+    azure: https://ai4edataeuwest.blob.core.windows.net/ecmwf/20250101/00z/aifs/0p25/oper/20250101000000-6h-oper-fc.grib2
+    saved as: 20250101000000-6h-oper-fc.grib2
+2025-02-09 06:00 fxx=6 product=oper
+    google: https://storage.googleapis.com/ecmwf-open-data/20250209/06z/aifs/0p25/oper/20250209060000-6h-oper-fc.grib2
+    aws: https://ecmwf-forecasts.s3.eu-central-1.amazonaws.com/20250209/06z/aifs/0p25/oper/20250209060000-6h-oper-fc.grib2
+    ecmwf: https://data.ecmwf.int/forecasts/20250209/06z/aifs/0p25/oper/20250209060000-6h-oper-fc.grib2
+    azure: https://ai4edataeuwest.blob.core.windows.net/ecmwf/20250209/06z/aifs/0p25/oper/20250209060000-6h-oper-fc.grib2
+    saved as: 20250209060000-6h-oper-fc.grib2
+2025-02-09 12:00 fxx=6 product=oper
+    google: https://storage.googleapis.com/ecmwf-open-data/20250209/12z/aifs-single/0p25/experimental/oper/20250209120000-6h-oper-fc.grib2
+    aws: https://ecmwf-forecasts.s3.eu-central-1.amazonaws.com/20250209/12z/aifs-single/0p25/experimental/oper/20250209120000-6h-oper-fc.grib2
+    ecmwf: https://data.ecmwf.int/forecasts/20250209/12z/aifs-single/0p25/experimental/oper/20250209120000-6h-oper-fc.grib2
+    azure: https://ai4edataeuwest.blob.core.windows.net/ecmwf/20250209/12z/aifs-single/0p25/experimental/oper/20250209120000-6h-oper-fc.grib2
+    saved as: 20250209120000-6h-oper-fc.grib2
+2025-02-25 00:00 fxx=6 product=oper
+    google: https://storage.googleapis.com/ecmwf-open-data/20250225/00z/aifs-single/0p25/experimental/oper/20250225000000-6h-oper-fc.grib2
+    aws: https://ecmwf-forecasts.s3.eu-central-1.amazonaws.com/20250225/00z/aifs-single/0p25/experimental/oper/20250225000000-6h-oper-fc.grib2
+    ecmwf: https://data.ecmwf.int/forecasts/20250225/00z/aifs-single/0p25/experimental/oper/20250225000000-6h-oper-fc.grib2
+    azure: https://ai4edataeuwest.blob.core.windows.net/ecmwf/20250225/00z/aifs-single/0p25/experimental/oper/20250225000000-6h-oper-fc.grib2
+    saved as: 20250225000000-6h-oper-fc.grib2
+2025-02-25 06:00 fxx=6 product=oper
+    google: https://storage.googleapis.com/ecmwf-open-data/20250225/06z/aifs-single/0p25/oper/20250225060000-6h-oper-fc.grib2
+    aws: https://ecmwf-forecasts.s3.eu-central-1.amazonaws.com/20250225/06z/aifs-single/0p25/oper/20250225060000-6h-oper-fc.grib2
+    ecmwf: https://data.ecmwf.int/forecasts/20250225/06z/aifs-single/0p25/oper/20250225060000-6h-oper-fc.grib2
+    azure: https://ai4edataeuwest.blob.core.windows.net/ecmwf/20250225/06z/aifs-single/0p25/oper/20250225060000-6h-oper-fc.grib2
+    saved as: 20250225060000-6h-oper-fc.grib2
+2025-09-05 fxx=6 product=oper
+    google: https://storage.googleapis.com/ecmwf-open-data/20250905/00z/aifs-single/0p25/oper/20250905000000-6h-oper-fc.grib2
+    aws: https://ecmwf-forecasts.s3.eu-central-1.amazonaws.com/20250905/00z/aifs-single/0p25/oper/20250905000000-6h-oper-fc.grib2
+    ecmwf: https://data.ecmwf.int/forecasts/20250905/00z/aifs-single/0p25/oper/20250905000000-6h-oper-fc.grib2
+    azure: https://ai4edataeuwest.blob.core.windows.net/ecmwf/20250905/00z/aifs-single/0p25/oper/20250905000000-6h-oper-fc.grib2
+    saved as: 20250905000000-6h-oper-fc.grib2
+2025-09-05 fxx=6 product=enfo
+    google: https://storage.googleapis.com/ecmwf-open-data/20250905/00z/aifs-ens/0p25/enfo/20250905000000-6h-enfo-pf.grib2
+    aws: https://ecmwf-forecasts.s3.eu-central-1.amazonaws.com/20250905/00z/aifs-ens/0p25/enfo/20250905000000-6h-enfo-pf.grib2
+    ecmwf: https://data.ecmwf.int/forecasts/20250905/00z/aifs-ens/0p25/enfo/20250905000000-6h-enfo-pf.grib2
+    azure: https://ai4edataeuwest.blob.core.windows.net/ecmwf/20250905/00z/aifs-ens/0p25/enfo/20250905000000-6h-enfo-pf.grib2
+    saved as: 20250905000000-6h-enfo-pf.grib2
+2025-09-05 fxx=6 product=experimental
+    google: https://storage.googleapis.com/ecmwf-open-data/20250905/00z/aifs-single/0p25/experimental/20250905000000-6h-experimental-fc.grib2
+    aws: https://ecmwf-forecasts.s3.eu-central-1.amazonaws.com/20250905/00z/aifs-single/0p25/experimental/20250905000000-6h-experimental-fc.grib2
+    ecmwf: https://data.ecmwf.int/forecasts/20250905/00z/aifs-single/0p25/experimental/20250905000000-6h-experimental-fc.grib2
+    azure: https://ai4edataeuwest.blob.core.windows.net/ecmwf/20250905/00z/aifs-single/0p25/experimental/20250905000000-6h-experimental-fc.grib2
+    saved as: 20250905000000-6h-experimental-fc.grib2
+
+## hrdps
+2024-06-05 12:00 fxx=6 variable=TMP level=AGL-2m product=continental
+    msc: https://dd.weather.gc.ca/20240605/WXO-DD/model_hrdps/continental/2.5km/12/006/20240605T12Z_MSC_HRDPS_TMP_AGL-2m_RLatLon0.0225_PT006H.grib2
+    msc-WEonG: https://dd.weather.gc.ca/20240605/WXO-DD/model_hrdps/continental/2.5km/12/006/20240605T12Z_MSC_HRDPS-WEonG_TMP_AGL-2m_RLatLon0.0225_PT006H.grib2
+    saved as: 20240605T12Z_MSC_HRDPS_TMP_AGL-2m_RLatLon0.0225_PT006H.grib2
+2024-06-05 12:00 fxx=6 variable=TMP level=AGL-2m product=north
+    msc: https://dd.weather.gc.ca/20240605/WXO-DD/model_hrdps/north/3km/12/006/20240605T12Z_MSC_HRDPS-North_TMP_AGL-2m_RLatLon0.03_PT006H.grib2
+    msc-WEonG: https://dd.weather.gc.ca/20240605/WXO-DD/model_hrdps/north/3km/12/006/20240605T12Z_MSC_HRDPS-North-WEonG_TMP_AGL-2m_RLatLon0.03_PT006H.grib2
+    saved as: 20240605T12Z_MSC_HRDPS-North_TMP_AGL-2m_RLatLon0.03_PT006H.grib2
+
+## rdps
+2024-06-05 12:00 fxx=6 variable=AirTemp level=IsbL-0550 product=10km/grib2
+    msc: https://dd.weather.gc.ca/20240605/WXO-DD/model_rdps/10km/12/006/20240605T12Z_MSC_RDPS_AirTemp_IsbL-0550_RLatLon0.09_PT006H.grib2
+    saved as: 20240605T12Z_MSC_RDPS_AirTemp_IsbL-0550_RLatLon0.09_PT006H.grib2
+
+## gdps
+2024-06-05 12:00 fxx=6 variable=AirTemp level=IsbL-0550 product=15km
+    msc: https://dd.weather.gc.ca/20240605/WXO-DD/model_gdps/15km/12/006/20240605T12Z_MSC_GDPS_AirTemp_IsbL-0550_LatLon0.15_PT006H.grib2
+    saved as: 20240605T12Z_MSC_GDPS_AirTemp_IsbL-0550_LatLon0.15_PT006H.grib2
+
+## reps
+2024-06-05 12:00 fxx=6 variable=AICEP level=SFC product=10km/grib2
+    msc: https://dd.weather.gc.ca/20240605/WXO-DD/ensemble/reps/10km/grib2/12/006/20240605T12Z_MSC_REPS_AICEP_SFC_RLatLon0.09x0.09_PT006H.grib2
+    saved as: 20240605T12Z_MSC_REPS_AICEP_SFC_RLatLon0.09x0.09_PT006H.grib2
+
+## geps
+2024-06-05 12:00 fxx=6 variable=TMP level=ISBL_850 product=geps-prod
+    msc: https://dd.weather.gc.ca/20240605/WXO-DD/ensemble/geps/grib2/products/12/006/CMC_geps-prob_TMP_ISBL_0850_latlon0p5x0p5_2024060512_P006_all-products.grib2
+    saved as: CMC_geps-prob_TMP_ISBL_0850_latlon0p5x0p5_2024060512_P006_all-products.grib2
+2024-06-05 12:00 fxx=6 variable=TMP level=ISBL_850 product=geps-raw
+    msc: https://dd.weather.gc.ca/20240605/WXO-DD/ensemble/geps/grib2/raw/12/006/CMC_geps-raw_TMP_ISBL_0850_latlon0p5x0p5_2024060512_P006_allmbrs.grib2
+    saved as: CMC_geps-raw_TMP_ISBL_0850_latlon0p5x0p5_2024060512_P006_allmbrs.grib2
