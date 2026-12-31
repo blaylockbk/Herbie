@@ -112,7 +112,9 @@ def test_nearest_points(temperature):
     pytest.importorskip("sklearn")
     places = [(-100.0, 40.0), (-105.0, 32.0)]
     table = pd.DataFrame(places, columns=["longitude", "latitude"], index=["a", "b"])
-    new = temperature.herbie.pick_points(table.reset_index(), use_cached_tree=False)
+    new = temperature.herbie.pick_points(
+        table.reset_index(), use_cached_tree=False, return_as="xarray"
+    )
 
     def old(points, names=None):
         with pytest.warns(DeprecationWarning, match="pick_points"):

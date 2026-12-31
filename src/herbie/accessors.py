@@ -9,12 +9,14 @@ Other useful packages
 - xoak: xarray nearest neighbor https://github.com/xarray-contrib/xoak
 """
 
+from __future__ import annotations
+
 import functools
 import pickle
 import re
 import warnings
 from pathlib import Path
-from typing import Literal, Optional, Union
+from typing import TYPE_CHECKING, Literal, Optional, Union
 
 import numpy as np
 import pandas as pd
@@ -23,6 +25,9 @@ from pyproj import CRS
 
 import herbie
 from .pick_points import GridPointPicker
+
+if TYPE_CHECKING:
+    from narwhals.typing import IntoDataFrameT
 
 _level_units = dict(
     adiabaticCondensation="adiabatic condensation",
@@ -327,7 +332,7 @@ class HerbieAccessor:
 
     def pick_points(
         self,
-        points: pd.DataFrame,
+        points: pd.DataFrame | IntoDataFrameT,
         method: Literal["nearest", "weighted"] = "nearest",
         *,
         k: Optional[int] = None,
@@ -335,13 +340,22 @@ class HerbieAccessor:
         use_cached_tree: Union[bool, Literal["replant"]] = True,
         tree_name: Optional[str] = None,
         verbose: bool = False,
-    ) -> xr.Dataset:
+        return_as: Optional[Literal["xarray", "dataframe"]] = None,
+    ) -> xr.Dataset | IntoDataFrameT:
         """Pick nearest neighbor grid values at selected points.
+
+        .. note::
+            The result is an xarray Dataset now. In a future release of Herbie, it
+            will be a DataFrame by default. Use ``return_as="dataframe"`` to get
+            that now, or ``return_as="xarray"`` to keep the Dataset. If you use
+            neither, you get a warning.
 
         Parameters
         ----------
-        points : pd.DataFrame
-            DataFrame with 'latitude' and 'longitude' columns
+        points : DataFrame
+            DataFrame with 'latitude' and 'longitude' columns. It must be one of
+            pandas, but with ``return_as="dataframe"`` it can also be one of Polars,
+            or of another library that Narwhals supports, such as PyArrow.
         method : {'nearest', 'weighted'}
             Method for point picking:
 
@@ -365,15 +379,40 @@ class HerbieAccessor:
             Custom name for BallTree cache file. If None, uses ds.model
         verbose : bool
             Print verbose output (currently unused)
+        return_as : {'xarray', 'dataframe'}, optional
+            Kind of the result:
+
+            - ``'xarray'``: An xarray Dataset. This is the default for now.
+            - ``'dataframe'``: A DataFrame of the same library as ``points``. With a
+              pandas DataFrame you get one of pandas, and with a Polars DataFrame
+              one of Polars. This will be the default in a future release.
+
+            .. versionadded:: 2027.1.0
 
         Returns
         -------
         xr.Dataset
-            Dataset with values at requested points. Includes coordinates:
+            For ``return_as="xarray"``. Dataset with values at requested points.
+            Includes coordinates:
 
             - point_latitude, point_longitude: requested coordinates
             - point_grid_distance: distance to nearest grid point (km)
             - Any other columns from points DataFrame
+        DataFrame
+            For ``return_as="dataframe"``. One row for each point. If the Dataset has
+            other dimensions, such as ``step`` or ``isobaricInhPa``, there is a row
+            for each of their values. The columns are:
+
+            - ``point``: row number of the point in ``points``, from 0
+            - ``point_latitude``, ``point_longitude``: requested coordinates
+            - ``point_*``: any other column of ``points``
+            - ``k``: number of the neighbor, from 0 for the nearest; only for
+              ``'nearest'`` with ``k`` greater than 1, which has a row for each neighbor
+            - ``point_grid_distance``: distance to the grid point (km); for
+              ``'weighted'`` to the nearest one
+            - ``latitude``, ``longitude``: coordinates of the grid point; not for
+              ``'weighted'``, which uses several
+            - the other coordinates and the variables of the Dataset
 
         Examples
         --------
@@ -385,25 +424,54 @@ class HerbieAccessor:
         ...     "stid": ["aa", "bb", "cc"],
         ... })
 
-        Get nearest neighbor values:
+        Get nearest neighbor values as a DataFrame:
 
-        >>> dsp = ds.herbie.pick_points(points, method="nearest")
+        >>> df = ds.herbie.pick_points(points, return_as="dataframe")
 
         Get distance-weighted mean of 4 nearest points:
 
-        >>> dsp = ds.herbie.pick_points(points, method="weighted")
+        >>> df = ds.herbie.pick_points(points, "weighted", return_as="dataframe")
 
-        Convert to DataFrame:
+        Get a Polars DataFrame:
 
-        >>> df = dsp.to_dataframe()
+        >>> df = ds.herbie.pick_points(pl.DataFrame(points), return_as="dataframe")
 
-        Index by station ID:
+        Get an xarray Dataset:
+
+        >>> dsp = ds.herbie.pick_points(points, return_as="xarray")
+
+        Index the Dataset by station ID:
 
         >>> dsp = dsp.swap_dims({"point": "point_stid"})
         """
+        if return_as is None:
+            warnings.warn(
+                "`ds.herbie.pick_points` returns an xarray Dataset now, but in a "
+                "future release of Herbie it will return a DataFrame by default. "
+                "Use `return_as='dataframe'` to get a DataFrame now, or "
+                "`return_as='xarray'` to keep the Dataset.",
+                FutureWarning,
+                stacklevel=2,
+            )
+            return_as = "xarray"
+        if return_as not in ("xarray", "dataframe"):
+            raise ValueError(
+                f"Invalid return_as {return_as!r}. Must be 'xarray' or 'dataframe'."
+            )
+        if return_as == "xarray" and not hasattr(points, "to_xarray"):
+            raise TypeError(
+                "points must be a pandas DataFrame, not "
+                f"{type(points).__module__}.{type(points).__qualname__}. "
+                "Use return_as='dataframe' for tables of Polars and other libraries."
+            )
+
         cache_dir = herbie.config["default"]["save_dir"]
 
-        picker = GridPointPicker(
+        picker_class = GridPointPicker
+        if return_as == "dataframe":
+            from .pick_points_table import GridTablePicker as picker_class
+
+        picker = picker_class(
             ds=self._obj,
             cache_dir=cache_dir,
             tree_name=tree_name,

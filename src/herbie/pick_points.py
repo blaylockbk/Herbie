@@ -149,38 +149,13 @@ class GridPointPicker:
 
     def _get_ball_tree(self, use_cached_tree: bool | Literal["replant"]) -> BallTree:
         """Get BallTree, from cache or newly created."""
-        # Determine cache path
-        cache_path = None
-        if use_cached_tree and self.cache_dir and self.tree_name:
-            grid_size = f"{self.ds.x.size}-{self.ds.y.size}"
-            cache_path = (
-                self.cache_dir / "BallTree" / f"{self.tree_name}_{grid_size}.pkl"
-            )
-        elif use_cached_tree and not self.tree_name:
-            print(
-                "WARNING: BallTree caching disabled - tree_name not specified.\n"
-                "         Provide tree_name parameter to enable caching."
-            )
-            use_cached_tree = False
-
-        # No caching requested
-        if not use_cached_tree:
-            return create_ball_tree(self.df_grid)
-
-        # Replant or doesn't exist
-        if use_cached_tree == "replant" or not cache_path.exists():
-            tree = create_ball_tree(self.df_grid, save_to=cache_path)
-            return tree
-
-        # Load from cache
-        tree = load_ball_tree(cache_path)
-
-        # Grids of the same model and size can cover different areas
-        if not is_tree_of_grid(tree, self.df_grid):
-            print("INFO: Cached BallTree is for another grid, recreating...")
-            tree = create_ball_tree(self.df_grid, save_to=cache_path)
-
-        return tree
+        return get_ball_tree(
+            self.df_grid,
+            f"{self.ds.x.size}-{self.ds.y.size}",
+            self.cache_dir,
+            self.tree_name,
+            use_cached_tree,
+        )
 
     def _extract_k_points(
         self,
@@ -269,8 +244,45 @@ def get_coordinate(ds: xr.Dataset, names: list[str]) -> xr.DataArray:
     )
 
 
+def get_ball_tree(
+    df_grid: pd.DataFrame | np.ndarray,
+    grid_size: str,
+    cache_dir: Path | None,
+    tree_name: str | None,
+    use_cached_tree: bool | Literal["replant"],
+) -> BallTree:
+    """Get BallTree of the grid, from cache or newly created."""
+    # Determine cache path
+    cache_path = None
+    if use_cached_tree and cache_dir and tree_name:
+        cache_path = cache_dir / "BallTree" / f"{tree_name}_{grid_size}.pkl"
+    elif use_cached_tree and not tree_name:
+        print(
+            "WARNING: BallTree caching disabled - tree_name not specified.\n"
+            "         Provide tree_name parameter to enable caching."
+        )
+
+    # No caching requested, or not possible
+    if cache_path is None:
+        return create_ball_tree(df_grid)
+
+    # Replant or doesn't exist
+    if use_cached_tree == "replant" or not cache_path.exists():
+        return create_ball_tree(df_grid, save_to=cache_path)
+
+    # Load from cache
+    tree = load_ball_tree(cache_path)
+
+    # Grids of the same model and size can cover different areas
+    if not is_tree_of_grid(tree, df_grid):
+        print("INFO: Cached BallTree is for another grid, recreating...")
+        tree = create_ball_tree(df_grid, save_to=cache_path)
+
+    return tree
+
+
 def create_ball_tree(
-    df_grid: pd.DataFrame,
+    df_grid: pd.DataFrame | np.ndarray,
     save_to: Path | None = None,
 ) -> BallTree:
     """Create BallTree from grid coordinates."""
@@ -303,12 +315,12 @@ def load_ball_tree(path: Path) -> BallTree:
         raise RuntimeError(f"Failed to load BallTree from {path}: {e}")
 
 
-def is_tree_of_grid(tree: BallTree, df_grid: pd.DataFrame) -> bool:
+def is_tree_of_grid(tree: BallTree, df_grid: pd.DataFrame | np.ndarray) -> bool:
     """Return True if the BallTree was made from these grid coordinates."""
     tree_points = np.asarray(tree.data)
     if tree_points.shape != df_grid.shape:
         return False
-    difference = np.abs(tree_points - np.deg2rad(df_grid.to_numpy()))
+    difference = np.abs(tree_points - np.deg2rad(np.asarray(df_grid)))
     # Longitudes of -100 and 260 are the same place
     difference[:, 1] = np.abs((difference[:, 1] + np.pi) % (2 * np.pi) - np.pi)
     return bool((difference < 1e-6).all())  # about 6 m
