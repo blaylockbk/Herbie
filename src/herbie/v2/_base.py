@@ -125,6 +125,7 @@ ORIGINS = {
     "ECCC": "Environment and Climate Change Canada",
     "ECMWF": "European Centre for Medium-Range Weather Forecasts",
     "Météo-France": "Météo-France, the weather service of France",
+    "Met Office": "Met Office, the weather service of the United Kingdom",
     "NOAA": "National Oceanic and Atmospheric Administration (United States)",
     "US Air Force": "United States Air Force, 557th Weather Wing",
     "US Navy": "United States Navy, Fleet Numerical Meteorology and Oceanography Center",
@@ -190,6 +191,10 @@ class HerbieModel(ABC):
     """Lead times it has, if they are always the same; see also ``_steps()``."""
     FIRST_RUN: ClassVar[datetime | None] = None
     """Oldest run that any source has."""
+    KEEPS: ClassVar[timedelta | None] = None
+    """How long files stay, if all sources delete the older ones."""
+    DELAY: ClassVar[timedelta | None] = None
+    """How long after a run all its files are there, if that takes months."""
     LAST_RUN: ClassVar[datetime | None] = None
     """Last run, for a model that has ended."""
     REPLACED_BY: ClassVar[str] = ""
@@ -369,6 +374,8 @@ class HerbieModel(ABC):
             )
         if self.FIRST_RUN and run < self.FIRST_RUN:
             reasons.append(f"The {name} archive starts on {self.FIRST_RUN:%Y-%m-%d}.")
+        if self.KEEPS and run < now - self.KEEPS:
+            reasons.append(f"Only the last {self.KEEPS.days} days of {name} are kept.")
         hosts = {_http.host_of(source.url) for source in self.SOURCES.values()}
         only_nomads = hosts == {"nomads.ncep.noaa.gov"}
         # NOMADS has nothing left of a model that ended, not even its older runs.
@@ -733,6 +740,24 @@ class HerbieModel(ABC):
             )
         return path
 
+    def _addresses(self) -> list[str]:
+        """Return where the files are, or raise an error if there are none."""
+        if self._find_grib() is None:
+            raise self._not_found("GRIB file", list(self._checks))
+        return [str(self.grib)]
+
+    def _saved_files(self) -> list[tuple[Path, str]]:
+        """Return the files on this computer, and what each of them has."""
+        full = self.local_path
+        found = [(full, "whole file")] if full.is_file() else []
+        if full.parent.is_dir():
+            found += [
+                (path, "selected fields")
+                for path in sorted(full.parent.glob(f"{full.name}__subset-*"))
+                if path.suffix not in (".idx", ".index", ".part")
+            ]
+        return found
+
     def _subset_path(self, search: Search | None) -> Path:
         """Where a subset is saved: the full name plus a code for the search."""
         full = self.local_path
@@ -914,6 +939,24 @@ class HerbieModel(ABC):
     def grib(self) -> str | None:
         """URL or local path of the GRIB file, or None."""
         return self._grib[1] if self._grib else None
+
+    @property
+    def file_source(self) -> str | None:
+        """
+        Name of the source where the file was found, or None.
+
+        It works for every model; ``grib_source`` is the same.
+        """
+        return self.grib_source
+
+    @property
+    def file(self) -> str | None:
+        """
+        URL or local path of the file, or None.
+
+        It works for every model; ``grib`` is the same.
+        """
+        return self.grib
 
     @property
     def idx_source(self) -> str | None:
@@ -1528,7 +1571,7 @@ class HerbieModel(ABC):
         partition_by: None = ...,
         engine: Literal["cfgrib", "gribberish"] = ...,
         backend_kwargs: dict[str, Any] | None = ...,
-        remove_grib: bool = ...,
+        remove_file: bool = ...,
         overwrite: bool | None = ...,
         translate: bool = ...,
         **download_kwargs: Any,
@@ -1543,7 +1586,7 @@ class HerbieModel(ABC):
         partition_by: str | Sequence[str],
         engine: Literal["cfgrib", "gribberish"] = ...,
         backend_kwargs: dict[str, Any] | None = ...,
-        remove_grib: bool = ...,
+        remove_file: bool = ...,
         overwrite: bool | None = ...,
         translate: bool = ...,
         **download_kwargs: Any,
@@ -1557,9 +1600,10 @@ class HerbieModel(ABC):
         partition_by: str | Sequence[str] | None = None,
         engine: Literal["cfgrib", "gribberish"] = "cfgrib",
         backend_kwargs: dict[str, Any] | None = None,
-        remove_grib: bool = True,
+        remove_file: bool = True,
         overwrite: bool | None = None,
         translate: bool = True,
+        remove_grib: bool | None = None,
         **download_kwargs: Any,
     ) -> xr.Dataset | xr.DataTree | list[xr.Dataset | xr.DataTree]:
         """
@@ -1583,9 +1627,10 @@ class HerbieModel(ABC):
             ``pip install 'herbie-data[gribberish]'``.
         backend_kwargs
             Passed to the engine.
-        remove_grib
+        remove_file
             Delete the subset file once it is in memory. Full files, and files
-            that were already here, are always kept.
+            that were already here, are always kept. The old name, ``remove_grib``,
+            still works.
         overwrite
             Download again even if the file is already here. Default: as for
             this object.
@@ -1597,6 +1642,8 @@ class HerbieModel(ABC):
         from herbie.v2 import _xarray
 
         _xarray.check_engine(engine)
+        if remove_grib is not None:
+            remove_file = remove_grib
         if overwrite is None:
             overwrite = self.overwrite
         if write_to or partition_by is not None:
@@ -1612,7 +1659,7 @@ class HerbieModel(ABC):
                 partition_by=partition_by,
                 engine=engine,
                 backend_kwargs=backend_kwargs,
-                remove_grib=remove_grib,
+                remove_file=remove_file,
                 errors="raise",
                 overwrite=overwrite,
                 translate=translate,
@@ -1630,7 +1677,7 @@ class HerbieModel(ABC):
             )
         ds = _xarray.load_xarray(local, engine=engine, backend_kwargs=backend_kwargs)
 
-        if remove_grib and search is not None and not existed:
+        if remove_file and search is not None and not existed:
             ds = ds.load()
             ds.close()
             local.unlink()

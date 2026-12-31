@@ -125,6 +125,20 @@ which file has them; a small label says which one it is. Click a product to turn
 AIGFS, AIGEFS and HGEFS. For the GFS and GEFS, you can turn on the file with less common variables. Models are never mixed, and
 products with another grid or other times, such as `subh`, are used alone. Bulk Download gets one product at a time.
 
+**Models with NetCDF files:** ERA5 and the models of the Met Office, UKV and UKMOGlobal, have one NetCDF file for each
+variable. They work like the other models, with some differences:
+
+- ERA5 is a reanalysis that comes months later, so the grid begins with days that are there. Choose another day in the calendar.
+- The UKV has files for every quarter of an hour. Choose the minutes after the lead time in its options.
+- The Met Office has wind speed and direction. U and V are made from them.
+- **Download Data…** saves separate files, because they cannot be joined into one.
+- There is no Python code yet for time series and skew-T diagrams of these models. Maps have it.
+- A skew-T can take half a minute, because many variables are read.
+- They need a Python older than 3.15, because the package h5py is not ready for that one. uv finds or downloads one by
+  itself. Only if you chose your own environment with Python 3.15 in `herbie.path`, these models do not work yet.
+
+The data of the Met Office have the license [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/): name the Met Office if you publish them.
+
 ### Pinned variables
 
 Click the pin of a variable or a specialized plot to keep it at the top of every list. Temperature,

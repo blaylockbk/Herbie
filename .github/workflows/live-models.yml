@@ -32,7 +32,7 @@ jobs:
         with:
           prune-cache: true
           python-version: "3.13"
-      - run: uv sync --extra extras --extra v2 --extra gribberish
+      - run: uv sync --extra extras --extra v2 --extra gribberish --extra netcdf
 
       # One process: NOMADS blocks clients that send too many requests.
       - name: Check every model

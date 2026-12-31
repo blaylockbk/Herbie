@@ -13,6 +13,7 @@ _ABOUT_EXTRAS = {
     "v2": "the v2 API and command line",
     "cfgrib": "read GRIB with cfgrib",
     "gribberish": "read GRIB with gribberish",
+    "netcdf": "read NetCDF models",
     "zarr": "read Zarr stores",
     "vscode": "the VS Code extension",
     "plot": "maps and figures",

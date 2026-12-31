@@ -121,6 +121,11 @@ export async function run() {
   const there = { column: "grib_message", value: 5, variable: "TMP", level: "500 mb", product: "prs" };
   assert(downloadArguments(both, "", there).includes("--product=prs"));
   assert.throws(() => downloadArguments(both, ""), /several products/);
+  // NetCDF files have a variable on many levels, and a part of the wind needs two of them.
+  const era5 = { model: "ERA5", options: {}, provider: "any", run: "2026-08-23 00:00", step: 0 };
+  const wind = { column: "filename", value: "a.nc+b.nc#500", variable: "u", level: "500 hPa" };
+  assert.deepEqual(downloadArguments(era5, "", wind).slice(-4), ["--where", "filename=a.nc,b.nc", "--sel", "level=500"]);
+  assert(commandArguments({ spec: "herbie-data[v2]", local: false }, downloadArguments(era5, "")).includes("h5netcdf"));
   // The helper gets the packages of the extension too, and the command does not.
   for (const [spec, local, wanted] of [
     ["herbie-data[v2]>=2026.12.0", false, "herbie-data[v2,vscode]>=2026.12.0"],
@@ -129,7 +134,7 @@ export async function run() {
     ["/a/Herbie [1][v2]", true, "/a/Herbie [1][v2,vscode]"],
   ] as const) {
     const start = serverArguments({ spec, local }, "server.py");
-    assert.deepEqual(start, [local ? "--with-editable" : "--from", wanted, "--with", "numpy<2.6", "python", "server.py"]);
+    assert.deepEqual(start, ["--python", "<3.15", local ? "--with-editable" : "--from", wanted, "--with", "numpy<2.6", "python", "server.py"]);
   }
   const command = commandArguments({ spec: "herbie-data[v2]", local: false });
   assert.deepEqual(command, ["--from", "herbie-data[v2]", "--with", "numpy<2.6", "herbie"]);

@@ -97,6 +97,23 @@ def add_proj_info(ds: xr.Dataset):
         ds[var].attrs["grid_mapping"] = "gribfile_projection"
 
 
+def _lambert_azimuthal_equal_area(attrs: dict):
+    """Return the cartopy projection, which MetPy does not know."""
+    import cartopy.crs as ccrs
+
+    return ccrs.LambertAzimuthalEqualArea(
+        central_longitude=attrs["longitude_of_projection_origin"],
+        central_latitude=attrs["latitude_of_projection_origin"],
+        false_easting=attrs.get("false_easting", 0.0),
+        false_northing=attrs.get("false_northing", 0.0),
+        globe=ccrs.Globe(
+            ellipse=None,
+            semimajor_axis=attrs.get("semi_major_axis", attrs.get("earth_radius")),
+            semiminor_axis=attrs.get("semi_minor_axis", attrs.get("earth_radius")),
+        ),
+    )
+
+
 @xr.register_dataset_accessor("herbie")
 class HerbieAccessor:
     """Accessor for xarray Datasets opened with Herbie."""
@@ -154,8 +171,10 @@ class HerbieAccessor:
         variables = [i for i in list(ds) if len(ds[i].dims) > 0]
 
         ds = ds.metpy.parse_cf(varname=variables)
-        crs = ds.metpy_crs.item().to_cartopy()
-        return crs
+        grid = ds.metpy_crs.item()
+        if grid.to_dict()["grid_mapping_name"] == "lambert_azimuthal_equal_area":
+            return _lambert_azimuthal_equal_area(grid.to_dict())
+        return grid.to_cartopy()
 
     @functools.cached_property
     def polygon(self):

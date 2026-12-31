@@ -8,7 +8,7 @@ Only the rows marked ``ncep``, and those marked ``number``, which give the
 abbreviation for a discipline, category and number, are replaced. The others are
 kept by hand: the
 names and units of ``ecmwf`` and ``aifs`` are those that ecCodes gives for real
-files, ``msc`` has the names that only the Canadian models use, and ``wgrib2``
+files, those of ``era5`` are in its NetCDF files, ``msc`` has the names that only the Canadian models use, and ``wgrib2``
 those that NCEP's table lacks or that wgrib2 writes as numbers.
 
     uv run python scripts/update_variable_names.py

@@ -26,6 +26,8 @@ class Need:
     fields: tuple[str, ...]
     """What they are, such as ``TMP 2 m above ground``."""
     searches: list[str]
+    levels: tuple[float, ...] = ()
+    """The levels to take of NetCDF files, which have many."""
 
 
 @dataclass
@@ -34,6 +36,7 @@ class Group:
 
     model: str
     options: dict[str, Any]
+    levels: tuple[float, ...] = ()
     files: list[tuple[str, int]] = field(default_factory=list)
     searches: dict[str, None] = field(default_factory=dict)
     members: list[Any] = field(default_factory=list)
@@ -58,14 +61,18 @@ def groups(needs: Iterable[Need]) -> list[Group]:
     """Put files together that need the same fields, and then members of an ensemble."""
     found: dict[str, Group] = {}
     for need in sorted(needs, key=lambda n: (n.run, n.step)):
-        key = json.dumps([need.model, need.options, need.fields], sort_keys=True)
-        one = found.setdefault(key, Group(need.model, need.options))
+        key = json.dumps(
+            [need.model, need.options, need.fields, need.levels], sort_keys=True
+        )
+        one = found.setdefault(key, Group(need.model, need.options, need.levels))
         one.files.append((need.run, need.step))
         one.searches |= dict.fromkeys(need.searches)
     together: dict[str, Group] = {}
     for one in found.values():
         rest = {k: v for k, v in one.options.items() if k != "member"}
-        key = json.dumps([one.model, rest, one.files, [*one.searches]], sort_keys=True)
+        key = json.dumps(
+            [one.model, rest, one.files, [*one.searches], one.levels], sort_keys=True
+        )
         first = together.setdefault(key, one)
         if "member" in one.options:
             first.members.append(one.options["member"])
@@ -93,10 +100,17 @@ def commands(
                 words = bulk.words(one.model, times, steps, [*one.searches], options)
                 if words is None:
                     return None
+                if one.levels:
+                    words += ["--sel", f"level={spelled(one.levels)}"]
                 result.append(words)
     if len(result) > (1 if combine else MOST_COMMANDS):
         return None
     return [[*words, "--combine", combine] for words in result] if combine else result
+
+
+def spelled(levels: Iterable[float]) -> str:
+    """Write levels with commas between them."""
+    return ",".join(f"{level:g}" for level in levels)
 
 
 def call(one: Group, more: dict[str, Any]) -> str:
@@ -123,12 +137,17 @@ def call(one: Group, more: dict[str, Any]) -> str:
 
 def python_code(found: list[Group], more: dict[str, Any], combine: str = "") -> str:
     """Return a script that downloads the fields, each file alone or all into *combine*."""
+    import netcdf
+
+    from herbie.v2 import Herbie
+
     names = {one.model for one in found}
+    by_variable = any(netcdf.is_netcdf(Herbie[name]) for name in names)
     if any(len(one.rectangles()) > 1 for one in found):
         names.add("HerbieCollection")
     is_joined = bool(combine) and len(found) > 1
     lines = [
-        *metadata.inline(),
+        *metadata.inline(netcdf.PACKAGES if by_variable else ()),
         '"""Download the fields of an image or a movie."""',
         *(["", "from pathlib import Path"] if is_joined else []),
         "",
@@ -140,13 +159,18 @@ def python_code(found: list[Group], more: dict[str, Any], combine: str = "") -> 
     for one in found:
         searches = "".join(f'r"{text}", ' for text in one.searches)
         lines += [f"H = {call(one, more)}", f"variables = [{searches}]"]
+        levels = spelled(one.levels).replace(",", ", ")
+        sel = f', sel={{"level": [{levels}]}}' if levels else ""
         if len(found) > 1:
-            lines += ['paths += H.download("|".join(variables), errors="raise")', ""]
+            # One object has no option for errors, and always stops.
+            is_one = len(one.files) == 1 and len(one.members) < 2 and by_variable
+            stop = "" if is_one else ', errors="raise"'
+            lines += [f'paths += H.download("|".join(variables){stop}{sel})', ""]
         elif combine:
             target = f'{bulk.quoted(combine)}, "|".join(variables)'
             lines.append(f'H.write_grib({target}, errors="raise")')
         else:
-            lines.append('paths = H.download("|".join(variables))')
+            lines.append(f'paths = H.download("|".join(variables){sel})')
     if is_joined:
         lines += [
             "# GRIB messages stand on their own, so files can be joined end to end.",

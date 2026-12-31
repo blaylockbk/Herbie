@@ -26,6 +26,7 @@ from herbie.v2._console import console
 from herbie.v2._errors import HerbieError
 from herbie.v2._inventory import Search
 from herbie.v2._namespace import OLD_NAMES, Herbie
+from herbie.v2._netcdf import NetCDFModel
 
 if TYPE_CHECKING:
     from herbie.v2._base import HerbieModel
@@ -159,6 +160,14 @@ def _parser() -> argparse.ArgumentParser:
         "--combine", type=Path, metavar="FILE", help="join everything into one file"
     )
     download.add_argument(
+        "--sel",
+        nargs="+",
+        default=[],
+        metavar="NAME=VALUE",
+        help="only this part of NetCDF files, such as level=500 or "
+        "latitude=40:50 longitude=-120:-100",
+    )
+    download.add_argument(
         "--partition-by",
         nargs="+",
         metavar="COLUMN",
@@ -254,13 +263,27 @@ def _each(args: argparse.Namespace, action: Callable[[HerbieModel], str]) -> int
     return failed
 
 
-def _data(args: argparse.Namespace) -> int:
-    def address(model: HerbieModel) -> str:
-        if model._find_grib() is None:
-            raise model._not_found("GRIB file", list(model._checks))
-        return str(model.grib)
+def _selection(args: argparse.Namespace) -> dict[str, Any]:
+    """Read ``--sel level=500,850 latitude=40:50``."""
+    chosen: dict[str, Any] = {}
+    for item in args.sel:
+        name, _, text = item.partition("=")
+        try:
+            if ":" in text:
+                start, stop = (float(end) if end else None for end in text.split(":"))
+                chosen[name] = slice(start, stop)
+            else:
+                numbers = [float(number) for number in text.split(",")]
+                chosen[name] = numbers if len(numbers) > 1 else numbers[0]
+        except ValueError:
+            raise _UsageError(
+                f"--sel needs NAME=NUMBER or NAME=FROM:TO, not {item!r}"
+            ) from None
+    return chosen
 
-    return _each(args, address)
+
+def _data(args: argparse.Namespace) -> int:
+    return _each(args, lambda model: "\n".join(model._addresses()))
 
 
 def _index(args: argparse.Namespace) -> int:
@@ -296,7 +319,16 @@ def _inventory(args: argparse.Namespace) -> int:
 def _save(args: argparse.Namespace) -> int:
     search = _search(args)
     if args.combine is None and args.partition_by is None:
-        return _each(args, lambda model: str(model.download(search)))
+        sel = _selection(args)
+
+        def save(model: HerbieModel) -> str:
+            if isinstance(model, NetCDFModel):
+                return "\n".join(map(str, model.download(search, sel=sel)))
+            if sel:
+                raise _UsageError(f"--sel is not possible for {model.MODEL_NAME}")
+            return str(model.download(search))
+
+        return _each(args, save)
     if search is None:
         raise _UsageError("--combine and --partition-by need --subset or --where")
 

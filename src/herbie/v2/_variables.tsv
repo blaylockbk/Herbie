@@ -115,6 +115,229 @@ ecmwf	wmb	Model bathymetry	m
 ecmwf	ws	Wind speed	m s-1
 ecmwf	z	Geopotential	m2 s-2
 ecmwf	zos	Sea surface height	m
+era5	100u	100 metre U wind component	m s-1
+era5	100v	100 metre V wind component	m s-1
+era5	10fg	10 metre wind gust since previous post-processing	m s-1
+era5	10u	10 metre U wind component	m s-1
+era5	10v	10 metre V wind component	m s-1
+era5	2d	2 metre dewpoint temperature	K
+era5	2t	2 metre temperature	K
+era5	alnid	Near IR albedo for diffuse radiation	0-1
+era5	alnip	Near IR albedo for direct radiation	0-1
+era5	aluvd	UV visible albedo for diffuse radiation	0-1
+era5	aluvp	UV visible albedo for direct radiation	0-1
+era5	anor	Angle of sub-gridscale orography	radians
+era5	asn	Snow albedo	0-1
+era5	bld	Boundary layer dissipation	W m-2 s
+era5	blh	Boundary layer height	m
+era5	cape	Convective available potential energy	J kg-1
+era5	cbh	Cloud base height	m
+era5	cc	Cloud cover	0-1
+era5	cdir	Clear-sky direct solar radiation at surface	W m-2 s
+era5	chnk	Charnock	
+era5	ci	Sea-ice cover	0-1
+era5	ciwc	Specific cloud ice water content	kg kg-1
+era5	cl	Lake cover	0-1
+era5	clwc	Specific cloud liquid water content	kg kg-1
+era5	cp	Convective precipitation	m
+era5	crr	Convective rain rate	kg m-2 s-1
+era5	crwc	Specific rain water content	kg kg-1
+era5	csf	Convective snowfall	m of water equivalent
+era5	csfr	Convective snowfall rate water equivalent	kg m-2 s-1
+era5	cswc	Specific snow water content	kg kg-1
+era5	cvh	High vegetation cover	0-1
+era5	cvl	Low vegetation cover	0-1
+era5	d	Divergence	s-1
+era5	dctb	Duct base height	m
+era5	deg01	Zero degree level	m
+era5	dl	Lake depth	m
+era5	dndza	Mean vertical gradient of refractivity inside trapping layer	m-1
+era5	dndzn	Minimum vertical gradient of refractivity inside trapping layer	m-1
+era5	e	Evaporation	m of water equivalent
+era5	es	Snow evaporation	m of water equivalent
+era5	ewss	Eastward turbulent surface stress	N m-2 s
+era5	fal	Forecast albedo	0-1
+era5	fdir	Total sky direct solar radiation at surface	W m-2 s
+era5	flsr	Forecast logarithm of surface roughness for heat	
+era5	fsr	Forecast surface roughness	m
+era5	gwd	Gravity wave dissipation	W m-2 s
+era5	hcc	High cloud cover	0-1
+era5	i10fg	Instantaneous 10 metre wind gust	m s-1
+era5	ie	Instantaneous moisture flux	kg m-2 s-1
+era5	iews	Instantaneous eastward turbulent surface stress	N m-2
+era5	ilspf	Instantaneous large-scale surface precipitation fraction	0-1
+era5	inss	Instantaneous northward turbulent surface stress	N m-2
+era5	ishf	Instantaneous surface sensible heat flux	W m-2
+era5	isor	Anisotropy of sub-gridscale orography	
+era5	istl1	Ice surface temperature layer 1	K
+era5	istl2	Ice surface temperature layer 2	K
+era5	istl3	Ice surface temperature layer 3	K
+era5	istl4	Ice surface temperature layer 4	K
+era5	laihv	Leaf area index, high vegetation	m2 m-2
+era5	lailv	Leaf area index, low vegetation	m2 m-2
+era5	lblt	Lake bottom temperature	K
+era5	lcc	Low cloud cover	0-1
+era5	lgws	Eastward gravity wave surface stress	N m-2 s
+era5	licd	Lake ice depth	m
+era5	lict	Lake ice temperature	K
+era5	lsf	Large-scale snowfall	m of water equivalent
+era5	lshf	Lake shape factor	
+era5	lsm	Land-sea mask	0-1
+era5	lsp	Large-scale precipitation	m
+era5	lspf	Large-scale precipitation fraction	s
+era5	lsrr	Large scale rain rate	kg m-2 s-1
+era5	lssfr	Large scale snowfall rate water equivalent	kg m-2 s-1
+era5	ltlt	Lake total layer temperature	K
+era5	mbld	Mean boundary layer dissipation	W m-2
+era5	mcc	Medium cloud cover	0-1
+era5	mcpr	Mean convective precipitation rate	kg m-2 s-1
+era5	mcsr	Mean convective snowfall rate	kg m-2 s-1
+era5	megwss	Mean eastward gravity wave surface stress	N m-2
+era5	mer	Mean evaporation rate	kg m-2 s-1
+era5	metss	Mean eastward turbulent surface stress	N m-2
+era5	mgwd	Mean gravity wave dissipation	W m-2
+era5	mgws	Northward gravity wave surface stress	N m-2 s
+era5	mlspf	Mean large-scale precipitation fraction	Proportion
+era5	mlspr	Mean large-scale precipitation rate	kg m-2 s-1
+era5	mlssr	Mean large-scale snowfall rate	kg m-2 s-1
+era5	mn2t	Minimum temperature at 2 metres since previous post-processing	K
+era5	mngwss	Mean northward gravity wave surface stress	N m-2
+era5	mntpr	Minimum total precipitation rate since previous post-processing	kg m-2 s-1
+era5	mntss	Mean northward turbulent surface stress	N m-2
+era5	mper	Mean potential evaporation rate	kg m-2 s-1
+era5	mror	Mean runoff rate	kg m-2 s-1
+era5	msdrswrf	Mean surface direct short-wave radiation flux	W m-2
+era5	msdrswrfcs	Mean surface direct short-wave radiation flux, clear sky	W m-2
+era5	msdwlwrf	Mean surface downward long-wave radiation flux	W m-2
+era5	msdwlwrfcs	Mean surface downward long-wave radiation flux, clear sky	W m-2
+era5	msdwswrf	Mean surface downward short-wave radiation flux	W m-2
+era5	msdwswrfcs	Mean surface downward short-wave radiation flux, clear sky	W m-2
+era5	msdwuvrf	Mean surface downward UV radiation flux	W m-2
+era5	mser	Mean snow evaporation rate	kg m-2 s-1
+era5	msl	Mean sea level pressure	Pa
+era5	mslhf	Mean surface latent heat flux	W m-2
+era5	msmr	Mean snowmelt rate	kg m-2 s-1
+era5	msnlwrf	Mean surface net long-wave radiation flux	W m-2
+era5	msnlwrfcs	Mean surface net long-wave radiation flux, clear sky	W m-2
+era5	msnswrf	Mean surface net short-wave radiation flux	W m-2
+era5	msnswrfcs	Mean surface net short-wave radiation flux, clear sky	W m-2
+era5	msr	Mean snowfall rate	kg m-2 s-1
+era5	msror	Mean surface runoff rate	kg m-2 s-1
+era5	msshf	Mean surface sensible heat flux	W m-2
+era5	mssror	Mean sub-surface runoff rate	kg m-2 s-1
+era5	mtdwswrf	Mean top downward short-wave radiation flux	W m-2
+era5	mtnlwrf	Mean top net long-wave radiation flux	W m-2
+era5	mtnlwrfcs	Mean top net long-wave radiation flux, clear sky	W m-2
+era5	mtnswrf	Mean top net short-wave radiation flux	W m-2
+era5	mtnswrfcs	Mean top net short-wave radiation flux, clear sky	W m-2
+era5	mtpr	Mean total precipitation rate	kg m-2 s-1
+era5	mvimd	Mean vertically integrated moisture divergence	kg m-2 s-1
+era5	mx2t	Maximum temperature at 2 metres since previous post-processing	K
+era5	mxtpr	Maximum total precipitation rate since previous post-processing	kg m-2 s-1
+era5	nsss	Northward turbulent surface stress	N m-2 s
+era5	o3	Ozone mass mixing ratio	kg kg-1
+era5	pev	Potential evaporation	m
+era5	pv	Potential vorticity	K m2 kg-1 s-1
+era5	q	Specific humidity	kg kg-1
+era5	r	Relative humidity	%
+era5	ro	Runoff	m
+era5	rsn	Snow density	kg m-3
+era5	sd	Snow depth	m of water equivalent
+era5	sdfor	Standard deviation of filtered subgrid orography	m
+era5	sdor	Standard deviation of orography	
+era5	sf	Snowfall	m of water equivalent
+era5	skt	Skin temperature	K
+era5	slhf	Surface latent heat flux	W m-2 s
+era5	slor	Slope of sub-gridscale orography	
+era5	slt	Soil type	index
+era5	smlt	Snowmelt	m of water equvalent
+era5	sp	Surface pressure	Pa
+era5	src	Skin reservoir content	m of water equivalent
+era5	sro	Surface runoff	m
+era5	sshf	Surface sensible heat flux	W m-2 s
+era5	ssr	Surface net solar radiation	W m-2 s
+era5	ssrc	Surface net solar radiation, clear sky	W m-2 s
+era5	ssrd	Surface solar radiation downwards	W m-2 s
+era5	ssrdc	Surface solar radiation downward clear-sky	W m-2 s
+era5	ssro	Sub-surface runoff	m
+era5	sstk	Sea surface temperature	K
+era5	stl1	Soil temperature level 1	K
+era5	stl2	Soil temperature level 2	K
+era5	stl3	Soil temperature level 3	K
+era5	stl4	Soil temperature level 4	K
+era5	str	Surface net thermal radiation	W m-2 s
+era5	strc	Surface net thermal radiation, clear sky	W m-2 s
+era5	strd	Surface thermal radiation downwards	W m-2 s
+era5	strdc	Surface thermal radiation downward clear-sky	W m-2 s
+era5	swvl1	Volumetric soil water layer 1	m3 m-3
+era5	swvl2	Volumetric soil water layer 2	m3 m-3
+era5	swvl3	Volumetric soil water layer 3	m3 m-3
+era5	swvl4	Volumetric soil water layer 4	m3 m-3
+era5	t	Temperature	K
+era5	tcc	Total cloud cover	0-1
+era5	tciw	Total column ice water	kg m-2
+era5	tclw	Total column liquid water	kg m-2
+era5	tco3	Total column ozone	kg m-2
+era5	tcrw	Total column rain water	kg m-2
+era5	tcsw	Total column snow water	kg m-2
+era5	tcw	Total column water	kg m-2
+era5	tcwv	Total column water vapour	kg m-2
+era5	tisr	TOA incident solar radiation	W m-2 s
+era5	tplb	Trapping layer base height	m
+era5	tplt	Trapping layer top height	m
+era5	tsn	Temperature of snow layer	K
+era5	tsr	Top net solar radiation	W m-2 s
+era5	tsrc	Top net solar radiation, clear sky	W m-2 s
+era5	ttr	Top thermal radiation	W m-2 s
+era5	ttrc	Top net thermal radiation, clear sky	W m-2 s
+era5	tvh	Type of high vegetation	index
+era5	tvl	Type of low vegetation	index
+era5	u	U component of wind	m s-1
+era5	u10n	Neutral wind at 10 m U-component	m s-1
+era5	uvb	Downward UV radiation at the surface	w m-2 s
+era5	v	V component of wind	m s-1
+era5	v10n	Neutral wind at 10 m V-component	m s-1
+era5	viec	Vertical integral of energy conversion	W m-2
+era5	vigd	Vertical integral of divergence of geopotential flux	W m-2
+era5	vige	Vertical integral of eastward geopotential flux	W m-1
+era5	vign	Vertical integral of northward geopotential flux	W m-1
+era5	viiwd	Vertical integral of divergence of cloud frozen water flux	kg m-2 s-1
+era5	viiwe	Vertical integral of eastward cloud frozen water flux	kg m-1 s-1
+era5	viiwn	Vertical integral of northward cloud frozen water flux	kg m-1 s-1
+era5	vike	Vertical integral of kinetic energy	J m-2
+era5	viked	Vertical integral of divergence of kinetic energy flux	W m-2
+era5	vikee	Vertical integral of eastward kinetic energy flux	W m-1
+era5	viken	Vertical integral of northward kinetic energy flux	W m-1
+era5	vilwd	Vertical integral of divergence of cloud liquid water flux	kg m-2 s-1
+era5	vilwe	Vertical integral of eastward cloud liquid water flux	kg m-1 s-1
+era5	vilwn	Vertical integral of northward cloud liquid water flux	kg m-1 s-1
+era5	vima	Vertical integral of mass of atmosphere	kg m-2
+era5	vimad	Vertical integral of divergence of mass flux	kg m-2 s-1
+era5	vimae	Vertical integral of eastward mass flux	kg m-1 s-1
+era5	viman	Vertical integral of northward mass flux	kg m-1 s-1
+era5	vimat	Vertical integral of mass tendency	kg m-2 s-1
+era5	vimd	Vertically integrated moisture divergence	kg m-2
+era5	viozd	Vertical integral of divergence of ozone flux	kg m-2 s-1
+era5	vioze	Vertical integral of eastward ozone flux	kg m-1 s-1
+era5	viozn	Vertical integral of northward ozone flux	kg m-1 s-1
+era5	vipie	Vertical integral of potential+internal energy	J m-2
+era5	vipile	Vertical integral of potential+internal+latent energy	J m-2
+era5	vit	Vertical integral of temperature	K kg m-2
+era5	vithe	Vertical integral of thermal energy	J m-2
+era5	vithed	Vertical integral of divergence of thermal energy flux	W m-2
+era5	vithee	Vertical integral of eastward heat flux	W m-1
+era5	vithen	Vertical integral of northward heat flux	W m-1
+era5	vitoe	Vertical integral of total energy	J m-2
+era5	vitoed	Vertical integral of divergence of total energy flux	W m-2
+era5	vitoee	Vertical integral of eastward total energy flux	W m-1
+era5	vitoen	Vertical integral of northward total energy flux	W m-1
+era5	viwvd	Vertical integral of divergence of moisture flux	kg m-2 s-1
+era5	viwve	Vertical integral of eastward water vapour flux	kg m-1 s-1
+era5	viwvn	Vertical integral of northward water vapour flux	kg m-1 s-1
+era5	vo	Vorticity (relative)	s-1
+era5	w	Vertical velocity	Pa s-1
+era5	z	Geopotential	m2 s-2
+era5	zust	Friction velocity	m s-1
 msc	AbsoluteVorticity	Absolute vorticity	s-1
 msc	AirTemp	Air temperature	K
 msc	Albedo	Albedo	%

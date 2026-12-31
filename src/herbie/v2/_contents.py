@@ -47,9 +47,16 @@ ALL_CENTRES = ["ecmwf", "ncep", "wgrib2", "ndfd", "mrms"]
 """Lists of names for files that were described by ecCodes."""
 
 
+def _is_netcdf(df: pl.DataFrame) -> bool:
+    """Return True if every row is a NetCDF file."""
+    return "filename" in df.columns and df["filename"].str.ends_with(".nc").all()
+
+
 def _centres(df: pl.DataFrame) -> list[str]:
     """Return which lists of names to look in, in order."""
     style = style_of(df)
+    if _is_netcdf(df):
+        return []  # The inventory has the names.
     if style == "directory":
         return ["msc", "ncep"]
     if style == "wgrib2":
@@ -206,6 +213,8 @@ def _summarize(df: pl.DataFrame) -> pl.DataFrame:
         name, units = name_of(str(variable), centres)
         if not name and "name" in df.columns:
             name, units = part["name"][0] or "", part["units"][0] or ""
+        elif not name and _is_netcdf(df):
+            name = str(variable).replace("_", " ")
         if details == ["number"]:
             members = sorted(int(n) for n in unique("number"))
             notes = [f"members {members[0]}–{members[-1]}"] if members else []
@@ -231,7 +240,7 @@ def _summarize(df: pl.DataFrame) -> pl.DataFrame:
 
 
 _REGEX = re.compile(r"([\[\]()*+?{}|^$\\])")
-_EXAMPLES = ("TMP", "AirTemp", "2t", "t", "HTSGW", "swh")
+_EXAMPLES = ("TMP", "AirTemp", "2t", "t", "HTSGW", "swh", "temperature_at_screen_level")
 
 
 def example_search(df: pl.DataFrame) -> str | None:

@@ -27,10 +27,15 @@ DirectorySource
     Inventory is built by scraping the directory listing and parsing
     filenames with a regex.  Used for Canadian MSC models (HRDPS, RDPS,
     GDPS) and the archive of the Navy's NAVGEM.
+
+BucketSource
+    Files in an Amazon S3 bucket that start with the same text, one for each
+    variable. Used for models with NetCDF files; see ``_netcdf.py``.
 """
 
 from __future__ import annotations
 
+import re
 import warnings
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -232,7 +237,52 @@ class DirectorySource:
 
 
 # ---------------------------------------------------------------------------
+# Bucket source  (NetCDF models)
+# ---------------------------------------------------------------------------
+
+
+@dataclass
+class BucketSource:
+    """
+    Files in a public Amazon S3 bucket whose names start with *prefix*.
+
+    The inventory has one row for each file. It is made from the names.
+    """
+
+    bucket: str
+    """Address of the bucket."""
+
+    prefix: str
+    """What the names start with, including their folders."""
+
+    file_pattern: str
+    """
+    Regex for the name without its folders. Named groups become columns, and
+    ``variable`` is required. Files that do not match are left out.
+    """
+
+    parse_metadata: Callable[[dict[str, str]], dict[str, Any] | None] | None = None
+    """
+    Turns the named groups into the columns. None as its answer leaves the file
+    out, for example because it is for another time.
+    """
+
+    @property
+    def url(self) -> str:
+        """Address that the files start with."""
+        return f"{self.bucket}/{self.prefix}"
+
+    def read_name(self, name: str) -> dict[str, Any] | None:
+        """Return the columns for a file, or None if it is another kind of file."""
+        match = re.fullmatch(self.file_pattern, name.rpartition("/")[2])
+        if match is None:
+            return None
+        groups = match.groupdict()
+        return self.parse_metadata(groups) if self.parse_metadata else groups
+
+
+# ---------------------------------------------------------------------------
 # Type alias
 # ---------------------------------------------------------------------------
 
-Source = GribSource | DirectorySource
+Source = GribSource | DirectorySource | BucketSource

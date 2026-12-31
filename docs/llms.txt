@@ -126,6 +126,14 @@ ds = HRRR.from_zarr("dynamical", "analysis")
 
 ### Search for fields
 
+`ERA5`, `UKMOGlobal` and `UKV` have NetCDF files instead of GRIB (extra `[netcdf]`). Their searches use their own names, `download()` returns a list of files, `write_to` does not exist, and `sel` reads only a part:
+
+```python
+ds = ERA5("2025-01-05 04:00").xarray(":2t:")
+ds = ERA5("2025-01-05 04:00", product="pl").xarray(":t:", sel={"level": 500})
+ds = UKV("2026-12-28", step=6).xarray(":wind_speed_at_10m:", sel={"latitude": 51.5, "longitude": -0.1})
+```
+
 A search is the same for `contents()`, `inventory()`, `download()` and `xarray()`. A string is a regular expression for a line such as `:TMP:2 m above ground:6 hour fcst:`. Colons mark where a name starts and ends: `TMP` also finds `VTMP`, but `:TMP:` does not.
 
 | To find | Search |
@@ -364,6 +372,14 @@ These are all classes of `herbie.v2`, with the values of their options. The valu
 - `AIFS`: ECMWF Open Data, AI Integrated Forecast System. Runs: archive.
   - `product`: **`"oper"`**, `"enfo"`, `"wave"`, `"waef"`, `"enfo-ep"`, `"waef-ep"`
   - `member`: `"pf"`, `"cf"` (Which file of the ensemble; only for enfo and waef)
+- `ERA5`: ECMWF Reanalysis v5. Runs: since 1940-01.
+  - `product`: **`"sfc"`**, `"pl"`, `"vinteg"`, `"accumu"`, `"instan"`, `"meanflux"`, `"minmax"`, `"invariant"`
+
+#### Met Office
+
+- `UKMOGlobal`: Met Office Global Deterministic Model. Runs: last 2 years.
+- `UKV`: Met Office UK Deterministic Model. Runs: last 2 years.
+  - `minute`: **`0`**, `15`, `30`, `45` (Minutes after the lead time; only a few variables have them.)
 
 #### Germany and France
 

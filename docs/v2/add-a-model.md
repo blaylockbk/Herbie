@@ -64,6 +64,7 @@ Everything that a template needs is in `herbie.v2.templates`.
 | `EccodesGribSource(url)` | A GRIB file with an index in the format of ECMWF |
 | `LocalSource(path)` | A GRIB file on this computer, with or without an index |
 | `DirectorySource(url, file_pattern=...)` | A folder with one file for each field, as in Canada. If the folder is very large, `listing` can name a shorter list, as in `navy.py` |
+| `BucketSource(bucket, prefix, file_pattern=...)` | NetCDF files in a public Amazon S3 bucket, one for each variable. Only for a `NetCDFModel`; see below |
 
 If several servers have the same file, `mirrors()` saves typing:
 
@@ -143,6 +144,32 @@ If they depend on the product or the date, override the methods `_cycles()` and 
 Some files have the exact time at which they were made in their name, such as `MRMS_PrecipRate_00.00_20240507-010042.grib2.gz`. Use `ListedModel` instead of `HerbieModel` for these. It lists the files on the server the first time one is needed. You write how to list them (`_list()`), how to recognize them (`_name_pattern()`) and which one to use (`_choose()`). The templates of [MRMS](https://github.com/blaylockbk/Herbie/blob/main/src/herbie/v2/models/mrms.py) and [NDFD](https://github.com/blaylockbk/Herbie/blob/main/src/herbie/v2/models/ndfd.py) are examples.
 
 Files that end in `.gz` are unpacked while they are downloaded.
+
+### NetCDF files
+
+Use `NetCDFModel` for a model with NetCDF-4 files in a public Amazon S3 bucket that have one variable each. The inventory is made from the names of the files:
+
+```python
+from herbie.v2.templates import BucketSource, NetCDFModel, aws
+
+
+class MyOcean(NetCDFModel):
+    """Our own ocean forecasts."""
+
+    MODEL_NAME = "MyOcean"
+    MODEL_DESCRIPTION = "Ocean model of our group"
+
+    def _build_sources(self):
+        return {
+            "work": BucketSource(
+                bucket=aws("my-ocean-model"),
+                prefix=f"{self.date:%Y%m%d%H}/f{self.step:03d}/",
+                file_pattern=r"(?P<variable>\w+)\.nc",
+            )
+        }
+```
+
+The names of coordinates are changed to those of the other models, and a map projection is read from the file. If a file holds many times, also set `REMOTE_READ = True` and define `_time_dims()`, as in [`era5.py`](https://github.com/blaylockbk/Herbie/blob/main/src/herbie/v2/models/era5.py). See [NetCDF models](netcdf.md) for what users can do with it.
 
 ## Share it as a plugin
 
