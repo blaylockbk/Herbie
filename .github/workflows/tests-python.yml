@@ -19,12 +19,11 @@ jobs:
     strategy:
       fail-fast: false # One run shows the failures of all versions.
       matrix:
+        # All supported versions of Python on the fastest system, and one version on
+        # the others, as a problem with both a version and a system is very rare.
         include:
           - os: ubuntu-latest
             python-version: "3.11"
-          - os: ubuntu-latest
-            python-version: "3.11"
-            resolution: "lowest-direct"
           - os: ubuntu-latest
             python-version: "3.12"
           - os: ubuntu-latest
@@ -32,18 +31,14 @@ jobs:
             options: "--cov=herbie --cov-report=term:skip-covered"
           - os: ubuntu-latest
             python-version: "3.14"
+          # The oldest packages that pyproject.toml allows, with the oldest Python.
           - os: ubuntu-latest
-            python-version: "3.13"
+            python-version: "3.11"
             resolution: "lowest-direct"
           - os: macos-latest
             python-version: "3.13"
-            continue-on-error: true
           - os: windows-latest
             python-version: "3.13"
-            continue-on-error: true
-          - os: windows-latest
-            python-version: "3.14"
-            continue-on-error: true
 
     name: Python ${{ matrix.python-version }} • ${{ matrix.os }}${{ matrix.resolution && format(' • {0}', matrix.resolution) || '' }}
 
