@@ -4,7 +4,7 @@ Most models are on several servers. Herbie looks at them in a fixed order, and u
 
 | Name | Server | Models | Keeps files |
 |---|---|---|---|
-| `aws` | [Amazon Web Services](https://registry.opendata.aws/collab/noaa/) | Most NOAA models, ECMWF, ERA5, Met Office | For years |
+| `aws` | [Amazon Web Services](https://registry.opendata.aws/collab/noaa/) | Most NOAA models, ECMWF, ERA5, Met Office | For years; HRRRCast for two days |
 | `google` | [Google Cloud](https://console.cloud.google.com/marketplace/browse?filter=partner:noaa-public) | HRRR, HRRRAK, GFS, GDAS, GEFS, CFS, CDAS, RAP, NBM, their waves, MRMS, IFS, AIFS | For years |
 | `azure` | [Microsoft Azure](https://planetarycomputer.microsoft.com/) | HRRR, HRRRAK, GFS, GDAS, GEFS, CFS, CDAS, RAP, their waves, IFS, AIFS | Three months; HRRR and CDAS for years |
 | `nomads` | [NOMADS](https://nomads.ncep.noaa.gov/), the server of NCEP | Nearly all models that NCEP runs | A few days |

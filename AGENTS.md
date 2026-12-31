@@ -15,13 +15,13 @@ For people and coding agents who change this repository. Herbie finds, downloads
 ```bash
 uv sync --extra extras --extra v2 --extra gribberish --extra netcdf
 
-uv run pytest tests/v2 --no-cov          # offline, about a minute
-uv run ruff format src/herbie/v2 src/herbie/cli.py tests/v2
-uv run ruff check src/herbie/v2 src/herbie/cli.py tests/v2
+uv run pytest -n auto                    # all tests, offline, under a minute
+uv run ruff format src/herbie/v2 src/herbie/cli.py tests
+uv run ruff check src/herbie/v2 src/herbie/cli.py tests
 uv run ty check src/herbie/v2 src/herbie/cli.py
 ```
 
-CI runs the same checks. The v1 tests (`tests/test_*.py`) download large files and take long; run them if you changed v1.
+CI runs the same checks, and the most used models on the real servers: `uv run pytest tests/live -m "live and smoke"`. [`tests/README.md`](tests/README.md) explains the tests.
 
 ## Where things are
 
@@ -40,7 +40,11 @@ CI runs the same checks. The v1 tests (`tests/test_*.py`) download large files a
 | `src/herbie/v2/_variables.py`, `_variables.tsv` | Names of variables |
 | `src/herbie/v2/logo.py`, `_logo.svg` | The logo for figures; the VS Code extension uses it too |
 | `src/herbie/v2/cli.py`, `src/herbie/cli.py` | The `herbie` command, and what starts it |
-| `tests/v2/conftest.py` | A small web server with fake files for the tests |
+| `tests/v1/`, `tests/v2/` | Tests without internet, for each API |
+| `tests/live/` | Tests with the real servers |
+| `tests/fake_internet.py`, `tests/fake_grib.py` | Small GRIB files at real addresses, for tests without internet |
+| `tests/outages.py` | Skips live tests if a server does not answer, and reports it |
+| `tests/v1/addresses.txt` | All addresses that v1 makes |
 | `scripts/scan_model.py` | Shows which files a server has |
 
 ## Add or repair a model
@@ -204,10 +208,10 @@ def test_uvi_at_noon():
 Then use the real servers. This finds the newest run of each product, reads its contents, and downloads and opens one field:
 
 ```bash
-uv run pytest tests/v2/test_live.py -m live -k "MyModel-" --no-cov
+uv run pytest tests/live/test_v2.py -m live -k "MyModel-"
 ```
 
-A test that is *skipped* has checked nothing; read why. If the model has ended, is very late, or needs a storm or an office, add it to `ARCHIVE`, `LATE` or the special cases in `tests/v2/test_live.py`. All live tests run on GitHub every night.
+A test that is *skipped* has checked nothing; read why. If the model has ended, is very late, or needs a storm or an office, add it to `ARCHIVE`, `LATE` or the special cases in `tests/live/test_v2.py`. All live tests run on GitHub every night.
 
 ## Work on the command line
 
@@ -225,7 +229,7 @@ The command is `src/herbie/v2/cli.py`, and needs the `[v2]` extra. `src/herbie/c
 
 - All requests go through `_http.py`. It repeats failed requests, limits the rate, and keeps "the file is missing" apart from "the server did not answer". Do not report a server error as a missing file.
 - Raise the errors in `_errors.py`, and say in the message what the user can do next.
-- Offline tests use the fixture `fake`, a local server with small files. Never use real servers in a test without the marker `live`.
+- Offline tests use the fixture `fake`, which makes small models, or `web`, which puts files at real addresses for the real templates. A test without the marker `live` fails if it asks for anything on the internet.
 - Real index files are in `tests/v2/fixtures/`. Add a small one if you support a new format.
 - The code in `docs/v2` is checked against the models and their options. After changing a notebook, or output that one shows, run `scripts/run_notebooks.py`.
 

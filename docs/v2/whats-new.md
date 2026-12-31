@@ -22,7 +22,7 @@ Herbie v2 introduces:
 - **NetCDF models**: ERA5 and the models of the Met Office
 - more flexible **inventory filtering**
 - models of the **weather services of Germany and France**: [ICON, AICON, ARPEGE, AROME and MFWAM](models/GermanyFrance.md)
-- templates for **80 models and observation products**, from HRRR to radar mosaics (MRMS), checked against the real servers every night
+- templates for **81 models and observation products**, from HRRR to radar mosaics (MRMS), checked against the real servers every night
 
 ## Performance
 
@@ -76,7 +76,7 @@ uv run python scripts/benchmark_v1_v2.py
 
 ## Supported Models
 
-Herbie v2 has a class for each of these 80 models and products. `herbie list` shows them in a terminal, and `herbie list gefs` shows every option of one model.
+Herbie v2 has a class for each of these 81 models and products. `herbie list` shows them in a terminal, and `herbie list gefs` shows every option of one model.
 
 *Runs* are the dates that can be downloaded. NOMADS and the weather services of Canada, Germany and France delete files after some days; the cloud archives keep them.
 
@@ -414,6 +414,9 @@ Some models are also available as Zarr stores, which hold many runs in one datas
 ```python
 ds = HRRR.from_zarr("dynamical", "analysis")
 ```
+
+The dynamical.org GFS and HRRR stores use Icechunk. Install `herbie-data[v2,zarr]`
+on Python 3.12 or newer to open them.
 
 See [Zarr stores](example_zarr.ipynb).
 

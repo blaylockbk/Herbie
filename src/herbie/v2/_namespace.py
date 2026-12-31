@@ -116,6 +116,7 @@ class Herbie:
         GEFSWaveReforecast,
         GFSWave,
         GraphCastGFS,
+        HRRRCast,
         RAPHistorical,
         RRFSFireWx,
         SeaIce,

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+from datetime import UTC, datetime, timedelta
 
 import pytest
 
@@ -37,6 +38,7 @@ from herbie.v2 import (
     HIRESW,
     HMON,
     HRDPS,
+    HRRR,
     HWRF,
     ICON,
     IFS,
@@ -52,6 +54,7 @@ from herbie.v2 import (
     NWPS,
     PETSS,
     RDPS,
+    REFS,
     RRFS,
     RTMA,
     RTMA_RU,
@@ -71,7 +74,9 @@ from herbie.v2 import (
     GEFSWaveReforecast,
     GFSWave,
     GraphCastGFS,
+    HRRRCast,
     RAPHistorical,
+    RRFSFireWx,
     SeaIce,
     Smoke,
     SourceUnavailableError,
@@ -121,6 +126,29 @@ def test_aigefs_members_and_statistics(member, path):
     """Members and ensemble statistics are in different folders."""
     url = AIGEFS(RUN, step=6, member=member).SOURCES["nomads"].url
     assert url.endswith(f"aigefs.20261222/12/{path}")
+
+
+@pytest.mark.parametrize(
+    ("member", "name"),
+    [(None, "m00"), (17, "m17"), ("mean", "avg"), ("spread", "spr"), ("prob", "prob")],
+)
+def test_hrrrcast_members_and_statistics(member, name):
+    """All members and statistics of a run are in one folder."""
+    url = HRRRCast("2026-12-30 06:00", step=6, member=member).SOURCES["aws"].url
+    assert url == (
+        "https://noaa-gsl-experimental-pds.s3.amazonaws.com/"
+        f"HRRRCast/20261230/06/hrrrcast.{name}.t06z.pgrb2.f06"
+    )
+
+
+def test_hrrrcast_schedule():
+    """Every sixth run is longer, and old runs are deleted from the server."""
+    assert HRRRCast("2026-12-30 18:00").steps == list(range(49))
+    assert HRRRCast("2026-12-30 19:00").steps == list(range(19))
+    now = datetime.now(UTC).replace(tzinfo=None, minute=0, second=0, microsecond=0)
+    gone = "The server only keeps the last two days of HRRRCast."
+    assert gone in HRRRCast(now - timedelta(days=3))._reasons()
+    assert not HRRRCast(now - timedelta(hours=8))._reasons()
 
 
 @pytest.mark.parametrize(
@@ -1139,3 +1167,145 @@ def test_era5_accumulations_that_start_later_are_in_the_next_file():
     source = ERA5("2025-01-16 06:00", product="accumu").SOURCES["aws"]
     first = "e5.oper.fc.sfc.accumu.128_142_lsp.ll025sc.2025010106_2025011606.nc"
     assert source.read_name(first) is None
+
+
+# ── Same rules as in v1 ────────────────────────────────────────────────────
+
+
+def test_hrrr_uses_original_archive_file_layout():
+    """Construct the expected operational HRRR URL and forecast step."""
+    model = HRRR(datetime(2024, 6, 15, 18), step=6, product="sfc")
+
+    assert model.SOURCES["aws"].url == (
+        "https://noaa-hrrr-bdp-pds.s3.amazonaws.com/"
+        "hrrr.20240615/conus/hrrr.t18z.wrfsfcf06.grib2"
+    )
+
+
+def test_refs_defaults_to_first_available_forecast_step():
+    """Default REFS initialization to its first available lead time."""
+    model = REFS(datetime(2026, 9, 1))
+
+    assert model.step == 1
+    assert ".f01.conus.grib2" in model.SOURCES["aws"].url
+    assert model.SOURCES["aws"].url.startswith(
+        "https://noaa-rrfs-ops-pds.s3.amazonaws.com/"
+    )
+
+
+def test_refs_explicit_zero_step_uses_legacy_fallback():
+    """Map explicit REFS f000 requests to f001 with a warning."""
+    with pytest.warns(UserWarning, match="REFS does not include step=0"):
+        model = REFS(datetime(2026, 9, 1), step=0)
+
+    assert model.step == 1
+
+
+def test_refs_rejects_ffri_outside_conus():
+    """Reject the CONUS-only flash-flood product on other domains."""
+    with pytest.raises(ValueError, match="only available for domain='conus'"):
+        REFS(datetime(2026, 9, 1), product="ffri", domain="ak")
+
+
+@pytest.mark.parametrize(
+    ("model_class", "model_name"),
+    [(GFS, "gfs"), (GDAS, "gdas")],
+)
+def test_gfs_family_uses_historical_url_layout(model_class, model_name):
+    """Switch GFS and GDAS URL layouts at the v16.0 transition."""
+    old = model_class(datetime(2021, 3, 22))
+    new = model_class(datetime(2021, 3, 23))
+
+    assert f"/{model_name}.20210322/00/atmos/" not in old.SOURCES["aws"].url
+    assert f"/{model_name}.20210323/00/atmos/" in new.SOURCES["aws"].url
+
+
+@pytest.mark.parametrize(
+    ("product", "filename"),
+    [("scda", "-oper-fc.grib2"), ("scwv", "-wave-fc.grib2")],
+)
+def test_ifs_maps_short_cutoff_products_after_stream_change(product, filename):
+    """Map pre-50r1 stream names to their operational equivalents."""
+    model = IFS(datetime(2026, 6, 1), product=product)
+
+    assert f"/{product}/" not in model.SOURCES["aws"].url
+    assert filename in model.SOURCES["aws"].url
+
+
+# ── RRFS and REFS ──────────────────────────────────────────────────────────
+
+
+def test_rrfs_deterministic_sources_use_operational_urls():
+    """AWS and NOMADS use the same path for the operational run."""
+    model = RRFS(datetime(2026, 9, 1, 0), step=12)
+
+    expected_path = "rrfs.20260901/00/rrfs.t00z.prslev.3km.f012.conus.grib2"
+    assert model.SOURCES["aws"].url == (
+        f"https://noaa-rrfs-ops-pds.s3.amazonaws.com/{expected_path}"
+    )
+    assert model.SOURCES["nomads"].url == (
+        f"https://nomads.ncep.noaa.gov/pub/data/nccf/com/rrfs/prod/{expected_path}"
+    )
+
+
+def test_rrfs_subhourly_and_domain_aliases():
+    """Sub-hourly files are 2.5 km for Puerto Rico, and names are flexible."""
+    model = RRFS(
+        datetime(2026, 9, 1, 6),
+        step=3,
+        product="subh",
+        domain="puerto rico",
+    )
+
+    assert model.params["domain"] == "pr"
+    assert model.SOURCES["aws"].url.endswith(
+        "rrfs.20260901/06/rrfs.t06z.2dfld.2p5km.subh.f003.pr.grib2"
+    )
+
+
+def test_rrfs_ensemble_member_sources():
+    """Ensemble members are in their own folder."""
+    model = RRFS(
+        datetime(2026, 9, 1, 12),
+        step=6,
+        product="2dfldnomads",
+        member=1,
+        domain="alaska",
+    )
+
+    expected_path = (
+        "rrfsens.20260901/12/m001/rrfs.t12z.m001.2dfldnomads.3km.f006.ak.grib2"
+    )
+    assert model.SOURCES["aws"].url == (
+        f"https://noaa-rrfs-ops-pds.s3.amazonaws.com/{expected_path}"
+    )
+    assert model.SOURCES["nomads"].url == (
+        f"https://nomads.ncep.noaa.gov/pub/data/nccf/com/rrfs/prod/{expected_path}"
+    )
+
+
+def test_rrfs_north_america_resolution():
+    """The North America domain is 13 km."""
+    model = RRFS(datetime(2026, 9, 1), domain="na")
+
+    assert model.SOURCES["aws"].url.endswith(
+        "rrfs.20260901/00/rrfs.t00z.prslev.13km.f000.na.grib2"
+    )
+
+
+@pytest.mark.parametrize("date", ["2026-08-20 12:00", "2026-12-20 12:00"])
+@pytest.mark.parametrize(
+    ("model", "path"),
+    [
+        (RRFS, "rrfs.{}/12/rrfs.t12z.prslev.3km.f006.conus.grib2"),
+        (RRFSFireWx, "firewx.{}/12/rrfs.t12z.2dfld.1p5km.f006.firewx_lcc.grib2"),
+        (REFS, "refs.{}/12/ensprod/refs.t12z.mean.f06.conus.grib2"),
+    ],
+)
+def test_all_runs_are_in_the_same_bucket(model, path, date):
+    """Also those from before the models became operational."""
+    H = model(date, step=6)
+    assert list(H.SOURCES) == ["aws", "nomads"]
+    assert H.SOURCES["aws"].url == (
+        "https://noaa-rrfs-ops-pds.s3.amazonaws.com/" + path.format(f"{H.date:%Y%m%d}")
+    )

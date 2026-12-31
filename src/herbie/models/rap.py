@@ -109,4 +109,6 @@ class rap_ncei:
             "ncei_20km_forecast": f"https://www.ncei.noaa.gov/oa/prod-model/rapid-refresh/access/{self.product}/forecast/{self.date:%Y%m/%Y%m%d}/rap_252_{self.date:%Y%m%d_%H%M}_{self.fxx:03d}.grb2",
         }
         self.IDX_SUFFIX = [".grb2.inv", ".inv", ".grb.inv"]
-        self.LOCALFILE = f"{self.get_remoteFileName}"
+        # Not the name in the first source, which is always that of the 13 km grid.
+        grid = 252 if self.product == "rap-252-20km" else 130
+        self.LOCALFILE = f"rap_{grid}_{self.date:%Y%m%d_%H%M}_{self.fxx:03d}.grb2"

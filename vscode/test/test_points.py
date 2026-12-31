@@ -1,6 +1,7 @@
 """Test the values at points, the time series and the soundings, without the network."""
 
 import base64
+import json
 import sys
 from datetime import datetime
 from pathlib import Path
@@ -318,6 +319,13 @@ def test_change_of_temperature():
     assert look.cmap == "coolwarm"
     assert look.limits[0] == -look.limits[1]
     assert maps.choices(look)["°F"] == (1.8, 0)
+
+
+def test_map_without_any_value():
+    """The page can still read it: NaN is not valid JSON."""
+    about = field("TMP", name="Temperature")
+    one, look = maps.prepare(layer([np.nan] * 4, "K"), about, {})
+    json.dumps(maps.interactive(one, look), allow_nan=False)
 
 
 def test_range_of_a_difference():

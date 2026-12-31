@@ -62,6 +62,7 @@ dev = [
     "ipykernel>=7.2.0",
     "pytest>=9.0.2",
     "pytest-cov>=7.0.0",
+    "pytest-xdist>=3.8.0",
     "ruff>=0.14.14",
     "scipy>=1.17.0",     # only needed for test writing netcdf file
     "cartopy>=0.25.0",
@@ -128,6 +129,7 @@ netcdf = [
 zarr = [
     "aiohttp>=3.13.5",
     "dask>=2026.3.0",
+    "dynamical-catalog>=1.1.1; python_version >= '3.12'",
     "fsspec>=2026.3.0",
     "s3fs>=2026.3.0",
     "zarr>=3.1.6",
@@ -190,12 +192,17 @@ convention = "numpy"
 
 [tool.pytest.ini_options]
 minversion = "2.0"
-addopts = "-rsfEX -p pytester --strict-markers --verbosity=3 --cov=src/herbie -m 'not live'"
-log_level = "DEBUG"
+addopts = "-rsfEX -p pytester --strict-markers -m 'not live'"
+log_level = "WARNING"
 testpaths = ["tests"]
 xfail_strict = true
+filterwarnings = [
+    # From cfgrib, which has to change it. `pytest.warns` hides where it is from.
+    "ignore:In a future version of xarray the default value for compat:FutureWarning",
+]
 markers = [
     "live: talks to real data servers; run with `pytest -m live`",
+    "smoke: the few live tests that also run for each pull request",
 ]
 
 [tool.uv.sources]

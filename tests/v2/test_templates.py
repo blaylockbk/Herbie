@@ -3,19 +3,17 @@
 from __future__ import annotations
 
 import ast
-import importlib.util
+import importlib
 import inspect
 import pkgutil
 import subprocess
 import sys
 import typing
-from concurrent.futures import ThreadPoolExecutor
 from importlib.metadata import EntryPoint
 from pathlib import Path
 from types import NoneType
 
 import pytest
-import requests
 
 from herbie import v2
 from herbie.v2 import Herbie, HerbieModel, _namespace, models
@@ -149,27 +147,3 @@ def test_a_broken_plugin_only_warns(monkeypatch):
         assert _namespace.load_plugins() == {"MyModel": MyModel}
     assert [str(w.message).split("'")[1] for w in caught] == ["Missing", "Number"]
     assert Herbie["mymodel"] is MyModel
-
-
-@pytest.mark.live
-def test_reference_links_still_exist():
-    """No link shown to the user leads to a missing page."""
-    links = {url for model in ALL for url in model.MODEL_WEBSITES.values()}
-
-    def status(url: str) -> int:
-        # Some sites refuse scripts (403) although the page exists.
-        return requests.get(url, timeout=30, stream=True).status_code
-
-    with ThreadPoolExecutor(10) as pool:
-        codes = dict(zip(links, pool.map(status, links), strict=True))
-    assert not [url for url, code in codes.items() if code in (404, 410)]
-
-
-def test_the_model_table_in_the_docs_is_current():
-    """``scripts/update_model_table.py`` was run after the last change."""
-    script = Path(__file__).parents[2] / "scripts" / "update_model_table.py"
-    spec = importlib.util.spec_from_file_location("update_model_table", script)
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    assert module.FILE.read_text(encoding="utf-8") == module.table()
-    assert module.LLMS_FILE.read_text(encoding="utf-8") == module.llms_text()

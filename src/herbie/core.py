@@ -448,7 +448,7 @@ class Herbie:
             # than 14 days ago. NOMADS doesn't keep data that old,
             # (I think this is true of all models).
             if "nomads" in self.priority:
-                expired = pd.Timestamp.utcnow().tz_localize(None) - pd.Timedelta(
+                expired = pd.Timestamp.now("UTC").tz_localize(None) - pd.Timedelta(
                     days=14
                 )
                 if self.date < expired:
@@ -925,7 +925,7 @@ class Herbie:
                 + df.loc[:, "variable":]
                 .astype(str)
                 .apply(lambda x: x.str.cat(sep=":"), axis=1)
-                .replace(":nan:", ":")
+                .str.replace(r"(:nan)+(?=:|$)", "", regex=True)
                 + ":"
             )
 
@@ -1310,7 +1310,8 @@ class Herbie:
         if (
             self.overwrite
             and self.grib_source
-            and self.grib_source.startswith("local")
+            # After a download, `grib` is the local file, but `grib_source` is not.
+            and (self.grib_source.startswith("local") or isinstance(self.grib, Path))
             and search in [None, ":"]
         ):
             # Search for the grib files on the remote archives again

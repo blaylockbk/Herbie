@@ -141,7 +141,7 @@ def at_point(
         + (np.cos(lat) * np.sin(lon) - np.cos(north) * np.sin(east)) ** 2
         + (np.sin(lat) - np.sin(north)) ** 2
     )
-    closest = [int(i) for i in np.unravel_index(int(far.argmin()), far.shape)]
+    closest = [int(i) for i in np.unravel_index(int(far.values.argmin()), far.shape)]
     if zigzag and closest[0] % 2:
         closest[1] = far.shape[1] - 1 - closest[1]
     return da.isel(dict(zip(far.dims, closest)))

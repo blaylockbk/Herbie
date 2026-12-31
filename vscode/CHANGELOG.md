@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.1
+
+- Pins, places and units stay when you save several within a moment. Before, VS Code could undo one of them
+- **ERA5** and the models of the Met Office, **UKV** and **UKMOGlobal**, which have NetCDF files: maps, wind barbs,
+  specialized plots, time series, skew-T, cross-sections, comparisons and downloads work as for the other models.
+  Only the levels and the area that are needed are downloaded where possible
+
 ## 0.1.0
 
 First version.
@@ -76,9 +83,6 @@ First version.
   `herbie.movieFrameRate` has the usual speed
 - **Download Data…** for a map, a movie, a time series, a skew-T or a cross-section: only its fields, as separate files or
   joined into one GRIB file, with the command and the Python code for it
-- **ERA5** and the models of the Met Office, **UKV** and **UKMOGlobal**, which have NetCDF files: maps, wind barbs,
-  specialized plots, time series, skew-T, cross-sections, comparisons and downloads work as for the other models.
-  Only the levels and the area that are needed are downloaded where possible
 - **Run in Terminal** runs the `herbie` command of a download in the terminal of VS Code
 - A box for each file of a movie, to go through them with the pointer or the arrow keys. The maps load by
   themselves and are kept. A box is gray until its map is loaded, with a turning circle while it is loading
