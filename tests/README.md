@@ -55,7 +55,7 @@ git diff tests/v1/addresses.txt
 ```text
 ===================== servers that did not answer =====================
 dd.weather.gc.ca: timed out. This skipped 6 tests: hrdps-continental, ...
-nomads.ncep.noaa.gov: 2x HTTP 503. No test was skipped because of it.
+Without any effect on the tests: nomads.ncep.noaa.gov (2x HTTP 503)
 ```
 
 On GitHub, these lines are also notes at the top of the run and in its summary. `outages.py` does this, so tests need no `try` or `skip` for it.

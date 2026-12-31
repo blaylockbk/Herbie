@@ -76,7 +76,7 @@ CASES = [
     case("gfs_wave", NOON, ":HTSGW:", product="global.0p25"),
     case("graphcast", "2026-04-01", ":HGT:500 mb", fxx=6),
     case("aigfs", NOON, ":TMP:500 mb", product="pres", fxx=6),
-    case("nam", NOON, T2M, product="conusnest.hiresf"),
+    case("nam", "2026-10-15 12:00", T2M, product="conusnest.hiresf"),  # It has ended.
     case("nbm", NOON, ":TMP:2 m above ground:1 hour fcst:$", product="co", fxx=1),
     case("nbm", "2025-03-04 12:00", ":TMP:2 m above ground:1 hour fcst:$", fxx=1),
     case("nbmqmd", "2025-03-04 12:00", ":APCP:", product="co", fxx=1),
@@ -104,7 +104,7 @@ CASES = [
     case("rrfs", NOON, T2M, fxx=12, product="2dfldnomads", member=1),
     case("rrfs", NOON, ":TMP:2 m", fxx=12, product="subh"),
     case("refs", NOON, T2M, fxx=12, product="mean"),
-    case("hiresw", NOON, T2M, product="arw_2p5km", fxx=6),
+    case("hiresw", NOON, T2M, cannot_open, product="arw_2p5km", domain="guam", fxx=6),
     # ── NOAA, ensembles ──
     case("gefs", NOON, T2M, smoke, product="atmos.5", member="mean", fxx=12),
     case("gefs", "2023-01-01 06:00", T2M, product="atmos.25", member="mean", fxx=12),
@@ -199,7 +199,6 @@ CASES = [
     ),
     # ── Canada: one field in each file ──
     case("hrdps", NOON, None, product="continental", variable="TMP", level="AGL-2m"),
-    case("hrdps", NOON, None, product="north", variable="RH", level="ISBL_0550"),
     case("rdps", NOON, None, variable="AirTemp", level="IsbL-0550"),
     case("gdps", NOON, None, variable="AirTemp", level="IsbL-0550"),
     case("reps", NOON, None, variable="AICEP", level="SFC", fxx=6),

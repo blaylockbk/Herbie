@@ -128,9 +128,9 @@ def newest_run(model: Any, options: dict[str, Any]) -> HerbieModel:
         if len(tried) == TRIES:
             break
     # Which of the runs exist cannot be said if a server did not answer.
-    for check in (check for H in tried for check in H._checks.values()):
+    for url, check in (item for H in tried for item in H._checks.items()):
         if check.exists is None:
-            raise SourceUnavailableError(check.detail)
+            raise SourceUnavailableError(f"{url}: {check.detail}")
     raise AssertionError(f"No file for any of {tried}")
 
 

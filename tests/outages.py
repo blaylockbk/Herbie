@@ -229,10 +229,13 @@ class OutageReporter:
             some = ", ".join(tests[:4]) + (", ..." if len(tests) > 4 else "")
             count = f"{len(tests)} test{'s' if len(tests) > 1 else ''}"
             yield f"{problem}. This skipped {count}: {some}"
-        for host, kinds in sorted(TRAFFIC.failures.items()):
-            if not any(problem.startswith(f"{host}:") for problem in self.skipped):
-                what = ", ".join(f"{n}x {kind}" for kind, n in kinds.most_common())
-                yield f"{host}: {what}. No test was skipped because of it."
+        others = [
+            f"{host} ({', '.join(f'{n}x {kind}' for kind, n in kinds.most_common())})"
+            for host, kinds in sorted(TRAFFIC.failures.items())
+            if not any(problem.startswith(f"{host}:") for problem in self.skipped)
+        ]
+        if others:
+            yield f"Without any effect on the tests: {', '.join(others)}"
 
     @pytest.hookimpl(trylast=True)
     def pytest_terminal_summary(self, terminalreporter) -> None:

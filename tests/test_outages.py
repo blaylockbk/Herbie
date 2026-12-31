@@ -100,7 +100,9 @@ def test_outages_without_a_skipped_test_are_listed_too(run):
     outages.TRAFFIC.failed("https://c.example/x", "HTTP 503")
     result = run("def test_fine(): pass")
     result.assert_outcomes(passed=1)
-    result.stdout.fnmatch_lines(["c.example: 1x HTTP 503. No test was skipped*"])
+    result.stdout.fnmatch_lines(
+        ["Without any effect on the tests: c.example (1x HTTP 503)"]
+    )
 
 
 @pytest.mark.parametrize(
