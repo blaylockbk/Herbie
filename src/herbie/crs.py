@@ -37,7 +37,7 @@ def get_cf_crs(
         a = 6_367_470
         b = 6_367_470
 
-    elif shapeOfTheEarth == 1 and ds.attrs["model"] == "graphcast":
+    elif shapeOfTheEarth == 1 and ds.attrs["model"] in {"graphcast", "eagle_ensemble"}:
         # Earth assumed spherical with radius specified (in m) by data producer
         # TODO: Why is model='graphcast' using this value?
         a = 4326.0
@@ -45,8 +45,15 @@ def get_cf_crs(
 
     elif shapeOfTheEarth == 1 and ds.attrs["model"] in {
         "urma",
+        "urma_ak",
+        "urma_hi",
+        "urma_pr",
         "rtma",
         "rtma_ru",
+        "rtma_ak",
+        "rtma_hi",
+        "rtma_pr",
+        "rtma_gu",
         "nbm",
         "nbmqmd",
     }:
@@ -104,13 +111,26 @@ def get_cf_crs(
         projparams["lat_0"] = 90
         projparams["lon_0"] = da.GRIB_orientationOfTheGridInDegrees
 
+    elif da.GRIB_gridType == "mercator":
+        projparams = {"proj": "merc"}
+        projparams["a"] = a
+        projparams["b"] = b
+        projparams["lat_ts"] = da.GRIB_LaDInDegrees
+        # Any central longitude is right; the middle keeps the map in one piece.
+        projparams["lon_0"] = float(ds.longitude.min() + ds.longitude.max()) / 2
+
     else:
         raise NotImplementedError(f"gridType {da.GRIB_gridType} is not implemented.")
 
     if _return_projparams:
         return projparams
-    else:
-        return CRS(projparams).to_cf()
+
+    cf_params = CRS(projparams).to_cf()
+    if cf_params["grid_mapping_name"] == "polar_stereographic":
+        # pyproj leaves this out (https://github.com/pyproj4/pyproj/issues/856), and
+        # without it others, such as MetPy, center the map on the equator.
+        cf_params.setdefault("latitude_of_projection_origin", projparams["lat_0"])
+    return cf_params
 
 
 """
