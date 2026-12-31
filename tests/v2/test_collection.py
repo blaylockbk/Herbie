@@ -603,3 +603,24 @@ def test_values_in_file_names():
     values = [None, timedelta(hours=6), "> 0.254 mm/h"]
     path = _with_values(Path("x.grib2"), names, values)
     assert path.name == "x__a-none__b-6h__c-gt_0.254_mm_h.grib2"
+
+
+def test_a_slice_is_a_smaller_collection(fake):
+    """It has the same methods, and knows what was already read."""
+    for step in (0, 6, 12):
+        fake.add_ncep(f"/main/fake.2026122212.f{step:02d}.grib2")
+    H = fake.ncep(step=[0, 6, 12])
+    H.inventory()
+    fake.server.requests.clear()
+    few = H[:2]
+    assert isinstance(few, HerbieCollection)
+    assert few.inventory("RH")["step"].to_list() == [0, 6]
+    assert not fake.server.requests
+    assert len(few.download("RH")) == 2
+    assert [one.step for one in H[::-1]] == [12, 6, 0]
+    assert isinstance(H[-1:], HerbieCollection)
+    assert H[-1] is H[-1:][0]
+    # A table of a part of the files works for all of them.
+    assert len(H.download(few.inventory("TMP"))) == 2
+    with pytest.raises(IndexError, match="no files"):
+        H[5:]

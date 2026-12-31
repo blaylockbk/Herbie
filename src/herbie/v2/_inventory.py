@@ -306,8 +306,16 @@ def search_text(df: pl.DataFrame) -> pl.Expr:
 def _as_list(search: Search | None) -> list[str | pl.Expr]:
     if search is None:
         return []
-    items = [search] if isinstance(search, (str, pl.Expr)) else list(search)
+    one = isinstance(search, (str, pl.Expr, pl.DataFrame, pl.LazyFrame))
+    items: list[Any] = [search] if one else list(search)
     for item in items:
+        if isinstance(item, pl.DataFrame):
+            raise TypeError(
+                "A table of fields cannot be used here, or together with another "
+                "search. Filter the table itself: table.filter(...)."
+            )
+        if isinstance(item, pl.LazyFrame):
+            raise TypeError("Use collect() to make a DataFrame of the LazyFrame.")
         if not isinstance(item, (str, pl.Expr)):
             raise TypeError(
                 "search must be a string, a Polars expression, or a list of them, "
@@ -355,8 +363,10 @@ def filter_inventory(
     return df.with_columns(**more).filter(keep), translations
 
 
-def show_search(search: Search | None) -> str:
+def show_search(search: Search | pl.DataFrame | None) -> str:
     """Return a search as text for a message."""
+    if isinstance(search, pl.DataFrame):
+        return "the table"
     items = [i if isinstance(i, str) else str(i) for i in _as_list(search)]
     return repr(items[0]) if len(items) == 1 else repr(items)
 
