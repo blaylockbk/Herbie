@@ -89,6 +89,7 @@ Models
    HREF
    HRRR
    HRRRAK
+   HRRRCast
    HWRF
    ICON
    IFS
