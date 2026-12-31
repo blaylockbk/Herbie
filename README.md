@@ -39,7 +39,7 @@ See also the [DeepWiki](https://deepwiki.com/blaylockbk/Herbie) generated docs.
 
 > ### 🧪 The Herbie v2 API is available as a preview
 >
-> It has a class for each of 81 models and observation products, faster downloads, and many files at once. Try it next to your v1 code, which keeps working:
+> It has a class for each of 80+ models and observation products, faster downloads, and many files at once. Try it next to your v1 code, which keeps working:
 >
 > ```bash
 > pip install "herbie-data[v2,cfgrib]"
@@ -63,7 +63,7 @@ See also the [DeepWiki](https://deepwiki.com/blaylockbk/Herbie) generated docs.
 Herbie is a Python package that makes downloading and working with numerical weather prediction (NWP) model data simple and fast. Whether you're a researcher, meteorologist, data scientist, or weather enthusiast, Herbie provides easy access to forecast data from NOAA, ECMWF, and other sources.
 
 **Key Features:**
-- 🌐 **Access 70+ weather models and observation products** - HRRR, GFS, RAP, GEFS, ECMWF, and more
+- 🌐 **Access 80+ weather models and observation products** - HRRR, GFS, RAP, GEFS, ECMWF, and more
 - ⚡ **Smart downloads** - Get full GRIB2 files or subset by variable to save time and bandwidth
 - 🔄 **Multiple data sources** - Automatically searches different archive (AWS, Google Cloud, NOMADS, Azure)
 - 📊 **Built-in data reading** - Load data directly into xarray for analysis
