@@ -16,6 +16,8 @@ mamba install -c conda-forge herbie-data
 conda install -c conda-forge herbie-data
 ```
 
+From version 2026.12.0 on, the conda package includes what the [v2 API](../v2/index.rst) and the `herbie` command need.
+
 ## Install with uv
 
 For [uv](https://docs.astral.sh/uv/) users, add herbie as a project dependency:

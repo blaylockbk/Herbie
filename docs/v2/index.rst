@@ -23,8 +23,8 @@ observation products. Each has its own class:
 Install
 -------
 
-The v2 API is an extra of the ``herbie-data`` package. Without it you get the
-v1 API only.
+With uv and pip, the v2 API is an extra of the ``herbie-data`` package. Without it
+you get the v1 API only. The conda package always includes v2.
 
 .. tab-set::
 
@@ -42,19 +42,19 @@ v1 API only.
 
     .. tab-item:: mamba
 
-        Conda packages do not have extras, so name the packages that v2 needs.
+        The conda package includes what v2 needs, from version 2026.12.0 on.
 
         .. code-block:: bash
 
-            mamba install -c conda-forge herbie-data polars pyarrow rich
+            mamba install -c conda-forge herbie-data
 
     .. tab-item:: conda
 
-        Conda packages do not have extras, so name the packages that v2 needs.
+        The conda package includes what v2 needs, from version 2026.12.0 on.
 
         .. code-block:: bash
 
-            conda install -c conda-forge herbie-data polars pyarrow rich
+            conda install -c conda-forge herbie-data
 
 .. list-table::
    :header-rows: 1

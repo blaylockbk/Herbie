@@ -10,6 +10,8 @@ The package is named `herbie-data` on PyPI and conda-forge, and is imported as `
 pip install "herbie-data[v2,cfgrib]"     # or: uv add "herbie-data[v2,cfgrib]"
 ```
 
+The conda package includes v2 and cfgrib, and has no extras: `conda install -c conda-forge "herbie-data>=2026.12.0"`.
+
 ### When to use v1 or v2
 
 Look at the imports first. `from herbie import ...` is v1 and `from herbie.v2 import ...` is v2.
