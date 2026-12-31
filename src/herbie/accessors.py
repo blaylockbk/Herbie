@@ -357,8 +357,9 @@ class HerbieAccessor:
             or another library that Narwhals supports, such as PyArrow.
         method : {'nearest', 'weighted'}
             Method for point picking:
-            - 'nearest': Get value at nearest grid point
-            - 'weighted': Inverse-distance weighted mean of k nearest points.
+
+            - ``'nearest'``: Get value at nearest grid point
+            - ``'weighted'``: Inverse-distance weighted mean of k nearest points.
               Missing values are left out. Do not use it for angles, such as
               wind direction; average the U and V wind instead.
         k : int, optional
@@ -369,9 +370,10 @@ class HerbieAccessor:
             without any neighbor within this distance are removed.
         use_cached_tree : bool or 'replant'
             Whether to cache the BallTree spatial index:
-            - True: Use cached tree if exists, create and cache if not
-            - False: Always create new tree, don't cache
-            - 'replant': Force create new tree and cache it
+
+            - ``True``: Use cached tree if exists, create and cache if not
+            - ``False``: Always create new tree, don't cache
+            - ``'replant'``: Force create new tree and cache it
         tree_name : str, optional
             Custom name for BallTree cache file. If None, uses ds.model
         verbose : bool
@@ -388,11 +390,11 @@ class HerbieAccessor:
             - ``point_latitude``, ``point_longitude``: requested coordinates
             - ``point_*``: any other column of ``points``
             - ``k``: number of the neighbor, from 0 for the nearest; only for
-              'nearest' with ``k`` greater than 1, which has a row for each neighbor
+              ``'nearest'`` with ``k`` greater than 1, which has a row for each neighbor
             - ``point_grid_distance``: distance to the grid point (km); for
-              'weighted' to the nearest one
+              ``'weighted'`` to the nearest one
             - ``latitude``, ``longitude``: coordinates of the grid point; not for
-              'weighted', which uses several
+              ``'weighted'``, which uses several
             - the other coordinates and the variables of the Dataset
 
         Examples
@@ -406,15 +408,19 @@ class HerbieAccessor:
         ... })
 
         Get nearest neighbor values:
+
         >>> df = ds.herbie.pick_points(points, method="nearest")
 
         Get distance-weighted mean of 4 nearest points:
+
         >>> df = ds.herbie.pick_points(points, method="weighted")
 
         Get a Polars DataFrame:
+
         >>> df = ds.herbie.pick_points(pl.DataFrame(points))
 
         Get an xarray Dataset, from a pandas DataFrame:
+
         >>> df.set_index(["point_stid", "isobaricInhPa"]).to_xarray()
         """
         cache_dir = herbie.config["default"]["save_dir"]
