@@ -414,6 +414,9 @@ Some models are also available as Zarr stores, which hold many runs in one datas
 ds = HRRR.from_zarr("dynamical", "analysis")
 ```
 
+The dynamical.org GFS and HRRR stores use Icechunk. Install `herbie-data[v2,zarr]`
+on Python 3.12 or newer to open them.
+
 See [Zarr stores](example_zarr.ipynb).
 
 ## The Newest Run

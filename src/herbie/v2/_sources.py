@@ -27,9 +27,11 @@ DirectorySource
 
 from __future__ import annotations
 
+import warnings
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING
+from importlib import import_module
+from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
     import xarray as xr
@@ -116,6 +118,32 @@ class ZarrCatalogEntry:
     open_kwargs: dict = field(default_factory=dict)
     storage_options: dict = field(default_factory=dict)
     store_factory: Callable[..., xr.Dataset] | None = None
+
+
+def dynamical_zarr_source(dataset_id: str, description: str) -> ZarrCatalogEntry:
+    """Open a dynamical.org dataset by its catalog ID."""
+
+    def open_store(**kwargs: Any) -> xr.Dataset:
+        try:
+            catalog = import_module("dynamical_catalog")
+        except ModuleNotFoundError as error:
+            if error.name != "dynamical_catalog":
+                raise
+            raise ImportError(
+                "dynamical.org Zarr stores need Python 3.12 or newer and "
+                '`pip install "herbie-data[v2,zarr]"`.'
+            ) from error
+        with warnings.catch_warnings():
+            if "chunks" not in kwargs:
+                warnings.filterwarnings("ignore", "The specified chunks separate")
+                kwargs["chunks"] = "auto"
+            return catalog.open(dataset_id, **kwargs)
+
+    return ZarrCatalogEntry(
+        url=f"https://dynamical.org/catalog/{dataset_id}/",
+        description=description,
+        store_factory=open_store,
+    )
 
 
 # ---------------------------------------------------------------------------
