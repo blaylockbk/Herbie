@@ -26,6 +26,7 @@ import herbie  # Required to get herbie version
 import herbie.accessors
 import herbie.fast
 import herbie.latest
+import herbie.toolbox
 
 sys.path.insert(0, os.path.abspath("../.."))
 
