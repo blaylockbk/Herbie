@@ -91,6 +91,19 @@ def test_with_wind(u, v, speed, direction, which):
         np.testing.assert_allclose(result[direction], [north, west, southeast, np.nan])
 
 
+@pytest.mark.parametrize("grid_mapping", [None, "spatial_ref"])
+def test_with_wind_grid_mapping(grid_mapping, tmp_path):
+    """Copied from the components, and left out if they have none."""
+    attrs = {"grid_mapping": grid_mapping} if grid_mapping else {}
+    names = [f"{c}{level}" for level in ("", 10, 80, 100) for c in "uv"]
+    ds = xr.Dataset({name: ("x", [3.0, 4.0], attrs) for name in names})
+    result = ds.herbie.with_wind()
+    assert len(result) == 16
+    for name in result:
+        assert result[name].attrs.get("grid_mapping") == grid_mapping
+    result.to_netcdf(tmp_path / "wind.nc")
+
+
 def test_with_wind_but_there_is_none():
     """A warning, as the result has nothing new."""
     with pytest.warns(UserWarning, match="did not do anything"):

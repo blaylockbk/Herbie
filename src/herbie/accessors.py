@@ -114,6 +114,13 @@ def _lambert_azimuthal_equal_area(attrs: dict):
     )
 
 
+def _copy_grid_mapping(source: xr.DataArray, new: xr.DataArray) -> None:
+    """Give a calculated variable the grid mapping of its source, if it has one."""
+    # An attribute that is None cannot be saved to NetCDF.
+    if source.attrs.get("grid_mapping") is not None:
+        new.attrs["grid_mapping"] = source.attrs["grid_mapping"]
+
+
 @xr.register_dataset_accessor("herbie")
 class HerbieAccessor:
     """Accessor for xarray Datasets opened with Herbie."""
@@ -253,7 +260,7 @@ class HerbieAccessor:
                 ds["si10"].attrs["long_name"] = "10 metre wind speed"
                 ds["si10"].attrs["units"] = "m s**-1"
                 ds["si10"].attrs["standard_name"] = "wind_speed"
-                ds["si10"].attrs["grid_mapping"] = ds.u10.attrs.get("grid_mapping")
+                _copy_grid_mapping(ds.u10, ds["si10"])
                 n_computed += 1
 
             if {"u100", "v100"}.issubset(ds):
@@ -262,7 +269,7 @@ class HerbieAccessor:
                 ds["si100"].attrs["long_name"] = "100 metre wind speed"
                 ds["si100"].attrs["units"] = "m s**-1"
                 ds["si100"].attrs["standard_name"] = "wind_speed"
-                ds["si100"].attrs["grid_mapping"] = ds.u100.attrs.get("grid_mapping")
+                _copy_grid_mapping(ds.u100, ds["si100"])
                 n_computed += 1
 
             if {"u80", "v80"}.issubset(ds):
@@ -270,7 +277,7 @@ class HerbieAccessor:
                 ds["si80"].attrs["long_name"] = "80 metre wind speed"
                 ds["si80"].attrs["units"] = "m s**-1"
                 ds["si80"].attrs["standard_name"] = "wind_speed"
-                ds["si80"].attrs["grid_mapping"] = ds.u80.attrs.get("grid_mapping")
+                _copy_grid_mapping(ds.u80, ds["si80"])
                 n_computed += 1
 
             if {"u", "v"}.issubset(ds):
@@ -279,7 +286,7 @@ class HerbieAccessor:
                 ds["ws"].attrs["long_name"] = "wind speed"
                 ds["ws"].attrs["units"] = "m s**-1"
                 ds["ws"].attrs["standard_name"] = "wind_speed"
-                ds["ws"].attrs["grid_mapping"] = ds.u.attrs.get("grid_mapping")
+                _copy_grid_mapping(ds.u, ds["ws"])
                 n_computed += 1
 
         if which in ("direction", "both"):
@@ -291,7 +298,7 @@ class HerbieAccessor:
                 ds["wdir10"].attrs["long_name"] = "10 metre wind direction"
                 ds["wdir10"].attrs["units"] = "degree"
                 ds["wdir10"].attrs["standard_name"] = "wind_from_direction"
-                ds["wdir10"].attrs["grid_mapping"] = ds.u10.attrs.get("grid_mapping")
+                _copy_grid_mapping(ds.u10, ds["wdir10"])
                 n_computed += 1
 
             if {"u100", "v100"}.issubset(ds):
@@ -301,7 +308,7 @@ class HerbieAccessor:
                 ds["wdir100"].attrs["long_name"] = "100 metre wind direction"
                 ds["wdir100"].attrs["units"] = "degree"
                 ds["wdir100"].attrs["standard_name"] = "wind_from_direction"
-                ds["wdir100"].attrs["grid_mapping"] = ds.u100.attrs.get("grid_mapping")
+                _copy_grid_mapping(ds.u100, ds["wdir100"])
                 n_computed += 1
 
             if {"u80", "v80"}.issubset(ds):
@@ -311,7 +318,7 @@ class HerbieAccessor:
                 ds["wdir80"].attrs["long_name"] = "80 metre wind direction"
                 ds["wdir80"].attrs["units"] = "degree"
                 ds["wdir80"].attrs["standard_name"] = "wind_from_direction"
-                ds["wdir80"].attrs["grid_mapping"] = ds.u80.attrs.get("grid_mapping")
+                _copy_grid_mapping(ds.u80, ds["wdir80"])
                 n_computed += 1
 
             if {"u", "v"}.issubset(ds):
@@ -322,7 +329,7 @@ class HerbieAccessor:
                 ds["wdir"].attrs["long_name"] = "wind direction"
                 ds["wdir"].attrs["units"] = "degree"
                 ds["wdir"].attrs["standard_name"] = "wind_from_direction"
-                ds["wdir"].attrs["grid_mapping"] = ds.u.attrs.get("grid_mapping")
+                _copy_grid_mapping(ds.u, ds["wdir"])
                 n_computed += 1
 
         if n_computed == 0:
