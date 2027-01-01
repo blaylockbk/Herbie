@@ -1076,6 +1076,9 @@ class _NaturalEarthArea(feature.NaturalEarthFeature):
             x, y = (east - west) / 10, (north - south) / 10
             box = shapely.box(west - x, south - y, east + x, north + y)
             cut = [shapely.intersection(shape, box) for shape in shapes]
+            # A long straight edge would cross coasts near it after the projection,
+            # and Cartopy would then mix up land and water.
+            cut = [shapely.segmentize(shape, 1) for shape in cut]
             self.last = (tuple(extent), [shape for shape in cut if not shape.is_empty])
         return iter(self.last[1])
 

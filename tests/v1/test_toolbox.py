@@ -320,6 +320,28 @@ def test_shapes_are_read_as_cartopy_does(maps, tmp_path, monkeypatch):
     assert all(map(shapely.equals, areas, expected))
 
 
+@pytest.mark.parametrize("lon", [-125, -95, -70])
+def test_ocean_does_not_cover_land(maps, monkeypatch, lon):
+    """Also if an island is near the edge of the part that is on the map."""
+    import shapely
+    from cartopy import feature
+
+    from herbie.toolbox import cartopy_tools
+
+    coast = shapely.segmentize(shapely.box(-125, 22, -65, 50), 0.5)
+    island = shapely.box(lon, 15.3, lon + 1, 15.6)
+    ocean = shapely.box(-180, -80, 180, 85).difference(coast).difference(island)
+    monkeypatch.setattr(cartopy_tools, "_natural_earth", lambda *_: [ocean])
+    area = cartopy_tools._NaturalEarthArea(feature.OCEAN.with_scale("50m"))
+    (part,) = area.intersecting_geometries([-138, -59, 19, 57])
+    crs = maps.ccrs.LambertConformal(-95, 25, standard_parallels=(25, 25))
+    water = crs.project_geometry(part, maps.pc)
+    places = np.array([[-100, 40], [-130, 35]])
+    land, sea = crs.transform_points(maps.pc, *places.T)
+    assert not water.contains(shapely.Point(land))
+    assert water.contains(shapely.Point(sea))
+
+
 @pytest.mark.parametrize("theme", ["default", "dark", "black", "print"])
 @pytest.mark.parametrize("name", LINES)
 def test_lines_have_their_own_defaults(look, name, theme):
