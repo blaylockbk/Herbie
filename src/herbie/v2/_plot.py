@@ -1138,8 +1138,8 @@ class Plot:
             self._drawn = None
 
     def __repr__(self) -> str:
-        """Return the title and the name."""
-        return f"<Plot: {self.title} ({self.path or self.name})>"
+        """Return the title, and the file if there is one."""
+        return f"<Plot: {self.title}{f' ({self.path})' if self.path else ''}>"
 
 
 class Plots(Sequence[Plot]):
@@ -1221,6 +1221,8 @@ class Plots(Sequence[Plot]):
 
     def __repr__(self) -> str:
         """List the maps."""
-        lines = [f"  {plot.title}  {plot.path or plot.name}" for plot in self]
+        lines = [
+            f"  {plot.title}{f' → {plot.path}' if plot.path else ''}" for plot in self
+        ]
         count = f"{len(self)} map{'' if len(self) == 1 else 's'}"
         return "\n".join([f"<Plots: {count}>", *lines])

@@ -223,6 +223,9 @@ def test_the_examples_in_the_documentation(write, text, monkeypatch):
     for section, values in config.items():
         if not isinstance(values, dict):
             continue
+        if section == "plot":
+            assert _config.plot_settings().items() >= values.items()
+            continue
         H = Herbie[section]("2026-12-20 12:00")
         for option, value in values.items():
             if option in H.PARAMS:
