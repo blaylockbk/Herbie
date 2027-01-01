@@ -380,7 +380,9 @@ def test_dark_figure(maps):
     from matplotlib.colors import same_color
 
     light, dark = "#d5d8e0", "#0d0f18"
-    grid = maps.EasyMap.subplots(1, 3, crs=[maps.pc, None, None], theme="dark")
+    grid = maps.EasyMap.subplots(
+        1, 3, crs=[maps.pc, None, None], theme="dark", add_coastlines=False
+    )
     fig, (ax, plain, filled) = grid.fig, grid.axes.flat
     art = ax.pcolormesh([0, 20], [0, 20], [[1, 2], [3, 4]], shading="nearest")
     bar = fig.colorbar(art, label="Rain")
@@ -455,7 +457,7 @@ def test_dark_map_for_a_slide(maps):
     """The background can be left out, and the labels stay light."""
     import matplotlib.pyplot as plt
 
-    fig = maps.EasyMap(theme="dark").ax.figure
+    fig = maps.EasyMap(theme="dark", add_coastlines=False).ax.figure
     fig.suptitle("Title")
     file = BytesIO()
     fig.savefig(file, facecolor="none")
