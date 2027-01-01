@@ -325,7 +325,7 @@ We welcome contributions! Here's how you can help:
 - 🧪 Test latest releases
 - 💻 Submit pull requests
 
-Read the [Contributing Guide](https://herbie.readthedocs.io/en/stable/user_guide/housekeeping/disclaimer.html) for more details.
+Read the [Contributing Guide](https://github.com/blaylockbk/Herbie/blob/main/CONTRIBUTING.md) for more details.
 
 ---
 
