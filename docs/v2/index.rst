@@ -76,7 +76,8 @@ you get the v1 API only. The conda package always includes v2.
 ``herbie show-versions`` shows what is installed, and what is missing.
 
 wgrib2 is optional. Herbie uses it to make an index for the files it writes, and
-ecCodes if it is not there. On Linux and macOS, `Pixi <https://pixi.sh/>`_ is the
+ecCodes if it is not there. It is also needed to
+:doc:`crop files while downloading <preprocess>`. On Linux and macOS, `Pixi <https://pixi.sh/>`_ is the
 easiest way to get it:
 
 .. code-block:: bash
@@ -136,6 +137,7 @@ with an AI assistant? :doc:`Give it this file <ai-assistants>`.
    example_step
    example_status
    many-files
+   preprocess
    example_datatree
    example_zarr
    netcdf

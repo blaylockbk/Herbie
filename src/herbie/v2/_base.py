@@ -88,6 +88,7 @@ if TYPE_CHECKING:
 
     from herbie.v2._collection import HerbieCollection
     from herbie.v2._contents import Contents
+    from herbie.v2.preprocess import GribStep, Preprocess
 
 _NOT_CHECKED = _http.Check("unknown", detail="not checked")
 
@@ -751,19 +752,33 @@ class HerbieModel(ABC):
         full = self.local_path
         found = [(full, "whole file")] if full.is_file() else []
         if full.parent.is_dir():
-            found += [
-                (path, "selected fields")
-                for path in sorted(full.parent.glob(f"{full.name}__subset-*"))
-                if path.suffix not in (".idx", ".index", ".part")
-            ]
+            for path in sorted(full.parent.glob(f"{full.name}__*")):
+                if path.suffix in (".idx", ".index", ".part"):
+                    continue
+                _, first, *more = path.name.removeprefix(full.name).split("__")
+                subset = first.startswith("subset-")
+                what = "selected fields" if subset else "whole file"
+                if more or not subset:
+                    what += ", preprocessed"
+                found.append((path, what))
         return found
 
-    def _subset_path(self, search: Search | None) -> Path:
-        """Where a subset is saved: the full name plus a code for the search."""
+    def _subset_path(
+        self, search: Search | None, steps: Sequence[GribStep] = ()
+    ) -> Path:
+        """
+        Where a subset is saved.
+
+        The name is that of the full file, with a code for the search and the steps of
+        ``preprocess`` after it.
+        """
         full = self.local_path
-        if search is None:
-            return full
-        return full.with_name(f"{full.name}__subset-{search_key(search)}")
+        code = "" if search is None else f"__subset-{search_key(search)}"
+        if steps:
+            from herbie.v2.preprocess import suffix
+
+            code += suffix(steps)
+        return full.with_name(full.name + code)
 
     def _has_subset(self, path: Path) -> bool:
         """
@@ -1338,6 +1353,7 @@ class HerbieModel(ABC):
         search: Fields | None = None,
         *,
         unique_fields: bool = False,
+        preprocess: GribStep | Sequence[GribStep] | None = None,
         source: str | None = None,
         max_workers: int = 5,
         overwrite: bool | None = None,
@@ -1357,6 +1373,11 @@ class HerbieModel(ABC):
             Same as for :meth:`inventory`.
         unique_fields
             Has no effect on one file; see :meth:`inventory`.
+        preprocess
+            Change the file before it is saved, for example with
+            ``region((-114, -109, 37, 42))`` to keep only this box. See
+            :mod:`herbie.v2.preprocess`. The name of the file says what was done, and
+            what was only downloaded for this is not kept.
         source
             Download from this source, for example ``'aws'``.
         max_workers
@@ -1373,9 +1394,12 @@ class HerbieModel(ABC):
         """
         from herbie.v2._collection import refuse_unknown
         from herbie.v2._contents import plural
-        from herbie.v2._download import download_file, download_groups
+        from herbie.v2._download import change_file, download_file, download_groups
+        from herbie.v2.preprocess import run_steps, split
 
         refuse_unknown(unknown)
+        steps, _ = split(preprocess, "download")
+        change = functools.partial(run_steps, steps) if steps else None
         if overwrite is None:
             overwrite = self.overwrite
         if verbose is None:
@@ -1387,11 +1411,14 @@ class HerbieModel(ABC):
 
         self._locate()
         search = self._as_search(search)
-        dest = self._subset_path(search)
+        dest = self._subset_path(search, steps)
         if self._has_subset(dest) and not overwrite:
             if verbose:
                 console.print(f"[dim]Already exists → {dest}[/dim]")
             return dest
+        unchanged = self._subset_path(search)
+        if change and self._has_subset(unchanged) and not overwrite:
+            return change_file(unchanged, dest, change, verbose=verbose)
 
         one_file = not any(
             isinstance(s, DirectorySource) for s in self.SOURCES.values()
@@ -1399,6 +1426,8 @@ class HerbieModel(ABC):
         if search is None and one_file:
             name, url = self._grib_to_download(source)
             if not _http.is_remote(url):
+                if change:
+                    return change_file(Path(url), dest, change, verbose=verbose)
                 if verbose:
                     console.print(f"[dim]It is on this computer → {url}[/dim]")
                 return Path(url)
@@ -1408,7 +1437,11 @@ class HerbieModel(ABC):
                     f"→ [yellow]{dest.name}[/yellow]"
                 )
             inventory = None if overwrite else self.__dict__.get("_index_df")
-            download_file(url, dest, max_workers=max_workers, verbose=verbose)
+            download_file(
+                url, dest, max_workers=max_workers, verbose=verbose, change=change
+            )
+            if change:
+                return dest  # The whole file is still only on the server.
             self._forget()
             if inventory is not None and not has_wrong_ranges(inventory):
                 # It is the same file, so the byte ranges are still right.
@@ -1442,7 +1475,9 @@ class HerbieModel(ABC):
                     f"[dim]{extra} more fields come along, because they are packed "
                     "in the same GRIB messages.[/dim]"
                 )
-        return download_groups(groups, dest, max_workers=max_workers, verbose=verbose)
+        return download_groups(
+            groups, dest, max_workers=max_workers, verbose=verbose, change=change
+        )
 
     @overload
     def write_grib(
@@ -1451,6 +1486,7 @@ class HerbieModel(ABC):
         search: Fields | None = ...,
         *,
         unique_fields: bool = ...,
+        preprocess: GribStep | Sequence[GribStep] | None = ...,
         partition_by: None = ...,
         max_workers: int = ...,
         overwrite: bool | None = ...,
@@ -1464,6 +1500,7 @@ class HerbieModel(ABC):
         search: Fields | None = ...,
         *,
         unique_fields: bool = ...,
+        preprocess: GribStep | Sequence[GribStep] | None = ...,
         partition_by: str | Sequence[str],
         max_workers: int = ...,
         overwrite: bool | None = ...,
@@ -1476,6 +1513,7 @@ class HerbieModel(ABC):
         search: Fields | None = None,
         *,
         unique_fields: bool = False,
+        preprocess: GribStep | Sequence[GribStep] | None = None,
         partition_by: str | Sequence[str] | None = None,
         max_workers: int = 5,
         overwrite: bool | None = None,
@@ -1497,6 +1535,8 @@ class HerbieModel(ABC):
             Same as for :meth:`inventory`.
         unique_fields
             Has no effect on one file; see :meth:`inventory`.
+        preprocess
+            Same as for :meth:`download`. The file gets the name that you gave it.
         partition_by
             Write one file for each value of these inventory columns, such as
             ``"variable"`` or ``["variable", "level"]``. The value is added to
@@ -1518,6 +1558,7 @@ class HerbieModel(ABC):
         --------
         >>> H.write_grib("wind.grib2", ":[UV]GRD:10 m")
         >>> H.write_grib("sfc.grib2", ":2 m above", partition_by="variable")
+        >>> H.write_grib("utah.grib2", ":TMP:", preprocess=region((-114, -109, 37, 42)))
         """
         from herbie.v2._collection import HerbieCollection
 
@@ -1525,6 +1566,7 @@ class HerbieModel(ABC):
             path,
             search,
             unique_fields=unique_fields,
+            preprocess=preprocess,
             partition_by=partition_by,
             errors="raise",
             translate=translate,
@@ -1567,6 +1609,7 @@ class HerbieModel(ABC):
         search: Fields | None = ...,
         *,
         unique_fields: bool = ...,
+        preprocess: Preprocess | None = ...,
         write_to: Path | str | bool | None = ...,
         partition_by: None = ...,
         engine: Literal["cfgrib", "gribberish"] = ...,
@@ -1582,6 +1625,7 @@ class HerbieModel(ABC):
         search: Fields | None = ...,
         *,
         unique_fields: bool = ...,
+        preprocess: Preprocess | None = ...,
         write_to: Path | str | bool | None = ...,
         partition_by: str | Sequence[str],
         engine: Literal["cfgrib", "gribberish"] = ...,
@@ -1596,6 +1640,7 @@ class HerbieModel(ABC):
         search: Fields | None = None,
         *,
         unique_fields: bool = False,
+        preprocess: Preprocess | None = None,
         write_to: Path | str | bool | None = None,
         partition_by: str | Sequence[str] | None = None,
         engine: Literal["cfgrib", "gribberish"] = "cfgrib",
@@ -1615,6 +1660,12 @@ class HerbieModel(ABC):
             Same as for :meth:`inventory`.
         unique_fields
             Has no effect on one file; see :meth:`inventory`.
+        preprocess
+            Change the data before it is loaded into memory: a step for the GRIB file,
+            as for :meth:`download`, a function that takes a Dataset and returns one,
+            such as ``lambda ds: ds.sel(latitude=slice(50, 30))``, or a list of both.
+            If the result is a DataTree, the function is called for each node. See
+            :mod:`herbie.v2.preprocess`.
         write_to
             Keep the GRIB file here. An existing file is only replaced with
             ``overwrite=True``.
@@ -1640,8 +1691,10 @@ class HerbieModel(ABC):
             Passed to :meth:`download`.
         """
         from herbie.v2 import _xarray
+        from herbie.v2.preprocess import apply, split
 
         _xarray.check_engine(engine)
+        steps, functions = split(preprocess, "xarray")
         if remove_grib is not None:
             remove_file = remove_grib
         if overwrite is None:
@@ -1655,6 +1708,7 @@ class HerbieModel(ABC):
                 )
             return HerbieCollection([self]).xarray(
                 search,
+                preprocess=preprocess,
                 write_to=write_to,
                 partition_by=partition_by,
                 engine=engine,
@@ -1668,14 +1722,19 @@ class HerbieModel(ABC):
 
         self._locate()
         search = self._as_search(search)
-        local = self._subset_path(search)
+        local = self._subset_path(search, steps)
         existed = self._has_subset(local)
         if overwrite or not existed:
             # A whole file can be somewhere else on this computer.
             local = self.download(
-                search, overwrite=overwrite, translate=translate, **download_kwargs
+                search,
+                preprocess=steps,
+                overwrite=overwrite,
+                translate=translate,
+                **download_kwargs,
             )
         ds = _xarray.load_xarray(local, engine=engine, backend_kwargs=backend_kwargs)
+        ds = apply(functions, ds)
 
         if remove_file and search is not None and not existed:
             ds = ds.load()

@@ -656,6 +656,11 @@ def refuse_unknown(options: Mapping[str, Any]) -> None:
             f"{name}= is for GRIB files, which can be joined. NetCDF files cannot; "
             "use H.xarray(...).to_netcdf(path) to write one file."
         )
+    if name == "preprocess":
+        raise ValueError(
+            "preprocess= is only for models with GRIB files. Here sel= chooses a region, "
+            "as in sel={'latitude': slice(42, 37)}, and only that part is read."
+        )
     if name in ("engine", "backend_kwargs", "remove_file", "remove_grib"):
         raise ValueError(f"{name}= is only for models with GRIB files.")
     raise TypeError(f"Unknown option {name!r}.")
