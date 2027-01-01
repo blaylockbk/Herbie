@@ -326,6 +326,12 @@ def test_steps_of_herbie_paint():
     assert paints["nws.pcp_snow"].bounds["in"][-1] == 42
     assert paints["nws.wind"].bounds["mph"][-1] == 160
     assert paints["nws.wave"].bounds["ft"][-1] == 70
+    # In others they are close to those, without long decimals.
+    assert paints["nws.tmp"].bounds["°C"][::19] == [-54, -1, 52]
+    assert paints["nws.tmp"].bounds["K"][::19] == [219, 272, 325]
+    assert paints["nws.wind"].bounds["m s-1"][1:4] == [2, 4, 7]
+    assert paints["nws.wind"].bounds["kt"][-1] == 139
+    assert paints["nws.pcp"].bounds["mm"][:4] == [0, 0.25, 2.5, 6]
     for name, item in paints.items():
         maps.color_map(name + "_r")
         # A color map that knows one unit of a kind has to know all of them.
@@ -334,6 +340,19 @@ def test_steps_of_herbie_paint():
                 assert set(units) <= set(item.bounds)
         for bounds in item.bounds.values():
             assert np.all(np.diff(bounds) > 0)
+
+
+def test_colors_do_not_depend_on_the_unit():
+    """The same wind has the same color in every unit, except close to a step."""
+    speed = np.ma.arange(1, 75, 0.5)
+    bounds = maps.PAINTS["nws.wind"].bounds
+    steps = [
+        np.digitize(speed * factor, bounds[unit])
+        for unit, (factor, _) in maps.UNITS["speed"].items()
+    ]
+    for other in steps[1:]:
+        assert np.abs(other - steps[0]).max() <= 1
+        assert np.mean(other != steps[0]) < 0.2
 
 
 def test_which_colors_have_steps():
