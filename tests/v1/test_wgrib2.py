@@ -1,4 +1,7 @@
-"""Tests for the wgrib2 wrapper that do not need wgrib2 or a network."""
+"""Tests for the wgrib2 wrapper that do not need wgrib2 or a network.
+
+``test_wgrib2_files.py`` has the tests with the real wgrib2.
+"""
 
 import os
 import stat
@@ -6,7 +9,7 @@ import sys
 
 import pytest
 
-from herbie.wgrib2 import wgrib2
+from herbie.wgrib2 import WGRIB2Error, wgrib2
 
 pytestmark = pytest.mark.skipif(
     sys.platform == "win32", reason="uses a POSIX shell script as a stand-in for wgrib2"
@@ -15,17 +18,10 @@ pytestmark = pytest.mark.skipif(
 
 @pytest.fixture
 def fake_wgrib2(tmp_path, monkeypatch):
-    """Replace wgrib2 with a script that prints one argument per line.
-
-    For ``-small_grib`` it also creates the output file, as wgrib2 does.
-    """
+    """Replace wgrib2 with a script that prints one argument per line."""
     exe = tmp_path / "bin" / "wgrib2"
     exe.parent.mkdir()
-    exe.write_text(
-        "#!/bin/sh\n"
-        'if [ "$2" = "-small_grib" ]; then : > "$5"; fi\n'
-        'for a in "$@"; do printf "%s\\n" "$a"; done\n'
-    )
+    exe.write_text('#!/bin/sh\nfor a in "$@"; do printf "%s\\n" "$a"; done\n')
     exe.chmod(exe.stat().st_mode | stat.S_IXUSR)
     monkeypatch.setattr(wgrib2, "wgrib2", str(exe))
     return exe
@@ -42,19 +38,13 @@ def test_inventory_does_not_run_a_shell(fake_wgrib2, tmp_path):
     assert not marker.exists()
 
 
-def test_region_name_does_not_run_a_shell(fake_wgrib2, tmp_path, monkeypatch):
-    """The region name and file path are passed as arguments (#561)."""
-    # The name becomes part of a file name, so it cannot hold "/".
+def test_run_does_not_run_a_shell(fake_wgrib2, tmp_path, monkeypatch):
+    """All arguments reach wgrib2 as they are (#561)."""
     monkeypatch.chdir(tmp_path)
-    marker = tmp_path / "pwned_region"
-    grib = tmp_path / "in.grib2"
-    grib.write_bytes(b"")
-    name = "z; touch pwned_region; "
+    args = ["in.grib2", "-small_grib", "0:1; touch pwned", "$(touch pwned)"]
 
-    outfile = wgrib2.region(grib, (0, 1, 2, 3), name=name)
-
-    assert outfile == tmp_path / f"{name}_in.grib2"
-    assert not marker.exists()
+    assert wgrib2.run(*args).splitlines() == args
+    assert not (tmp_path / "pwned").exists()
 
 
 def test_create_inventory_file_with_hostile_filename(
@@ -84,3 +74,24 @@ def test_missing_wgrib2(monkeypatch, tmp_path):
         wgrib2.inventory(f"x.grib2; touch {marker}")
     assert not marker.exists()
     assert os.listdir(tmp_path) == []
+
+
+def test_error_says_what_wgrib2_said(fake_wgrib2):
+    """The reason for a failure is in the error, not only its exit code."""
+    fake_wgrib2.write_text(
+        "#!/bin/sh\necho '*** FATAL ERROR: no luck ***' >&2\nexit 8\n"
+    )
+    with pytest.raises(WGRIB2Error, match="no luck") as error:
+        wgrib2.run("x.grib2")
+    assert error.value.returncode == 8
+
+
+def test_error_for_a_missing_library(fake_wgrib2):
+    """The package of conda-forge was broken by a newer libjasper."""
+    fake_wgrib2.write_text(
+        "#!/bin/sh\n"
+        "echo 'wgrib2: error while loading shared libraries: libjasper.so.7' >&2\n"
+        "exit 127\n"
+    )
+    with pytest.raises(WGRIB2Error, match="jasper<4.3"):
+        wgrib2.run("x.grib2")

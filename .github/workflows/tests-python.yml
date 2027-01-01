@@ -114,6 +114,30 @@ jobs:
       - name: Run the v1 tests
         run: uv run --no-sync pytest tests/v1 -n auto
 
+  wgrib2:
+    # The other jobs do not have wgrib2, and skip these tests.
+    runs-on: ubuntu-latest
+    name: wgrib2 wrapper
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          prune-cache: true
+          python-version: "3.13"
+      - name: Install wgrib2
+        # wgrib2 3.8.0 of conda-forge does not work with a newer jasper.
+        run: |
+          "$CONDA/bin/conda" create --yes --quiet --prefix "$RUNNER_TEMP/wgrib2" \
+            --override-channels --channel conda-forge wgrib2 "jasper<4.3"
+          mkdir -p "$HOME/.local/bin"
+          ln -s "$RUNNER_TEMP/wgrib2/bin/wgrib2" "$HOME/.local/bin/wgrib2"
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+      - run: uv sync --extra extras --extra netcdf
+      - name: Check that Herbie finds it
+        run: uv run --no-sync python -c "from herbie import wgrib2; print(wgrib2.version)"
+      - run: uv run --no-sync pytest -n auto tests/v1/test_wgrib2.py tests/v1/test_wgrib2_files.py
+
   lint:
     runs-on: ubuntu-latest
     name: Ruff and ty (v2)
