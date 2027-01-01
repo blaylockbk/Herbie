@@ -47,8 +47,10 @@ from cartopy.mpl.gridliner import Gridliner
 from matplotlib.artist import Artist
 from matplotlib.axes import Axes
 from matplotlib.cbook import normalize_kwargs
-from matplotlib.collections import Collection
+from matplotlib.collections import Collection, QuadMesh
 from matplotlib.colors import rgb_to_hsv, same_color, to_rgb
+from matplotlib.contour import ContourSet
+from matplotlib.legend import Legend
 from matplotlib.patheffects import withStroke
 from matplotlib.text import Text
 from metpy.plots import USCOUNTIES
@@ -97,7 +99,7 @@ class ThemeStyle(TypedDict):
     text: str  # Names and points of places.
     alpha_mask: str  # Around text, and what map tiles fade to.
     facecolor: str | None  # Behind everything. None does not change it.
-    figure: str  # Around the map, only used by ``theme_figure=True``.
+    figure: str  # Around the map. See ``theme_figure``.
 
 
 pc = ccrs.PlateCarree()
@@ -611,7 +613,9 @@ def inset_global_map(
     # Inset Map Cosmetics
     if theme is None and isinstance(getattr(ax, "EasyMap", None), EasyMap):
         theme = ax.EasyMap.theme_dict
-    EasyMap(ax=ax_inset, theme=theme, add_coastlines=False).LAND().OCEAN()
+    EasyMap(
+        ax=ax_inset, theme=theme, theme_figure=False, add_coastlines=False
+    ).LAND().OCEAN()
 
     ax_inset.gridlines(
         xlocs=range(-180, 180, 10),
@@ -957,15 +961,18 @@ def _get_theme(theme: str | Mapping[str, Any] | None) -> tuple[str, ThemeStyle]:
 
 class _FigureLabels(Artist):
     """
-    Gives the titles, labels and ticks of a figure a color that fits its background.
+    Makes everything around a dark map dark, with light titles, labels and ticks.
+
+    Regular plots and legends next to the map are dark, too.
 
     It draws nothing. It is the first artist of the figure, and changes the others
     just before they are drawn, as most are added after the map was made.
     """
 
-    def __init__(self, color: str) -> None:
+    def __init__(self, color: str, background: str) -> None:
         super().__init__()
         self.color = color
+        self.background = background
         self.set_zorder(-np.inf)
         self.set_in_layout(False)
 
@@ -975,13 +982,41 @@ class _FigureLabels(Artist):
             if same_color(text.get_color(), default):
                 text.set_color(self.color)
 
+    def _darken(self, ax: Axes, color: str) -> None:
+        """Change the inside of a regular plot, if it has the default background."""
+        if isinstance(ax, GeoAxes) or hasattr(ax, "_colorbar"):
+            return
+        if not same_color(ax.get_facecolor(), plt.rcParams["axes.facecolor"]):
+            return
+        ax.set_facecolor(self.background)
+        # Names on bright data are easier to read as they are.
+        filled = any(isinstance(i, (QuadMesh, ContourSet)) for i in ax.collections)
+        if not (ax.images or filled):
+            self._recolor(ax.texts, color)
+
+    def _darken_legend(self, legend: Legend, color: str) -> None:
+        """Change a legend, if it has the default background."""
+        frame = legend.get_frame()
+        default = plt.rcParams["legend.facecolor"]
+        if default == "inherit":
+            default = plt.rcParams["axes.facecolor"]
+        if frame.get_visible():
+            if not same_color(to_rgb(frame.get_facecolor()), to_rgb(default)):
+                return
+            frame.set_facecolor(self.background)
+            frame.set_edgecolor(".35")
+        self._recolor([*legend.get_texts(), legend.get_title()], color)
+
     def draw(self, renderer: Any) -> None:
         """Change the colors."""
         fig = self.get_figure(root=True)
         color = plt.rcParams["text.color"]
         self._recolor(fig.texts, color)
         title_color = plt.rcParams["axes.titlecolor"]
+        for legend in fig.findobj(Legend):
+            self._darken_legend(legend, color)
         for ax in fig.axes:
+            self._darken(ax, color)
             titles = [ax.title, ax._left_title, ax._right_title]
             self._recolor(titles, color if title_color == "auto" else title_color)
             self._recolor(
@@ -1009,13 +1044,17 @@ class _FigureLabels(Artist):
                         style["color"] = self.color
 
 
+def _is_dark(color: Any) -> bool:
+    return rgb_to_hsv(to_rgb(color))[2] < 0.5
+
+
 def _color_figure(fig: Any, background: str) -> None:
-    """Set the background of a figure, and readable labels on it."""
+    """Set the background of a figure, and make the rest of it fit."""
     fig.set_facecolor(background)
     for artist in [i for i in fig.artists if isinstance(i, _FigureLabels)]:
         artist.remove()
-    if rgb_to_hsv(to_rgb(background))[2] < 0.5:
-        fig.add_artist(_FigureLabels("#d5d8e0"))
+    if _is_dark(background):
+        fig.add_artist(_FigureLabels("#d5d8e0", background))
 
 
 def _clean_style(kwargs: Mapping[str, Any], *, area: bool = False) -> dict[str, Any]:
@@ -1078,7 +1117,7 @@ class EasyMap:
         fignum: int | None = None,
         dpi: float | None = None,
         theme: EasyMapTheme | Mapping[str, Any] | None = None,
-        theme_figure: bool = False,
+        theme_figure: bool | None = None,
         add_coastlines: bool = True,
         facecolor: str | None = None,
         coastlines_kw: Mapping[str, Any] | None = None,
@@ -1127,9 +1166,13 @@ class EasyMap:
             theme, use ``EASYMAP_THEMES["dark"] | {"water": "navy"}``.
             If None, a map that already has a theme keeps it.
         theme_figure : bool
-            Also use the theme around the map, such as a dark background with
-            light titles, labels and colorbars for the dark theme. It is for the
-            whole figure, with all its panels. Colors that you choose stay.
+            Whether the theme is also for the figure around the map. A dark theme
+            does this by default, so that the background, other plots and legends
+            are dark, and titles, labels and colorbars are light. Use False for a
+            white figure. Colors that you choose stay.
+
+            For a slide that has its own background, save only the map and the
+            labels with ``fig.savefig("map.png", facecolor="none")``.
         add_coastlines : bool
             For convenience, the coastlines are added to the axes by default.
             This can be turned off and instead controlled with the COASTLINES
@@ -1186,6 +1229,9 @@ class EasyMap:
         before = getattr(self.ax, "EasyMap", None)
         if theme is None and before is not None:
             theme = before.theme_dict
+        if theme_figure is None and before is not None:
+            theme_figure = before.theme_figure
+        self.theme_figure = theme_figure
         self.theme, self.theme_dict = _get_theme(theme)
         self.land = self.theme_dict["land"]
         self.land1 = self.theme_dict["land1"]
@@ -1206,6 +1252,10 @@ class EasyMap:
             self.ax.set_facecolor(self.theme_dict["facecolor"])
 
         fig = self.ax.get_figure(root=True)
+        if theme_figure is None:
+            # Not if the figure already has another color.
+            white = same_color(fig.get_facecolor(), plt.rcParams["figure.facecolor"])
+            theme_figure = white and _is_dark(self.theme_dict["figure"])
         if theme_figure:
             _color_figure(fig, self.theme_dict["figure"])
         if figsize is not None:

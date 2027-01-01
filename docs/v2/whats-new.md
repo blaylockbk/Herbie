@@ -343,7 +343,7 @@ It is drawn as shapes, so it stays sharp at any size and in PDF files. You can c
 
 - **Several maps** in one figure: `EasyMap.subplots(1, 3, crs=ds.herbie.crs).OCEAN().STATES()`. Panels can have different projections, and can also be a regular plot.
 - **16 themes**, or your own colors: `EasyMap(theme="night")`.
-- `theme="dark"` has state lines and borders that you can see. Add `theme_figure=True` to also have a dark figure around the map, with light titles, labels and colorbars.
+- `theme="dark"` has state lines and borders that you can see. The figure around a dark map is dark, too, with light titles, labels and colorbars. Use `theme_figure=False` to keep it white.
 - `extent=` for a part of the Earth, such as `"CONUS"`, or `ds` for the area of a model.
 - `PLACES()` chooses the cities that fit the map, from 200,000 cities and towns of GeoNames.
 

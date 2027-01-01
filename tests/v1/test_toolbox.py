@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import sys
+from io import BytesIO
 from types import SimpleNamespace
 
 import numpy as np
@@ -374,16 +375,13 @@ def test_borders_of_your_own_theme(maps):
     assert own.theme_dict["figure"] == "navy"
 
 
-def test_theme_of_the_figure(maps):
-    """Labels are readable on it, also those that come later or are on other axes."""
-    import matplotlib.pyplot as plt
+def test_dark_figure(maps):
+    """All around a dark map is dark, also what comes later or is on other axes."""
     from matplotlib.colors import same_color
 
-    light = "#d5d8e0"
-    grid = maps.EasyMap.subplots(
-        1, 2, crs=[maps.pc, None], theme="dark", theme_figure=True
-    )
-    fig, (ax, plain) = grid.fig, grid.axes.flat
+    light, dark = "#d5d8e0", "#0d0f18"
+    grid = maps.EasyMap.subplots(1, 3, crs=[maps.pc, None, None], theme="dark")
+    fig, (ax, plain, filled) = grid.fig, grid.axes.flat
     art = ax.pcolormesh([0, 20], [0, 20], [[1, 2], [3, 4]], shading="nearest")
     bar = fig.colorbar(art, label="Rain")
     lines = ax.gridlines(draw_labels=True)
@@ -392,34 +390,80 @@ def test_theme_of_the_figure(maps):
     fig.suptitle("All")
     plain.set_ylabel("y")
     plain.tick_params(axis="x", labelcolor="red")
+    plain.plot([1, 2], label="line")
+    legend = plain.legend(title="Title")
+    own = ax.legend([], [], facecolor="yellow", title="Own")
     inside = plain.text(0.5, 0.5, "inside")
+    filled.contourf([[1, 2], [3, 4]])
+    on_data = filled.text(0.5, 0.5, "on data")
     for _ in range(2):  # Nothing changes if it is drawn again.
         fig.canvas.draw()
-        assert same_color(fig.get_facecolor(), "#0d0f18")
+        for background in (fig, plain, filled):
+            assert same_color(background.get_facecolor(), dark)
+        assert same_color(legend.get_frame().get_facecolor()[:3], dark)
         seen = [ax._left_title, bar.ax.yaxis.label, plain.yaxis.label, *fig.texts]
         seen += [*bar.ax.get_yticklabels(), *plain.get_yticklabels()]
+        seen += [inside, legend.get_title(), *legend.get_texts()]
         assert {text.get_color() for text in seen} == {light}
         assert lines.xlabel_style["color"] == light
         assert same_color(plain.spines["left"].get_edgecolor(), light)
         assert same_color(ax.spines["geo"].get_edgecolor(), ".35")
-        # Your own colors stay, and so does what is on the white axes.
+        # Your own colors stay, and so do names on data.
         assert ax.title.get_color() == "red"
         assert {text.get_color() for text in plain.get_xticklabels()} == {"red"}
-        assert inside.get_color() == plt.rcParams["text.color"]
+        assert same_color(own.get_frame().get_facecolor()[:3], "yellow")
+        assert {own.get_title().get_color(), on_data.get_color()} == {"black"}
 
 
-def test_the_figure_stays_without_asking(maps):
-    """A theme is only for the map, and a light figure keeps its labels."""
+def test_background_of_the_figure(maps):
+    """Only dark themes change it, unless you say so or chose a color."""
+    import matplotlib.pyplot as plt
+    from matplotlib.colors import same_color, to_hex
+
+    def color(**options):
+        plt.close("all")
+        fig = maps.EasyMap(**options).ax.figure
+        return to_hex(fig.get_facecolor()), len(fig.artists)
+
+    assert color(theme="dark") == ("#0d0f18", 1)
+    assert color(theme="night") == ("#263849", 1)
+    assert color(theme="dark", theme_figure=False) == ("#ffffff", 0)
+    assert color() == color(theme="gray") == ("#ffffff", 0)
+    assert color(theme="gray", theme_figure=True) == ("#bdbdbd", 0)
+
+    plt.close("all")
+    ax = plt.figure(facecolor="pink").add_subplot(projection=maps.pc)
+    maps.EasyMap(ax=ax, theme="dark")
+    assert same_color(ax.figure.get_facecolor(), "pink") and not ax.figure.artists
+    maps.EasyMap(ax=ax, theme="dark", theme_figure=True)
+    maps.EasyMap(ax=ax, theme="dark", theme_figure=True)
+    assert len(ax.figure.artists) == 1
+
+
+def test_a_white_figure_stays_white(maps):
+    """Also if more is added to the map, or a dark globe to a light map."""
     from matplotlib.colors import same_color
 
-    fig = maps.EasyMap(theme="dark", fignum=1).ax.figure
-    assert same_color(fig.get_facecolor(), "white") and not fig.artists
-    fig = maps.EasyMap(theme="gray", theme_figure=True, fignum=2).ax.figure
-    assert same_color(fig.get_facecolor(), "#bdbdbd") and not fig.artists
-    # The last theme counts.
-    easy = maps.EasyMap(theme="dark", theme_figure=True, fignum=3)
-    maps.EasyMap(ax=easy.ax, theme="dark", theme_figure=True)
-    assert len(easy.ax.figure.artists) == 1
+    easy = maps.EasyMap(theme="dark", theme_figure=False, fignum=1)
+    maps.EasyMap("50m", ax=easy.ax).STATES()
+    light = maps.EasyMap(extent="CONUS", fignum=2).INSET_GLOBE(theme="dark")
+    for fig in (easy.ax.figure, light.ax.figure):
+        assert same_color(fig.get_facecolor(), "white") and not fig.artists
+
+
+def test_dark_map_for_a_slide(maps):
+    """The background can be left out, and the labels stay light."""
+    import matplotlib.pyplot as plt
+
+    fig = maps.EasyMap(theme="dark").ax.figure
+    fig.suptitle("Title")
+    file = BytesIO()
+    fig.savefig(file, facecolor="none")
+    file.seek(0)
+    title = plt.imread(file)[:40]
+    assert title[0, 0, 3] == 0
+    drawn = title[title[..., 3] > 0.9]
+    assert len(drawn) > 0 and drawn.min() > 0.5
 
 
 def test_size_of_a_figure(maps):

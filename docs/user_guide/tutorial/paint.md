@@ -140,7 +140,7 @@ Add `dark=True` for a map with a dark theme:
 rain = paint.NWSPrecipitation("mm", dark=True)
 
 ax = (
-    EasyMap("50m", crs=ds.herbie.crs, theme="dark", theme_figure=True)
+    EasyMap("50m", crs=ds.herbie.crs, theme="dark")
     .OCEAN()
     .STATES()
     .ax
@@ -154,7 +154,15 @@ rain.colorbar(art, orientation="horizontal", pad=0.01)
 - The first step of rain, snow and the probabilities is transparent. It is white or almost white, for little or nothing, and would be the brightest color of a dark map.
 - Reflectivity of 75 dBZ and more is white. It is black on other maps.
 
-All other scales stay the same. `theme_figure=True` makes the figure around the map dark, too, with light titles, labels and colorbars.
+All other scales stay the same.
+
+A dark theme also makes the figure around the map dark, with light titles, labels and colorbars. Use `EasyMap(theme="dark", theme_figure=False)` for a white figure.
+
+For a dark slide that has its own background, save the figure without one. The labels stay light:
+
+```python
+ax.figure.savefig("map.png", facecolor="none", bbox_inches="tight")
+```
 
 ### Scales and units
 
