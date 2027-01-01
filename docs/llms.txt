@@ -640,6 +640,9 @@ These are all classes of `herbie.v2`, with the values of their options. The valu
 - [Zarr stores](https://herbie.readthedocs.io/en/stable/v2/example_zarr.html): long periods without GRIB files
 - [Configuration](https://herbie.readthedocs.io/en/stable/v2/configuration.html): every setting of `herbie.toml`
 - [Data sources](https://herbie.readthedocs.io/en/stable/v2/sources.html): the servers, their limits, and how long they keep files
+- [Case study: rain of a hurricane](https://herbie.readthedocs.io/en/stable/v2/case-studies/helene-rain.html): five models on one grid, compared with MRMS
+- [Case study: a cold front](https://herbie.readthedocs.io/en/stable/v2/case-studies/cold-front.html): ensemble probabilities, and values at a point from HRRR and URMA
+- [Case study: AI or physics](https://herbie.readthedocs.io/en/stable/v2/case-studies/ai-or-physics.html): scores of many runs of GFS, AIGFS, IFS and AIFS
 - [Command line](https://herbie.readthedocs.io/en/stable/user_guide/cli.html): the `herbie` command
 
 ## Reference for v2

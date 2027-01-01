@@ -7,6 +7,12 @@ v2 (Preview)
    stable release. For production use, see the :ref:`User Guide` for the
    current stable API.
 
+   Much of v2 was written with AI, and I expect there are bugs. I'll continue to
+   make improvements over time as v2 is put to the test and gets used more.
+   Eventually, v2 will replace, or be preferred over, the legacy v1 API, and I
+   expect the legacy API to receive fewer and fewer updates. If something does not
+   work, please `open an issue <https://github.com/blaylockbk/Herbie/issues>`_.
+
 Herbie v2 finds, downloads and opens weather model data from 80+ models and
 observation products. Each has its own class:
 
@@ -120,6 +126,33 @@ with an AI assistant? :doc:`Give it this file <ai-assistants>`.
 
         All models, their options, sources and dates
 
+Case studies
+------------
+
+Three complete analyses of real weather: choose models, get the data, compare it with
+what happened, and say what the result does and does not show.
+
+.. grid:: 1 1 3 3
+    :gutter: 3
+
+    .. grid-item-card:: 🌀 The rain of Hurricane Helene
+        :link: case-studies/helene-rain
+        :link-type: doc
+
+        Five models against radar and gauges. Which one had the extreme rain?
+
+    .. grid-item-card:: 🥶 A cold front in Denver
+        :link: case-studies/cold-front
+        :link-type: doc
+
+        When was it certain, and how well was the hour known? With an ensemble
+
+    .. grid-item-card:: 🤖 AI or physics?
+        :link: case-studies/ai-or-physics
+        :link-type: doc
+
+        Forty forecasts of GFS, AIGFS, IFS and AIFS, and a fair test
+
 .. toctree::
    :maxdepth: 1
    :caption: Start here
@@ -148,6 +181,15 @@ with an AI assistant? :doc:`Give it this file <ai-assistants>`.
    configuration
    sources
    add-a-model
+
+.. toctree::
+   :maxdepth: 1
+   :caption: Case studies
+   :hidden:
+
+   case-studies/helene-rain
+   case-studies/cold-front
+   case-studies/ai-or-physics
 
 .. toctree::
    :maxdepth: 1
