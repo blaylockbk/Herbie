@@ -25,7 +25,8 @@ choose the run, the variable, the area and the colors, and get to the data behin
 
 - **Find data.** Search 80+ models and observation products, such as HRRR, GFS, IFS, AIFS, GEFS, NBM and
   RRFS, and pin your favorites. A label says who makes each one, such as NOAA or ECMWF, and you
-  can search for that too. A grid shows which runs and lead times are available.
+  can search for that too. Or show only global or regional models, analyses, observations, AI models, or those
+  of one maker. A grid shows which runs and lead times are available.
 - **Go back in time.** Choose any date from a calendar, as far back as the archive goes.
 - **See it on a map.** Zoom and pan any variable, step through lead times and runs, or play them
   as a movie.

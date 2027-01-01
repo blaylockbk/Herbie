@@ -42,6 +42,7 @@ class GLWU(HerbieModel):
     MODEL_NAME = "GLWU"
     MODEL_DESCRIPTION = "Great Lakes wave model"
     MODEL_ORIGIN = "NOAA"
+    MODEL_TYPES = ("Regional",)
     MODEL_WEBSITES = {
         "NCEP products": "https://www.nco.ncep.noaa.gov/pmb/products/wave/",
         "NCEP waves": "https://polar.ncep.noaa.gov/waves/",
@@ -174,6 +175,7 @@ class NWPS(HerbieModel):
     MODEL_NAME = "NWPS"
     MODEL_DESCRIPTION = "Nearshore Wave Prediction System"
     MODEL_ORIGIN = "NOAA"
+    MODEL_TYPES = ("Regional",)
     MODEL_WEBSITES = {
         "NCEP products": "https://www.nco.ncep.noaa.gov/pmb/products/nwps/",
         "Wave maps": "https://polar.ncep.noaa.gov/nwps/",
@@ -297,6 +299,7 @@ class FENSWave(HerbieModel):
     MODEL_NAME = "FENSWave"
     MODEL_DESCRIPTION = "Wave ensemble of the US Navy (FNMOC)"
     MODEL_ORIGIN = "US Navy"
+    MODEL_TYPES = ("Global",)
     MODEL_WEBSITES = {
         "NCEP products": "https://www.nco.ncep.noaa.gov/pmb/products/wave/",
     }

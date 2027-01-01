@@ -51,6 +51,7 @@ class RTMA(HerbieModel):
     MODEL_NAME = "RTMA"
     MODEL_DESCRIPTION = "Real-Time Mesoscale Analysis"
     MODEL_ORIGIN = "NOAA"
+    MODEL_TYPES = ("Regional", "Analysis")
     MODEL_WEBSITES = {
         "NCEP products": "https://www.nco.ncep.noaa.gov/pmb/products/rtma/",
         "NCEP model page": "https://www.emc.ncep.noaa.gov/emc/pages/numerical_forecast_systems/rtma.php",
@@ -177,6 +178,7 @@ class RTMA_RU(HerbieModel):
     MODEL_NAME = "RTMA_RU"
     MODEL_DESCRIPTION = "Real-Time Mesoscale Analysis every 15 minutes"
     MODEL_ORIGIN = "NOAA"
+    MODEL_TYPES = ("Regional", "Analysis")
     MODEL_WEBSITES = RTMA.MODEL_WEBSITES
 
     MINUTES = (0, 15, 30, 45)
@@ -222,6 +224,7 @@ class RTMA_AK(HerbieModel):
     MODEL_NAME = "RTMA_AK"
     MODEL_DESCRIPTION = "Alaska Real-Time Mesoscale Analysis"
     MODEL_ORIGIN = "NOAA"
+    MODEL_TYPES = ("Regional", "Analysis")
     MODEL_WEBSITES = {
         "NCEP products": "https://www.nco.ncep.noaa.gov/pmb/products/rtma/",
         "NCEP model page": "https://www.emc.ncep.noaa.gov/emc/pages/numerical_forecast_systems/rtma.php",
@@ -304,6 +307,7 @@ class URMA(HerbieModel):
     MODEL_NAME = "URMA"
     MODEL_DESCRIPTION = "NOAA Un-Restricted Mesoscale Analysis"
     MODEL_ORIGIN = "NOAA"
+    MODEL_TYPES = ("Regional", "Analysis")
     MODEL_WEBSITES = {
         "NCEP products": "https://www.nco.ncep.noaa.gov/pmb/products/rtma/",
         "NCEP model page": "https://www.emc.ncep.noaa.gov/emc/pages/numerical_forecast_systems/rtma.php",

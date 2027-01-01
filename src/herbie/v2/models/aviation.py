@@ -38,6 +38,7 @@ class DAFS(HerbieModel):
     MODEL_NAME = "DAFS"
     MODEL_DESCRIPTION = "Domestic Aviation Forecast System: turbulence and icing"
     MODEL_ORIGIN = "NOAA"
+    MODEL_TYPES = ("Regional",)
     MODEL_WEBSITES = {
         "NCEP products": "https://www.nco.ncep.noaa.gov/pmb/products/dafs/",
         "Forecast maps": "https://aviationweather.gov/gfa/",
@@ -118,6 +119,7 @@ class CIP(HerbieModel):
     MODEL_NAME = "CIP"
     MODEL_DESCRIPTION = "Current Icing Product"
     MODEL_ORIGIN = "NOAA"
+    MODEL_TYPES = ("Regional", "Analysis")
     MODEL_WEBSITES = {
         "Maps": "https://aviationweather.gov/gfa/#ice",
         "Files": "https://nomads.ncep.noaa.gov/pub/data/nccf/com/cip/prod/",
@@ -176,6 +178,7 @@ class GTGN(HerbieModel):
     MODEL_NAME = "GTGN"
     MODEL_DESCRIPTION = "Graphical Turbulence Guidance Nowcast"
     MODEL_ORIGIN = "NOAA"
+    MODEL_TYPES = ("Regional", "Analysis")
     MODEL_WEBSITES = {
         "Maps": "https://aviationweather.gov/gfa/#turb",
         "Files": "https://nomads.ncep.noaa.gov/pub/data/nccf/com/gtgn/prod/",

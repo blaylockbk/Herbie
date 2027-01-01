@@ -48,6 +48,15 @@ header { background: color-mix(in srgb, var(--vscode-foreground) 15%, var(--vsco
 .model-list .pin:focus-visible { outline: 1px solid var(--vscode-focusBorder); }
 .model-list .model { flex: 1; min-width: 0; padding: 3px 4px; overflow: hidden; text-align: left; text-overflow: ellipsis; white-space: nowrap; }
 .model-list .dim { margin-left: 8px; font-size: 0.92em; }
+/* What the list of models shows: types as buttons that stay pressed, and who makes them. */
+.model-filters { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 6px; }
+.model-filters .types { display: flex; flex-wrap: wrap; gap: 3px; }
+.model-filters button { padding: 2px 6px; font-size: 0.88em; color: var(--vscode-descriptionForeground); background: none; border: 1px solid var(--vscode-panel-border, #8886); border-radius: 10px; }
+.model-filters button:hover { color: var(--vscode-foreground); }
+.model-filters button[aria-pressed="true"] { outline: none; color: #fff; background: var(--blue); border-color: var(--blue); }
+.model-filters button:focus-visible { outline: 2px solid var(--vscode-focusBorder); outline-offset: 1px; }
+.model-filters select { flex: 1 1 130px; min-width: 0; max-width: 220px; padding-right: 20px; font-size: 0.92em; text-overflow: ellipsis; }
+.model-filters [hidden] { display: none; }
 /* Who makes a model, at the end of its row. */
 .badge { flex: none; padding: 1px 6px; font-size: 0.78rem; font-weight: normal; line-height: 1.3; white-space: nowrap; color: var(--vscode-descriptionForeground); border: 1px solid var(--vscode-panel-border, #8886); border-radius: 8px; }
 .model-list .model:has(.badge) { display: flex; align-items: center; }
@@ -84,7 +93,7 @@ mark { color: var(--vscode-list-highlightForeground, inherit); background: none;
 .files:focus { outline: none; }
 /* On the left is what belongs to the model, and on the right are its files. The list of models takes the height that is left. */
 .of-model { display: flex; flex-direction: column; min-height: 0; padding-right: 14px; overflow-y: auto; border-right: 1px solid var(--vscode-panel-border, #8886); }
-.models { flex: 1 0 230px; display: flex; flex-direction: column; min-height: 0; }
+.models { flex: 1 0 290px; display: flex; flex-direction: column; min-height: 0; }
 .models input { flex: none; }
 .models .model-list { flex: 1 1 0; min-height: 0; max-height: none; }
 .of-files { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
@@ -105,7 +114,7 @@ mark { color: var(--vscode-list-highlightForeground, inherit); background: none;
 @media (max-width: 720px) {
   .files { display: block; overflow-y: auto; }
   .of-model { margin-bottom: 12px; padding: 0 0 12px; border: 0; border-bottom: 1px solid var(--vscode-panel-border, #8886); }
-  .models { flex-basis: 150px; }
+  .models { flex-basis: 210px; }
 }
 .files:not([hidden]) { animation: unfold 0.14s ease-out; }
 @keyframes unfold { from { opacity: 0; transform: translateY(-10px); } }

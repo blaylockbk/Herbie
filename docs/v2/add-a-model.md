@@ -18,6 +18,7 @@ class MyWRF(HerbieModel):
     MODEL_NAME = "MyWRF"
     MODEL_DESCRIPTION = "WRF of our group"
     MODEL_ORIGIN = "Our group"
+    MODEL_TYPES = ("Regional",)
 
     CYCLES = (0, 12)
     STEPS = range(0, 49)
@@ -222,6 +223,7 @@ Look at an old date as well. Names often change over the years.
 - an `__init__` that names every option, with a `Literal` type, so that editors can suggest the values,
 - a docstring that explains the options,
 - `MODEL_ORIGIN`, which says who makes the model, such as `"NOAA"`. Add the full name of a new one to `ORIGINS` in `src/herbie/v2/_base.py`,
+- `MODEL_TYPES`, which says what kind of model it is: `"Global"` or `"Regional"`, and then `"Analysis"` (also for a reanalysis), `"Observations"` or `"AI"` if they fit. An example is `("Global", "AI")`,
 - `MODEL_WEBSITES`, with links about the model.
 
 **3. Add it to the lists**: `src/herbie/v2/models/__init__.py`, the `Herbie` class in `src/herbie/v2/_namespace.py`, and `FAMILIES` in `scripts/update_model_table.py`. Then update the table of [supported models](supported-models.md) and the list for [AI assistants](ai-assistants.md):

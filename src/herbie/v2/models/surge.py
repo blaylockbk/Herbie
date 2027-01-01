@@ -43,6 +43,7 @@ class STOFS2D(HerbieModel):
     MODEL_NAME = "STOFS2D"
     MODEL_DESCRIPTION = "Global storm surge and tide forecast"
     MODEL_ORIGIN = "NOAA"
+    MODEL_TYPES = ("Global",)
     MODEL_WEBSITES = {
         "NCEP products": "https://www.nco.ncep.noaa.gov/pmb/products/stofs/",
         "AWS Open Data": "https://registry.opendata.aws/noaa-gestofs/",
@@ -149,6 +150,7 @@ class STOFS3D(HerbieModel):
     MODEL_NAME = "STOFS3D"
     MODEL_DESCRIPTION = "Storm surge and tide forecast, Atlantic and Pacific"
     MODEL_ORIGIN = "NOAA"
+    MODEL_TYPES = ("Regional",)
     MODEL_WEBSITES = {
         "NCEP products": "https://www.nco.ncep.noaa.gov/pmb/products/stofs/",
         "AWS Open Data": "https://registry.opendata.aws/noaa-nos-stofs3d/",
@@ -271,6 +273,7 @@ class ETSS(HerbieModel):
     MODEL_NAME = "ETSS"
     MODEL_DESCRIPTION = "Extratropical storm surge forecast"
     MODEL_ORIGIN = "NOAA"
+    MODEL_TYPES = ("Regional",)
     MODEL_WEBSITES = {
         "NCEP products": "https://www.nco.ncep.noaa.gov/pmb/products/etss/",
         "Forecast maps": "https://slosh.nws.noaa.gov/etsurge/",
@@ -358,6 +361,7 @@ class PETSS(HerbieModel):
     MODEL_NAME = "PETSS"
     MODEL_DESCRIPTION = "Probabilistic extratropical storm surge forecast"
     MODEL_ORIGIN = "NOAA"
+    MODEL_TYPES = ("Regional",)
     MODEL_WEBSITES = {
         "NCEP products": "https://www.nco.ncep.noaa.gov/pmb/products/petss/",
         "Forecast maps": "https://slosh.nws.noaa.gov/petss/",

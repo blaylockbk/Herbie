@@ -44,6 +44,7 @@ class NAM(HerbieModel):
     MODEL_NAME = "NAM"
     MODEL_DESCRIPTION = "NOAA North America Mesoscale Model"
     MODEL_ORIGIN = "NOAA"
+    MODEL_TYPES = ("Regional",)
     MODEL_WEBSITES = {
         "NCEP products": "https://www.nco.ncep.noaa.gov/pmb/products/nam/",
         "NCEP model page": "https://www.emc.ncep.noaa.gov/emc/pages/numerical_forecast_systems/nam.php",

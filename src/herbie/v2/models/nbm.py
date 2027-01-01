@@ -44,6 +44,7 @@ class NBM(HerbieModel):
     MODEL_NAME = "NBM"
     MODEL_DESCRIPTION = "NOAA National Blend of Models"
     MODEL_ORIGIN = "NOAA"
+    MODEL_TYPES = ("Regional",)
     MODEL_WEBSITES = {
         "NCEP products": "https://www.nco.ncep.noaa.gov/pmb/products/blend/",
         "NOAA MDL": "https://vlab.noaa.gov/web/mdl/nbm",
@@ -131,6 +132,7 @@ class NBMQMD(HerbieModel):
     MODEL_NAME = "NBMQMD"
     MODEL_DESCRIPTION = "NOAA National Blend of Models — QMD"
     MODEL_ORIGIN = "NOAA"
+    MODEL_TYPES = ("Regional",)
     MODEL_WEBSITES = {
         "NCEP products": "https://www.nco.ncep.noaa.gov/pmb/products/blend/",
         "NOAA MDL": "https://vlab.noaa.gov/web/mdl/nbm",

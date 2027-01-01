@@ -59,6 +59,7 @@ class LAMP(HerbieModel):
     MODEL_NAME = "LAMP"
     MODEL_DESCRIPTION = "Localized Aviation MOS Program"
     MODEL_ORIGIN = "NOAA"
+    MODEL_TYPES = ("Regional",)
     MODEL_WEBSITES = {
         "NCEP products": "https://www.nco.ncep.noaa.gov/pmb/products/lmp/",
         "About LAMP": "https://vlab.noaa.gov/web/mdl/lamp",

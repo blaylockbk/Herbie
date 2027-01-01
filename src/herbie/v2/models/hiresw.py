@@ -47,6 +47,7 @@ class HIRESW(HerbieModel):
     MODEL_NAME = "HIRESW"
     MODEL_DESCRIPTION = "NOAA High-Resolution Window Forecast System"
     MODEL_ORIGIN = "NOAA"
+    MODEL_TYPES = ("Regional",)
     MODEL_WEBSITES = {
         "NCEP products": "https://www.nco.ncep.noaa.gov/pmb/products/hiresw/",
         "Service change notice": "https://www.weather.gov/media/notification/pdf_2026/scn26-48_RRFS_and_REFS_Implementation.pdf",
@@ -162,6 +163,7 @@ class HREF(HerbieModel):
     MODEL_NAME = "HREF"
     MODEL_DESCRIPTION = "NOAA High-Resolution Ensemble Forecast"
     MODEL_ORIGIN = "NOAA"
+    MODEL_TYPES = ("Regional",)
     MODEL_WEBSITES = {
         "End of HREF": "https://www.weather.gov/media/notification/pdf_2026/SCN26-47_Retirement_of_NAM_SREF_HREF_HiresW_NAM_MOS_aad.pdf",
         "Replaced by REFS": "https://www.weather.gov/media/notification/pdf_2026/scn26-48_RRFS_and_REFS_Implementation.pdf",

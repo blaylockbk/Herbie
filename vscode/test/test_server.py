@@ -224,6 +224,10 @@ def test_every_model_says_what_it_is():
     assert made["HRRR"][0] == "NOAA"
     assert made["NAEFS"][0] == "NOAA + ECCC"
     assert made["NAEFS"][1].endswith("and Environment and Climate Change Canada")
+    types = {model["name"]: model["types"] for model in models}
+    assert types["HRRR"] == ["Regional"]
+    assert types["AIFS"] == ["Global", "AI"]
+    assert types["RTMA"] == ["Regional", "Analysis"]
 
 
 def test_a_model_that_does_not_say_who_makes_it():

@@ -18,7 +18,7 @@ import pytest
 
 from herbie import v2
 from herbie.v2 import Herbie, HerbieModel, _namespace, models
-from herbie.v2._base import ORIGINS
+from herbie.v2._base import ORIGINS, TYPES
 
 from .conftest import STORM
 
@@ -76,6 +76,9 @@ def test_template_is_complete(model):
     assert model.MODEL_NAME == model.__name__
     assert model.MODEL_DESCRIPTION
     assert set(model.MODEL_ORIGIN.split(" + ")) <= ORIGINS.keys()
+    assert isinstance(model.MODEL_TYPES, tuple)
+    assert set(model.MODEL_TYPES) <= TYPES.keys()
+    assert {"Global", "Regional"} & set(model.MODEL_TYPES)
     assert model.MODEL_WEBSITES
     assert all(u.startswith("https://") for u in model.MODEL_WEBSITES.values())
     assert inspect.getdoc(model) != inspect.getdoc(HerbieModel)

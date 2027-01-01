@@ -129,6 +129,7 @@ class UKMOGlobal(NetCDFModel):
 
     MODEL_NAME = "UKMOGlobal"
     MODEL_ORIGIN = "Met Office"
+    MODEL_TYPES = ("Global",)
     MODEL_DESCRIPTION = "Met Office Global Deterministic Model"
     MODEL_WEBSITES = {
         "About the data": "https://registry.opendata.aws/met-office-global-deterministic/",
@@ -195,6 +196,7 @@ class UKV(NetCDFModel):
 
     MODEL_NAME = "UKV"
     MODEL_ORIGIN = "Met Office"
+    MODEL_TYPES = ("Regional",)
     MODEL_DESCRIPTION = "Met Office UK Deterministic Model"
     MODEL_WEBSITES = {
         "About the data": "https://registry.opendata.aws/met-office-uk-deterministic/",

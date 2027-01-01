@@ -207,7 +207,7 @@ Model templates have been redesigned.
 
 Each model is now a class of its own, a subclass of `HerbieModel`. Your editor therefore suggests the products and options of that model, and unknown options are an error that names the right ones.
 
-`MODEL_ORIGIN` says who makes a model: `HRRR.MODEL_ORIGIN` is `"NOAA"`, and `IFS.MODEL_ORIGIN` is `"ECMWF"`.
+`MODEL_ORIGIN` says who makes a model: `HRRR.MODEL_ORIGIN` is `"NOAA"`, and `IFS.MODEL_ORIGIN` is `"ECMWF"`. `MODEL_TYPES` says what kind of model it is: `"Global"` or `"Regional"`, and also `"Analysis"`, `"Observations"` or `"AI"` if they fit. So `AIFS.MODEL_TYPES` is `("Global", "AI")`, and `RTMA.MODEL_TYPES` is `("Regional", "Analysis")`.
 
 [Adding a model](add-a-model.md) takes one short class. It can be for files on a server, or for those on your own computer, such as the output of your own WRF runs (`LocalSource`).
 

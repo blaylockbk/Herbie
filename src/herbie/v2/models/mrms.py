@@ -268,6 +268,7 @@ class MRMS(ListedModel):
     MODEL_NAME = "MRMS"
     MODEL_DESCRIPTION = "Multi-Radar/Multi-Sensor observations"
     MODEL_ORIGIN = "NOAA"
+    MODEL_TYPES = ("Regional", "Observations")
     MODEL_WEBSITES = {
         "About MRMS": "https://www.nssl.noaa.gov/projects/mrms/",
         "Products": "https://www.nssl.noaa.gov/projects/mrms/operational/tables.php",

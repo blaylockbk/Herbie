@@ -74,6 +74,7 @@ class NAEFS(HerbieModel):
     MODEL_NAME = "NAEFS"
     MODEL_DESCRIPTION = "North American Ensemble Forecast System"
     MODEL_ORIGIN = "NOAA + ECCC"
+    MODEL_TYPES = ("Global",)
     MODEL_WEBSITES = _WEBSITES
 
     STEPS = _FROM_3
@@ -205,6 +206,7 @@ class GEFS_BC(HerbieModel):
     MODEL_NAME = "GEFS_BC"
     MODEL_DESCRIPTION = "Bias-corrected GEFS, as used in NAEFS"
     MODEL_ORIGIN = "NOAA"
+    MODEL_TYPES = ("Global",)
     MODEL_WEBSITES = _WEBSITES
 
     CYCLES = range(0, 24, 6)
@@ -388,6 +390,7 @@ class CMCE(HerbieModel):
     MODEL_NAME = "CMCE"
     MODEL_DESCRIPTION = "Canadian global ensemble, as used in NAEFS"
     MODEL_ORIGIN = "ECCC"
+    MODEL_TYPES = ("Global",)
     MODEL_WEBSITES = {
         "NCEP products": "https://www.nco.ncep.noaa.gov/pmb/products/naefs/",
         "Canadian model page": "https://eccc-msc.github.io/open-data/en/msc-data/nwp_geps/readme_geps/",
@@ -479,6 +482,7 @@ class FENS(HerbieModel):
     MODEL_NAME = "FENS"
     MODEL_DESCRIPTION = "US Navy global ensemble (FNMOC)"
     MODEL_ORIGIN = "US Navy"
+    MODEL_TYPES = ("Global",)
     MODEL_WEBSITES = {
         "NCEP products": "https://www.nco.ncep.noaa.gov/pmb/products/naefs/",
     }

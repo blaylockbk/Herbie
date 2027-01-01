@@ -105,6 +105,7 @@ class HAFSA(HerbieModel):
     MODEL_NAME = "HAFSA"
     MODEL_DESCRIPTION = "Hurricane Analysis and Forecast System — A"
     MODEL_ORIGIN = "NOAA"
+    MODEL_TYPES = ("Regional",)
     MODEL_WEBSITES = {
         "NCEP products": "https://www.nco.ncep.noaa.gov/pmb/products/hafs/",
         "AWS Open Data": "https://registry.opendata.aws/noaa-nws-hafs/",
@@ -249,6 +250,7 @@ class HAFSB(HAFSA):
     MODEL_NAME = "HAFSB"
     MODEL_DESCRIPTION = "Hurricane Analysis and Forecast System — B"
     MODEL_ORIGIN = "NOAA"
+    MODEL_TYPES = ("Regional",)
     _FLAVOR = "b"
 
     PARAMS = {
@@ -336,6 +338,7 @@ class HWRF(HerbieModel):
     MODEL_NAME = "HWRF"
     MODEL_DESCRIPTION = "Hurricane Weather Research and Forecasting system"
     MODEL_ORIGIN = "NOAA"
+    MODEL_TYPES = ("Regional",)
     MODEL_WEBSITES = {
         "NCEP products": "https://www.nco.ncep.noaa.gov/pmb/products/hur/",
         "NCEP model page": "https://www.emc.ncep.noaa.gov/emc/pages/numerical_forecast_systems/hwrf.php",
