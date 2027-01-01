@@ -9,4 +9,4 @@
    cartopy_crs.ipynb
    with_wind.ipynb
    domain_polygon.ipynb
-   quick_maps.ipynb
+   quick_maps
