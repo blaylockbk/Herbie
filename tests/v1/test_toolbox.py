@@ -486,6 +486,11 @@ def test_which_places(maps, places):
 
 
 @pytest.mark.parametrize(
+    "installed",
+    [True, False],
+    ids=["geopolars", "cartopy"],
+)
+@pytest.mark.parametrize(
     ("crs", "count"),
     [
         ("PlateCarree", 6),
@@ -495,8 +500,10 @@ def test_which_places(maps, places):
         ("Geostationary", 4),  # Also without Suva.
     ],
 )
-def test_places_in_all_projections(maps, places, crs, count):
-    """Also if a part of the Earth is not on the map."""
+def test_places_in_all_projections(maps, places, monkeypatch, crs, count, installed):
+    """Also if a part of the Earth is not on the map, and without GeoPolars."""
+    if not installed:
+        monkeypatch.setitem(sys.modules, "geopolars", None)
     crs = getattr(maps.ccrs, crs)(central_longitude=-100)
     found = places.on_map(places.table(), crs)
     lon, lat = found["lon"].to_numpy(), found["lat"].to_numpy()
@@ -675,7 +682,6 @@ def test_grid_of_maps(maps):
     assert {easy.theme for easy in grid} == {"dark"}
     assert grid[0].ax.collections[0].get_linewidth() == [2]
     assert grid[5] is grid[1, 2] is grid[-1]
-    grid.fig.canvas.draw_idle()
     assert "OCEAN" in dir(grid) and "subplots" not in dir(grid)
     assert repr(grid) == "<EasyMapGrid: 2 x 3>"
 

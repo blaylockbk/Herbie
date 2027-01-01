@@ -135,19 +135,13 @@ def on_map(places: pl.DataFrame, crs: ccrs.Projection) -> pl.DataFrame:
 
     try:
         import geopolars as geo
-    except ImportError as error:
-        raise ImportError(
-            "Names of cities need GeoPolars. Install it with: "
-            "pip install 'herbie-data[plot]'"
-        ) from error
 
-    point = geo.point("lon", "lat", crs="EPSG:4326")
-    try:
-        found = places.with_columns(point=geo.to_crs(point, crs.to_wkt()))
-        found = found.with_columns(x=geo.x("point"), y=geo.y("point")).drop("point")
-    except pl.exceptions.ComputeError:
-        # GeoPolars cannot leave out single places, such as those on the other side
-        # of the Earth in the projections Orthographic and Geostationary.
+        point = geo.to_crs(geo.point("lon", "lat", crs="EPSG:4326"), crs.to_wkt())
+        found = places.with_columns(x=geo.x(point), y=geo.y(point))
+    except (ImportError, pl.exceptions.ComputeError):
+        # Conda does not have GeoPolars yet. It also cannot leave out single places,
+        # such as those on the other side of the Earth in the projections
+        # Orthographic and Geostationary. Cartopy gives the same numbers.
         lon, lat = places["lon"].to_numpy(), places["lat"].to_numpy()
         points = crs.transform_points(ccrs.PlateCarree(), lon, lat)
         found = places.with_columns(x=points[:, 0], y=points[:, 1])
