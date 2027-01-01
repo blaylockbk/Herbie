@@ -40,6 +40,7 @@ from herbie.v2._layers import (
     centers,
     contour_grid,
     kilometers,
+    middle_of,
     pressure_centers,
     wind_at,
 )
@@ -290,8 +291,7 @@ def _across(one: Layer, extent: Any) -> tuple[Layer, Box]:
         return one, _inside((*one.box[:2], south, north), one)
 
     def middle_on(layer: Layer) -> float:
-        own = layer.crs.proj4_params.get("pm", 0)
-        return ((west + east) / 2 - own + 180) % 360 - 180
+        return ((west + east) / 2 - middle_of(layer.crs) + 180) % 360 - 180
 
     middle = middle_on(one)
     if middle - width / 2 < one.box[0] or middle + width / 2 > one.box[1]:
@@ -627,7 +627,7 @@ def _around(
         long = max(line.get_window_extent().width for line in lines) * dots
         up = 7 if long + logo_width() + 12 < width * 72 else 38
         sheet.outside.append(
-            add_logo(ax, (1, 1), offset=(0, up), height=13, color=sheet.text)
+            add_logo(ax, (1, 1), offset=(0, up), height=13, dark=sheet.dark)
         )
 
     used, below = 0.0, -6.0

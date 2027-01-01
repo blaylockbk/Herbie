@@ -347,8 +347,8 @@ The new logo comes with Herbie. `add_logo` puts it above the upper right corner 
 ```python
 from herbie.v2.logo import add_logo
 
-add_logo(ax)                 # black letters
-add_logo(ax, color="white")  # for a dark figure
+add_logo(ax)
+add_logo(ax, dark=True)  # the logo for dark figures
 ```
 
 It is drawn as shapes, so it stays sharp at any size and in PDF files. You can change the place, the height and the words before it.

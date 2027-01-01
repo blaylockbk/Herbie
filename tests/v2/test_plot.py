@@ -20,6 +20,8 @@ import cartopy.crs as ccrs
 import matplotlib as mpl
 import matplotlib.pyplot as plt
 import xarray as xr
+from matplotlib.colors import to_hex
+from matplotlib.patches import PathPatch
 from matplotlib.quiver import Barbs
 
 from herbie.toolbox import EasyMap
@@ -168,9 +170,12 @@ def test_colors_of_the_user(hrrr):
 def test_themes(hrrr):
     """A dark theme is also for what is around the map."""
     (plot,) = hrrr.plot("TMP:2 m above", theme="dark", title="Cold")
-    assert mpl.colors.to_hex(plot.fig.get_facecolor()) == "#181c21"
+    assert to_hex(plot.fig.get_facecolor()) == "#181c21"
     title = next(text for text in plot.ax.texts if text.get_text() == "Cold")
     assert title.get_color() == "#f2f5f8"
+    logo = [to_hex(one.get_facecolor()) for one in plot.fig.findobj(PathPatch)]
+    assert "#eee8dc" in logo
+    assert "#181818" not in logo
     with pytest.raises(ValueError, match="Unknown theme 'drak'"):
         hrrr.plot("TMP:2 m above", theme="drak")
 

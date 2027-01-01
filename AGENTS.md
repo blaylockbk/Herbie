@@ -43,7 +43,7 @@ CI runs the same checks, and the most used models on the real servers: `uv run p
 | `src/herbie/v2/_draw.py` | Drawing one map |
 | `src/herbie/v2/_fields.py` | Names, levels and times of fields, and what belongs together |
 | `src/herbie/v2/_layers.py`, `_styles.py` | Grids and projections; units, colors and contours. The VS Code extension uses these and `_fields.py` too |
-| `src/herbie/v2/logo.py`, `_logo.svg` | The logo for figures; the VS Code extension uses it too |
+| `src/herbie/v2/logo.py`, `_logo.svg`, `_logo_dark.svg` | The logo for figures; the VS Code extension uses it too |
 | `src/herbie/v2/cli.py`, `src/herbie/cli.py` | The `herbie` command, and what starts it |
 | `tests/v1/`, `tests/v2/` | Tests without internet, for each API |
 | `tests/live/` | Tests with the real servers |
