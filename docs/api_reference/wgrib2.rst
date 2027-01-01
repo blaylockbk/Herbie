@@ -2,16 +2,17 @@
 herbie.wgrib2
 =============
 
-The ``_WGRIB2`` class is a wrapper for the wgrib2 executable. For a shortcut, you should import it with
+Crop, filter, regrid and convert GRIB2 files on your computer with NOAA's ``wgrib2``
+command, which must be installed. The tutorial
+:doc:`/user_guide/tutorial/wgrib2-wrapper` has examples.
 
 .. code:: python
 
-    from herbie.wgrib2 import wgrib2
+    from herbie import wgrib2
 
-where the ``wgrib2`` object imported is an instantiated class of ``_WGRIB2()``.
+    wgrib2.region("file.grib2", (-114, -109, 37, 42))
 
-.. toctree::
-    :maxdepth: 2
+The object ``wgrib2`` has all methods of the class ``_WGRIB2``.
 
 .. currentmodule:: herbie.wgrib2
 
@@ -19,3 +20,4 @@ where the ``wgrib2`` object imported is an instantiated class of ``_WGRIB2()``.
    :toctree: _autosummary
 
    _WGRIB2
+   WGRIB2Error

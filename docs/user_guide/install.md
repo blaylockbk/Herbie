@@ -67,7 +67,7 @@ pip install git+https://github.com/blaylockbk/Herbie.git
 
 ## Optional Software: wgrib2
 
-Herbie provides some very basic, limited wrappers for [wgrib2](https://wgrib2-docs.readthedocs.io/en/latest/). For Linux or Mac users, the easiest way to install wgrib2 is from [conda-forge](https://anaconda.org/channels/conda-forge/packages/wgrib2/overview).
+With [wgrib2](https://www.cpc.ncep.noaa.gov/products/wesley/wgrib2/) you can crop, filter, regrid and convert GRIB2 files from Python; see [Work on GRIB2 files with wgrib2](tutorial/wgrib2-wrapper.ipynb). It is not available for Windows. For Linux or Mac users, the easiest way to install wgrib2 is from [conda-forge](https://anaconda.org/channels/conda-forge/packages/wgrib2/overview).
 
 I recommend installing wgrib2 globally with [Pixi](https://pixi.sh/latest/):
 
@@ -83,3 +83,5 @@ mamba install wgrib2
 ```
 conda install wgrib2
 ```
+
+If wgrib2 then says that `libjasper.so.7` is missing, install an older version of that library with it: `conda install -c conda-forge wgrib2 "jasper<4.3"`.
