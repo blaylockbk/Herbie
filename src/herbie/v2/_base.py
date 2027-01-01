@@ -15,7 +15,7 @@ Design principles
 A model subclass must define ``MODEL_NAME``, ``MODEL_DESCRIPTION``, ``PARAMS``
 and ``_build_sources()``, and should have an ``__init__`` that names its options
 so that editors can suggest them. It may define ``MODEL_ORIGIN`` (who makes the
-model), ``MODEL_WEBSITES`` (links shown in notebooks), ``ZARR_SOURCES``, ``_validate_params()``, and what is known about
+model), ``MODEL_TYPES`` (such as "Global" or "AI"), ``MODEL_WEBSITES`` (links shown in notebooks), ``ZARR_SOURCES``, ``_validate_params()``, and what is known about
 its schedule: ``CYCLES``, ``MINUTES``, ``STEPS``, ``FIRST_RUN``, ``LAST_RUN``
 and ``REPLACED_BY``. The schedule explains why a file was not found; it never stops
 anyone from trying, so an outdated value does no harm.
@@ -133,6 +133,22 @@ ORIGINS = {
 }
 """Full names of those in ``MODEL_ORIGIN``, which joins several with " + "."""
 
+TYPES = {
+    "Global": "For the whole world",
+    "Regional": "For a part of the world",
+    "Analysis": "What the weather is or was, not a forecast; also a reanalysis",
+    "Observations": "Made from measurements, such as those of radars and gauges",
+    "AI": "Made by machine learning, or with members that are",
+}
+"""
+What the words in ``MODEL_TYPES`` mean.
+
+A model is global or regional, or has both. Without another word, it is a
+forecast of a traditional model.
+
+The VS Code extension has a button for each, in ``vscode/media/models.js``.
+"""
+
 
 class HerbieModel(ABC):
     """
@@ -177,6 +193,8 @@ class HerbieModel(ABC):
     MODEL_DESCRIPTION: ClassVar[str] = ""
     MODEL_ORIGIN: ClassVar[str] = ""
     """Who makes the model, in short, such as "NOAA"; see also ``ORIGINS``."""
+    MODEL_TYPES: ClassVar[tuple[str, ...]] = ()
+    """What kind of model it is, such as ``("Global", "AI")``; see also ``TYPES``."""
     MODEL_WEBSITES: ClassVar[dict[str, str]] = {}
     PARAMS: ClassVar[Mapping[str, Option]] = {}
     """The model's own options, with their defaults and possible values."""

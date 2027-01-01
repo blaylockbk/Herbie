@@ -2,6 +2,8 @@
 
 ## 0.1.1
 
+- The list of models has filters: global or regional, analysis, observations and AI, which can be combined, such as
+  regional and AI, and who makes them. It is sorted from A to Z
 - Pins, places and units stay when you save several within a moment. Before, VS Code could undo one of them
 - **ERA5** and the models of the Met Office, **UKV** and **UKMOGlobal**, which have NetCDF files: maps, wind barbs,
   specialized plots, time series, skew-T, cross-sections, comparisons and downloads work as for the other models.

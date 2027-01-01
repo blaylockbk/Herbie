@@ -16,7 +16,7 @@ The rules for building, testing, versions and the README are in [AGENTS.md](AGEN
 | `media/variables.js` | Variables and specialized plots in such lists, and their pins          |
 | `media/section.js` | The page of cross-sections                                               |
 | `media/heat.js`    | Gridded Point Forecast: a table with a row for each model                |
-| `media/models.js`  | The list and the menu of models, with a search box and pins              |
+| `media/models.js`  | The list and the menu of models, with a search box, filters and pins     |
 | `media/cities.js`  | The search box for places                                                |
 | `media/places.js`  | The saved places: the panel on the right, and the list beside the search box |
 | `media/preview.js` | The preview of a variable: controls, figure, contours                    |

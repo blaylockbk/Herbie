@@ -61,6 +61,7 @@ class AQM(HerbieModel):
     MODEL_NAME = "AQM"
     MODEL_DESCRIPTION = "NOAA air quality forecast of ozone and fine particles"
     MODEL_ORIGIN = "NOAA"
+    MODEL_TYPES = ("Regional",)
     MODEL_WEBSITES = {
         "NCEP products": "https://www.nco.ncep.noaa.gov/pmb/products/aqm/",
         **_WEBSITES,
@@ -191,6 +192,7 @@ class Smoke(HerbieModel):
     MODEL_NAME = "Smoke"
     MODEL_DESCRIPTION = "Smoke forecast from the RAP, and before that HYSPLIT"
     MODEL_ORIGIN = "NOAA"
+    MODEL_TYPES = ("Regional",)
     MODEL_WEBSITES = _WEBSITES
 
     FIRST_RUN = datetime(2020, 1, 1)
@@ -279,6 +281,7 @@ class Dust(HerbieModel):
     MODEL_NAME = "Dust"
     MODEL_DESCRIPTION = "Forecast of wind-blown dust from HYSPLIT"
     MODEL_ORIGIN = "NOAA"
+    MODEL_TYPES = ("Regional",)
     MODEL_WEBSITES = {
         "NCEP products": "https://www.nco.ncep.noaa.gov/pmb/products/hysplit/",
         **_WEBSITES,

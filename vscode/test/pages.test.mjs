@@ -24,7 +24,7 @@ const field = {
 };
 const model = (name, ensemble = null) => ({
   ...{ name, description: name, about: [name], options: [], websites: {}, ensemble },
-  ...{ origin: name === "GEFS" ? "NOAA" : "", originName: name === "GEFS" ? "National Oceanic" : "" },
+  ...{ origin: name === "GEFS" ? "NOAA" : "", originName: name === "GEFS" ? "National Oceanic" : "", types: [] },
   ...{ rowsPerDay: 4, runsPerDay: 4, firstRun: null, lastRun: null, replacedBy: "" },
 });
 const MODELS = [model("GFS"), model("GEFS", { members: [0, 1, 2], options: {}, products: null, together: false })];
@@ -266,6 +266,42 @@ test("a click in the grid draws a map", async () => {
     for (let i = 0; i < data.length; i += 4) if (Math.abs(data[i] - data[i + 1]) + Math.abs(data[i + 1] - data[i + 2]) > 40) colored++;
     return colored > data.length / 4 / 10;
   }).catch((error) => problems.push(error.message));
+  assert.deepEqual(problems, []);
+  await page.close();
+});
+
+test("the list of models can show one type, or those of one maker", async () => {
+  const made = (name, types, origin = "NOAA") => ({ ...MODELS[0], name, description: name, types, origin, originName: origin });
+  const models = [
+    ...[made("GFS", ["Global"]), made("RTMA", ["Regional", "Analysis"]), made("GraphCastGFS", ["Global", "AI"])],
+    ...[made("HRRR", ["Regional"]), made("HRRRCast", ["Regional", "AI"]), made("ICON", ["Global", "Regional"], "DWD")],
+    made("NAEFS", ["Global"], "NOAA + ECCC"),
+  ];
+  const { page, problems } = await open(APPS.find(({ id }) => id === "explore"), "", sidebarPage, { models });
+  const names = () => page.locator(".models .model strong").allInnerTexts();
+  const type = (name) => page.locator(".model-filters button", { hasText: name }).click();
+  const maker = page.getByLabel("Who makes the models");
+  await page.locator(".models .model").first().waitFor();
+  assert.deepEqual(await names(), ["GFS", "GraphCastGFS", "HRRR", "HRRRCast", "ICON", "NAEFS", "RTMA"], "From A to Z.");
+  await type("AI");
+  assert.deepEqual(await names(), ["GraphCastGFS", "HRRRCast"]);
+  await type("Regional");
+  assert.deepEqual(await names(), ["HRRRCast"], "AI models among the regional ones.");
+  await type("Analysis");
+  assert.deepEqual(await names(), ["HRRRCast", "RTMA"], "Regional ones of both kinds.");
+  await type("Analysis");
+  await type("AI");
+  assert.deepEqual(await names(), ["HRRR", "HRRRCast", "ICON", "RTMA"]);
+  assert.equal(await page.getByRole("button", { name: "Observations" }).count(), 0, "None of these models has them.");
+  await maker.selectOption("DWD");
+  assert.deepEqual(await names(), ["ICON"]);
+  assert.match(await maker.innerText(), /DWD \(1\)\s+Made by ECCC \(0\)\s+Made by NOAA \(3\)/);
+  await type("AI");
+  await page.getByText("No model fits.").waitFor();
+  await type("AI");
+  await type("Regional");
+  await maker.selectOption("ECCC");
+  assert.deepEqual(await names(), ["NAEFS"], "It is made by both.");
   assert.deepEqual(problems, []);
   await page.close();
 });

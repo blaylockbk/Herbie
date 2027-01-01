@@ -235,6 +235,7 @@ class ICON(HerbieModel):
     MODEL_NAME = "ICON"
     MODEL_DESCRIPTION = "German (DWD) global and regional model, with ensembles"
     MODEL_ORIGIN = "DWD"
+    MODEL_TYPES = ("Global", "Regional")
     MODEL_WEBSITES = {
         "About the model": "https://www.dwd.de/EN/research/weatherforecasting/num_modelling/01_num_weather_prediction_modells/icon_description.html",
         "Variables": "https://www.dwd.de/DWD/forschung/nwv/fepub/icon_database_main.pdf",
@@ -423,6 +424,7 @@ class AICON(HerbieModel):
     MODEL_NAME = "AICON"
     MODEL_DESCRIPTION = "German (DWD) global machine learning model"
     MODEL_ORIGIN = "DWD"
+    MODEL_TYPES = ("Global", "AI")
     MODEL_WEBSITES = {
         "DWD open data": "https://www.dwd.de/EN/ourservices/opendata/opendata.html",
     }

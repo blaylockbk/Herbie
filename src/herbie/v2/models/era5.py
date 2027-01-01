@@ -111,6 +111,7 @@ class ERA5(NetCDFModel):
 
     MODEL_NAME = "ERA5"
     MODEL_ORIGIN = "ECMWF"
+    MODEL_TYPES = ("Global", "Analysis")
     MODEL_DESCRIPTION = "ECMWF Reanalysis v5"
     MODEL_WEBSITES = {
         "About the data": "https://registry.opendata.aws/nsf-ncar-era5/",

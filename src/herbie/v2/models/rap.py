@@ -43,6 +43,7 @@ class RAP(HerbieModel):
     MODEL_NAME = "RAP"
     MODEL_DESCRIPTION = "NOAA Rapid Refresh — CONUS"
     MODEL_ORIGIN = "NOAA"
+    MODEL_TYPES = ("Regional",)
     MODEL_WEBSITES = {
         "NCEP products": "https://www.nco.ncep.noaa.gov/pmb/products/rap/",
         "NOAA GSL": "https://rapidrefresh.noaa.gov/",
@@ -158,6 +159,7 @@ class RAPHistorical(HerbieModel):
     MODEL_NAME = "RAPHistorical"
     MODEL_DESCRIPTION = "NOAA Rapid Refresh and RUC — NCEI archive"
     MODEL_ORIGIN = "NOAA"
+    MODEL_TYPES = ("Regional",)
     MODEL_WEBSITES = {
         "NCEI": "https://www.ncei.noaa.gov/products/weather-climate-models/rapid-refresh-update",
         "Files": "https://www.ncei.noaa.gov/oa/prod-model/index.html",

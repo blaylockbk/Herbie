@@ -35,6 +35,7 @@ class AIGFS(HerbieModel):
     MODEL_NAME = "AIGFS"
     MODEL_DESCRIPTION = "NOAA AI Global Forecast System"
     MODEL_ORIGIN = "NOAA"
+    MODEL_TYPES = ("Global", "AI")
     MODEL_WEBSITES = {
         "NCEP products": "https://www.nco.ncep.noaa.gov/pmb/products/aigfs/",
         "AWS Open Data": "https://registry.opendata.aws/noaa-nws-graphcastgfs-pds/",
@@ -103,6 +104,7 @@ class AIGEFS(HerbieModel):
     MODEL_NAME = "AIGEFS"
     MODEL_DESCRIPTION = "NOAA AI Global Ensemble Forecast System"
     MODEL_ORIGIN = "NOAA"
+    MODEL_TYPES = ("Global", "AI")
     MODEL_WEBSITES = {
         "NCEP products": "https://www.nco.ncep.noaa.gov/pmb/products/aigefs/",
         "AWS Open Data": "https://registry.opendata.aws/noaa-nws-graphcastgfs-pds/",
@@ -185,6 +187,7 @@ class HGEFS(HerbieModel):
     MODEL_NAME = "HGEFS"
     MODEL_DESCRIPTION = "NOAA Hybrid Global Ensemble Forecast System"
     MODEL_ORIGIN = "NOAA"
+    MODEL_TYPES = ("Global", "AI")
     MODEL_WEBSITES = {
         "NCEP products": "https://www.nco.ncep.noaa.gov/pmb/products/hgefs/",
         "Announcement": "https://www.noaa.gov/news-release/noaa-deploys-new-generation-of-ai-driven-global-weather-models",
@@ -269,6 +272,7 @@ class HRRRCast(HerbieModel):
     MODEL_NAME = "HRRRCast"
     MODEL_DESCRIPTION = "Experimental AI version of the HRRR, with an ensemble"
     MODEL_ORIGIN = "NOAA"
+    MODEL_TYPES = ("Regional", "AI")
     MODEL_WEBSITES = {
         "Source code": "https://github.com/NOAA-GSL/HRRRCast-live",
         "Announcement": "https://gsl.noaa.gov/news/hrrrcast-version-3-new-release-of-noaas-experimental-regional-ai-forecast-model",
@@ -346,6 +350,7 @@ class GraphCastGFS(HerbieModel):
     MODEL_NAME = "GraphCastGFS"
     MODEL_DESCRIPTION = "GraphCast started from GFS analyses"
     MODEL_ORIGIN = "NOAA"
+    MODEL_TYPES = ("Global", "AI")
     MODEL_WEBSITES = {
         "AWS Open Data": "https://registry.opendata.aws/noaa-nws-graphcastgfs-pds/",
         "Source code": "https://github.com/NOAA-EMC/graphcast",
@@ -397,6 +402,7 @@ class FourCastNetGFS(HerbieModel):
     MODEL_NAME = "FourCastNetGFS"
     MODEL_DESCRIPTION = "FourCastNet started from GFS analyses"
     MODEL_ORIGIN = "NOAA"
+    MODEL_TYPES = ("Global", "AI")
     MODEL_WEBSITES = {
         "AWS Open Data": "https://registry.opendata.aws/noaa-nws-fourcastnetgfs/",
     }

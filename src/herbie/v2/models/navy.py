@@ -44,6 +44,7 @@ class NAVGEM(HerbieModel):
     MODEL_NAME = "NAVGEM"
     MODEL_DESCRIPTION = "Navy Global Environment Model — NOMADS (recent)"
     MODEL_ORIGIN = "US Navy"
+    MODEL_TYPES = ("Global",)
     MODEL_WEBSITES = {
         "Files": "https://nomads.ncep.noaa.gov/pub/data/nccf/com/fnmoc/prod/",
     }
@@ -196,6 +197,7 @@ class NAVGEM_GODAE(HerbieModel):
     MODEL_NAME = "NAVGEM_GODAE"
     MODEL_DESCRIPTION = "Navy Global Environment Model — GODAE archive"
     MODEL_ORIGIN = "US Navy"
+    MODEL_TYPES = ("Global",)
     MODEL_WEBSITES = {
         "GODAE": "https://nrlgodae1.nrlmry.navy.mil/",
         "Files": f"{_ARCHIVE}/",

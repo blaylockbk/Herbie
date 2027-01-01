@@ -150,6 +150,7 @@ class CFS(HerbieModel):
     MODEL_NAME = "CFS"
     MODEL_DESCRIPTION = "NOAA Climate Forecast System"
     MODEL_ORIGIN = "NOAA"
+    MODEL_TYPES = ("Global",)
     MODEL_WEBSITES = {
         "NCEP products": "https://www.nco.ncep.noaa.gov/pmb/products/cfs/",
         "About the model": "https://cfs.ncep.noaa.gov/",
@@ -330,6 +331,7 @@ class CDAS(HerbieModel):
     MODEL_NAME = "CDAS"
     MODEL_DESCRIPTION = "Analysis of the Climate Forecast System"
     MODEL_ORIGIN = "NOAA"
+    MODEL_TYPES = ("Global", "Analysis")
     MODEL_WEBSITES = {
         "About the model": "https://cfs.ncep.noaa.gov/",
         "AWS Open Data": "https://registry.opendata.aws/noaa-cfs/",

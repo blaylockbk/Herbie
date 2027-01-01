@@ -124,6 +124,7 @@ class AROME(HerbieModel):
     MODEL_NAME = "AROME"
     MODEL_DESCRIPTION = "Météo-France high-resolution model for France"
     MODEL_ORIGIN = "Météo-France"
+    MODEL_TYPES = ("Regional",)
     MODEL_WEBSITES = {
         "Data at data.gouv.fr": "https://www.data.gouv.fr/datasets/donnees-arome-resolution-0-025deg",
         "Data guide (French)": _GUIDE,
@@ -246,6 +247,7 @@ class AROME_OM(HerbieModel):
     MODEL_NAME = "AROME_OM"
     MODEL_DESCRIPTION = "Météo-France AROME for the French overseas territories"
     MODEL_ORIGIN = "Météo-France"
+    MODEL_TYPES = ("Regional",)
     MODEL_WEBSITES = {
         "Data at data.gouv.fr": "https://www.data.gouv.fr/datasets/donnees-arome-outre-mer-reunion-mayotte-resolution-0-025deg",
         "Data guide (French)": _GUIDE,
@@ -372,6 +374,7 @@ class ARPEGE(HerbieModel):
     MODEL_NAME = "ARPEGE"
     MODEL_DESCRIPTION = "Météo-France global model"
     MODEL_ORIGIN = "Météo-France"
+    MODEL_TYPES = ("Global",)
     MODEL_WEBSITES = {
         "Data at data.gouv.fr": "https://www.data.gouv.fr/datasets/donnees-arpege-resolution-0-25deg",
         "Data guide (French)": _GUIDE,
@@ -458,6 +461,7 @@ class MFWAM(HerbieModel):
     MODEL_NAME = "MFWAM"
     MODEL_DESCRIPTION = "Météo-France wave model"
     MODEL_ORIGIN = "Météo-France"
+    MODEL_TYPES = ("Global", "Regional")
     MODEL_WEBSITES = {
         "Data at data.gouv.fr": "https://www.data.gouv.fr/datasets/donnees-de-modele-de-vagues-mfwam-resolution-0-025deg",
         "Data guide (French)": _GUIDE,

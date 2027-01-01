@@ -138,6 +138,8 @@ def list_models(_: dict) -> dict:
                 "name": name,
                 "description": model.MODEL_DESCRIPTION,
                 **origin(model),
+                # Older versions of Herbie, and some plugins, do not say it.
+                "types": list(getattr(model, "MODEL_TYPES", ())),
                 "about": summary(model),
                 "options": [products.option_of(name, option) for option in options],
                 "websites": dict(model.MODEL_WEBSITES),

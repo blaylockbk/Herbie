@@ -40,6 +40,7 @@ class RTOFS(HerbieModel):
     MODEL_NAME = "RTOFS"
     MODEL_DESCRIPTION = "Real-Time Ocean Forecast System, surface by region"
     MODEL_ORIGIN = "NOAA"
+    MODEL_TYPES = ("Global",)
     MODEL_WEBSITES = {
         "NCEP products": "https://www.nco.ncep.noaa.gov/pmb/products/rtofs/",
         "AWS Open Data (NetCDF)": "https://registry.opendata.aws/noaa-rtofs/",

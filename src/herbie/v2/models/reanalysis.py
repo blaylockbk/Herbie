@@ -47,6 +47,7 @@ class CORe(HerbieModel):
     MODEL_NAME = "CORe"
     MODEL_DESCRIPTION = "Conventional Observation Reanalysis"
     MODEL_ORIGIN = "NOAA"
+    MODEL_TYPES = ("Global", "Analysis")
     MODEL_WEBSITES = {
         "NCEP products": "https://www.nco.ncep.noaa.gov/pmb/products/core/",
         "About the reanalysis": "https://www.cpc.ncep.noaa.gov/products/CORe/",
