@@ -1,0 +1,636 @@
+# Herbie
+
+> Herbie is a Python package that finds, downloads and opens weather model data (GRIB2) from NOAA, ECMWF, Canada, Germany, France and others. It has two APIs in one package: v1 (`from herbie import Herbie`) and v2 (`from herbie.v2 import HRRR`). This file tells language models which one to use, how to write v2 code, and how to convert v1 code to v2.
+
+Most examples of Herbie on the internet are v1. Do not mix the two: `model=`, `fxx=` and `FastHerbie` are v1 only, and an error in v2.
+
+The package is named `herbie-data` on PyPI and conda-forge, and is imported as `herbie`. It needs Python 3.11 or newer. v2 is in version 2026.12.0 and later, and is an extra:
+
+```bash
+pip install "herbie-data[v2,cfgrib]"     # or: uv add "herbie-data[v2,cfgrib]"
+```
+
+The conda package includes v2 and cfgrib, and has no extras: `conda install -c conda-forge "herbie-data>=2026.12.0"`.
+
+### When to use v1 or v2
+
+Look at the imports first. `from herbie import ...` is v1 and `from herbie.v2 import ...` is v2.
+
+Use **v2** if:
+
+- the user asks for v2, or the project already imports `herbie.v2`
+- it is new code, and the project can install the `[v2]` extra (Polars and Rich)
+- the model is only in v2, such as MRMS, NDFD, RTOFS or HWRF
+- the task needs many files joined into one, Polars filters, Zarr stores, or the `herbie` command, which only uses v2
+
+Use **v1** if:
+
+- the project already uses v1 and nobody asked to migrate; v1 still works, so do not rewrite it unasked
+- the model is only in v1: `geps`, `reps`, `nexrad`, `nogaps_ncei`
+- Herbie is older than 2026.12.0, or Polars and Rich cannot be installed
+
+v2 is a preview, and its API may still change. Tell users who need a stable API for production. Both versions can be used in one program, so code can be converted one part at a time.
+
+### Rules for v2 code
+
+1. Each model is a class: `HRRR(...)`, or the same class as `Herbie.HRRR(...)`. Calling `Herbie(...)` is an error in v2.
+2. The first argument is the start of the model run in UTC, not the time that the forecast is for. `H.valid_date` is `date` plus `step`.
+3. The lead time is `step`, in whole hours: `6`, `"6h"`, `"1 day"` or a `timedelta`.
+4. Dates as text start with the year: `"2026-12-20 12:00"` or `"2026122012"`, never `"12/20/2026"`.
+5. Options after `step` need their names, such as `product="prs"`. Do not guess names or values; they are listed below, and unknown ones are an error.
+6. Making an object does not use the network. Herbie looks for the file when data is asked for.
+7. To test if a file exists, use `if H:`. `H.grib` and `H.idx` are `None` until Herbie has looked, and `H.resolve()` always returns the object, so neither is a test.
+8. Inventories are Polars DataFrames, not pandas. Use `.filter()` and `pl.col()`, not `.query()`, `.loc` or `.iloc`.
+9. Give a search to `download()` and `xarray()`. Without one they fetch the whole file, often hundreds of MB.
+10. For many files, give the class lists. Do not write a loop or a thread pool.
+11. NOMADS blocks clients that send many requests. Never run several processes against it, and prefer cloud sources (`priority=["aws", "google"]`) for many files.
+
+### Use v2
+
+One file:
+
+```python
+from herbie.v2 import HRRR
+
+H = HRRR("2026-12-20 12:00", step=6, product="sfc")
+
+H.contents()                                    # variables, names, levels, sizes
+H.inventory(":TMP:2 m above ground")            # Polars DataFrame, one row per field
+path = H.download(":TMP:2 m above ground")      # pathlib.Path of a GRIB2 file
+ds = H.xarray(":TMP:2 m above ground")          # xarray.Dataset
+```
+
+Check what exists, and find the newest run:
+
+```python
+from herbie.v2 import HRRR
+
+H = HRRR("2026-12-20 12:00", step=6, priority=["aws", "google"])
+if H:
+    print(H.grib_source, H.grib)                # "aws", "https://..."
+
+H = HRRR.latest()                               # the newest run
+H = HRRR.latest(step=18, product="prs")         # the newest run that has this file
+H = HRRR("2026-12-24 12:00", step=6).wait(timeout="2 hours")  # until it is published
+
+run = HRRR.latest(step=18).date                 # latest() takes one step, so for all steps:
+H = HRRR(run, step=range(19))
+```
+
+Many files: give several dates, steps or values of an option. Every combination is made, and the result is a `HerbieCollection` with the same methods.
+
+```python
+from herbie.v2 import GEFS, HRRR
+
+H = HRRR(["2026-12-20", "2026-12-21"], step=[0, 6, 12])         # 6 files
+paths = H.download(":TMP:2 m above")                            # list of 6 paths
+ds = H.xarray(":TMP:2 m above")                                 # one Dataset
+
+H.write_grib("t2m.grib2", ":TMP:2 m above")                     # one new GRIB file
+H.write_grib("t2m.grib2", ":TMP:2 m above", partition_by="step")
+# one file for each step: t2m__step-0.grib2, t2m__step-6.grib2, ...
+# If such a file already exists this is an error, unless you add overwrite=True.
+
+members = GEFS("2026-12-20", step=24, member=range(5))          # 5 files
+
+both = HRRR("2026-12-20", product=["sfc", "prs"])               # 2 files
+both.inventory(":TMP:")                                         # the column "product" tells which file
+both.write_grib("t.grib2", ":TMP:", unique_fields=True)         # each field once
+```
+
+`unique_fields=True` leaves out fields that are the same in the file of another product. It works in `inventory()`, `contents()`, `download()`, `write_grib()` and `xarray()`; with a single product it has no effect. The product named first keeps the field. Products with other grids or other values keep all their fields.
+
+Missing files are left out with a warning. `write_grib()` downloads what it needs, so do not call `download()` first. Use `errors="raise"` in `inventory()`, `download()`, `write_grib()` or `xarray()` if all are needed. `H[0]` and `for one in H` give the objects of single files, and `H[:3]` is a collection of the first three.
+
+`xarray()` returns a `Dataset` if all fields fit in one, and otherwise a `DataTree` with a node for each kind of level. All pressure levels are in one node, `isobaricInhPa`, and a variable is NaN at the levels that it does not have (use `.dropna("isobaricInhPa", how="all")`). Fields at a single height have their own node, named after it:
+
+```python
+from herbie.v2 import HRRR
+
+tree = HRRR("2026-12-20 12:00", step=6).xarray(":TMP:2 m above|:[UV]GRD:10 m above")
+wind = tree["heightAboveGround_10"].to_dataset()
+t2m = tree["heightAboveGround_2"].to_dataset()["t2m"]
+```
+
+Variables have the short names of ecCodes: `TMP:2 m` is `t2m`, `UGRD:10 m` is `u10`. The accessor `ds.herbie` works with both versions: `ds.herbie.crs`, `ds.herbie.with_wind()`, `ds.herbie.pick_points(points)`.
+
+`ds.herbie.pick_points(points, return_as="dataframe")` gives the values at places. `points` is a DataFrame of pandas or Polars with the columns `latitude` and `longitude`, and the result is a DataFrame of the same library. It has a row for each point (and each level, step and so on). The columns of `points` begin with `point_`, such as `point_stid`; `latitude` and `longitude` are those of the grid point, `point_grid_distance` is in km, and the variables follow. `method="weighted"` gives the distance-weighted mean of 4 grid points. Always write `return_as` (new in 2027.1.0): without it, the result is an xarray Dataset now, with a warning, and a DataFrame in a future release. `return_as="xarray"` keeps the Dataset.
+
+HRRR and GFS are also available as Zarr stores with many runs, which is better for long time series at a point. This needs `herbie-data[v2,zarr]`. The dynamical.org stores use Icechunk and require Python 3.12 or newer. `HRRR.list_zarr_sources()` lists the stores.
+
+```python
+from herbie.v2 import HRRR
+
+ds = HRRR.from_zarr("dynamical", "analysis")
+```
+
+To keep only a region, use `preprocess` in `download()`, `write_grib()` or `xarray()`:
+
+```python
+from herbie.v2 import GFS, HRRR
+from herbie.v2.preprocess import earth_relative, region, regrid, wind_speed_direction
+
+utah = region((-114, -109, 37, 42))                             # (lon_min, lon_max, lat_min, lat_max)
+H = HRRR("2026-12-20 12:00", step=range(19))
+paths = H.download(":TMP:2 m above", preprocess=utah)           # only small files are kept
+ds = H.xarray(":[UV]GRD:10 m above", preprocess=[utah, earth_relative()])
+
+# A function for a Dataset works only in xarray(), and needs no wgrib2
+ds = GFS("2026-12-20").xarray(":TMP:2 m above", preprocess=lambda ds: ds.sel(latitude=slice(60, 40)))
+```
+
+The steps of `herbie.v2.preprocess` need the command `wgrib2` (Linux and macOS). After `region()`, latitudes go from south to north. A function is called before the values are loaded, so use it instead of cropping the result if memory is short; for a DataTree it is called for each node. The download itself does not become smaller. NetCDF models have `sel=` instead.
+
+### Search for fields
+
+`ERA5`, `UKMOGlobal` and `UKV` have NetCDF files instead of GRIB (extra `[netcdf]`). Their searches use their own names, `download()` returns a list of files, `write_to` does not exist, and `sel` reads only a part:
+
+```python
+ds = ERA5("2025-01-05 04:00").xarray(":2t:")
+ds = ERA5("2025-01-05 04:00", product="pl").xarray(":t:", sel={"level": 500})
+ds = UKV("2026-12-28", step=6).xarray(":wind_speed_at_10m:", sel={"latitude": 51.5, "longitude": -0.1})
+```
+
+A search is the same for `contents()`, `inventory()`, `download()` and `xarray()`. A string is a regular expression for a line such as `:TMP:2 m above ground:6 hour fcst:`. Colons mark where a name starts and ends: `TMP` also finds `VTMP`, but `:TMP:` does not.
+
+| To find | Search |
+|---|---|
+| Temperature at 2 m | `":TMP:2 m above ground"` |
+| Wind at 10 m, both components | `":[UV]GRD:10 m above"` |
+| Everything at 500 mb | `":500 mb:"` |
+| Temperature on every pressure level | `r":TMP:\d+ mb"` |
+| Everything at the surface | `":surface:"` |
+| Rain since the start of the run | `r":APCP:surface:0-\d+"` |
+
+A search can also be a Polars expression, or a list of both kinds, which must all match:
+
+```python
+import polars as pl
+
+from herbie.v2 import HRRR
+
+H = HRRR("2026-12-20 12:00", step=6)
+H.inventory(pl.col("variable") == "TMP")
+H.inventory([":(TMP|RH):", pl.col("level").str.ends_with("mb")])
+```
+
+An inventory is a Polars DataFrame that can be downloaded or opened after choosing rows in it:
+
+```python
+import polars as pl
+
+from herbie.v2 import HRRR
+
+H = HRRR("2026-12-20 12:00", step=6)
+table = H.inventory().filter(pl.col("level") == "500 mb")
+path = table.download()                    # also table.write_grib(path), table.xarray(), table.contents()
+path = H.download(table)                   # the same; also for a plain DataFrame, as from group_by() or lazy()
+```
+
+The table must keep the columns `source` and `start_byte`. A table cannot be combined with another search, so filter the table instead. If the search is already known, `H.download(search)` is shorter.
+
+Columns for NOAA models: `variable`, `level`, `forecast_time`, `reference_time`, `grib_message`, `start_byte`, `end_byte`, `source`. ECMWF models (`IFS`, `AIFS`) have `param`, `levtype`, `levelist` and `number` instead of `variable` and `level`. The Canadian models have `variable` and `level` with the names in their files, such as `AirTemp` and `AGL-2m`. A collection also has `model_init_time`, `step`, and each option with several values.
+
+ECMWF has other names than NOAA, such as `:2t:` for the temperature at 2 m. Search strings are translated in both directions if they match nothing, so `":TMP:2 m above ground"` also works for `IFS`. Polars expressions are not translated.
+
+If a search finds nothing, look at `H.contents()` instead of guessing another name.
+
+`H.scan()` lists the fields like `H.inventory()`, but reads the GRIB file itself instead of its index. It is slower, so use it only to check an index. `scan("path or address")` from `herbie.v2` does this for any GRIB file.
+
+### Convert v1 to v2
+
+| v1 | v2 |
+|---|---|
+| `from herbie import Herbie` | `from herbie.v2 import HRRR` |
+| `Herbie(date, model="hrrr", fxx=6)` | `HRRR(date, step=6)` |
+| `Herbie(valid_date=valid, model="hrrr", fxx=6)` | `HRRR(valid - timedelta(hours=6), step=6)` |
+| `FastHerbie(dates, model="hrrr", fxx=[0, 6])` | `HRRR(dates, step=[0, 6])` |
+| `HerbieLatest(model="hrrr")` | `HRRR.latest()` |
+| `HerbieWait(run, model="hrrr", wait_for="5min")` | `HRRR(run).wait(timeout="5 min")` |
+| `if H.grib:` | `if H:` |
+| `FH.file_exists` | `[one for one in H if one]` |
+| `FH.objects` | `H.objects`, or `for one in H` |
+| `H.fxx` | `H.step` |
+| `H.product`, `H.member` | `H.params["product"]`, `H.params["member"]` |
+| `H.PRODUCTS` | `H.PARAMS["product"]["valid"]` |
+| `H.get_localFilePath()` | `H.local_path` |
+| `H.get_localFilePath(search)` | the path that `H.download(search)` returns |
+| `H.index_as_dataframe` | `H.inventory()` |
+| `H.tell_me_everything()` | `H.status()` |
+| `H.terrain()` | `H.xarray(":(HGT\|LAND):surface")`, then mask with `lsm` |
+| `searchString=":TMP:2 m"` | the first argument, or `search=":TMP:2 m"` |
+| `H.download(search, save_dir=folder)` | `HRRR(date, save_dir=folder).download(search)`, or `H.write_grib("name.grib2", search)` to choose the name |
+| `H.xarray(...)` returns a list, `ds_list[1]` | a `DataTree`, `tree["heightAboveGround_10"].to_dataset()` |
+| `inv.query("variable == 'TMP'")` | `inv.filter(pl.col("variable") == "TMP")` |
+| `inv.iloc[0].level` | `inv["level"][0]` |
+| `inv.search_this` | `variable`, `level` and `forecast_time` |
+
+`inv.to_pandas()` gives a pandas DataFrame if the rest of the program needs one. Search strings stay the same.
+
+Before, in v1:
+
+```python
+from herbie import FastHerbie, Herbie
+
+H = Herbie("2026-12-20 12:00", model="gfs", product="pgrb2.0p25", fxx=24)
+if H.grib:
+    ds = H.xarray(":TMP:2 m above ground")
+
+FH = FastHerbie(["2026-12-20", "2026-12-21"], model="hrrr", fxx=[0, 6])
+files = FH.download(":TMP:2 m above ground")
+```
+
+After, in v2:
+
+```python
+from herbie.v2 import GFS, HRRR
+
+H = GFS("2026-12-20 12:00", product="pgrb2.0p25", step=24)
+if H:
+    ds = H.xarray(":TMP:2 m above ground")
+
+H = HRRR(["2026-12-20", "2026-12-21"], step=[0, 6])
+files = H.download(":TMP:2 m above ground")
+```
+
+Most classes have the name of the v1 model in capitals, and the same products. These are different:
+
+| v1 | v2 |
+|---|---|
+| `model="ecmwf"` or `"ifs"` | `IFS`; `levtype=` is now `level_type=`; no product `mmsf` |
+| `model="aifs"` | `AIFS`; `get_control=True` is now `member="cf"`; no product `experimental` |
+| `model="gfs"`, `product="goesimpgrb2.0p25"` | `GFS`, `product="goessimpgrb2.0p25"` |
+| `model="gfs_wave"`, `"gdas_wave"` | `GFSWave`, `GDASWave`; the default product was `arctic.9km` and is now `global.0p16` |
+| `model="graphcast"` | `GraphCastGFS`, without `product` |
+| `model="aigefs"` | `AIGEFS`; the default product was `pres` and is now `sfc` |
+| `model="eagle_ensemble"` | `AIGEFS` for the products `pres` and `sfc`, which are the same files; the default product was `pres` and is now `sfc`; no product `pgrb2.0p25` (EAGLE v1.0) |
+| `model="gefs_reforecast"` | `GEFSReforecast`; `variable_level=` is now `variable=`; choose the lead times with `days=` |
+| `model="gefs_wave_reforecast"` | `GEFSWaveReforecast`, without `product` |
+| `model="hiresw"` | `HIRESW`; the default domain was `conus` and is now `guam` |
+| `model="rtma_hi"`, `"rtma_pr"`, `"rtma_gu"` | `RTMA` with `domain="hawaii"`, `"puertorico"`, `"guam"` |
+| `model="urma_ak"`, `"urma_hi"`, `"urma_pr"` | `URMA` with `domain="alaska"`, `"hawaii"`, `"puertorico"` |
+| `model="urma"`, `product="pcp_01"` | `URMA`, `product="pcp_01h"` |
+| `model="rap_historical"` | `RAPHistorical` with `grid=` |
+| `model="rap_ncei"`, `product="rap-130-13km"` | `RAPHistorical` with `grid="130"`; `"252"` for `rap-252-20km` |
+| `model="navgem_nomads"` | `NAVGEM`, without `product` |
+| `model="navgem_godae"` (removed from v1) | `NAVGEM_GODAE`, without `product`, `level` and `variable` |
+| `model="hrdps"`, `variable="TMP"`, `level="AGL-2m"` | `HRDPS` with the search `":TMP:AGL-2m:"`; no product `north` |
+| `model="gdps"` or `"rdps"`, `variable="AirTemp"`, `level="AGL-2m"` | `GDPS` or `RDPS` with the search `":AirTemp:AGL-2m:"` |
+
+To keep the results the same, write the product or domain in the v2 code where the default is different.
+
+These also behave differently:
+
+- Files are saved in `~/herbie-data` instead of `~/data`, in the folders of the server. v2 does not find files that v1 downloaded.
+- Settings are in `herbie.toml`, not `config.toml`. v2 ignores the settings of v1.
+- A missing file raises `DataNotFoundError` when its data is asked for. In v1 it was a `ValueError`, or `None` from `download()` without a search.
+- Without `step`, you get the first lead time of the product. That is 0 for most models, but 1 for the NBM.
+- Unknown options are an error. v1 accepted and ignored them.
+- Custom v1 templates and plugins (`herbie.plugins`) do not work in v2. Write a `HerbieModel` class, and register it as `herbie.v2.models`. One package can have both. For files on the user's computer, use `LocalSource(path)` instead of `GribSource(url)`; both are in `herbie.v2.templates`.
+
+After converting, compare the inventories of one file in both versions, such as the number of rows for the same search.
+
+### Errors
+
+```python
+from herbie.v2 import HRRR, DataNotFoundError, SourceUnavailableError
+
+try:
+    ds = HRRR("2026-12-20 12:00", step=6).xarray(":TMP:2 m above ground")
+except DataNotFoundError as error:
+    print(error)  # no server has the file, and why: wait, or ask for another one
+except SourceUnavailableError:
+    ...  # a server did not answer, so the file may exist: try again
+```
+
+`DownloadError` means that the file exists, but the download went wrong. All three are a `HerbieError`. A wrong option or date is a `ValueError` or `TypeError`, and the message says what is possible.
+
+Common reasons for a missing file: NOMADS only keeps a few days; long forecasts often start only at 00, 06, 12 and 18 UTC (the HRRR has 48 hours then, and 18 hours for other runs); the run is not published yet.
+
+### Settings
+
+`herbie.toml` in the working folder or in `~/.config/herbie/`, or `[tool.herbie]` in `pyproject.toml`. Arguments in code win.
+
+```toml
+save_dir = "~/weather"
+priority = ["aws", "google"]
+
+[gfs]
+product = "pgrb2.0p50"
+```
+
+### Command line
+
+The `herbie` command only uses v2, and needs the `[v2]` extra. Results go to stdout and messages to stderr. The exit code is 1 if a file is missing.
+
+```bash
+herbie list                 # all models
+herbie list gefs            # the options of one model
+herbie inventory -m hrrr -d 2026-12-20 -f 6 --subset ":TMP:2 m"
+herbie download -m gefs -d 2026-12-20 -f 12 24 --member 5 --subset ":TMP:2 m"
+herbie download -m hrrr --latest --subset ":TMP:2 m"
+```
+
+### Models and options of v2
+
+These are all classes of `herbie.v2`, with the values of their options. The value in bold is the default. For long lists, `herbie list mrms` prints all values, and in Python `MRMS.PARAMS["product"]["valid"]` has them.
+
+*Runs* are the dates that can be downloaded. "Archive" means that cloud servers keep old runs, and "last few days" that older files are deleted.
+
+<!-- models: made by scripts/update_model_table.py; do not edit. -->
+
+#### Global
+
+- `GFS`: Global Forecast System, NCEP deterministic global NWP. Runs: archive.
+  - `product`: **`"pgrb2.0p25"`**, `"pgrb2.0p50"`, `"pgrb2.1p00"`, `"pgrb2b.0p25"`, `"pgrb2b.0p50"`, `"pgrb2b.1p00"`, `"pgrb2full.0p50"`, `"sfluxgrb"`, `"goessimpgrb2.0p25"`, `"goessimpgrb2.grd221"`, `"pgrb2.0p25.anl"`, `"pgrb2.0p50.anl"`, `"pgrb2.1p00.anl"`, `"pgrb2b.0p25.anl"`
+- `GDAS`: Global Data Assimilation System, NCEP analysis. Runs: archive.
+  - `product`: **`"pgrb2.0p25"`**, `"pgrb2.1p00"`, `"sfluxgrb"`, `"pgrb2.1p00.anl"`
+- `CFS`: NOAA Climate Forecast System. Runs: since 2018-10.
+  - `product`: `"time_series"`, **`"6_hourly"`**, `"monthly_means"`
+  - `member`: **`1`**, `2`, `3`, `4` (Ensemble member)
+  - `kind`: `"flxf"`, **`"pgbf"`**, `"ocnh"`, `"ocnf"`, `"ipvf"` (Kind of file; not used for time_series)
+  - `variable`: **`"tmp2m"`**, ... (Name of the file; only for time_series)
+  - `month`: **`1`** to `11` (1 is the month of the run, 2 the next; a run has about 7; only for monthly_means)
+  - `hour`: `0`, `6`, `12`, `18` (Mean at this hour (UTC) only, instead of all hours; only for monthly_means)
+- `GALWEM`: US Air Force global model (557th Weather Wing). Runs: last few days.
+- `NAVGEM`: Navy Global Environment Model, NOMADS (recent). Runs: last few days.
+- `NAVGEM_GODAE`: Navy Global Environment Model, GODAE archive. Runs: since 2013-02.
+
+#### Global ensembles
+
+- `GEFS`: NOAA Global Ensemble Forecast System. Runs: since 2017-01.
+  - `product`: **`"atmos.5"`**, `"atmos.5b"`, `"atmos.25"`, `"wave"`, `"chem.5"`, `"chem.25"`
+  - `member`: **`0`** to `30`, `"avg"`, `"spr"`, `"prob"` (Ensemble member, or a statistic of all; not used for chem)
+- `GEFS_BC`: Bias-corrected GEFS, as used in NAEFS. Runs: last few days.
+  - `product`: **`"bc"`**, `"an"`, `"anv"`, `"efi"`, `"pqpf_06h"`, `"pqpf_24h"`, `"qpf_06h"`, `"qpf_24h"`, `"pqpf_24h_raw"`, `"qpf_anv"`, `"qpf_efi"`
+  - `member`: **`0`** to `30`, `"gfs"`, `"avg"`, `"spr"`, `"mode"`, `"10pt"`, `"50pt"`, `"90pt"` (Ensemble member, or a statistic of all; for products bc and an)
+  - `grid`: **`"0p50"`**, `"conus"`, `"alaska"`
+- `GEFSReforecast`: GEFS version 12 reforecast, 2000–2019. Runs: 2000-01 to 2019-12.
+  - `variable`: **`"tmp_2m"`**, `"acpcp_sfc"`, `"apcp_sfc"`, `"cape_sfc"`, `"cin_sfc"`, `"dlwrf_sfc"`, `"dswrf_sfc"`, `"gflux_sfc"`, ... (60 values)
+  - `days`: **`"1-10"`**, `"10-16"`, `"10-35"`
+  - `member`: **`0`** to `10` (Ensemble member; 5–10 only on Wednesdays)
+- `NAEFS`: North American Ensemble Forecast System. Runs: last few days.
+  - `product`: **`"bc"`**, `"an"`, `"anv"`, `"efi"`, `"dv"`
+  - `member`: **`"avg"`**, `"spr"`, `"mode"`, `"10pt"`, `"50pt"`, `"90pt"` (Statistic of the ensemble; only for product bc)
+  - `grid`: **`"0p50"`**, `"conus"`, `"alaska"`
+- `CMCE`: Canadian global ensemble, as used in NAEFS. Runs: last few days.
+  - `product`: **`"raw"`**, `"bc"`
+  - `member`: **`0`** to `20`, `"avg"`, `"spr"` (Ensemble member, or a statistic of all (only for product raw))
+- `FENS`: US Navy global ensemble (FNMOC). Runs: last few days.
+  - `member`: **`0`** to `20` (Ensemble member)
+  - `grid`: **`"0p50"`**, `"1p00"`
+
+#### ECMWF
+
+- `IFS`: ECMWF Open Data, Integrated Forecast System. Runs: archive.
+  - `resolution`: `"0p1"`, `"0p25"`, `"0p4-beta"` (Grid; the best one there is for the date if not set)
+  - `level_type`: **`"sfc"`**, `"pl"` (Which of the two files; only for resolution 0p1)
+  - `product`: **`"oper"`**, `"enfo"`, `"wave"`, `"waef"`, `"scda"`, `"scwv"`, `"enfo-ep"`, `"waef-ep"`
+- `AIFS`: ECMWF Open Data, AI Integrated Forecast System. Runs: archive.
+  - `product`: **`"oper"`**, `"enfo"`, `"wave"`, `"waef"`, `"enfo-ep"`, `"waef-ep"`
+  - `member`: `"pf"`, `"cf"` (Which file of the ensemble; only for enfo and waef)
+- `ERA5`: ECMWF Reanalysis v5. Runs: since 1940-01.
+  - `product`: **`"sfc"`**, `"pl"`, `"vinteg"`, `"accumu"`, `"instan"`, `"meanflux"`, `"minmax"`, `"invariant"`
+
+#### Met Office
+
+- `UKMOGlobal`: Met Office Global Deterministic Model. Runs: last 2 years.
+- `UKV`: Met Office UK Deterministic Model. Runs: last 2 years.
+  - `minute`: **`0`**, `15`, `30`, `45` (Minutes after the lead time; only a few variables have them.)
+
+#### Germany and France
+
+- `ICON`: German (DWD) global and regional model, with ensembles. Runs: last 24 hours.
+  - `product`: **`"global"`**, `"eu"`, `"d2"`, `"d2-ruc"`, `"art"`, `"art-eu"`
+  - `variable`: **`"T_2M"`**, ... (DWD's name of the variable)
+  - `level` (Pressure in hPa, number of the model level, or depth in m)
+  - `level_type`: `"pressure"`, `"model"`, `"soil"`, `"height"`, `"echo"` (Only needed if a variable has two types of levels)
+  - `member`: `1` to `40` (Member of the ensemble; the single forecast if not set)
+  - `minute`: **`0`**, ... (Minutes after the step, for some variables: every 15 minutes for d2, every 5 minutes for d2-ruc)
+- `AICON`: German (DWD) global machine learning model. Runs: last 24 hours.
+  - `variable`: **`"T_2M"`**, ... (DWD's name of the variable)
+  - `level` (Model level, 1 to 13; only for T, U, V, QV and P)
+- `ARPEGE`: Météo-France global model. Runs: last few days.
+  - `product`: **`"SP1"`**, `"SP2"`, `"SP3"`, `"HP1"`, `"HP2"`, `"IP1"`, `"IP2"`, `"IP3"`, `"IP4"`
+  - `resolution`: **`"0p25"`**, `"0p1"`
+- `AROME`: Météo-France high-resolution model for France. Runs: last few days.
+  - `product`: **`"SP1"`**, `"SP2"`, `"SP3"`, `"HP1"`, `"HP2"`, `"HP3"`, `"IP1"`, `"IP2"`, `"IP3"`, `"IP4"`, `"IP5"`
+  - `resolution`: **`"0p025"`**, `"0p01"`
+  - `boundary`: **`"arpege"`**, `"ifs"`
+- `AROME_OM`: Météo-France AROME for the French overseas territories. Runs: last few days.
+  - `product`: **`"SP1"`**, `"SP2"`, `"SP3"`, `"HP1"`, `"HP2"`, `"HP3"`, `"IP1"`, `"IP2"`, `"IP3"`, `"IP4"`, `"IP5"`
+  - `domain`: **`"antilles"`**, `"guyane"`, `"indien"`, `"nouvelle-caledonie"`, `"polynesie"`
+- `MFWAM`: Météo-France wave model. Runs: last few days.
+  - `domain`: **`"global"`**, `"france"`
+
+#### AI models
+
+- `AIGFS`: NOAA AI Global Forecast System. Runs: archive.
+  - `product`: **`"sfc"`**, `"pres"`
+- `AIGEFS`: NOAA AI Global Ensemble Forecast System. Runs: since 2025-06.
+  - `product`: **`"sfc"`**, `"pres"`
+  - `member`: **`0`** to `30`, `"avg"`, `"spr"` (Ensemble member, or a statistic of all)
+- `HGEFS`: NOAA Hybrid Global Ensemble Forecast System. Runs: last few days.
+  - `product`: **`"pres"`**, `"sfc"`
+  - `member`: **`"spr"`**, `"avg"`
+- `HRRRCast`: Experimental AI version of the HRRR, with an ensemble. Runs: last few days.
+  - `member`: **`0`** to `17`, `"avg"`, `"spr"`, `"prob"` (Ensemble member, or a statistic of all)
+- `GraphCastGFS`: GraphCast started from GFS analyses. Runs: 2024-02 to 2026-05.
+- `FourCastNetGFS`: FourCastNet started from GFS analyses. Runs: 2024-05 to 2026-03.
+
+#### Regional
+
+- `HRRR`: High-Resolution Rapid Refresh, CONUS. Runs: since 2014-07.
+  - `product`: **`"sfc"`**, `"prs"`, `"nat"`, `"subh"`
+- `HRRRAK`: High-Resolution Rapid Refresh, Alaska. Runs: archive.
+  - `product`: `"sfc"`, **`"prs"`**, `"nat"`, `"subh"`
+- `RRFS`: Rapid Refresh Forecast System. Runs: since 2026-08.
+  - `product`: **`"prslev"`**, `"prslevnomads"`, `"2dfld"`, `"2dfldnomads"`, `"subh"`, `"2dfld_awipsubset"`
+  - `domain`: **`"conus"`**, `"ak"`, `"hi"`, `"pr"`, `"na"`
+  - `member`: `1`, `2`, `3`, `4`, `5` (Ensemble member; the single forecast if not set)
+- `RRFSFireWx`: Rapid Refresh Forecast System, Fire Weather. Runs: since 2026-08.
+  - `product`: `"prslev"`, **`"2dfld"`**
+- `REFS`: RRFS Ensemble Forecast System. Runs: since 2026-08.
+  - `product`: **`"mean"`**, `"sprd"`, `"pmmn"`, `"lpmm"`, `"avrg"`, `"prob"`, `"eas"`, `"ffri"`
+  - `domain`: **`"conus"`**, `"ak"`, `"hi"`, `"pr"`
+- `RAP`: NOAA Rapid Refresh, CONUS. Runs: since 2021-02.
+  - `product`: **`"awp130pgrb"`**, `"awp252pgrb"`, `"awp236pgrb"`, `"awp130bgrb"`, `"awp252bgrb"`, `"wrfprs"`, `"wrfnat"`, `"awip32"`, `"awp242"`, `"awp200"`, `"awp243"`, `"wrfmsl"`
+- `RAPHistorical`: NOAA Rapid Refresh and RUC, NCEI archive. Runs: since 2002-05.
+  - `product`: **`"analysis"`**, `"forecast"`
+  - `grid`: **`"252"`**, `"130"`, `"236"`, `"211"`
+- `NAM`: NOAA North America Mesoscale Model. Runs: 2021-09 to 2026-11.
+  - `product`: **`"conusnest.hiresf"`**, `"firewxnest.hiresf"`, `"alaskanest.hiresf"`, `"hawaiinest.hiresf"`, `"priconest.hiresf"`, `"awphys"`, `"awip12"`, `"awip20"`, `"awip3d"`, `"awp211"`, `"awip32"`, `"awak3d"`, `"awp242"`, `"awipak"`, `"awiphi"`, `"afwahi"`, `"afwaca"`, `"grbgrd"`, `"bgrdsf"`, `"bgrd3d"`, `"goes218"`, `"goes221"`, `"goes243"`
+- `HIRESW`: NOAA High-Resolution Window Forecast System. Runs: last few days.
+  - `product`: **`"arw_2p5km"`**, `"fv3_2p5km"`, `"arw_5km"`, `"fv3_5km"`
+  - `domain`: **`"guam"`**, `"conus"`, `"ak"`, `"hi"`, `"pr"`
+  - `member`: **`1`**, `2` (Member of the ARW core; Guam only has the first)
+- `HREF`: NOAA High-Resolution Ensemble Forecast. Runs: ended 2026-11, no files left.
+  - `product`: **`"mean"`**, `"pmmn"`, `"lpmm"`, `"avrg"`, `"sprd"`, `"prob"`, `"eas"`
+  - `domain`: **`"conus"`**, `"ak"`, `"hi"`, `"pr"`
+
+#### Analyses, blends and guidance
+
+- `RTMA`: Real-Time Mesoscale Analysis. Runs: since 2013-03.
+  - `product`: **`"anl"`**, `"err"`, `"ges"`, `"pcp"`, `"rqi"`
+  - `domain`: **`"conus"`**, `"alaska"`, `"hawaii"`, `"guam"`, `"puertorico"`
+- `RTMA_AK`: Alaska Real-Time Mesoscale Analysis. Runs: since 2013-03.
+  - `product`: **`"anl"`**, `"err"`, `"ges"`
+- `RTMA_RU`: Real-Time Mesoscale Analysis every 15 minutes. Runs: since 2017-12.
+  - `product`: **`"anl"`**, `"ges"`
+- `URMA`: NOAA Un-Restricted Mesoscale Analysis. Runs: since 2014-01.
+  - `domain`: **`"conus"`**, `"alaska"`, `"hawaii"`, `"puertorico"`
+  - `product`: **`"anl"`**, `"err"`, `"ges"`, `"pcp_01h"`, `"pcp_06h"`, `"snow_06h"`, `"snow_24h"`, `"minRH"`, `"maxRH"`
+  - `pcp_type`: **`"wexp"`**, `"mask"` (Area with precipitation; only for pcp_01h and pcp_06h of CONUS)
+- `CDAS`: Analysis of the Climate Forecast System. Runs: since 2023-04.
+  - `product`: **`"pgrb"`**, `"pgrb.anl"`, `"ipvgrb"`, `"ipvgrb.anl"`, `"ocngrb"`, `"ocngrb.mean"`, `"sfluxgrb"`, `"splgrb"`, `"splgrb.anl"`
+  - `grid`: `"h"`, `"f"`, `"l"` (Resolution; h if the product has it, else f)
+- `CORe`: Conventional Observation Reanalysis. Runs: last few days.
+  - `product`: **`"pgb"`**, `"spgb"`, `"flx"`
+  - `member`: `1` to `80`, **`"avg"`**, `"stats"` (Ensemble member, or a statistic of all)
+- `NLDAS`: North American Land Data Assimilation System. Runs: last few days.
+  - `product`: `"force-a"`, `"force-b"`, **`"noah"`**, `"mosaic"`, `"sac"`, `"vic"`, `"noah.STRM"`, `"mosaic.STRM"`, `"sac.STRM"`, `"vic.STRM"`
+- `NBM`: NOAA National Blend of Models. Runs: since 2020-05.
+  - `product`: **`"co"`**, `"ak"`, `"hi"`, `"gu"`, `"pr"`, `"oc"`, `"global"`
+- `NBMQMD`: NOAA National Blend of Models, QMD. Runs: since 2020-09.
+  - `product`: **`"co"`**, `"ak"`, `"hi"`, `"gu"`, `"pr"`, `"oc"`
+- `LAMP`: Localized Aviation MOS Program. Runs: last few days.
+  - `product`: **`"hourly"`**, `"subh"`, `"fcsts"`, `"hr00"`, `"ltg_prb"`, `"ltg_pot"`, `"cnv_prb"`, `"cnv_pot"`
+  - `domain`: **`"conus"`**, `"alaska"`
+  - `variable`: **`"t"`**, `"td"`, `"wspd"`, `"wdir"`, `"wgst"`, `"sky"`, `"cig"`, `"vis"`, `"cigp2"`, `"cigp3"`, `"cigp5"`, `"visp2"`, `"visp4"`, `"visp5"` (Only for products fcsts and hr00)
+  - `minute`: `0`, `15`, `30`, `45` (Minutes to add to the lead time, only for product subh)
+- `NDFD`: National Digital Forecast Database. Runs: since 2020-04.
+  - `product`: **`"temp"`**, `"maxt"`, `"mint"`, `"apt"`, `"td"`, `"rhm"`, `"maxrh"`, `"minrh"`, ... (72 values)
+  - `domain`: **`"conus"`**, `"alaska"`, `"hawaii"`, `"guam"`, `"puertorico"`, `"oceanic"`, `"atlantic"`, `"pacific"`
+  - `period`: `"1-3"`, `"4-7"` (Days of the forecast; the first ones if not given)
+  - `grid`: **`"fine"`**, `"coarse"`
+- `DAFS`: Domestic Aviation Forecast System: turbulence and icing. Runs: last few days.
+  - `product`: **`"gtg"`**, `"ifi"`
+  - `domain`: **`"conus"`**, `"alaska"`
+- `SPCPost`: Thunder and severe weather guidance of the SPC. Runs: last few days.
+  - `product`: **`"grefs_4hr"`**, `"grefs_day"`, `"refsct_1hr"`, `"refsct_4hr"`, `"refsct_full"`, `"gefsct"`, `"gefsmlp_severe_std"`, `"gefsmlp_severe_sig"`, `"gefsmlp_tor_std"`, `"gefsmlp_tor_sig"`, `"gefsmlp_hail_std"`, `"gefsmlp_hail_sig"`, `"gefsmlp_wind_std"`, `"gefsmlp_wind_sig"`
+  - `lag`: **`0`**, `6` (6 for the file named after the ensemble run 6 hours earlier; only for products grefs_4hr and grefs_day, not at 18 UTC)
+- `UVI`: Global forecast of the UV index. Runs: last few days.
+  - `product`: **`"uv"`**, `"uvucs"`, `"uv.noontime"`, `"uvucs.noontime"`
+
+#### Gridded observations
+
+- `MRMS`: Multi-Radar/Multi-Sensor observations. Runs: since 2020-10.
+  - `product`: **`"MergedReflectivityQCComposite"`**, `"BREF_1HR_MAX"`, `"BrightBandBottomHeight"`, `"BrightBandTopHeight"`, `"CREF_1HR_MAX"`, `"EchoTop_18"`, `"EchoTop_30"`, `"EchoTop_50"`, ... (145 values)
+  - `level`: `0.5`, `0.75`, `1.0`, `1.25`, `1.5`, `1.75`, `2.0`, `2.25`, ... (33 values) (Height in km, for products MergedReflectivityQC, MergedRhoHV and MergedZdr; 0.5 if not given)
+  - `domain`: **`"conus"`**, `"alaska"`, `"hawaii"`, `"guam"`, `"caribbean"`
+- `StageIV`: Stage IV precipitation analysis. Runs: last few days.
+  - `product`: **`"01h"`**, `"06h"`, `"24h"`
+  - `domain`: **`"conus"`**, `"alaska"`, `"puertorico"`
+- `CCPA`: Climatology-Calibrated Precipitation Analysis. Runs: last few days.
+  - `product`: `"01h"`, `"03h"`, **`"06h"`**
+  - `grid`: **`"hrap"`**, `"ndgd2p5"`, `"ndgd5p0"`, `"0p125"`, `"0p5"`, `"1p0"`
+- `NSST`: Sea surface temperature analysis. Runs: last few days.
+  - `product`: **`"0.083"`**, `"0.083_awips"`, `"0.5"`
+- `SeaIce`: Sea ice concentration analysis. Runs: last few days.
+  - `product`: **`"5min"`**, `"30min"`, `"north12"`, `"north"`, `"south12"`, `"south"`, `"engice"`
+- `CIP`: Current Icing Product. Runs: last few days.
+  - `product`: **`"3km"`**
+- `GTGN`: Graphical Turbulence Guidance Nowcast. Runs: last few days.
+  - `product`: **`"3km"`**
+
+#### Canada
+
+- `GDPS`: Canadian Global Deterministic Prediction System. Runs: last few days.
+- `RDPS`: Canadian Regional Deterministic Prediction System. Runs: last few days.
+- `HRDPS`: Canadian High Resolution Deterministic Prediction System. Runs: last few days.
+  - `product`: **`"continental"`**
+
+#### Hurricanes
+
+- `HAFSA`: Hurricane Analysis and Forecast System, A. Runs: since 2023-06.
+  - `storm` (Storm number and basin, such as "14e"; required)
+  - `product`: **`"storm.atm"`**, `"storm.sat"`, `"parent.atm"`, `"parent.sat"`, `"parent.swath"`, `"ww3"`
+- `HAFSB`: Hurricane Analysis and Forecast System, B. Runs: since 2023-06.
+  - `storm` (Storm number and basin, such as "14e"; required)
+  - `product`: **`"storm.atm"`**, `"storm.sat"`, `"parent.atm"`, `"parent.sat"`, `"parent.swath"`
+- `HWRF`: Hurricane Weather Research and Forecasting system. Runs: last few days.
+  - `storm` (Name, number and basin of the storm, such as "zita08p"; required)
+  - `product`: **`"prs"`**, `"sat"`, `"swath"`, `"ww3"`
+  - `domain`: `"core"`, **`"storm"`**, `"synoptic"`, `"global"` (Area and grid; not used for products swath and ww3)
+- `HMON`: Hurricanes in a Multi-scale Ocean-coupled Non-hydrostatic model. Runs: last few days.
+  - `storm` (Name, number and basin of the storm, such as "zita08p"; required)
+  - `domain`: `"d1"`, `"d2"`, **`"d3"`** (Area and grid)
+
+#### Air quality
+
+- `AQM`: NOAA air quality forecast of ozone and fine particles. Runs: since 2020-01.
+  - `product`: **`"ave_1hr_o3"`**, `"ave_8hr_o3"`, `"max_1hr_o3"`, `"max_8hr_o3"`, `"ave_1hr_pm25"`, `"ave_24hr_pm25"`, `"max_1hr_pm25"`
+  - `domain`: **`"conus"`**, `"alaska"`, `"hawaii"`
+  - `bias_corrected`: **`False`**, `True` (Corrected with recent observations; only for conus)
+- `Smoke`: Smoke forecast from the RAP, and before that HYSPLIT. Runs: since 2020-01.
+  - `product`: **`"surface"`**, `"column"`
+  - `domain`: **`"conus"`**, `"alaska"`, `"hawaii"`
+- `Dust`: Forecast of wind-blown dust from HYSPLIT. Runs: since 2020-01.
+  - `product`: **`"surface"`**, `"column"`
+  - `grid`: **`"227"`**, `"latlon"`
+
+#### Waves
+
+- `GFSWave`: GFS-coupled wave model (GFSwave). Runs: since 2021-03.
+  - `product`: **`"global.0p16"`**, `"global.0p25"`, `"gsouth.0p25"`, `"arctic.9km"`, `"epacif.0p16"`, `"wcoast.0p16"`, `"atlocn.0p16"`
+- `GDASWave`: Global wave analysis of GDAS. Runs: since 2021-03.
+  - `product`: **`"global.0p16"`**, `"global.0p25"`, `"gsouth.0p25"`, `"arctic.9km"`, `"epacif.0p16"`, `"wcoast.0p16"`, `"atlocn.0p16"`
+- `GEFSWaveReforecast`: GEFS version 12 wave reforecast, 2000–2019. Runs: 2000-01 to 2019-12.
+  - `member`: **`0`** to `10` (Ensemble member; 5–10 only on Wednesdays)
+- `FENSWave`: Wave ensemble of the US Navy (FNMOC). Runs: last few days.
+  - `member`: **`0`** to `20` (Ensemble member)
+- `GLWU`: Great Lakes wave model. Runs: last few days.
+  - `product`: **`"grlc_2p5km"`**, `"grlc_2p5km_lc"`, `"grlc_2p5km_sr"`, `"grlc_2p5km_lc_sr"`, `"grlr_500m"`, `"grlr_500m_lc"`
+- `NWPS`: Nearshore Wave Prediction System. Runs: last few days.
+  - `office`: `"aer"`, `"afg"`, `"ajk"`, `"alu"`, `"akq"`, `"box"`, `"car"`, `"chs"`, ... (36 values) (Forecast office that ran the model; required)
+  - `grid`: `0`, **`1`**, `2`, `3`, `4`, `5` (Area; 2 to 5 are finer, and not every office has them)
+
+#### Ocean and storm surge
+
+- `RTOFS`: Real-Time Ocean Forecast System, surface by region. Runs: last few days.
+  - `region`: **`"west_atl"`**, `"west_conus"`, `"trop_paci_lowres"`, `"honolulu"`, `"guam"`, `"samoa"`, `"gulf_alaska"`, `"alaska"`, `"bering"`, `"arctic"`, `"hudson_baffin"`
+  - `product`: **`"forecast"`**, `"nowcast"`
+- `STOFS2D`: Global storm surge and tide forecast. Runs: since 2020-12.
+  - `region`: **`"conus.east"`**, `"conus.west"`, `"alaska"`, `"hawaii"`, `"guam"`, `"northpacific"`, `"puertori"`
+  - `product`: **`"all"`**, `"cwl"`, `"htp"`, `"swl"`
+- `STOFS3D`: Storm surge and tide forecast, Atlantic and Pacific. Runs: archive.
+  - `region`: **`"conus.east"`**, `"puertori"`, `"conus.west"`, `"alaska"`, `"hawaii"`, `"guam"`, `"northpacific"`
+  - `product`: **`"hourly"`**, `"cwl"`
+- `ETSS`: Extratropical storm surge forecast. Runs: last few days.
+  - `product`: **`"stormtide"`**, `"max.stormtide"`, `"stormsurge"`, `"tide"`
+  - `grid`: **`"conus"`**, `"conus_625m"`, `"alaska"`, `"puertorico"`
+- `PETSS`: Probabilistic extratropical storm surge forecast. Runs: last few days.
+  - `statistic`: **`"mean"`**, `"max"`, `"min"`, `"e10"`, `"e20"`, `"e30"`, `"e40"`, `"e50"`, `"e90"`, `"gt0"`, `"gt1"`, `"gt2"`, `"gt3"`, `"gt4"`, `"gt5"`, `"gt6"`, `"gt7"`, `"gt8"`, `"gt9"`, `"gt10"`, `"gt13"`, `"gt16"`
+  - `period`: **`"1hr_inc_dat"`**, `"6hr_inc_agl"`, `"6hr_cum_agl"`, `"6hr_cum_dat"`
+  - `grid`: **`"conus"`**, `"conus_625m"`, `"alaska"`, `"puertorico"`
+  - `ensemble`: **`"naefs"`**, `"gefs"`
+
+<!-- end of models -->
+
+## Guides for v2
+
+- [Getting started](https://herbie.readthedocs.io/en/stable/v2/getting-started.html): from nothing to a map in five steps
+- [Migration guide](https://herbie.readthedocs.io/en/stable/v2/migration-guide.html): v1 and v2 side by side
+- [Finding fields](https://herbie.readthedocs.io/en/stable/v2/search.html): search strings, Polars filters, names of NOAA and ECMWF
+- [Dates and lead times](https://herbie.readthedocs.io/en/stable/v2/example_step.html): what `date` and `step` accept
+- [Where is my file?](https://herbie.readthedocs.io/en/stable/v2/example_status.html): sources, missing files, the newest run
+- [Many files at once](https://herbie.readthedocs.io/en/stable/v2/many-files.html): several runs, lead times and members, and files joined into one
+- [Crop and change data while downloading](https://herbie.readthedocs.io/en/stable/v2/preprocess.html): regions, winds and other grids, and your own functions
+- [Opening data with xarray](https://herbie.readthedocs.io/en/stable/v2/example_datatree.html): Dataset or DataTree, names of variables, other readers
+- [Zarr stores](https://herbie.readthedocs.io/en/stable/v2/example_zarr.html): long periods without GRIB files
+- [Configuration](https://herbie.readthedocs.io/en/stable/v2/configuration.html): every setting of `herbie.toml`
+- [Data sources](https://herbie.readthedocs.io/en/stable/v2/sources.html): the servers, their limits, and how long they keep files
+- [Command line](https://herbie.readthedocs.io/en/stable/user_guide/cli.html): the `herbie` command
+
+## Reference for v2
+
+- [Supported models](https://herbie.readthedocs.io/en/stable/v2/supported-models.html): all models with their sources and dates
+- [API reference](https://herbie.readthedocs.io/en/stable/api_reference/v2.html): all classes and methods
+- [Adding a model](https://herbie.readthedocs.io/en/stable/v2/add-a-model.html): write a template for a model that is missing
+- [What's new](https://herbie.readthedocs.io/en/stable/v2/whats-new.html): features and changes of v2
+
+## Herbie v1
+
+- [User guide](https://herbie.readthedocs.io/en/stable/user_guide/index.html): installation and tutorials for v1
+- [Class Herbie](https://herbie.readthedocs.io/en/stable/api_reference/core.html): reference of the main class of v1
+- [Gallery](https://herbie.readthedocs.io/en/stable/gallery/index.html): v1 examples for each model

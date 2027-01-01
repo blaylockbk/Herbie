@@ -1,10 +1,12 @@
 # 🐍 Installation
 
-## conda install
+There are so many ways to install stuff. Pick the one that fits your workflow.
+
+## Install with conda/mamba
 
 [![Conda](https://img.shields.io/conda/v/conda-forge/herbie-data)](https://anaconda.org/conda-forge/herbie-data)
 
-The easiest way to install Herbie and its dependencies is with [Conda](https://docs.conda.io/projects/conda/en/latest/user-guide/tasks/manage-environments.html) from conda-forge.
+For conda/mamba users:
 
 ```bash
 mamba install -c conda-forge herbie-data
@@ -14,57 +16,72 @@ mamba install -c conda-forge herbie-data
 conda install -c conda-forge herbie-data
 ```
 
-## pip install
+From version 2026.12.0 on, the conda package includes what the [v2 API](../v2/index.rst) and the `herbie` command need.
+
+## Install with uv
+
+For [uv](https://docs.astral.sh/uv/) users, add herbie as a project dependency:
+
+```bash
+uv add herbie-data
+```
+
+The Herbie CLI may be installed as a tool:
+
+```bash
+uv tool install "herbie-data[v2]"
+```
+
+## Install with pip
 
 [![PyPI - Version](https://img.shields.io/pypi/v/herbie-data)](https://pypi.org/project/herbie-data/)
 
-Herbie is published on PyPI and you can install it with pip, _but_ it requires some dependencies that you will have to install yourself:
-
-- Python 3.10+
-- [cURL](https://anaconda.org/conda-forge/curl)
-- _Optional:_ [wgrib2](https://anaconda.org/conda-forge/wgrib2)
-
-When those are installed within your environment, _then_ you can install Herbie with pip.
+For pip users:
 
 ```bash
-# Install last published version
+# Install last release
 pip install herbie-data
 ```
 
-To install the full functionality in the library which includes
+To install the full functionality which includes
 [xarray accessors](https://github.com/blaylockbk/Herbie/blob/main/src/herbie/accessors.py) for plotting and data manipulation, please install the "extras" dependencies:
 
 ```bash
-# Install last published version
 pip install 'herbie-data[extras]'
 ```
 
-The code can also be installed directly from github.
+To try the [Herbie v2 preview](../v2/index.rst), and to get the new `herbie` command, install the "v2" extra:
+
+```bash
+pip install 'herbie-data[v2,cfgrib]'
+```
+
+The latest updates can be installed directly from GitHub:
 
 ```bash
 # Install current main branch
 pip install git+https://github.com/blaylockbk/Herbie.git
 ```
 
-or
+---
 
-```bash
-# Clone and install editable source code
-git clone https://github.com/blaylockbk/Herbie.git
-cd Herbie
-pip install -e .
+## Optional Software: wgrib2
+
+With [wgrib2](https://www.cpc.ncep.noaa.gov/products/wesley/wgrib2/) you can crop, filter, regrid and convert GRIB2 files from Python; see [Work on GRIB2 files with wgrib2](tutorial/wgrib2-wrapper.ipynb). It is not available for Windows. For Linux or Mac users, the easiest way to install wgrib2 is from [conda-forge](https://anaconda.org/channels/conda-forge/packages/wgrib2/overview).
+
+I recommend installing wgrib2 globally with [Pixi](https://pixi.sh/latest/):
+
+```
+pixi global install wgrib2
 ```
 
-## uv install
+Alternatively, you can install in a conda environment:
 
-You can add Herbie to your [uv](https://docs.astral.sh/uv/) project with:
-
-```bash
-uv add herbie-data
+```
+mamba install wgrib2
+```
+```
+conda install wgrib2
 ```
 
-Herbie CLI tools can be installed with
-
-```bash
-uv install herbie-data
-```
+If wgrib2 then says that `libjasper.so.7` is missing, install an older version of that library with it: `conda install -c conda-forge wgrib2 "jasper<4.3"`.

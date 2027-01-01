@@ -10,8 +10,9 @@ Herbie Tools
 import logging
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime
-from typing import Union, Optional
+from typing import Any, Union, Optional
 from pathlib import Path
+import traceback
 
 import pandas as pd
 import xarray as xr
@@ -34,7 +35,7 @@ GRIB2 file exists on the internet) and to download a file.
 
 def _validate_fxx(fxx: Union[int, Union[list[int], range]]) -> Union[list[int], range]:
     """Fast Herbie requires fxx as a list-like."""
-    if isinstance(fxx, int):
+    if isinstance(fxx, int) and not isinstance(fxx, bool):
         fxx = [fxx]
 
     if not isinstance(fxx, (list, range)):
@@ -92,7 +93,7 @@ class FastHerbie:
     def __init__(
         self,
         DATES: Union[Datetime, list[Datetime]],
-        fxx: Union[int, list[int]] = [0],
+        fxx: Union[int, list[int], range] = 0,
         *,
         max_threads: int = 50,
         **kwargs,
@@ -131,24 +132,30 @@ class FastHerbie:
 
         ################
         # Multithreading
-        self.tasks = len(DATES) * len(fxx)
+        self.tasks = len(self.DATES) * len(self.fxx)
         threads = min(self.tasks, max_threads)
         log.info(f"🧵 Working on {self.tasks} tasks with {threads} threads.")
 
         self.objects = []
-        with ThreadPoolExecutor(threads) as exe:
-            futures = [
-                exe.submit(Herbie, date=DATE, fxx=f, **kwargs)
-                for DATE in DATES
-                for f in fxx
-            ]
+        if self.tasks > 0:
+            with ThreadPoolExecutor(threads) as exe:
+                futures = [
+                    exe.submit(Herbie, date=DATE, fxx=f, **kwargs)
+                    for DATE in self.DATES
+                    for f in self.fxx
+                ]
 
-            # Return list of Herbie objects in order completed
-            for future in as_completed(futures):
-                if future.exception() is None:
-                    self.objects.append(future.result())
-                else:
-                    log.error(f"Exception has occured : {future.exception()}")
+                # Return list of Herbie objects in order completed
+                for future in as_completed(futures):
+                    if future.exception() is None:
+                        self.objects.append(future.result())
+                    else:
+                        log.error(f"Exception has occured : {future.exception()}")
+                        try:
+                            future.result()
+                        except Exception as e:
+                            log.error(f"Exception details : {e}")
+                            log.error(traceback.format_exc())
 
         log.info(f"Number of Herbie objects: {len(self.objects)}")
 
@@ -164,7 +171,7 @@ class FastHerbie:
 
         if len(self.file_not_exists) > 0:
             log.warning(
-                f"Could not find {len(self.file_not_exists)}/{len(self.file_exists)} GRIB files."
+                f"Could not find {len(self.file_not_exists)}/{len(self.file_not_exists) + len(self.file_exists)} GRIB files."
             )
 
     def __len__(self) -> int:
@@ -176,12 +183,15 @@ class FastHerbie:
 
         #? Why is this inefficient? Takes several seconds to display because the __str__ does a lot.
         """
-        ds_list = [
-            self.objects[x : x + len(self.fxx)]
-            for x in range(0, len(self.objects), len(self.fxx))
+        # Look each object up by date and lead time. The objects are sorted, which
+        # may not be the order of DATES and fxx, and some may be missing.
+        objects = {(H.date, H.fxx): H for H in self.objects}
+        rows = [
+            [objects.get((pd.to_datetime(DATE), f)) for f in self.fxx]
+            for DATE in self.DATES
         ]
         return pd.DataFrame(
-            ds_list, index=self.DATES, columns=[f"F{i:02d}" for i in self.fxx]
+            rows, index=self.DATES, columns=[f"F{i:02d}" for i in self.fxx]
         )
 
     def inventory(self, search: Optional[str] = None):
@@ -224,8 +234,11 @@ class FastHerbie:
         """
         ###########################
         # Multithread the downloads
-        threads = min(self.tasks, max_threads)
-        log.info(f"🧵 Working on {self.tasks} tasks with {threads} threads.")
+        if not self.file_exists:
+            return []
+
+        threads = min(len(self.file_exists), max_threads)
+        log.info(f"🧵 Working on {len(self.file_exists)} tasks with {threads} threads.")
 
         outFiles = []
         with ThreadPoolExecutor(threads) as exe:
@@ -243,13 +256,33 @@ class FastHerbie:
 
         return outFiles
 
+    @staticmethod
+    def _concat_steps(steps: dict, **kwargs) -> xr.Dataset:
+        """Concatenate Datasets, grouped by lead time, along time and step."""
+        # The defaults of xarray when this was written. It will change them.
+        kwargs = {
+            "compat": "no_conflicts",
+            "data_vars": "all",
+            "coords": "different",
+            "join": "outer",
+            **kwargs,
+        }
+        return xr.combine_nested(
+            [
+                xr.combine_nested(steps[step], concat_dim="time", **kwargs)
+                for step in sorted(steps)
+            ],
+            concat_dim="step",
+            **kwargs,
+        )
+
     def xarray(
         self,
         search: Optional[str],
         *,
         max_threads: Optional[int] = None,
         **xarray_kwargs,
-    ) -> xr.Dataset:
+    ) -> Union[xr.Dataset, list[xr.Dataset]]:
         """Read many Herbie objects into an xarray Dataset.
 
         # TODO: Sometimes the Jupyter Cell always crashes when I run this.
@@ -278,51 +311,82 @@ class FastHerbie:
         # NOTE: Multiprocessing does not seem to work because it looks
         # NOTE: like xarray objects are not pickleable.
         # NOTE: ``Reason: 'TypeError("cannot pickle '_thread.lock' object"``
-
         if max_threads:
             ###########################
             # Multithread the downloads
             # ! Only works sometimes
             # ! I get this error: "'EntryPoint' object has no attribute '_key'""
-
             threads = min(self.tasks, max_threads)
             log.info(f"🧵 Working on {self.tasks} tasks with {threads} threads.")
-
             with ThreadPoolExecutor(max_threads) as exe:
                 futures = [
                     exe.submit(H.xarray, **xarray_kwargs) for H in self.file_exists
                 ]
-
                 # Return list of Herbie objects in order completed
                 ds_list = [future.result() for future in as_completed(futures)]
-
         else:
             ds_list = [H.xarray(**xarray_kwargs) for H in self.file_exists]
-
-        # Sort the DataSets, first by lead time (step), then by run time (time)
-        ds_list.sort(key=lambda x: x.step.data.max())
-        ds_list.sort(key=lambda x: x.time.data.max())
-
-        # Reshape list with dimensions (len(DATES), len(fxx))
-        ds_list = [
-            ds_list[x : x + len(self.fxx)]
-            for x in range(0, len(ds_list), len(self.fxx))
-        ]
-
-        # Concat DataSets
-        try:
-            ds = xr.combine_nested(
-                ds_list,
-                concat_dim=["time", "step"],
-                combine_attrs="drop_conflicts",
+        # If ds_list elements are lists, then we have multiple hypercubes per timestep
+        # We need to arrange them by type of level and then sort/concat.
+        hypercubes = {}
+        for ds in ds_list:
+            if isinstance(ds, list):
+                log.debug("Multiple hypercubes found")
+                for ds_hypercube in ds:
+                    # any data var in the list can be used to determine the type of level
+                    # b/c xarray returns individual hypercubes as datasets with data_vars attached
+                    # to one and only one type of level.
+                    data_var = list(ds_hypercube.data_vars)[0]
+                    hypercube = ds_hypercube[data_var].attrs.get("GRIB_typeOfLevel")
+                    hypercube_level_value = ds_hypercube[hypercube].values.tolist()
+                    if hypercube + "_" + str(hypercube_level_value) not in hypercubes:
+                        hypercubes[hypercube + "_" + str(hypercube_level_value)] = []
+                    hypercubes[hypercube + "_" + str(hypercube_level_value)].append(
+                        ds_hypercube
+                    )
+            elif isinstance(ds, xr.Dataset):
+                log.debug("Single hypercube found")
+                data_var = list(ds.data_vars)[0]
+                hypercube = ds[data_var].attrs.get("GRIB_typeOfLevel")
+                hypercube_level_value = ds[hypercube].values.tolist()
+                if hypercube + "_" + str(hypercube_level_value) not in hypercubes:
+                    hypercubes[hypercube + "_" + str(hypercube_level_value)] = []
+                hypercubes[hypercube + "_" + str(hypercube_level_value)].append(ds)
+            else:
+                raise NotImplementedError(
+                    f"Unknown object type encountered while reading GRIB files with xarray: {ds}"
+                )
+        for type_of_level, hypercube_ds_list in hypercubes.items():
+            # Sort the DataSets, first by lead time (step), then by run time (time)
+            hypercube_ds_list.sort(
+                key=lambda x: x.step.data.max() if hasattr(x.step, "data") else 0
             )
-        except Exception:
-            # TODO: I'm not sure why some cases doesn't like the combine_attrs argument
-            ds = xr.combine_nested(
-                ds_list,
-                concat_dim=["time", "step"],
+            hypercube_ds_list.sort(
+                key=lambda x: x.time.data.max() if hasattr(x.time, "data") else 0
             )
-
-        ds = ds.squeeze()
-
-        return ds
+            # Group the DataSets by lead time. Files may be missing, so the
+            # groups can have different lengths.
+            steps = {}
+            for ds in hypercube_ds_list:
+                steps.setdefault(ds.step.data.max(), []).append(ds)
+            # Concat DataSets, first by run time, then by lead time. A missing
+            # file is filled with NaN.
+            try:
+                ds = self._concat_steps(steps, combine_attrs="drop_conflicts")
+            except Exception:
+                # TODO: I'm not sure why some cases doesn't like the combine_attrs argument
+                ds = self._concat_steps(steps)
+            if "valid_time" in ds.coords and any(
+                len(group) < ds.sizes["time"] for group in steps.values()
+            ):
+                # The missing files have no valid_time, so compute it.
+                attrs = ds.valid_time.attrs
+                ds = ds.assign_coords(valid_time=ds.step + ds.time)
+                ds.valid_time.attrs = attrs
+            ds = ds.squeeze()
+            hypercubes[type_of_level] = ds
+        return (
+            list(hypercubes.values())
+            if len(hypercubes) > 1
+            else list(hypercubes.values())[0]
+        )

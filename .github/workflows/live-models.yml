@@ -1,0 +1,64 @@
+name: Live models
+
+# Weather centres rename files and retire models without notice. Every night,
+# find, read and open files of all models of v1 and v2 on the real servers, and
+# open an issue when something is not where a template expects it.
+#
+# A server that does not answer never fails this. It is a note on the run, and in
+# its summary, with the number of tests that were skipped because of it.
+
+on:
+  schedule:
+    - cron: "37 9 * * *"
+  workflow_dispatch:
+
+concurrency:
+  cancel-in-progress: true
+  group: ${{ github.workflow }}
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  live:
+    # Not in forks.
+    if: github.repository == 'blaylockbk/Herbie'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          prune-cache: true
+          python-version: "3.13"
+      - run: uv sync --extra extras --extra v2 --extra gribberish --extra netcdf
+
+      # One process: NOMADS blocks clients that send too many requests.
+      - name: Check every model
+        shell: bash
+        run: |
+          set -o pipefail
+          uv run --no-sync pytest tests/live -m live --tb=short -q 2>&1 | tee live.txt
+
+      - name: Report in an issue
+        if: failure()
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TITLE: "Live check: some v2 models are not where Herbie looks"
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          {
+            echo "The nightly check failed: $RUN"
+            echo
+            echo '```'
+            grep -E '^(FAILED|ERROR)|^=+ .*(failed|error)' live.txt | cut -c1-300 | head -60 || tail -30 live.txt
+            echo '```'
+          } > body.md
+          number=$(gh issue list --state open --search "in:title \"$TITLE\"" --json number --jq '.[0].number // empty')
+          if [ -n "$number" ]; then
+            gh issue comment "$number" --body-file body.md
+          else
+            gh issue create --title "$TITLE" --body-file body.md
+          fi

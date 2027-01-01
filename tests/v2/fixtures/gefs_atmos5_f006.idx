@@ -1,0 +1,85 @@
+1:0:d=2026122212:HGT:10 mb:6 hour fcst:ENS=low-res ctl
+2:201287:d=2026122212:TMP:10 mb:6 hour fcst:ENS=low-res ctl
+3:315649:d=2026122212:RH:10 mb:6 hour fcst:ENS=low-res ctl
+4:345944:d=2026122212:UGRD:10 mb:6 hour fcst:ENS=low-res ctl
+5:480848:d=2026122212:VGRD:10 mb:6 hour fcst:ENS=low-res ctl
+6:603674:d=2026122212:HGT:50 mb:6 hour fcst:ENS=low-res ctl
+7:808603:d=2026122212:TMP:50 mb:6 hour fcst:ENS=low-res ctl
+8:921771:d=2026122212:RH:50 mb:6 hour fcst:ENS=low-res ctl
+9:998901:d=2026122212:UGRD:50 mb:6 hour fcst:ENS=low-res ctl
+10:1230004:d=2026122212:VGRD:50 mb:6 hour fcst:ENS=low-res ctl
+11:1457622:d=2026122212:HGT:100 mb:6 hour fcst:ENS=low-res ctl
+12:1662059:d=2026122212:TMP:100 mb:6 hour fcst:ENS=low-res ctl
+13:1772231:d=2026122212:RH:100 mb:6 hour fcst:ENS=low-res ctl
+14:1910449:d=2026122212:UGRD:100 mb:6 hour fcst:ENS=low-res ctl
+15:2147291:d=2026122212:VGRD:100 mb:6 hour fcst:ENS=low-res ctl
+16:2384686:d=2026122212:HGT:200 mb:6 hour fcst:ENS=low-res ctl
+17:2591170:d=2026122212:TMP:200 mb:6 hour fcst:ENS=low-res ctl
+18:2702209:d=2026122212:RH:200 mb:6 hour fcst:ENS=low-res ctl
+19:2902739:d=2026122212:UGRD:200 mb:6 hour fcst:ENS=low-res ctl
+20:3058626:d=2026122212:VGRD:200 mb:6 hour fcst:ENS=low-res ctl
+21:3215439:d=2026122212:HGT:250 mb:6 hour fcst:ENS=low-res ctl
+22:3424294:d=2026122212:TMP:250 mb:6 hour fcst:ENS=low-res ctl
+23:3534655:d=2026122212:RH:250 mb:6 hour fcst:ENS=low-res ctl
+24:3755417:d=2026122212:UGRD:250 mb:6 hour fcst:ENS=low-res ctl
+25:3913233:d=2026122212:VGRD:250 mb:6 hour fcst:ENS=low-res ctl
+26:4075733:d=2026122212:HGT:300 mb:6 hour fcst:ENS=low-res ctl
+27:4286409:d=2026122212:UGRD:300 mb:6 hour fcst:ENS=low-res ctl
+28:4451330:d=2026122212:VGRD:300 mb:6 hour fcst:ENS=low-res ctl
+29:4621377:d=2026122212:UGRD:400 mb:6 hour fcst:ENS=low-res ctl
+30:4782185:d=2026122212:VGRD:400 mb:6 hour fcst:ENS=low-res ctl
+31:4949659:d=2026122212:HGT:500 mb:6 hour fcst:ENS=low-res ctl
+32:5183974:d=2026122212:TMP:500 mb:6 hour fcst:ENS=low-res ctl
+33:5298581:d=2026122212:RH:500 mb:6 hour fcst:ENS=low-res ctl
+34:5530290:d=2026122212:UGRD:500 mb:6 hour fcst:ENS=low-res ctl
+35:5686437:d=2026122212:VGRD:500 mb:6 hour fcst:ENS=low-res ctl
+36:5846452:d=2026122212:HGT:700 mb:6 hour fcst:ENS=low-res ctl
+37:6090345:d=2026122212:TMP:700 mb:6 hour fcst:ENS=low-res ctl
+38:6211622:d=2026122212:RH:700 mb:6 hour fcst:ENS=low-res ctl
+39:6446185:d=2026122212:UGRD:700 mb:6 hour fcst:ENS=low-res ctl
+40:6705736:d=2026122212:VGRD:700 mb:6 hour fcst:ENS=low-res ctl
+41:6961980:d=2026122212:HGT:850 mb:6 hour fcst:ENS=low-res ctl
+42:7216170:d=2026122212:TMP:850 mb:6 hour fcst:ENS=low-res ctl
+43:7353018:d=2026122212:RH:850 mb:6 hour fcst:ENS=low-res ctl
+44:7596544:d=2026122212:VVEL:850 mb:6 hour fcst:ENS=low-res ctl
+45:7900627:d=2026122212:UGRD:850 mb:6 hour fcst:ENS=low-res ctl
+46:8162048:d=2026122212:VGRD:850 mb:6 hour fcst:ENS=low-res ctl
+47:8428640:d=2026122212:HGT:925 mb:6 hour fcst:ENS=low-res ctl
+48:8691112:d=2026122212:TMP:925 mb:6 hour fcst:ENS=low-res ctl
+49:8830727:d=2026122212:RH:925 mb:6 hour fcst:ENS=low-res ctl
+50:9064057:d=2026122212:UGRD:925 mb:6 hour fcst:ENS=low-res ctl
+51:9325778:d=2026122212:VGRD:925 mb:6 hour fcst:ENS=low-res ctl
+52:9593414:d=2026122212:TMP:1000 mb:6 hour fcst:ENS=low-res ctl
+53:9729300:d=2026122212:RH:1000 mb:6 hour fcst:ENS=low-res ctl
+54:9948579:d=2026122212:UGRD:1000 mb:6 hour fcst:ENS=low-res ctl
+55:10211888:d=2026122212:VGRD:1000 mb:6 hour fcst:ENS=low-res ctl
+56:10476261:d=2026122212:HGT:1000 mb:6 hour fcst:ENS=low-res ctl
+57:10751060:d=2026122212:PRES:surface:6 hour fcst:ENS=low-res ctl
+58:10990941:d=2026122212:TSOIL:0-0.1 m below ground:6 hour fcst:ENS=low-res ctl
+59:11130940:d=2026122212:SOILW:0-0.1 m below ground:6 hour fcst:ENS=low-res ctl
+60:11226648:d=2026122212:WEASD:surface:6 hour fcst:ENS=low-res ctl
+61:11307600:d=2026122212:SNOD:surface:6 hour fcst:ENS=low-res ctl
+62:11385971:d=2026122212:ICETK:surface:6 hour fcst:ENS=low-res ctl
+63:11416757:d=2026122212:TMP:2 m above ground:6 hour fcst:ENS=low-res ctl
+64:11653767:d=2026122212:RH:2 m above ground:6 hour fcst:ENS=low-res ctl
+65:11866594:d=2026122212:TMAX:2 m above ground:0-6 hour max fcst:ENS=low-res ctl
+66:12004074:d=2026122212:TMIN:2 m above ground:0-6 hour min fcst:ENS=low-res ctl
+67:12241604:d=2026122212:UGRD:10 m above ground:6 hour fcst:ENS=low-res ctl
+68:12502181:d=2026122212:VGRD:10 m above ground:6 hour fcst:ENS=low-res ctl
+69:12761887:d=2026122212:APCP:surface:0-6 hour acc fcst:ENS=low-res ctl
+70:12853075:d=2026122212:CSNOW:surface:0-6 hour ave fcst:ENS=low-res ctl
+71:12863794:d=2026122212:CICEP:surface:0-6 hour ave fcst:ENS=low-res ctl
+72:12864124:d=2026122212:CFRZR:surface:0-6 hour ave fcst:ENS=low-res ctl
+73:12864774:d=2026122212:CRAIN:surface:0-6 hour ave fcst:ENS=low-res ctl
+74:12891383:d=2026122212:LHTFL:surface:0-6 hour ave fcst:ENS=low-res ctl
+75:13048627:d=2026122212:SHTFL:surface:0-6 hour ave fcst:ENS=low-res ctl
+76:13288853:d=2026122212:PWAT:entire atmosphere (considered as a single layer):6 hour fcst:ENS=low-res ctl
+77:13439246:d=2026122212:TCDC:entire atmosphere:0-6 hour ave fcst:ENS=low-res ctl
+78:13615095:d=2026122212:DSWRF:surface:0-6 hour ave fcst:ENS=low-res ctl
+79:13865134:d=2026122212:DLWRF:surface:0-6 hour ave fcst:ENS=low-res ctl
+80:14021624:d=2026122212:USWRF:surface:0-6 hour ave fcst:ENS=low-res ctl
+81:14238757:d=2026122212:ULWRF:surface:0-6 hour ave fcst:ENS=low-res ctl
+82:14359628:d=2026122212:ULWRF:top of atmosphere:0-6 hour ave fcst:ENS=low-res ctl
+83:14499837:d=2026122212:CAPE:180-0 mb above ground:6 hour fcst:ENS=low-res ctl
+84:14641437:d=2026122212:CIN:180-0 mb above ground:6 hour fcst:ENS=low-res ctl
+85:14793254:d=2026122212:PRMSL:mean sea level:6 hour fcst:ENS=low-res ctl

@@ -2,17 +2,17 @@
 name = "herbie-data"
 description = "Download numerical weather prediction GRIB2 model data."
 readme = "README.md"
-requires-python = ">=3.10"
+requires-python = ">=3.11"
 license = { file = "LICENSE" }
 authors = [{ name = "Brian K. Blaylock", email = "blaylockbk@gmail.com" }]
 maintainers = [{ name = "Brian K. Blaylock", email = "blaylockbk@gmail.com" }]
 classifiers = [
     "Development Status :: 4 - Beta",
     "Programming Language :: Python :: 3",
-    "Programming Language :: Python :: 3.10",
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
     "Operating System :: MacOS",
     "Operating System :: Microsoft :: Windows",
     "Operating System :: POSIX :: Linux",
@@ -30,13 +30,18 @@ keywords = [
     "HRRR",
 ]
 dependencies = [
-    "cfgrib>=0.9.15",
-    "eccodes>=2.37.0",
-    "numpy>=1.24",
-    "pandas>=2.1",
+    "cfgrib>=0.9.15.1",
+    # The ecCodes library is inside the package eccodes on Windows, and in the
+    # package eccodeslib on Linux and macOS. eccodes asks for the second one, but uv
+    # does not see that, as it reads the package for Windows.
+    # eccodes 2.49.0 is the first with a library for Python 3.14 on Windows, and
+    # eccodeslib 2.48.0.26 the last that also runs on macOS 13 and 14.
+    "eccodes>=2.49.0",
+    "eccodeslib>=2.48.0.26; sys_platform != 'win32'",
+    "numpy>=1.26.4",
+    "pandas>=2.2.3",
     "pyproj>=3.7.0",
     "requests>=2.23.3",
-    "toml>=0.10.2", # TODO: Drop in favor of tomllib when Python >=3.11 is required.
     "xarray>=2025.1.1",
 ]
 dynamic = ["version"]
@@ -54,15 +59,24 @@ build-backend = "hatchling.build"
 
 [dependency-groups]
 dev = [
-    "ipykernel>=6.29.5",
-    "pytest>=8.3.5",
-    "pytest-cov>=6.1.1",
-    "ruff>=0.11.6",
+    "ipykernel>=7.2.0",
+    "pytest>=9.0.2",
+    "pytest-cov>=7.0.0",
+    "pytest-xdist>=3.8.0",
+    "ruff>=0.14.14",
+    "scipy>=1.17.0",     # only needed for test writing netcdf file
+    "cartopy>=0.25.0",
+    "metpy>=1.7.1",
+    "polars>=2.2.0",
+    "pyarrow>=23.0.0",
+    "rich>=14.3.2",
+    "ty>=0.0.16",
+    "herbie-data[plot]",
 ]
 docs = [
     "autodocsumm>=0.2.14",
     "ipython>=8.35.0",
-    "linkify-it-py>=2.0.3",
+    "linkify-it-py>=2.0.3,<3", # markdown-it-py does not work with 3.0 yet
     "myst-parser>=4.0.1",
     "nbconvert>=7.16.6",
     "nbsphinx>=0.9.7",
@@ -73,20 +87,73 @@ docs = [
     "sphinx-copybutton>=0.5.2",
     "sphinx-design>=0.6.1",
     "sphinx-markdown-tables>=0.0.17",
+    "sphinx-notfound-page>=1.1.0",
     "sphinxcontrib-mermaid>=1.0.0",
 ]
 
 
 [project.optional-dependencies]
-plot = ["cartopy", "matplotlib", "metpy"]
-metpy = ["metpy"]
-scikit-learn = ["scikit-learn"]
+plot = [
+    "cartopy>=0.25.0",
+    "geopolars>=0.1.0",  # Places on maps
+    "matplotlib>=3.10.0",
+    "metpy>=1.7.1",
+    "narwhals>=1.17.1",
+    "seaborn>=0.13.2",
+]
+metpy = ["metpy>=1.7.1"]
+# For ``ds.herbie.pick_points()``. Narwhals is for ``return_as="dataframe"``.
+scikit-learn = ["narwhals>=2.0.0", "scikit-learn>=1.8.0"]
 
-pygrib = ["pygrib"]
+pygrib = ["pygrib>=2.1.8"]
 
 extras = [
     "herbie-data[plot,metpy,scikit-learn]", # Didn't include pygrib on purpose
 ]
+# Everything needed for ``import herbie.v2`` on top of the core dependencies.
+v2 = [
+    "polars>=2.2.0",
+    "pyarrow>=23.0.0",
+    "rich[jupyter]>=14.3.3",
+]
+# GRIB decoders for ``H.xarray()``. cfgrib is currently also a core dependency
+# (the v1 API needs it), so this extra is here to make the opt-in explicit.
+cfgrib = [
+    "cfgrib>=0.9.15.1",
+    "eccodes>=2.49.0",
+    "eccodeslib>=2.48.0.26; sys_platform != 'win32'",
+]
+# Models with NetCDF files, such as ERA5 and those of the Met Office.
+netcdf = [
+    "h5netcdf>=1.6.0",
+    "h5py>=3.12.0",
+]
+zarr = [
+    "aiohttp>=3.13.5",
+    "dask>=2026.3.0",
+    "dynamical-catalog>=1.1.1; python_version >= '3.12'",
+    "fsspec>=2026.3.0",
+    "s3fs>=2026.3.0",
+    "zarr>=3.1.6",
+]
+# Everything that the VS Code extension in ``vscode/`` runs. New packages of
+# ``vscode/python`` go here.
+vscode = [
+    "herbie-data[v2]",
+    "cartopy>=0.25.0",
+    "cmcrameri>=1.9",
+    "cmocean>=4.0.3",
+    "cmweather>=0.3.2",
+    # There is no wheel of h5py for Python 3.15 yet, and compiling it fails on most
+    # computers. Then nothing would start, also for models with GRIB files. The same
+    # limit is in vscode/src/uvx.ts and vscode/python/metadata.py.
+    "h5netcdf>=1.6.0; python_version < '3.15'",
+    "h5py>=3.12.0; python_version < '3.15'",
+    "matplotlib>=3.10.0",
+    "metpy>=1.7.1",
+    "ruff>=0.9",
+]
+gribberish = ["gribberish[xarray]>=1.13.0; python_version >= '3.12'"]
 
 [tool.hatch]
 
@@ -104,6 +171,7 @@ exclude = [
     "/.vscode",
     "/sample_data",
     "/tests",
+    "/vscode",
 ]
 
 [tool.hatch.build.targets.wheel]
@@ -123,13 +191,27 @@ extend-select = [
 [tool.ruff.lint.pydocstyle]
 convention = "numpy"
 
+[tool.ruff.lint.per-file-ignores]
+# HerbieModel declares these attributes as ClassVar, once for all templates.
+"src/herbie/v2/models/*" = ["RUF012"]
+
 [tool.pytest.ini_options]
 minversion = "2.0"
-addopts = "-rsfEX -p pytester --strict-markers --verbosity=3 --cov=src/herbie"
-log_level = "DEBUG"
+addopts = "-rsfEX -p pytester --strict-markers -m 'not live'"
+log_level = "WARNING"
 testpaths = ["tests"]
 xfail_strict = true
-markers = []
+filterwarnings = [
+    # From cfgrib, which has to change it. `pytest.warns` hides where it is from.
+    "ignore:In a future version of xarray the default value for compat:FutureWarning",
+]
+markers = [
+    "live: talks to real data servers; run with `pytest -m live`",
+    "smoke: the few live tests that also run for each pull request",
+]
+
+[tool.uv.sources]
+herbie-data = { workspace = true }
 
 [project.scripts]
 herbie = "herbie.cli:main"

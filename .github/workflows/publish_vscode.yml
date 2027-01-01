@@ -1,0 +1,139 @@
+# Publishes the extension for VS Code after a release of Herbie.
+#
+# It starts with the same tag as release_to_pypi.yml, waits until PyPI has that version, tests
+# the extension with it, and publishes the same VSIX on the VS Code Marketplace and on Open VSX,
+# which Cursor, VSCodium and others use. A site that already has the version in
+# vscode/package.json is left alone.
+#
+# Both sites trust this file by its name: change the policies there if you rename it.
+# See vscode/DEVELOPING.md.
+name: Publish VS Code extension
+
+on:
+  push:
+    tags:
+      - "20*"
+  workflow_dispatch:
+    inputs:
+      herbie:
+        description: Oldest Herbie release on PyPI that the extension works with, such as 2026.12.0
+        required: true
+      publish:
+        description: Publish it. Without this, only test it and make the VSIX.
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: publish-vscode
+
+env:
+  HERBIE_VERSION: ${{ inputs.herbie || github.ref_name }}
+
+defaults:
+  run:
+    shell: bash
+    working-directory: vscode
+
+jobs:
+  build:
+    name: Test and package
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    outputs:
+      publish: ${{ steps.version.outputs.publish }}
+      marketplace: ${{ steps.version.outputs.marketplace }}
+      openvsx: ${{ steps.version.outputs.openvsx }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - name: Is this version of the extension new?
+        id: version
+        run: node release.mjs
+
+      - uses: astral-sh/setup-uv@v10.4.2
+        if: steps.version.outputs.publish == 'true'
+        with:
+          prune-cache: true
+      - name: Wait until PyPI has this version of Herbie
+        if: steps.version.outputs.publish == 'true'
+        run: |
+          for _ in $(seq 60); do
+            if uvx --refresh-package herbie-data --from "herbie-data[vscode]==$HERBIE_VERSION" herbie --help > /dev/null 2>&1; then
+              exit 0
+            fi
+            sleep 60
+          done
+          echo "::error::PyPI does not have a working herbie-data[vscode] $HERBIE_VERSION. Run this workflow again when it does."
+          exit 1
+      - name: Test with the released Herbie
+        if: steps.version.outputs.publish == 'true'
+        run: |
+          npm ci
+          xvfb-run -a npm test
+      - name: Make the VSIX
+        if: steps.version.outputs.publish == 'true'
+        run: npm run package
+      - uses: actions/upload-artifact@v7
+        if: steps.version.outputs.publish == 'true'
+        with:
+          name: vsix
+          path: vscode/*.vsix
+          if-no-files-found: error
+
+  # Two jobs, so that a problem with one site does not stop the other.
+  marketplace:
+    name: Publish on the Marketplace
+    needs: build
+    if: needs.build.outputs.marketplace == 'true' && (github.event_name == 'push' || inputs.publish)
+    runs-on: ubuntu-latest
+    environment: vscode-marketplace
+    permissions:
+      contents: read
+      id-token: write # For Trusted Publishing; there is no password.
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - run: npm ci
+      - uses: actions/download-artifact@v8
+        with:
+          name: vsix
+          path: vscode
+      - run: npx vsce publish --oidc --packagePath herbie-data-*.vsix
+
+  openvsx:
+    name: Publish on Open VSX
+    needs: build
+    if: needs.build.outputs.openvsx == 'true' && (github.event_name == 'push' || inputs.publish)
+    runs-on: ubuntu-latest
+    environment: open-vsx
+    permissions:
+      contents: read
+      id-token: write # For Trusted Publishing.
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - run: npm ci
+      - uses: actions/download-artifact@v8
+        with:
+          name: vsix
+          path: vscode
+      - name: Publish
+        env:
+          # Only the first version needs this token: Open VSX accepts Trusted Publishing for
+          # extensions that it already has. Delete the secret after that.
+          TOKEN: ${{ secrets.OVSX_PAT }}
+        run: |
+          if [ -n "$TOKEN" ]; then
+            OVSX_PAT="$TOKEN" npx ovsx publish --packagePath herbie-data-*.vsix
+          else
+            npx ovsx publish --trusted-publishing --packagePath herbie-data-*.vsix
+          fi

@@ -1,0 +1,101 @@
+name: Tests (VS Code extension)
+
+on:
+  push:
+    branches: [main]
+    paths: &paths
+      - "vscode/**"
+      - "src/herbie/v2/**"
+      - "src/herbie/cli.py"
+      - "pyproject.toml"
+      - ".github/workflows/tests-vscode.yml"
+  pull_request:
+    branches: [main]
+    paths: *paths
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  cancel-in-progress: true
+  group: ${{ github.workflow }}-${{ github.ref }}
+
+defaults:
+  run:
+    shell: bash
+    working-directory: vscode
+
+jobs:
+  python:
+    name: Python helper
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # The version of Herbie comes from the tags.
+          filter: blob:none
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          prune-cache: true
+      - run: uvx ruff check python test
+      - run: uvx ruff format --check python test
+      - name: Run tests
+        run: >
+          uvx --from "..[vscode]" --with pytest --with "numpy<2.6"
+          pytest -c test/pytest.ini test
+
+  pages:
+    # Opens every app in a browser, with made-up answers of Herbie.
+    name: Pages
+    runs-on: ubuntu-latest # It has Chrome.
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: vscode/package-lock.json
+      - run: npm ci
+      - run: set -o pipefail; npm run test:pages 2>&1 | tee pages.log
+      - name: Say what failed
+        # Everyone can read these notes; the log is only for people who sign in.
+        if: failure()
+        run: node test/failed.mjs pages.log
+
+  extension:
+    # Runs in a real VS Code, with Herbie of this commit and real data.
+    name: Extension • ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          filter: blob:none
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          prune-cache: true
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: vscode/package-lock.json
+      - run: npm ci
+      - run: npm run check
+      - name: Run tests in VS Code
+        run: set -o pipefail; ${{ runner.os == 'Linux' && 'xvfb-run -a' || '' }} npm test 2>&1 | tee vscode.log
+      - name: Say what failed
+        # Everyone can read these notes; the log is only for people who sign in.
+        if: failure()
+        run: node test/failed.mjs vscode.log
+      - name: Make a VSIX, to see that it works
+        env:
+          HERBIE_VERSION: "2026.12.0" # Only for this check; the file is not kept.
+        run: npm run package

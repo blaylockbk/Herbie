@@ -1,0 +1,297 @@
+{
+  "name": "herbie-data",
+  "displayName": "Herbie Data",
+  "description": "Explore weather model data with Herbie: interactive maps, ensembles, time series, skew-T diagrams, cross-sections and downloads for 80+ models and observation products, such as HRRR, GFS and IFS.",
+  "version": "0.1.0",
+  "publisher": "brian-blaylock",
+  "license": "MIT",
+  "private": true,
+  "icon": "media/icon.png",
+  "galleryBanner": { "color": "#181818", "theme": "dark" },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/blaylockbk/Herbie.git",
+    "directory": "vscode"
+  },
+  "homepage": "https://herbie.readthedocs.io/",
+  "bugs": { "url": "https://github.com/blaylockbk/Herbie/issues" },
+  "categories": ["Data Science", "Visualization", "Other"],
+  "keywords": ["weather", "meteorology", "forecast", "NWP", "GRIB2", "HRRR", "GFS", "ECMWF", "skew-T", "ensemble", "cross-section", "wildfire"],
+  "engines": { "vscode": "^1.90.0" },
+  "main": "./dist/extension.js",
+  "extensionKind": ["workspace"],
+  "activationEvents": [],
+  "capabilities": {
+    "virtualWorkspaces": true,
+    "untrustedWorkspaces": {
+      "supported": "limited",
+      "description": "Settings of the workspace are ignored until you trust it.",
+      "restrictedConfigurations": ["herbie.saveDirectory"]
+    }
+  },
+  "contributes": {
+    "viewsContainers": {
+      "activitybar": [
+        { "id": "herbie", "title": "Herbie", "icon": "media/activity.svg" }
+      ]
+    },
+    "views": {
+      "herbie": [
+        {
+          "id": "herbie.models",
+          "type": "webview",
+          "name": "Apps",
+          "icon": "media/activity.svg",
+          "contextualTitle": "Herbie"
+        }
+      ]
+    },
+    "walkthroughs": [
+      {
+        "id": "start",
+        "title": "Get Started with Herbie",
+        "description": "See weather model data on maps, at your places, and in your own files.",
+        "steps": [
+          {
+            "id": "uv",
+            "title": "Install uv",
+            "description": "Herbie runs with uv, a small program that gets Python and Herbie for you. The first start downloads them, which can take a few minutes.\n[Install uv](command:herbie.installUv)\nDo you have it already? Then start Herbie.\n[Start Herbie](command:herbie.models.focus)",
+            "media": {
+              "markdown": "media/walkthrough/uv.md"
+            },
+            "completionEvents": [
+              "onContext:herbie.isReady"
+            ]
+          },
+          {
+            "id": "apps",
+            "title": "Find the apps",
+            "description": "The Herbie icon in the activity bar opens the list of apps. Each app has its own tab. The one you are in is highlighted, and the others that are open have a dot.\n[Show the Apps](command:herbie.models.focus)",
+            "media": {
+              "image": "media/walkthrough/apps.webp",
+              "altText": "The list of apps, with Explore & Map highlighted"
+            },
+            "completionEvents": [
+              "onView:herbie.models"
+            ]
+          },
+          {
+            "id": "files",
+            "title": "Choose a model and a file",
+            "description": "Click a model in the list, and choose its product below it. In the grid, each row is a run and each column is a lead time. Click a blue box to use that file, and then **Done**. **Choose Data** opens the grid again.\n[Open Explore & Map](command:herbie.open)",
+            "media": {
+              "image": "media/walkthrough/files.webp",
+              "altText": "The menu of models and the grid of runs and lead times"
+            },
+            "completionEvents": [
+              "onCommand:herbie.open"
+            ]
+          },
+          {
+            "id": "map",
+            "title": "Look at the map",
+            "description": "Scroll to zoom and drag to move. **Layers** adds wind barbs, city names, pressure and more. Click **Choose Data** and then the same box again to play the whole run. **Save Figure…** makes a picture of what you see, for a paper or a talk.\n[Open Explore & Map](command:herbie.open)",
+            "media": {
+              "image": "media/walkthrough/map.webp",
+              "altText": "A map of the wind with the Layers menu"
+            },
+            "completionEvents": [
+              "onCommand:herbie.open"
+            ]
+          },
+          {
+            "id": "compare",
+            "title": "Compare forecasts",
+            "description": "See up to six models side by side, or all members of an ensemble.\n[Compare Models](command:herbie.openCompare)\n[Ensemble Maps](command:herbie.openEnsemble)\n[Gridded Point Forecast](command:herbie.openHeat)",
+            "media": {
+              "image": "media/walkthrough/compare.webp",
+              "altText": "The same forecast from several models side by side"
+            },
+            "completionEvents": [
+              "onCommand:herbie.openCompare",
+              "onCommand:herbie.openEnsemble",
+              "onCommand:herbie.openHeat"
+            ]
+          },
+          {
+            "id": "points",
+            "title": "Look at one place",
+            "description": "Search for a city, and plot the forecasts there over time or as a sounding. Or look at the air between two places.\n[Time Series](command:herbie.openSeries)\n[Skew-T](command:herbie.openSounding)\n[Cross-Section](command:herbie.openSection)",
+            "media": {
+              "image": "media/walkthrough/points.webp",
+              "altText": "All members of an ensemble at one place"
+            },
+            "completionEvents": [
+              "onCommand:herbie.openSeries",
+              "onCommand:herbie.openSounding",
+              "onCommand:herbie.openSection",
+              "onCommand:herbie.openPlume"
+            ]
+          },
+          {
+            "id": "events",
+            "title": "Follow fires and hurricanes",
+            "description": "Choose a wildfire or a storm of now or of a past year, and see what the models said about it.\n[Wildfires](command:herbie.openFires)\n[Hurricanes & Typhoons](command:herbie.openStorms)",
+            "media": {
+              "image": "media/walkthrough/events.webp",
+              "altText": "A wildfire on the map, with its outline"
+            },
+            "completionEvents": [
+              "onCommand:herbie.openFires",
+              "onCommand:herbie.openStorms"
+            ]
+          },
+          {
+            "id": "downloads",
+            "title": "Download data",
+            "description": "Download a file, or right-click a variable in its menu to download only that one, or many dates at once. You also get the command and the Python code for it.\n[Bulk Download](command:herbie.openBulk)\n[Choose Download Folder](command:herbie.chooseSaveDirectory)",
+            "media": {
+              "image": "media/walkthrough/bulk.webp",
+              "altText": "Bulk Download with a range of dates and variables"
+            },
+            "completionEvents": [
+              "onCommand:herbie.openBulk",
+              "onCommand:herbie.chooseSaveDirectory"
+            ]
+          }
+        ]
+      }
+    ],
+    "commands": [
+      { "command": "herbie.open", "title": "Open Explore & Map", "category": "Herbie" },
+      { "command": "herbie.openCompare", "title": "Open Compare Models", "category": "Herbie" },
+      { "command": "herbie.openEnsemble", "title": "Open Ensemble Maps", "category": "Herbie" },
+      { "command": "herbie.openPlume", "title": "Open Ensemble Time Series", "category": "Herbie" },
+      { "command": "herbie.openSeries", "title": "Open Time Series", "category": "Herbie" },
+      { "command": "herbie.openHeat", "title": "Open Gridded Point Forecast", "category": "Herbie" },
+      { "command": "herbie.openSounding", "title": "Open Skew-T", "category": "Herbie" },
+      { "command": "herbie.openSection", "title": "Open Cross-Section", "category": "Herbie" },
+      { "command": "herbie.openFires", "title": "Open Wildfires", "category": "Herbie" },
+      { "command": "herbie.openStorms", "title": "Open Hurricanes & Typhoons", "category": "Herbie" },
+      { "command": "herbie.openBulk", "title": "Open Bulk Download", "category": "Herbie" },
+      { "command": "herbie.chooseSaveDirectory", "title": "Choose Download Folder…", "category": "Herbie", "icon": "$(folder)" },
+      { "command": "herbie.choosePath", "title": "Choose Where Herbie Is Installed…", "category": "Herbie" },
+      { "command": "herbie.useReleased", "title": "Use the Released Version of Herbie", "category": "Herbie" },
+      { "command": "herbie.restart", "title": "Restart", "category": "Herbie", "icon": "$(refresh)" },
+      { "command": "herbie.showLog", "title": "Show Log", "category": "Herbie" },
+      { "command": "herbie.viewPython", "title": "View Python Code", "category": "Herbie" },
+      { "command": "herbie.copyPython", "title": "Copy Python Code", "category": "Herbie" },
+      { "command": "herbie.downloadData", "title": "Download Data…", "category": "Herbie" },
+      { "command": "herbie.saveFigure", "title": "Save Figure…", "category": "Herbie" },
+      { "command": "herbie.copyValue", "title": "Copy Value", "category": "Herbie" },
+      { "command": "herbie.copyPlace", "title": "Copy Latitude, Longitude", "category": "Herbie" },
+      { "command": "herbie.indexTable", "title": "View Index Table", "category": "Herbie" },
+      { "command": "herbie.openIndex", "title": "View Raw Index", "category": "Herbie" },
+      { "command": "herbie.downloadFile", "title": "Download Whole File", "category": "Herbie" },
+      { "command": "herbie.downloadField", "title": "Download Variable", "category": "Herbie" },
+      { "command": "herbie.copyField", "title": "Copy Download Command", "category": "Herbie" },
+      { "command": "herbie.hideFrame", "title": "Hide in Movie", "category": "Herbie" },
+      { "command": "herbie.showFrame", "title": "Show in Movie", "category": "Herbie" },
+      { "command": "herbie.showAllFrames", "title": "Show All Hidden in Movie", "category": "Herbie" },
+      { "command": "herbie.walkthrough", "title": "Get Started", "category": "Herbie" },
+      { "command": "herbie.openGitHub", "title": "Herbie on GitHub", "category": "Herbie" },
+      { "command": "herbie.about", "title": "About This Extension", "category": "Herbie" },
+      { "command": "herbie.acknowledgments", "title": "Acknowledgments", "category": "Herbie" }
+    ],
+    "menus": {
+      "webview/context": [
+        { "command": "herbie.copyValue", "when": "webviewId == 'herbie' && value", "group": "0_copy@1" },
+        { "command": "herbie.copyPlace", "when": "webviewId == 'herbie' && place", "group": "0_copy@2" },
+        { "command": "herbie.viewPython", "when": "webviewId == 'herbie' && webviewSection == 'image'", "group": "1_python@1" },
+        { "command": "herbie.copyPython", "when": "webviewId == 'herbie' && webviewSection == 'image'", "group": "1_python@2" },
+        { "command": "herbie.downloadData", "when": "webviewId == 'herbie' && (webviewSection == 'image' || webviewSection == 'data')", "group": "2_data@2" },
+        { "command": "herbie.saveFigure", "when": "webviewId == 'herbie' && (webviewSection == 'image' || webviewSection == 'data')", "group": "2_data@1" },
+        { "command": "herbie.indexTable", "when": "webviewId == 'herbie' && webviewSection == 'file'", "group": "1_file@1" },
+        { "command": "herbie.openIndex", "when": "webviewId == 'herbie' && webviewSection == 'file'", "group": "1_file@2" },
+        { "command": "herbie.downloadFile", "when": "webviewId == 'herbie' && webviewSection == 'file' && canDownload", "group": "2_download@1" },
+        { "command": "herbie.hideFrame", "when": "webviewId == 'herbie' && webviewSection == 'frame'", "group": "1_frame@1" },
+        { "command": "herbie.showFrame", "when": "webviewId == 'herbie' && webviewSection == 'hiddenFrame'", "group": "1_frame@1" },
+        { "command": "herbie.showAllFrames", "when": "webviewId == 'herbie' && (webviewSection == 'frame' || webviewSection == 'hiddenFrame') && someHidden", "group": "1_frame@2" },
+        { "command": "herbie.downloadField", "when": "webviewId == 'herbie' && webviewSection == 'field'", "group": "1_field@1" },
+        { "command": "herbie.copyField", "when": "webviewId == 'herbie' && webviewSection == 'field'", "group": "1_field@2" }
+      ],
+      "commandPalette": [
+        { "command": "herbie.viewPython", "when": "false" },
+        { "command": "herbie.copyPython", "when": "false" },
+        { "command": "herbie.downloadData", "when": "false" },
+        { "command": "herbie.saveFigure", "when": "false" },
+        { "command": "herbie.openIndex", "when": "false" },
+        { "command": "herbie.indexTable", "when": "false" },
+        { "command": "herbie.copyValue", "when": "false" },
+        { "command": "herbie.copyPlace", "when": "false" },
+        { "command": "herbie.downloadFile", "when": "false" },
+        { "command": "herbie.downloadField", "when": "false" },
+        { "command": "herbie.hideFrame", "when": "false" },
+        { "command": "herbie.showFrame", "when": "false" },
+        { "command": "herbie.showAllFrames", "when": "false" },
+        { "command": "herbie.copyField", "when": "false" }
+      ],
+      "view/title": [
+        { "command": "herbie.chooseSaveDirectory", "when": "view == herbie.models", "group": "navigation@1" },
+        { "command": "herbie.restart", "when": "view == herbie.models", "group": "navigation@2" },
+        { "command": "herbie.choosePath", "when": "view == herbie.models" },
+        { "command": "herbie.useReleased", "when": "view == herbie.models && config.herbie.path" },
+        { "command": "herbie.showLog", "when": "view == herbie.models" },
+        { "command": "herbie.walkthrough", "when": "view == herbie.models", "group": "z_about@1" },
+        { "command": "herbie.openGitHub", "when": "view == herbie.models", "group": "z_about@2" },
+        { "command": "herbie.about", "when": "view == herbie.models", "group": "z_about@3" },
+        { "command": "herbie.acknowledgments", "when": "view == herbie.models", "group": "z_about@4" }
+      ]
+    },
+    "configuration": {
+      "title": "Herbie",
+      "properties": {
+        "herbie.saveDirectory": {
+          "type": "string",
+          "default": "",
+          "markdownDescription": "Folder for downloaded files. Empty uses Herbie's own setting, which is `~/herbie-data` unless you changed it in `herbie.toml`."
+        },
+        "herbie.movieFrameRate": {
+          "type": "number",
+          "default": 2,
+          "minimum": 0.5,
+          "maximum": 30,
+          "description": "Images per second of the movies that Save Figure makes, as a GIF or an MP4. You can also change it there for one movie."
+        },
+        "herbie.movieMemory": {
+          "type": "number",
+          "default": 2.5,
+          "minimum": 0.5,
+          "maximum": 32,
+          "markdownDescription": "How many gigabytes the loaded maps of a movie may take, in each tab with maps. Maps that do not fit are loaded again when the movie comes to them. A whole run of the HRRR with wind barbs takes about 0.4 GB, and one of the GFS about 1.1 GB. About 0.4 GB are in the memory of the page. The others are kept by VS Code, in the memory of the computer or on its disk."
+        },
+        "herbie.path": {
+          "type": "string",
+          "default": "",
+          "scope": "machine",
+          "markdownDescription": "Folder where Herbie is installed: a Python environment (conda or venv), or a copy of the Herbie repository. Empty uses the newest released version, which is downloaded with uv. A version such as `herbie-data[v2]==2026.12.0` also works."
+        },
+        "herbie.uvxPath": {
+          "type": "string",
+          "default": "",
+          "scope": "machine",
+          "markdownDescription": "Path of the `uvx` program. Empty looks for it in `PATH` and in the usual folders of uv."
+        }
+      }
+    }
+  },
+  "scripts": {
+    "check": "tsc --noEmit",
+    "build": "node esbuild.mjs",
+    "watch": "node esbuild.mjs --watch",
+    "test": "node esbuild.mjs --test && node test/run.mjs",
+    "test:pages": "node --test test/pages.test.mjs",
+    "package": "npm run check && npm run build && node package.mjs",
+    "package:local": "npm run check && node esbuild.mjs --local && node package.mjs"
+  },
+  "devDependencies": {
+    "@types/node": "^20.0.0",
+    "@types/vscode": "~1.90.0",
+    "@vscode/test-electron": "^4.0.0",
+    "@vscode/vsce": "^4.1.1",
+    "esbuild": "^0.25.0",
+    "ovsx": "^1.5.0",
+    "playwright-core": "^1.66.1",
+    "typescript": "^5.6.0"
+  }
+}

@@ -6,6 +6,7 @@ TODO: add `idx_to_df()` and `df_to_idx()` methods.
 TODO: There are probably use cases for the `Path().suffixes` method
 """
 
+import csv
 import functools
 import hashlib
 import itertools
@@ -14,11 +15,14 @@ import logging
 import os
 import subprocess
 import urllib.request
+import uuid
 import warnings
 from datetime import datetime, timedelta
 from io import StringIO
+from pathlib import Path
 from shutil import which
 from typing import Literal, Optional, Union
+from urllib.parse import urlparse
 
 import cfgrib
 import pandas as pd
@@ -40,37 +44,106 @@ Datetime = Union[datetime, pd.Timestamp, str]
 
 log = logging.getLogger(__name__)
 
+# Microsoft Planetary Computer endpoint that signs Azure blob URLs with a
+# short-lived SAS token. See Herbie._sign_azure_url.
+AZURE_SAS_SIGN_ENDPOINT = (
+    "https://planetarycomputer.microsoft.com/api/sas/v1/sign?href="
+)
+
+
 # Location of wgrib2 command, if it exists. Required to make missing idx files.
 wgrib2 = which("wgrib2")
 
-# Location of curl command. Required to download data.
-curl = which("curl")
-if curl is None:
-    warnings.warn(
-        "Curl is not in system Path. Herbie won't be able to download GRIB files."
+
+def _reporthook(a, b, c):
+    """
+    Print download progress in megabytes.
+
+    Parameters
+    ----------
+    a : Chunk number
+    b : Maximum chunk size
+    c : Total size of the download
+    """
+    chunk_progress = a * b / c * 100
+    total_size_MB = c / 1000000.0
+    print(
+        f"\r🚛💨  Download Progress: {chunk_progress:.2f}% of {total_size_MB:.1f} MB\r",
+        end="",
     )
 
 
-def wgrib2_idx(grib2filepath: Union[Path, str]) -> str:
+def download_with_requests(
+    url, outFile, reporthook=_reporthook, chunk_size=8192, *, verbose=False, timeout=30
+):
+    """Download a full file using the requests library.
+
+    ``timeout`` is the number of seconds to wait for the server to connect
+    or to send more data. Without it a stalled connection would hang
+    forever (and with it a FastHerbie thread).
+    """
+    response = requests.get(url, stream=True, timeout=timeout)
+    response.raise_for_status()
+
+    total = int(response.headers.get("content-length", 0))
+    downloaded = 0
+
+    with open(outFile, "wb") as f:
+        for chunk in response.iter_content(chunk_size=chunk_size):
+            if not chunk:
+                continue
+
+            f.write(chunk)
+            downloaded += len(chunk)
+
+            # mimic urllib reporthook(count, blocksize, totalsize)
+            if reporthook and verbose:
+                reporthook(downloaded // chunk_size, chunk_size, total)
+
+    # A connection that closes early can end the loop without an error.
+    # Content-Length is the size on the wire, so only compare it when the
+    # response is not compressed.
+    if total and "content-encoding" not in response.headers and downloaded != total:
+        raise OSError(f"Incomplete download: got {downloaded} of {total} bytes")
+
+
+def wgrib2_idx(grib2filepath: Path | str) -> str:
     """
     Produce the GRIB2 inventory index with wgrib2.
 
     Parameters
     ----------
-    grib2filepath : Path
+    grib2filepath : Path or str
         Path to a grib2 file.
+
+    Returns
+    -------
+    str
+        The inventory output from wgrib2.
+
+    Raises
+    ------
+    RuntimeError
+        If wgrib2 command is not found.
+    subprocess.CalledProcessError
+        If wgrib2 command fails.
     """
-    if wgrib2:
+    if not wgrib2:
+        raise RuntimeError("wgrib2 command was not found.")
+
+    try:
         p = subprocess.run(
-            f"{wgrib2} -s {grib2filepath}",
-            shell=True,
+            [wgrib2, "-s", str(grib2filepath)],
             capture_output=True,
             encoding="utf-8",
             check=True,
+            text=True,
         )
         return p.stdout
-    else:
-        raise RuntimeError("wgrib2 command was not found.")
+    except subprocess.CalledProcessError as e:
+        raise RuntimeError(
+            f"wgrib2 failed with return code {e.returncode}: {e.stderr}"
+        ) from e
 
 
 def create_index_files(path: Union[Path, str], overwrite: bool = False) -> None:
@@ -105,6 +178,23 @@ def create_index_files(path: Union[Path, str], overwrite: bool = False) -> None:
                 out_idx.write(index_data)
 
 
+# Sources that have a new name: {old: new}
+RENAMED_SOURCES = {"ncar_rda": "ncar_gdex"}
+
+
+def _current_source_name(source: str, stacklevel: int = 3) -> str:
+    """Return the present name of a source, and warn if the old one was used."""
+    if source not in RENAMED_SOURCES:
+        return source
+    new = RENAMED_SOURCES[source]
+    warnings.warn(
+        f"The source '{source}' is now called '{new}'. The old name will stop working in a future version.",
+        FutureWarning,
+        stacklevel=stacklevel,
+    )
+    return new
+
+
 class Herbie:
     """
     Locate GRIB2 file at one of the archive sources.
@@ -126,6 +216,7 @@ class Herbie:
         Output variable product file type. If not specified, will
         use first product in model template file. CASE SENSITIVE.
         For example, the HRRR model has these products:
+
         - ``'sfc'`` surface fields
         - ``'prs'`` pressure fields
         - ``'nat'`` native fields
@@ -137,6 +228,7 @@ class Herbie:
         List of model sources to get the data in the order of
         download priority. CASE INSENSITIVE. Some example data
         sources and the default priority order are listed below.
+
         - ``'aws'`` Amazon Web Services (Big Data Program)
         - ``'nomads'`` NOAA's NOMADS server
         - ``'google'`` Google Cloud Platform (Big Data Program)
@@ -223,16 +315,6 @@ class Herbie:
         # (see https://stackoverflow.com/a/7936588/2383070 for what I'm doing here)
         getattr(model_templates, self.model).template(self)
 
-        if product is None:
-            # The user didn't specify a product, so let's use the first
-            # product in the model template.
-            self.product = list(self.PRODUCTS)[0]
-            log.info(f'`product` not specified. Will use "{self.product}".')
-            # We need to rerun this so the sources have the new product value.
-            getattr(model_templates, self.model).template(self)
-
-        self.product_description = self.PRODUCTS[self.product]
-
         # Specify the suffix for the inventory index files.
         # Default value is `.grib2.idx`, but some have weird suffix,
         # like archived RAP on NCEI are `.grb2.inv`.
@@ -246,8 +328,18 @@ class Herbie:
 
         self.search_help = _search_help(self.IDX_STYLE)
 
+        if product is None:
+            # The user didn't specify a product, so let's use the first
+            # product in the model template.
+            self.product = list(self.PRODUCTS)[0]
+            log.info(f'`product` not specified. Will use "{self.product}".')
+            # We need to rerun this so the sources have the new product value.
+            getattr(model_templates, self.model).template(self)
+
         # Check the user input
         self._validate()
+
+        self.product_description = self.PRODUCTS[self.product]
 
         # Ok, now we are ready to look for the GRIB2 file at each of the remote sources.
         # self.grib is the first existing GRIB2 file discovered.
@@ -334,7 +426,7 @@ class Herbie:
         _models = {m for m in dir(model_templates) if not m.startswith("__")}
         _products = set(self.PRODUCTS)
 
-        assert self.date < pd.Timestamp.utcnow().tz_localize(None), (
+        assert self.date < pd.Timestamp.now("UTC").tz_localize(None), (
             "🔮 `date` cannot be in the future."
         )
         assert self.model in _models, f"`model` must be one of {_models}"
@@ -347,13 +439,18 @@ class Herbie:
             self.priority = [self.priority]
 
         if self.priority is not None:
-            self.priority = [i.lower() for i in self.priority]
+            # Not a list comprehension: `stacklevel` would then depend on the
+            # version of Python.
+            names = []
+            for name in self.priority:
+                names.append(_current_source_name(name.lower(), stacklevel=4))
+            self.priority = names
 
             # Don't look for data from NOMADS if requested date is earlier
             # than 14 days ago. NOMADS doesn't keep data that old,
             # (I think this is true of all models).
             if "nomads" in self.priority:
-                expired = pd.Timestamp.utcnow().tz_localize(None) - pd.Timedelta(
+                expired = pd.Timestamp.now("UTC").tz_localize(None) - pd.Timedelta(
                     days=14
                 )
                 if self.date < expired:
@@ -362,10 +459,51 @@ class Herbie:
     def _ping_pando(self) -> None:
         """Pinging the Pando server before downloading can prevent a bad handshake."""
         try:
-            requests.head("https://pando-rgw01.chpc.utah.edu/")
+            requests.head("https://pando-rgw01.chpc.utah.edu/", timeout=30)
         except Exception:
             print("🤝🏻⛔ Bad handshake with pando? Am I able to move on?")
             pass
+
+    def _sign_azure_url(self, url: str, timeout: int = 30) -> str:
+        """
+        Get a signed URL for a Microsoft Planetary Computer blob.
+
+        Azure's Big Data Program blobs are read through a short-lived SAS token
+        obtained from the Planetary Computer signing endpoint.
+
+        Parameters
+        ----------
+        url : str
+            The unsigned ``blob.core.windows.net`` URL.
+        timeout : int
+            Seconds to wait for the signing endpoint. Without a timeout a
+            stalled connection to the token service hangs the search
+            indefinitely.
+
+        Returns
+        -------
+        The signed URL.
+
+        Raises
+        ------
+        requests.exceptions.RequestException
+            The signing endpoint could not be reached or returned an error
+            status.
+        ValueError
+            The signing endpoint replied with something other than a signed
+            URL, which it does for a rate-limited or rejected request.
+        """
+        response = requests.get(AZURE_SAS_SIGN_ENDPOINT + url, timeout=timeout)
+        response.raise_for_status()
+        try:
+            # A rejected or throttled request still returns 200 with a payload
+            # that has no 'href', and a proxy may return HTML that is not JSON
+            # at all. Both used to raise straight out of the source search.
+            return response.json()["href"]
+        except (ValueError, KeyError, TypeError) as error:
+            raise ValueError(
+                f"Azure's SAS token service did not return a signed URL for {url}"
+            ) from error
 
     def _check_grib(self, url: str, min_content_length: int = 10) -> bool:
         """
@@ -382,7 +520,7 @@ class Herbie:
             providing this right (see #114). I decreased to 10 and
             essentially turned off this check.
         """
-        head = requests.head(url)
+        head = requests.head(url, timeout=30)
         check_exists = head.ok
         if check_exists and "Content-Length" in head.raw.info():
             check_content = int(head.raw.info()["Content-Length"]) > min_content_length
@@ -398,6 +536,9 @@ class Herbie:
         if verbose:
             print(f"🐜 {self.IDX_SUFFIX=}")
 
+        # Initialize variable to avoid UnboundLocalError
+        idx_exists = False
+
         # Loop through IDX_SUFFIX options until we find one that exists
         for i in self.IDX_SUFFIX:
             if Path(url).suffix in {".grb", ".grib", ".grb2", ".grib2"}:
@@ -405,7 +546,16 @@ class Herbie:
             else:
                 idx_url = url + i
 
-            idx_exists = requests.head(idx_url).ok
+            try:
+                if "blob.core.windows.net" in idx_url:
+                    idx_url = self._sign_azure_url(idx_url)
+                idx_exists = requests.head(idx_url, timeout=30).ok
+            except Exception as e:
+                if verbose:
+                    print(
+                        f"Unable to get index file from {idx_url} due to error {str(e)}"
+                    )
+
             if verbose:
                 print(f"🐜 {idx_url=}")
                 print(f"🐜 {idx_exists=}")
@@ -424,15 +574,15 @@ class Herbie:
 
         Returns
         -------
-        1) The URL or pathlib.Path to the GRIB2 files that exists
-        2) The source of the GRIB2 file
+        grib : str, pathlib.Path or None
+            URL or local path to the GRIB2 file, or None if no file was found.
+        grib_source : str or None
+            Source of the GRIB2 file, or None if no file was found.
         """
         # But first, check if the GRIB2 file exists locally.
         local_grib = self.get_localFilePath()
         if local_grib.exists() and not self.overwrite:
             return local_grib, "local"
-            # NOTE: We will still get the idx files from a remote
-            #       because they aren't stored locally, or are they?   # TODO: If the idx file is local, then use that
 
         # If priority list is set, we want to search SOURCES in that
         # priority order. If priority is None, then search all SOURCES
@@ -446,27 +596,71 @@ class Herbie:
 
         # Ok, NOW we are ready to search for the remote GRIB2 files...
         for source in self.SOURCES:
-            if "pando" in source:
-                # Sometimes pando returns a bad handshake. Pinging
-                # pando first can help prevent that.
-                self._ping_pando()
+            # Each source is checked independently: the point of having several
+            # is that the others can answer when one cannot. An exception raised
+            # while checking one source used to abandon the whole search, so a
+            # TLS error behind a corporate proxy, a DNS failure, or a rejected
+            # Azure SAS request meant the remaining sources were never tried
+            # even though they would have served the file (see #246).
+            try:
+                if "pando" in source:
+                    # Sometimes pando returns a bad handshake. Pinging
+                    # pando first can help prevent that.
+                    self._ping_pando()
 
-            # Get the file URL for the source and determine if the
-            # GRIB2 file and the index file exist. If found, store the
-            # URL for the GRIB2 file and the .idx file.
-            grib_url = self.SOURCES[source]
-
-            if source.startswith("local"):
-                grib_path = Path(grib_url)
-                if grib_path.exists():
-                    return (grib_path, source)
-            elif self._check_grib(grib_url):
-                return (grib_url, source)
+                # Get the file URL for the source and determine if the
+                # GRIB2 file and the index file exist. If found, store the
+                # URL for the GRIB2 file and the .idx file.
+                if "azure" in source:
+                    grib_url = self._sign_azure_url(self.SOURCES[source])
+                else:
+                    grib_url = self.SOURCES[source]
+                if source.startswith("local"):
+                    grib_path = Path(grib_url)
+                    if grib_path.exists():
+                        return (grib_path, source)
+                elif self._check_grib(grib_url):
+                    return (grib_url, source)
+            except Exception as error:
+                log.warning(
+                    f"Herbie could not check the GRIB file at source {source!r} "
+                    f"({error!r}). Trying the next source."
+                )
+                continue
 
         return (None, None)
 
     def find_idx(self) -> tuple[Optional[Union[Path, str]], Optional[str]]:
         """Find an index file for the GRIB file."""
+
+        # But first, if overwrite is False, then check if the GRIB2 inventory file exists locally.
+        if not self.overwrite:
+            local_grib = self.get_localFilePath()
+            for suffix in self.IDX_SUFFIX:
+                # There is no easy way to know if the index suffix needs to be appended or overwrite the grib suffix.
+                # Hence there is a need to do various checks to verify if the index file exists locally or not.
+
+                # This is the case of GFS, where the grib file ends with ".grb2" and the index file is ".grb2.inv"
+                # The index suffix needs to overwrite the grib file suffix, now ending in ".grb2.inv"
+                if suffix.startswith(local_grib.suffix):
+                    local_idx = local_grib.with_suffix(suffix)
+
+                # This is the case of GFS, where the grib file ends with ".f000" and the index file is ".idx"
+                # The index suffix needs to be appended to the grib file suffix, now ending in ".f000.idx"
+                else:
+                    local_idx = local_grib.with_suffix(local_grib.suffix + suffix)
+
+                if local_idx.exists() and not self.overwrite:
+                    return (local_idx, "local")
+
+                # If the index file does not exists locally, we will need to try another variation of the index file name.
+                # This is the case of IFS, where the grib file ends with ".grib2" and the index file is ".index"
+                # The index suffix needs to overwrite the grib file suffix, now ending in ".index"
+                else:
+                    local_idx = local_grib.with_suffix(suffix)
+                    if local_idx.exists() and not self.overwrite:
+                        return (local_idx, "local")
+
         # If priority list is set, we want to search SOURCES in that
         # priority order. If priority is None, then search all SOURCES
         # in the order given by the model template file.
@@ -479,26 +673,34 @@ class Herbie:
 
         # Ok, NOW we are ready to search for the remote GRIB2 files...
         for source in self.SOURCES:
-            if "pando" in source:
-                # Sometimes pando returns a bad handshake. Pinging
-                # pando first can help prevent that.
-                self._ping_pando()
+            # Checked independently, for the same reason as in find_grib.
+            try:
+                if "pando" in source:
+                    # Sometimes pando returns a bad handshake. Pinging
+                    # pando first can help prevent that.
+                    self._ping_pando()
 
-            # Get the file URL for the source and determine if the
-            # GRIB2 file and the index file exist. If found, store the
-            # URL for the GRIB2 file and the .idx file.
-            grib_url = self.SOURCES[source]
+                if source.startswith("local"):
+                    local_grib = Path(self.SOURCES[source])
+                    local_idx = local_grib.with_suffix(self.IDX_SUFFIX[0])
+                    if local_idx.exists():
+                        return (local_idx, "local")
+                else:
+                    # Azure blob URLs are signed by _check_idx, which appends
+                    # the index suffix first and so has to sign the URL it
+                    # actually requests. Signing here as well produced a token
+                    # for the GRIB file that was then discarded unused, while
+                    # still being able to abort the entire search.
+                    idx_exists, idx_url = self._check_idx(self.SOURCES[source])
 
-            if source.startswith("local"):
-                local_grib = Path(grib_url)
-                local_idx = local_grib.with_suffix(self.IDX_SUFFIX[0])
-                if local_idx.exists():
-                    return (local_idx, "local")
-            else:
-                idx_exists, idx_url = self._check_idx(grib_url)
-
-                if idx_exists:
-                    return (idx_url, source)
+                    if idx_exists:
+                        return (idx_url, source)
+            except Exception as error:
+                log.warning(
+                    f"Herbie could not check the index file at source {source!r} "
+                    f"({error!r}). Trying the next source."
+                )
+                continue
 
         return (None, None)
 
@@ -591,10 +793,27 @@ class Herbie:
 
         return localFilePath
 
+    def get_localIndexFilePath(self) -> Path:
+        """Get full path to the local index file."""
+
+        # Get the local file path, which creates the directory structure
+        local_file_path = self.get_localFilePath()
+
+        # Get the directory in the local file path
+        dir_path = os.path.dirname(local_file_path)
+
+        # Get the filename from the index URL path
+        index_filename = os.path.basename(urlparse(self.idx).path)
+
+        # Create new path with the index file name
+        index_file_path = os.path.join(dir_path, index_filename)
+
+        return index_file_path
+
     @functools.cached_property
     def index_as_dataframe(self) -> pd.DataFrame:
         """Read and cache the full index file."""
-        if self.grib_source == "local" and wgrib2:
+        if self.idx_source is None and self.grib_source == "local" and wgrib2:
             # Generate IDX inventory with wgrib2
             self.idx = StringIO(wgrib2_idx(self.get_localFilePath()))
             self.idx_source = "generated"
@@ -625,7 +844,9 @@ class Herbie:
                 read_this_idx = self.idx
             else:
                 read_this_idx = None
-                response = requests.get(self.idx)
+                if self.verbose:
+                    print(f"Downloading inventory file from {self.idx=}")
+                response = requests.get(self.idx, timeout=30)
                 if response.status_code != 200:
                     response.raise_for_status()
                     response.close()
@@ -635,8 +856,17 @@ class Herbie:
                         f"You will need to remake the Herbie object (H = `Herbie()`)\n"
                         f"or delete this cached property: `del H.index_as_dataframe()`"
                     )
+
                 read_this_idx = StringIO(response.text)
                 response.close()
+
+                index_filepath = self.get_localIndexFilePath()
+                os.makedirs(os.path.dirname(index_filepath), exist_ok=True)
+
+                with open(index_filepath, "w") as file:
+                    file.write(read_this_idx.read())
+                    # reset the cursor to the beggining of the StringIO
+                    read_this_idx.seek(0)
 
             df = pd.read_csv(
                 read_this_idx,
@@ -652,7 +882,14 @@ class Herbie:
                     "??",
                     "???",
                 ],
+                # The descriptions in GRIB1 index files have an open quote.
+                quoting=csv.QUOTE_NONE,
             )
+
+            # GRIB1 index files (made by wgrib, not wgrib2) have the "kpds"
+            # values in front of the forecast time.
+            if df["forecast_time"].astype(str).str.startswith("kpds=").all():
+                df = df.rename(columns={"forecast_time": "?", "?": "forecast_time"})
 
             # Format the DataFrame
             df["reference_time"] = pd.to_datetime(
@@ -660,7 +897,10 @@ class Herbie:
             )
             df["valid_time"] = df["reference_time"] + pd.to_timedelta(f"{self.fxx}h")
             df["start_byte"] = df["start_byte"].astype(int)
-            df["end_byte"] = df["start_byte"].shift(-1) - 1
+            # Submessages (12.1 and 12.2, often U and V wind) are fields in one
+            # GRIB message, so they share the start byte and the end byte.
+            next_byte = df["start_byte"].shift(-1)
+            df["end_byte"] = next_byte.mask(next_byte == df["start_byte"]).bfill() - 1
             df["range"] = df.apply(
                 lambda x: f"{x.start_byte:.0f}-{x.end_byte:.0f}".replace("nan", ""),
                 axis=1,
@@ -685,21 +925,47 @@ class Herbie:
             df = df.dropna(how="all", axis=1)
 
             df["search_this"] = (
-                df.loc[:, "variable":]
+                ":"
+                + df.loc[:, "variable":]
                 .astype(str)
-                .apply(
-                    lambda x: ":" + ":".join(x).rstrip(":").replace(":nan:", ":"),
-                    axis=1,
-                )
+                .apply(lambda x: x.str.cat(sep=":"), axis=1)
+                .str.replace(r"(:nan)+(?=:|$)", "", regex=True)
+                + ":"
             )
 
         if self.IDX_STYLE == "eccodes":
             # eccodes keywords explained here:
             # https://confluence.ecmwf.int/display/UDOC/Identification+keywords
 
-            r = requests.get(self.idx)
-            idxs = [json.loads(x) for x in r.text.split("\n") if x]
-            r.close()
+            if self.idx_source in ["local"]:
+                with open(self.idx, "r") as file:
+                    read_this_idx = StringIO(file.read())
+            else:
+                if self.verbose:
+                    print(f"Downloading inventory file from {self.idx=}")
+                response = requests.get(self.idx, timeout=30)
+                if response.status_code != 200:
+                    response.raise_for_status()
+                    response.close()
+                    raise ValueError(
+                        f"\nCant open index file {self.idx}\n"
+                        f"Download the full file first (with `H.download()`).\n"
+                        f"You will need to remake the Herbie object (H = `Herbie()`)\n"
+                        f"or delete this cached property: `del H.index_as_dataframe()`"
+                    )
+
+                read_this_idx = StringIO(response.text)
+                response.close()
+
+                index_filepath = self.get_localIndexFilePath()
+                os.makedirs(os.path.dirname(index_filepath), exist_ok=True)
+
+                with open(index_filepath, "w") as file:
+                    file.write(read_this_idx.read())
+                    # reset the cursor to the beggining of the StringIO
+                    read_this_idx.seek(0)
+
+            idxs = [json.loads(x) for x in read_this_idx.getvalue().split("\n") if x]
             df = pd.DataFrame(idxs)
 
             # Format the DataFrame
@@ -738,12 +1004,12 @@ class Herbie:
             )
 
             df["search_this"] = (
-                df.loc[:, "param":]
+                ":"
+                + df.loc[:, "param":]
                 .astype(str)
-                .apply(
-                    lambda x: ":" + ":".join(x).rstrip(":").replace(":nan:", ":"),
-                    axis=1,
-                )
+                .apply(lambda x: x.str.cat(sep=":"), axis=1)
+                .str.replace(":nan:", ":")
+                + ":"
             )
 
         # Attach some attributes
@@ -780,8 +1046,8 @@ class Herbie:
             Execute ``_search_help()`` for examples of a good
             search.
 
-            Read more in the user guide at
-            https://herbie.readthedocs.io/en/latest/user_guide/tutorial/search.html
+            Read more in the `search guide
+            <https://herbie.readthedocs.io/en/latest/user_guide/tutorial/search.html>`__.
         verbose : None, bool
             If True, then print a help message if no messages are found.
             If False, does not print a help message if no messages are found.
@@ -789,8 +1055,8 @@ class Herbie:
 
         Returns
         -------
-        A Pandas DataFrame of the index file.
-
+        pandas.DataFrame
+            Rows of the index file that match the search.
         """
         df = self.index_as_dataframe
 
@@ -843,8 +1109,8 @@ class Herbie:
         search : str
             If None, download the full file. Else, use regex to subset
             the file by specific variables and levels.
-            Read more in the user guide:
-            https://herbie.readthedocs.io/en/latest/user_guide/tutorial/search.html
+            Read more in the `search guide
+            <https://herbie.readthedocs.io/en/latest/user_guide/tutorial/search.html>`__.
         source : {'nomads', 'aws', 'google', 'azure', 'pando', 'pando2'}
             If None, download GRIB2 file from self.grib2 which is
             the first location the GRIB2 file was found from the
@@ -865,100 +1131,143 @@ class Herbie:
 
         """
 
-        def _reporthook(a, b, c):
-            """
-            Print download progress in megabytes.
-
-            Parameters
-            ----------
-            a : Chunk number
-            b : Maximum chunk size
-            c : Total size of the download
-            """
-            chunk_progress = a * b / c * 100
-            total_size_MB = c / 1000000.0
-            if verbose:
-                print(
-                    f"\r🚛💨  Download Progress: {chunk_progress:.2f}% of {total_size_MB:.1f} MB\r",
-                    end="",
-                )
-
-        def subset(search, outFile):
-            """Download a subset specified by the regex search."""
-            # TODO: Maybe optimize downloading multiple subsets with MultiThreading
-
-            # TODO An alternative to downloadling subset with curl is
-            # TODO  to use the request module directly.
-            # TODO  >> headers = dict(Range=f"bytes={start_bytes}-{end_bytes}")
-            # TODO  >> r = requests.get(grib_url, headers=headers)
-
+        def subset(search, outFile, verbose=True):
+            """Download/extract a subset specified by the regex search."""
             grib_source = self.grib
-            if hasattr(grib_source, "as_posix") and grib_source.exists():
-                # The GRIB source is local. Curl the local file
-                # See https://stackoverflow.com/a/21023161/2383070
-                grib_source = f"file://{str(self.grib)}"
-            if verbose:
-                print(
-                    f"📇 Download subset: {self.__repr__()}{' ':60s}\n cURL from {grib_source}"
-                )
 
-            # -----------------------------------------------------
-            # Download subsets of the file by byte range with cURL.
-            #  Instead of using a single curl command for each row,
-            #  group adjacent messages in the same curl command.
+            # Check if the source is a local file
+            is_local = isinstance(grib_source, Path) or (
+                isinstance(grib_source, str)
+                and not grib_source.startswith(("http://", "https://"))
+            )
 
-            # Find index groupings
-            idx_df = self.inventory(search).copy()
             if verbose:
-                print(
-                    f"Found {ANSI.bold}{ANSI.green}{len(idx_df)}{ANSI.reset} grib messages."
-                )
+                source_desc = f"local file {grib_source}" if is_local else grib_source
+                print(f"📇 Download subset: {self.__repr__()}\n from {source_desc}")
+
+            # Get a message once, even if several of its submessages match.
+            idx_df = self.inventory(search).drop_duplicates("start_byte").copy()
+
             if len(idx_df) == 0:
-                msg = f"🦨 No subsets found with {search=} in {self.model=} {self.date=} {self.fxx=}"
-                if errors == "warn":
-                    log.warning(msg)
-                    return # Nothing to download
-                elif errors == "raise":
+                msg = f"🦨 No GRIB messages matched {search=}; nothing was downloaded."
+                if errors == "raise":
                     raise ValueError(msg)
+                log.warning(msg)
+                return 0
+
+            written = 0
 
             idx_df["download_groups"] = idx_df.grib_message.diff().ne(1).cumsum()
 
-            # cURL subsets of each group
-            for i, curl_group in idx_df.groupby("download_groups"):
+            # Process subsets of each group
+            for i, subset_group in idx_df.groupby("download_groups"):
                 if verbose:
-                    print(f"Download subset group {i}")
+                    action = "Extract" if is_local else "Download"
+                    print(f"{action} subset group {i} ({len(subset_group)} variables)")
 
                 if verbose:
-                    for _, row in curl_group.iterrows():
+                    for _, row in subset_group.iterrows():
                         print(
                             f"  {row.grib_message:<3g} {ANSI.orange}{row.search_this}{ANSI.reset}"
                         )
 
-                range = f"{curl_group.start_byte.min():.0f}-{curl_group.end_byte.max():.0f}".replace(
-                    "nan", ""
-                )
+                start_byte = subset_group.start_byte.min()
 
-                if curl_group.end_byte.max() - curl_group.start_byte.min() < 0:
-                    # The byte range for GRIB submessages (like in the
-                    # RAP model's UGRD/VGRD) need to be handled differently.
-                    # See https://github.com/blaylockbk/Herbie/issues/259
+                # The last message in the file has no end byte (NaN). Keep the
+                # NaN so the range runs to the end of the file.
+                end_byte = subset_group.end_byte.max(skipna=False)
+
+                if end_byte - start_byte < 0:
                     if verbose:
-                        print(f"  ERROR: Invalid cURL range {range}; Skip message.")
+                        print("  ERROR: Invalid byte range; Skip message.")
                     continue
 
-                if i == 1:
-                    # If we are working on the first item, overwrite the existing file...
-                    curl = f'''curl -s --range {range} "{grib_source}" > "{outFile}"'''
-                else:
-                    # ...all other messages are appended to the subset file.
-                    curl = f'''curl -s --range {range} "{grib_source}" >> "{outFile}"'''
+                try:
+                    # Get the data (either from local file or remote URL)
+                    if is_local:
+                        # Read from local file
+                        with open(grib_source, "rb") as src:
+                            if verbose:
+                                print(
+                                    f"Read local file: bytes={int(start_byte)}-{int(end_byte) if not pd.isna(end_byte) else ''}"
+                                )
+                            src.seek(int(start_byte))
+                            if pd.isna(end_byte):
+                                data = src.read()
+                            else:
+                                data = src.read(int(end_byte) - int(start_byte) + 1)
+                    else:
+                        # Download from remote URL
+                        headers = {
+                            "Range": f"bytes={int(start_byte)}-{int(end_byte) if not pd.isna(end_byte) else ''}"
+                        }
+                        if verbose:
+                            print(f"Download subset: {headers=}")
+                        response = requests.get(
+                            grib_source,
+                            headers=headers,
+                            timeout=30,
+                            stream=True,
+                        )
+                        response.raise_for_status()
 
-                if verbose:
-                    print(curl)
-                os.system(curl)
+                        # Guard: if the server did not honor the Range
+                        # request, each group would silently download the
+                        # entire file and append it, ballooning disk usage.
+                        if response.status_code != 206:
+                            content_length = response.headers.get(
+                                "Content-Length", "unknown"
+                            )
+                            response.close()
+                            raise RuntimeError(
+                                f"Range request not honored: server returned "
+                                f"HTTP {response.status_code} "
+                                f"(Content-Length: {content_length}). "
+                                f"This can happen when a network proxy or "
+                                f"VPN strips the Range header. Try downloading "
+                                f"the full file first, then subset locally:\n"
+                                f"  full_file = Herbie(...).download()\n"
+                                f"  Herbie(...).download(search=...)"
+                            )
 
-            if verbose:
-                print(f"💾 Saved the subset to {outFile}")
+                        data = response.content
+
+                        # Content-Range says which bytes the server sent, so a
+                        # short body is caught instead of saved as complete.
+                        # (The index end_byte is not used here because some
+                        # index formats point one byte past the message.)
+                        content_range = response.headers.get("Content-Range", "")
+                        sent = content_range.removeprefix("bytes ").split("/")[0]
+                        first, sep, last = sent.partition("-")
+                        if (
+                            sep
+                            and first.isdigit()
+                            and last.isdigit()
+                            and "content-encoding" not in response.headers
+                        ):
+                            expected = int(last) - int(first) + 1
+                            if len(data) != expected:
+                                raise OSError(
+                                    f"Incomplete subset: got {len(data)} of {expected} bytes"
+                                )
+
+                    # Write or append to output file
+                    mode = "wb" if i == 1 else "ab"
+                    with open(outFile, mode) as f:
+                        f.write(data)
+                    written += 1
+
+                    if verbose:
+                        print(
+                            f"  ✓ Processed bytes {int(start_byte)}-{int(end_byte) if not pd.isna(end_byte) else ''}"
+                        )
+
+                except (IOError, requests.RequestException) as e:
+                    if verbose:
+                        print(f"  ✗ Failed to process: {e}")
+                    raise RuntimeError(f"Processing failed: {e}") from e
+
+            return written
 
         # TODO: Remove this eventually
         if searchString is not None:
@@ -1002,9 +1311,16 @@ class Herbie:
                 print(f"🌉 Already have local copy --> {outFile}")
             return outFile
 
-        if self.overwrite and self.grib_source.startswith("local"):
+        if (
+            self.overwrite
+            and self.grib_source
+            # After a download, `grib` is the local file, but `grib_source` is not.
+            and (self.grib_source.startswith("local") or isinstance(self.grib, Path))
+            and search in [None, ":"]
+        ):
             # Search for the grib files on the remote archives again
-            self.grib, self.grib_source = self.find_grib(overwrite=True)
+            # Only do this for full file downloads, not subsets
+            self.grib, self.grib_source = self.find_grib()
             self.idx, self.idx_source = self.find_idx()
             print(f"Overwrite local file with file from [{self.grib_source}]")
 
@@ -1027,7 +1343,7 @@ class Herbie:
 
         if source is not None:
             # Force download from a specified source and not from first in priority
-            self.grib = self.SOURCES[source]
+            self.grib = self.SOURCES[_current_source_name(source)]
 
         # Create directory if it doesn't exist
         if not outFile.parent.is_dir():
@@ -1037,10 +1353,45 @@ class Herbie:
         # ===============
         # Do the Download
         # ===============
-        if search in [None, ":"] or self.idx is None:
-            # Download the full file from remote source
-            urllib.request.urlretrieve(self.grib, outFile, _reporthook)
+        # Write to a temporary ".part" file and only move it to outFile when
+        # the download finishes. If a download fails partway, an incomplete
+        # file left at outFile would be skipped as "Already have local copy"
+        # on the next call, and the missing data would go unnoticed. The
+        # name is unique per call so two downloads of the same file never
+        # share (or remove) each other's temporary file. (Not made with
+        # tempfile: only the owner could read those, and so the download.)
+        partFile = outFile.with_name(f"{outFile.name}.{uuid.uuid4().hex[:8]}.part")
+        full_file = search in [None, ":"] or self.idx is None
 
+        try:
+            if full_file:
+                # Download the full file from remote source
+                download_with_requests(
+                    self.grib, partFile, _reporthook, verbose=verbose
+                )
+                wrote = True
+            else:
+                # Download a subset of the file
+                wrote = subset(search, partFile, verbose=verbose) > 0
+
+            if wrote:
+                partFile.replace(outFile)
+            else:
+                # Nothing matched the search, so nothing was written.
+                partFile.unlink(missing_ok=True)
+        except BaseException:
+            # Remove the incomplete file so the next call starts fresh. A
+            # failed cleanup must not hide the original error.
+            try:
+                partFile.unlink(missing_ok=True)
+            except OSError:
+                log.warning(f"Could not remove incomplete download {partFile}")
+            raise
+
+        if not wrote:
+            return
+
+        if full_file:
             original_source = self.grib
 
             self.grib = outFile
@@ -1050,10 +1401,8 @@ class Herbie:
                 print(
                     f"✅ Success! Downloaded {self.model.upper()} from \033[38;5;202m{self.grib_source:20s}\033[0m\n\tsrc: {original_source}\n\tdst: {outFile}"
                 )
-
-        else:
-            # Download a subset of the file
-            subset(search, outFile)
+        elif verbose:
+            print(f"💾 Saved the subset to {outFile}")
 
         return outFile
 

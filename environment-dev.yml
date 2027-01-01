@@ -4,7 +4,6 @@ name: herbie-dev
 channels:
   - conda-forge
 dependencies:
-  - curl
   - eccodes>=2.31
   - git
   - pip
@@ -18,7 +17,6 @@ dependencies:
   # ============
   - cartopy>=0.22
   - cfgrib>=0.9.10.4
-  - geopandas
   - h5py
   - jupyter
   - matplotlib>=3.4.3
@@ -44,6 +42,7 @@ dependencies:
   - ruff
   - pytest
   - pytest-cov
+  - pytest-xdist
 
   # =============
   # Documentation

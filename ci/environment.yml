@@ -6,7 +6,6 @@ channels:
   - conda-forge
 dependencies:
   # Binaries
-  - curl
   - eccodes
   - geos
   - proj
@@ -15,16 +14,24 @@ dependencies:
   # Python requirements
   - cartopy
   - cfgrib
+  - beautifulsoup4
   - matplotlib
   - metpy
   - numpy
   - pandas
   - pyproj
   - requests
+  - narwhals
   - scikit-learn
   - toml
   - xarray
 
+  # herbie.v2
+  - polars
+  - pyarrow
+  - rich
+
   # Testing
   - pytest
   - pytest-cov
+  - pytest-xdist
