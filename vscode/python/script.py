@@ -33,6 +33,8 @@ import xarray as xr
 from bulk import quoted
 from maps import Box, centers
 
+from herbie.v2 import _layers, _styles
+
 WIDE = 96
 """Longer calls get a line for each argument."""
 
@@ -183,6 +185,8 @@ def best_track(storm: str, name: str) -> pl.DataFrame:
 
 OWN = {path.stem for path in Path(__file__).parent.glob("*.py")}
 """The modules of this extension, which a script cannot import."""
+SHARED = (_layers, _styles)
+"""What `maps` takes from Herbie. It can change, so a script gets a copy of it."""
 
 
 @functools.cache
@@ -192,8 +196,10 @@ def _definitions(first: str) -> dict[str, tuple[str, ast.stmt, str]]:
 
     If two modules have the same name, that of the module *first* counts.
     """
-    modules = [inspect.getmodule(closest), maps, special, points]
-    modules.sort(key=lambda module: module.__name__ != first)
+    modules = [inspect.getmodule(closest), maps, *SHARED, special, points]
+    wanted = (maps, *SHARED) if first == maps.__name__ else ()
+    modules.sort(key=lambda m: m not in wanted and m.__name__ != first)
+    private = {*OWN, *(module.__name__ for module in SHARED)}
     found: dict[str, tuple[str, ast.stmt, str]] = {}
     for module in modules:
         text = inspect.getsource(module)
@@ -210,7 +216,8 @@ def _definitions(first: str) -> dict[str, tuple[str, ast.stmt, str]]:
                         one = type(node)(
                             **{**dict(ast.iter_fields(node)), "names": [item]}
                         )
-                        if getattr(node, "module", None) not in OWN and name not in OWN:
+                        where = getattr(node, "module", None)
+                        if where not in private and name not in private:
                             found.setdefault(name, (ast.unparse(one), node, "import"))
                     continue
                 case _:

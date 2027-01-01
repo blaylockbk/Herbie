@@ -95,6 +95,7 @@ docs = [
 [project.optional-dependencies]
 plot = [
     "cartopy>=0.25.0",
+    "cmcrameri>=1.9",  # Colors of ``H.plot()``
     "geopolars>=0.1.0",  # Places on maps
     "matplotlib>=3.10.0",
     "metpy>=1.7.1",
