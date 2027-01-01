@@ -337,6 +337,25 @@ add_logo(ax)
 
 It is drawn as shapes, so it stays sharp at any size and in PDF files. You can change the place, the height and the words before it.
 
+## Maps with EasyMap
+
+`EasyMap` in `herbie.toolbox`, which works with both APIs, was reviewed for Herbie 2027.1.0. Every element has its own good defaults, and takes the same keywords of Matplotlib to change them, such as `STATES(color="red", lw=2)`.
+
+- **Several maps** in one figure: `EasyMap.subplots(1, 3, crs=ds.herbie.crs).OCEAN().STATES()`. Panels can have different projections, and can also be a regular plot.
+- **16 themes**, or your own colors: `EasyMap(theme="night")`.
+- `extent=` for a part of the Earth, such as `"CONUS"`, or `ds` for the area of a model.
+- `PLACES()` chooses the cities that fit the map, from 200,000 cities and towns of GeoNames.
+
+Some things changed for code that already uses it:
+
+- Lakes are now below your data. Use `LAKES(zorder=1.5)` to have them above it.
+- `EasyMap(crs=...)` makes a new figure if the current map has another projection. Before, it ignored `crs`.
+- `EasyMap(linewidth=...)` and `edgecolor=` are for all lines. Before, some elements ignored them.
+- `INSET_GLOBE()` returns the `EasyMap`, as all other methods do. The axes of the globe is `.inset_ax`.
+- `PLACES()` has `density=` and `min_population=` instead of `rank=`, and shows all countries by default.
+
+See the [EasyMap tutorial](../user_guide/tutorial/EasyMap.ipynb).
+
 ## Where Is My File?
 
 Herbie looks for a file when you ask for data, not when you make the object. You can also ask where it is. See [Where is my file?](example_status.ipynb)

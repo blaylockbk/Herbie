@@ -22,7 +22,15 @@ The Winkel Tripel Projection may also be more appropriate than Robinson,
 but is not yet supported by Cartopy.
 """
 
+from __future__ import annotations
+
+import functools
 import urllib.request
+from collections.abc import Callable, Iterator, Mapping, Sequence
+from datetime import date, datetime
+from io import BytesIO
+from pathlib import Path
+from typing import Any, Literal, TypeAlias, TypedDict
 
 import cartopy.crs as ccrs
 import cartopy.feature as feature
@@ -30,23 +38,61 @@ import cartopy.io.img_tiles as cimgt
 import matplotlib.pyplot as plt
 import numpy as np
 import requests
+import shapely
 import shapely.geometry as sgeom
 import xarray as xr
 from cartopy.io import shapereader
+from cartopy.mpl.geoaxes import GeoAxes
+from matplotlib.axes import Axes
+from matplotlib.cbook import normalize_kwargs
+from matplotlib.collections import Collection
+from matplotlib.text import Text
+from matplotlib.patheffects import withStroke
 from metpy.plots import USCOUNTIES
 
-from typing import Literal, Optional, Union
-from herbie import Path
+from herbie.toolbox import places
 
-try:
-    import geopandas
-except Exception:
-    # warnings.warn(
-    #    f'{e} Without geopandas, you cannot subset some NaturalEarthFeatures shapefiles, like "Major Highways" from roads.'
-    # )
-    pass
+Scale: TypeAlias = Literal["110m", "50m", "10m"]
+ExtentPadding: TypeAlias = Literal["auto"] | float | dict[str, float]
+Region: TypeAlias = Literal["NW", "SW", "NE", "SE", "CONUS"]
+MapExtent: TypeAlias = Region | Sequence[float] | xr.Dataset | xr.DataArray
+EasyMapTheme: TypeAlias = Literal[
+    "default",
+    "dark",
+    "grey",
+    "gray",
+    "black",
+    "black_white",
+    "mario",
+    "star_wars",
+    "mono",
+    "colorblind_friendly",
+    "muted",
+    "print",
+    "high_contrast",
+    "ocean",
+    "retro",
+    "night",
+    "candy",
+]
 
-ExtentPadding = Union[Literal["auto"], float, dict[str, float]]
+
+class ThemeStyle(TypedDict):
+    """Colors of an EasyMap theme."""
+
+    land: str
+    land1: str  # Another color for land, only used by ``facecolor="land1"``.
+    water: str
+    lake: str
+    river: str
+    playa: str
+    road: str
+    edgecolor: str  # Coastlines.
+    inner: str  # Borders, states, counties, time zones and domains.
+    text: str  # Names and points of places.
+    alpha_mask: str  # Around text, and what map tiles fade to.
+    facecolor: str | None  # Behind everything. None does not change it.
+
 
 pc = ccrs.PlateCarree()
 pc._threshold = 0.01  # https://github.com/SciTools/cartopy/issues/8
@@ -79,23 +125,66 @@ def to_360(lon):
 
 
 # Map extent regions.
-_extents = dict(
-    NW=(-180, 0, 0, 90),
-    SW=(-180, 0, -90, 0),
-    NE=(0, 180, 0, 90),
-    SE=(0, 180, -90, 0),
-    CONUS=(-130, -60, 20, 55),
-)
+_extents = {
+    "NW": (-180, 0, 0, 90),
+    "SW": (-180, 0, -90, 0),
+    "NE": (0, 180, 0, 90),
+    "SE": (0, 180, -90, 0),
+    "CONUS": (-130, -60, 20, 55),
+}
+
+
+def _lonlat(data: xr.Dataset | xr.DataArray) -> tuple[np.ndarray, np.ndarray]:
+    """Return the longitudes and latitudes of a grid as 2D arrays, in degrees."""
+    for x, y in (("longitude", "latitude"), ("lon", "lat")):
+        if x in data.coords and y in data.coords:
+            lon, lat = np.asarray(data[x]), np.asarray(data[y])
+            if lon.ndim == lat.ndim == 1:
+                lon, lat = np.meshgrid(lon, lat)
+            return lon, lat
+    raise ValueError("The data must include longitude/latitude or lon/lat coordinates.")
+
+
+def _normalize_extent(extent: MapExtent) -> tuple[float, float, float, float]:
+    """Return any kind of extent as (west, east, south, north) in degrees."""
+    if isinstance(extent, str):
+        if extent not in _extents:
+            valid_extents = ", ".join(sorted(_extents))
+            raise ValueError(
+                f"Unknown extent {extent!r}. Choose from: {valid_extents}."
+            )
+        return _extents[extent]
+    if isinstance(extent, (xr.Dataset, xr.DataArray)):
+        lon, lat = _lonlat(extent)
+        lon = to_180(lon)
+        return float(lon.min()), float(lon.max()), float(lat.min()), float(lat.max())
+    if len(extent) != 4:
+        raise ValueError("Extent must contain (min_lon, max_lon, min_lat, max_lat).")
+    return extent[0], extent[1], extent[2], extent[3]
+
+
+def _apply_extent(ax: GeoAxes, extent: MapExtent | Literal["global"]) -> None:
+    """Show only this part of the Earth on a map."""
+    if isinstance(extent, str) and extent == "global":
+        ax.set_global()
+    elif isinstance(extent, (xr.Dataset, xr.DataArray)):
+        # In the units of the map, as a grid can be across the date line.
+        points = ax.projection.transform_points(pc, *_lonlat(extent))
+        x, y = (np.where(np.isfinite(i), i, np.nan) for i in np.rollaxis(points, 2)[:2])
+        bounds = [np.nanmin(x), np.nanmax(x), np.nanmin(y), np.nanmax(y)]
+        ax.set_extent(bounds, crs=ax.projection)
+    else:
+        ax.set_extent(_normalize_extent(extent), crs=pc)
 
 
 ########################################################################
 # Methods attached to axes created by `EasyMap`
 def _adjust_extent(
-    self,
+    self: GeoAxes,
     pad: ExtentPadding = "auto",
     fraction: float = 0.05,
     verbose: bool = False,
-):
+) -> tuple[float, float, float, float]:
     """
     Adjust the extent of an existing cartopy axes.
 
@@ -109,8 +198,8 @@ def _adjust_extent(
         If dict, specify pad on each side.
             - 'top' - padding north of center point
             - 'bottom'- padding south of center point
-            - 'left' - padding east of center point
-            - 'right' - padding west of center point
+            - 'left' - padding west of center point
+            - 'right' - padding east of center point
             - 'default' - padding when pad is unspecified
         Example: ``pad=dict(top=.5, default=.2)`` is the same as
                  ``pad=dict(top=.5, bottom=.2, left=.2, right=.2)``
@@ -120,7 +209,8 @@ def _adjust_extent(
         The default 0.05 will give 5% padding on each side.
     """
     # Can't shrink the map extent by more than half in each direction, duh.
-    assert fraction > -0.5, "Fraction must be larger than -0.5."
+    if fraction <= -0.5:
+        raise ValueError("Fraction must be larger than -0.5.")
 
     crs = self.projection
 
@@ -130,6 +220,7 @@ def _adjust_extent(
         pad = {}
 
     if isinstance(pad, dict):
+        pad = dict(pad)
         xmin, xmax = self.get_xlim()
         default_pad = (xmax - xmin) * fraction
         pad.setdefault("default", default_pad)
@@ -153,15 +244,15 @@ def _adjust_extent(
 
 
 def _center_extent(
-    self,
-    lon: Optional[Union[int, float]] = None,
-    lat: Optional[Union[int, float]] = None,
-    city: Optional[str] = None,
-    state: Optional[str] = None,
+    self: GeoAxes,
+    lon: float | None = None,
+    lat: float | None = None,
+    city: str | None = None,
+    state: str | None = None,
     *,
     pad: ExtentPadding = "auto",
     verbose: bool = False,
-):
+) -> tuple[float, float, float, float]:
     """
     Change the map extent to be centered on a point and adjust padding.
 
@@ -169,17 +260,21 @@ def _center_extent(
     ----------
     lon, lat : float or None
         Latitude and Longitude of the center point **in degrees**.
-        If None, must give argument for ``city``.
+        If None, must give argument for ``city`` or ``state``.
     city : str or None
-        If string, center over city location.
+        If string, center over city location, such as 'Salt Lake City',
+        'Portland, ME' or 'Paris, France'. If several cities have this name,
+        it is the one with the most people.
+    state : str or None
+        If string, center over a US state, such as 'UT'.
     pad : float or dict
         Default is 'auto', which defaults to ~5 degree padding on each side.
         If float, pad the map the same on all sides (in crs units).
         If dict, specify pad on each side (in crs units).
             - 'top' - padding north of center point
             - 'bottom'- padding south of center point
-            - 'left' - padding east of center point
-            - 'right' - padding west of center point
+            - 'left' - padding west of center point
+            - 'right' - padding east of center point
             - 'default' - padding when pad is unspecified (default is 5)
         Example: ``pad=dict(top=5, default=10)`` is the same as
                  ``pad=dict(top=5, bottom=10, left=10, right=10)``
@@ -187,16 +282,14 @@ def _center_extent(
     crs = self.projection
 
     if city is not None:
-        places = shapereader.natural_earth("10m", "cultural", "populated_places")
-        df = geopandas.read_file(places)
-        point = df[df.NAME == city]
-        assert len(point) > 0, f"🏙 Sorry, the city '{city}' was not found."
-        lat = point.LATITUDE.item()
-        lon = point.LONGITUDE.item()
+        lon, lat = places.find(city)
     elif state is not None:
-        state_center = state_polygon(state).centroid
+        state_center = state_polygon(state, verbose=False).centroid
         lon = state_center.x
         lat = state_center.y
+
+    if lon is None or lat is None:
+        raise ValueError("Provide both lon and lat, or specify city or state.")
 
     # Convert input lat/lon in degrees to the crs units
     lon, lat = crs.transform_point(lon, lat, src_crs=pc)
@@ -230,7 +323,7 @@ def _center_extent(
     return self.get_extent(crs=crs)
 
 
-def _copy_extent(self, src_ax):
+def _copy_extent(self: GeoAxes, src_ax: GeoAxes) -> tuple[float, float, float, float]:
     """
     Copy the extent from an axes.
 
@@ -256,7 +349,13 @@ def _copy_extent(self, src_ax):
     return self.get_extent(crs=pc)
 
 
-def _scatterplot(self, data, x="longitude", y="latitude", **kwargs):
+def _scatterplot(
+    self: GeoAxes,
+    data: Any,
+    x: str = "longitude",
+    y: str = "latitude",
+    **kwargs: Any,
+) -> GeoAxes:
     """
     Add a dataframe scatter plot to a Cartopy axes.
 
@@ -293,59 +392,76 @@ def _scatterplot(self, data, x="longitude", y="latitude", **kwargs):
 ########################################################################
 # Main Functions
 def check_cartopy_axes(
-    ax=None, crs=pc, *, fignum: Optional[int] = None, verbose: bool = False
-):
+    ax: Axes | None = None,
+    crs: ccrs.CRS | None = None,
+    *,
+    fignum: int | None = None,
+    verbose: bool | Literal["debug"] = False,
+) -> GeoAxes:
     """
     Check if an axes is a cartopy axes, else create a new cartopy axes.
 
     Parameters
     ----------
-    ax : {None, cartopy.mpl.geoaxes.GeoAxesSubplot}
-        If None and plt.gca() is a cartopy axes, then use current axes.
-        Else, create a new cartopy axes with specified crs.
+    ax : {None, cartopy.mpl.geoaxes.GeoAxes}
+        If None, use the current axes if it is a map with the projection
+        ``crs``. An empty axes that is not a map is replaced with one. In all
+        other cases the map gets a new figure, so that nothing is drawn over.
     crs : cartopy.crs
-        If the axes being checked is not a cartopy axes, then create one
-        with this coordinate reference system (crs, aka "projection").
-        Default is ccrs.PlateCarree()
+        The coordinate reference system (crs, aka "projection") for a new map.
+        Default is ccrs.PlateCarree(), or what the current map has.
     fignum : int
-        If given, create a new figure and supblot for the given crs.
+        If given, create a new figure and subplot for the given crs.
         (This might be handy in a loop when you want to create maps on
         several figures instead of plotting on the same figure.)
     """
-    if isinstance(fignum, int):
+    projection = pc if crs is None else crs
+
+    if fignum is not None:
         plt.figure(fignum)
-        ax = plt.subplot(1, 1, 1, projection=crs)
+        return plt.subplot(1, 1, 1, projection=projection)
+
+    if ax is not None:
+        if not isinstance(ax, GeoAxes):
+            raise TypeError(
+                "🌎 Sorry. The `ax` you gave me is not a cartopy axes. Make one with "
+                "`plt.subplot(projection=...)`, or a grid of maps with "
+                "`EasyMap.subplots()`."
+            )
+        if verbose:
+            print("🌎 Thanks! It appears the axes you provided is a cartopy axes.")
         return ax
 
-    # A cartopy axes should be of type `cartopy.mpl.geoaxes.GeoAxesSubplot`
-    # One way to check that is to see if ax has the 'coastlines' attribute.
-    if ax is None:
-        if hasattr(plt.gca(), "coastlines"):
+    # Without axes, `plt.gca()` would make one that is not a map.
+    fig = plt.gcf()
+    if not fig.axes:
+        return fig.add_subplot(projection=projection)
+
+    current = plt.gca()
+    if isinstance(current, GeoAxes):
+        if crs is None or current.projection == crs:
             if verbose:
                 print("🌎 Using the current cartopy axes.")
-            return plt.gca()
-        else:
-            if verbose:
-                print(
-                    f"🌎 The current axes is not a cartopy axes. Will create a new cartopy axes with crs={crs.__class__}."
-                )
-            # Close the axes we just opened in our test
-            plt.close()
-            # Create a new cartopy axes
-            return plt.axes(projection=crs)
-    else:
-        if hasattr(ax, "coastlines"):
-            if verbose:
-                print("🌎 Thanks! It appears the axes you provided is a cartopy axes.")
-            return ax
-        else:
-            raise TypeError("🌎 Sorry. The `ax` you gave me is not a cartopy axes.")
+            return current
+    elif not current.has_data():
+        if verbose:
+            print("🌎 Replacing the current axes, which is empty, with a map.")
+        place = current.get_subplotspec()
+        position = current.get_position(original=True)
+        current.remove()
+        if place is None:
+            return fig.add_axes(position, projection=projection)
+        return fig.add_subplot(place, projection=projection)
+
+    if verbose:
+        print(f"🌎 Creating a new figure with crs={type(projection).__name__}.")
+    return plt.figure().add_subplot(projection=projection)
 
 
 def get_ETOPO1(
     top: Literal["bedrock", "ice"] = "ice",
-    coarsen: Optional[int] = None,
-    thin: Optional[int] = None,
+    coarsen: int | None = None,
+    thin: int | None = None,
 ):
     """
     Return the ETOPO1 elevation and bathymetry DataArray.
@@ -355,7 +471,7 @@ def get_ETOPO1(
 
     Download the data from http://iridl.ldeo.columbia.edu/SOURCES/.NOAA/.NGDC
 
-    An alternatvie source is https://ngdc.noaa.gov/mgg/global/, but the
+    An alternative source is https://ngdc.noaa.gov/mgg/global/, but the
     Dataset may have a different structure.
 
 
@@ -393,16 +509,16 @@ def get_ETOPO1(
         coarsen = None
     if thin == 1:
         thin = None
-    assert not all([coarsen, thin]), "Both `coarsen` and `thin` cannot be None."
+    assert not all([coarsen, thin]), "Use `coarsen` or `thin`, not both."
 
     # If the ETOPO1 data does not exists, then download it.
     # The coarsen method is slow, so save a copy to load.
     # The thin method is fast, so don't worry about saving a copy.
     src = f"http://iridl.ldeo.columbia.edu/SOURCES/.NOAA/.NGDC/.ETOPO1/.z_{top}/data.nc"
-    dst = Path(f"$HOME/.local/share/ETOPO1/ETOPO1_{top}.nc").expand()
+    dst = Path(f"~/.local/share/ETOPO1/ETOPO1_{top}.nc").expanduser()
     dst_coarsen = Path(
-        f"$HOME/.local/share/ETOPO1/ETOPO1_{top}_coarsen-{coarsen}.nc"
-    ).expand()
+        f"~/.local/share/ETOPO1/ETOPO1_{top}_coarsen-{coarsen}.nc"
+    ).expanduser()
 
     if not dst.exists():
         # Download the full ETOPO1 dataset
@@ -427,14 +543,14 @@ def get_ETOPO1(
 
 
 def inset_global_map(
-    ax,
+    ax: GeoAxes,
     x: float = 0.95,
     y: float = 0.95,
     size: float = 0.3,
-    theme: Optional[Literal["dark", "grey"]] = None,
+    theme: EasyMapTheme | ThemeStyle | None = None,
     facecolor: str = "#f88d0083",
     kind: Literal["point", "area"] = "area",
-):
+) -> GeoAxes:
     """Add an inset map showing the location of the main map on the globe.
 
     This was pieced together from these resources
@@ -446,15 +562,27 @@ def inset_global_map(
     ----------
     ax : a cartopy axes
         A cartopy axes with the extent already set (not global).
+    x, y : float
+        Center of the inset, from 0 to 1 across the main map.
+    size : float
+        Width and height of the inset, as a part of the main map.
+    theme : str or dict
+        See `EasyMap`. Default is the theme of the main map.
+    facecolor : color
+        Color that marks the location.
     kind : {'point', 'area'}
         If 'area', display the area of the data on the global map.
         If 'point', display the center point of the map extent.
     """
+    if kind not in {"point", "area"}:
+        raise ValueError("`kind` must be either 'point' or 'area'.")
+
     # ======================
     # Find the extent center
-    extent = ax.get_extent(crs=pc)
-    center_lon = (extent[0] + extent[1]) / 2
-    center_lat = (extent[2] + extent[3]) / 2
+    west, east, south, north = ax.get_extent(crs=ax.projection)
+    center_lon, center_lat = pc.transform_point(
+        (west + east) / 2, (south + north) / 2, src_crs=ax.projection
+    )
 
     # ====================
     # Create the Inset Map
@@ -475,7 +603,9 @@ def inset_global_map(
 
     # ===================
     # Inset Map Cosmetics
-    EasyMap(ax=ax_inset, theme=theme, linewidth=0).STATES().LAND().OCEAN()
+    if theme is None and isinstance(getattr(ax, "EasyMap", None), EasyMap):
+        theme = ax.EasyMap.theme_dict
+    EasyMap(ax=ax_inset, theme=theme, add_coastlines=False).LAND().OCEAN()
 
     ax_inset.gridlines(
         xlocs=range(-180, 180, 10),
@@ -486,48 +616,23 @@ def inset_global_map(
 
     if kind == "point":
         ax_inset.scatter(center_lon, center_lat, facecolor=facecolor, transform=pc)
-
-    elif kind == "area":
-        # =========================
-        # Add Bounding Box to Inset
-
-        # Create Boundary box: need to increase the boundary of box Polygon coords
-        crs_extent = ax.get_extent(crs=ax.projection)
-        ring = sgeom.box(
-            crs_extent[0], crs_extent[2], crs_extent[1], crs_extent[3]
-        ).exterior
-
-        # Set the number of points along a side
-        n_points = 200
-
-        # Create a new LinearRing with additional points
-        new_ring_coords = []
-        for i in range(len(ring.coords) - 1):
-            start = ring.coords[i]
-            end = ring.coords[i + 1]
-            line = sgeom.LineString([start, end])
-            new_points = [
-                line.interpolate(i) for i in np.linspace(1, line.length, n_points)
-            ]
-            new_ring_coords += [start] + new_points + [end]
-        new_ring = sgeom.LinearRing(new_ring_coords)
-
-        # Add bounding box to map
+    else:
+        # Add the outline of the main map. It needs points along its sides, as
+        # they are curved on the globe.
+        ring = sgeom.box(west, south, east, north).exterior
         ax_inset.add_geometries(
-            [new_ring],
+            [shapely.segmentize(ring, ring.length / 800)],
             crs=ax.projection,
             facecolor=facecolor,
         )
-    else:
-        raise ValueError("`kind` must be either 'point' or 'area'.")
 
     return ax_inset
 
 
 def state_polygon(
-    state: Optional[str] = None,
+    state: str | None = None,
     country: str = "USA",
-    county: Optional[str] = None,
+    county: str | None = None,
     verbose: bool = True,
 ):
     """
@@ -554,6 +659,8 @@ def state_polygon(
         URL = f"https://raw.githubusercontent.com/johan/world.geo.json/master/countries/{country.upper()}.geo.json"
 
     f = requests.get(URL, timeout=30)
+    if f.status_code == 404:
+        raise ValueError(f"There are no borders for {state=}, {country=}, {county=}.")
 
     features = f.json()["features"]
     poly = sgeom.GeometryCollection(
@@ -568,82 +675,395 @@ def state_polygon(
     return poly
 
 
+EASYMAP_THEMES: dict[str, ThemeStyle] = {
+    "default": {
+        "land": "#efefdb",
+        "land1": "#dbdbdb",
+        "water": "#97b6e1",
+        "edgecolor": ".15",
+        "playa": "#FDA65473",
+        "lake": "#97b6e1",
+        "river": "#97b6e1",
+        "alpha_mask": "w",
+        "facecolor": None,
+        "road": "#b30000",
+        "inner": ".15",
+        "text": "#000000",
+    },
+    "dark": {
+        "land": "#060613",
+        "land1": "#3f3f3f",
+        "water": "#0f2b38",
+        "edgecolor": ".5",
+        "playa": "#4D311A73",
+        "lake": "#0f2b38",
+        "river": "#0f2b38",
+        "alpha_mask": "k",
+        "facecolor": "#060613",
+        "road": "#b30000",
+        "inner": ".5",
+        "text": "#ffffff",
+    },
+    "gray": {
+        "land": "#bdbdbd",
+        "land1": "#bdbdbd",
+        "water": "#ffffff",
+        "edgecolor": ".5",
+        "playa": "#42424273",
+        "lake": "#ffffff",
+        "river": "#ffffff",
+        "alpha_mask": "w",
+        "facecolor": "#bdbdbd",
+        "road": "#b30000",
+        "inner": ".5",
+        "text": "#000000",
+    },
+    "black": {
+        "land": ".02",
+        "land1": ".02",
+        "water": "#000000",
+        "edgecolor": "#ffffff",
+        "playa": "#333333",
+        "lake": "#000000",
+        "river": "#ffffff",
+        "alpha_mask": "k",
+        "facecolor": "#000000",
+        "road": "#b30000",
+        "inner": "#ffffff",
+        "text": "#ffffff",
+    },
+    "black_white": {
+        "land": "#000000",
+        "land1": "#000000",
+        "water": "#ffffff",
+        "edgecolor": "#000000",
+        "playa": "#bdbdbd",
+        "lake": "#ffffff",
+        "river": "#000000",
+        "alpha_mask": "w",
+        "facecolor": "#ffffff",
+        "road": "#b30000",
+        "inner": "#ffffff",
+        "text": "#000000",
+    },
+    "mario": {
+        "land": "#f8e0b0",
+        "land1": "#4aa932",
+        "water": "#5c94fc",
+        "edgecolor": "#000000",
+        "playa": "#c84c0c",
+        "lake": "#00A800",
+        "river": "#00A800",
+        "alpha_mask": "w",
+        "facecolor": "#f8e0b0",
+        "road": "#b30000",
+        "inner": "#000000",
+        "text": "#000000",
+    },
+    "star_wars": {
+        "land": "#333333",
+        "land1": "#111111",
+        "water": "#000000",
+        "edgecolor": "#2b67ff",
+        "playa": "#c2b280",
+        "lake": "#000000",
+        "river": "#000000",
+        "alpha_mask": "k",
+        "facecolor": "#333333",
+        "road": "#b30000",
+        "inner": "#2b67ff",
+        "text": "#ffffff",
+    },
+    "mono": {
+        "land": "#e0e0e0",
+        "land1": "#f0f0f0",
+        "water": "#ffffff",
+        "edgecolor": "#000000",
+        "playa": "#cccccc",
+        "lake": "#ffffff",
+        "river": "#ffffff",
+        "alpha_mask": "w",
+        "facecolor": "#e0e0e0",
+        "road": "#b30000",
+        "inner": "#000000",
+        "text": "#000000",
+    },
+    "colorblind_friendly": {
+        "land": "#f0e442",
+        "land1": "#e69f00",
+        "water": "#56b4e9",
+        "edgecolor": "#000000",
+        "playa": "#d55e00",
+        "lake": "#56b4e9",
+        "river": "#56b4e9",
+        "alpha_mask": "w",
+        "facecolor": "#f0e442",
+        "road": "#b30000",
+        "inner": "#000000",
+        "text": "#000000",
+    },
+    "muted": {
+        "land": "#f1f0e8",
+        "land1": "#e3e1d5",
+        "water": "#e4ecf1",
+        "edgecolor": "#636e72",
+        "playa": "#e2e6e9",
+        "lake": "#e4ecf1",
+        "river": "#e4ecf1",
+        "alpha_mask": "w",
+        "facecolor": "#f1f0e8",
+        "road": "#b30000",
+        "inner": "#636e72",
+        "text": "#000000",
+    },
+    "print": {
+        "land": "#e8e8e8",
+        "land1": "#c8c8c8",
+        "water": "#ffffff",
+        "edgecolor": "#333333",
+        "playa": "#a6a6a6",
+        "lake": "#ffffff",
+        "river": "#ffffff",
+        "alpha_mask": "w",
+        "facecolor": "#e8e8e8",
+        "road": "#b30000",
+        "inner": "#333333",
+        "text": "#000000",
+    },
+    "high_contrast": {
+        "land": "#f0e442",
+        "land1": "#e69f00",
+        "water": "#0072b2",
+        "edgecolor": "#111111",
+        "playa": "#d55e00",
+        "lake": "#56b4e9",
+        "river": "#56b4e9",
+        "alpha_mask": "w",
+        "facecolor": "#f0e442",
+        "road": "#b30000",
+        "inner": "#111111",
+        "text": "#000000",
+    },
+    "ocean": {
+        "land": "#f5e6cc",
+        "land1": "#c9b79c",
+        "water": "#003b5c",
+        "edgecolor": "#194b5a",
+        "playa": "#c17c4a",
+        "lake": "#2a9d8f",
+        "river": "#003b5c",
+        "alpha_mask": "w",
+        "facecolor": "#f5e6cc",
+        "road": "#b30000",
+        "inner": "#194b5a",
+        "text": "#000000",
+    },
+    "retro": {
+        "land": "#e8c999",
+        "land1": "#d9b77e",
+        "water": "#4f8a8b",
+        "edgecolor": "#3e3a34",
+        "playa": "#bd6e4b",
+        "lake": "#4f8a8b",
+        "river": "#4f8a8b",
+        "alpha_mask": "w",
+        "facecolor": "#e8c999",
+        "road": "#b30000",
+        "inner": "#3e3a34",
+        "text": "#000000",
+    },
+    "night": {
+        "land": "#263849",
+        "land1": "#374b5c",
+        "water": "#0b1f33",
+        "edgecolor": "#d9e2ec",
+        "playa": "#9c6644",
+        "lake": "#1f6f8b",
+        "river": "#0b1f33",
+        "alpha_mask": "k",
+        "facecolor": "#263849",
+        "road": "#b30000",
+        "inner": "#d9e2ec",
+        "text": "#ffffff",
+    },
+    "candy": {
+        "land": "#f4a7c3",
+        "land1": "#cdb4db",
+        "water": "#7bdff2",
+        "edgecolor": "#563d7c",
+        "playa": "#f7c59f",
+        "lake": "#7bdff2",
+        "river": "#7bdff2",
+        "alpha_mask": "w",
+        "facecolor": "#f4a7c3",
+        "road": "#b30000",
+        "inner": "#563d7c",
+        "text": "#000000",
+    },
+}
+EASYMAP_THEMES["grey"] = EASYMAP_THEMES["gray"]
+
+
+# Where elements are drawn. Areas are below data such as `pcolormesh` and
+# `contourf` (1), and lines are above it (1.5).
+_ZORDER = {
+    "image": 0,
+    "mask": 0.1,
+    "playa": 0.2,
+    "lake": 0.3,
+    "coastline": 100,
+    "place": 101,
+}
+
+
+def _get_theme(theme: str | Mapping[str, Any] | None) -> tuple[str, ThemeStyle]:
+    """Return the name and the colors of a theme."""
+    if theme is None:
+        theme = "default"
+    if isinstance(theme, str):
+        name = theme.lower()
+        if name not in EASYMAP_THEMES:
+            valid_themes = ", ".join(sorted(EASYMAP_THEMES))
+            raise ValueError(f"Unknown theme {name!r}. Choose from: {valid_themes}.")
+        return name, EASYMAP_THEMES[name]
+    unknown = set(theme) - set(EASYMAP_THEMES["default"])
+    if unknown:
+        valid_colors = ", ".join(EASYMAP_THEMES["default"])
+        raise ValueError(
+            f"Unknown colors {sorted(unknown)} in the theme. Choose from: {valid_colors}."
+        )
+    for name, known in EASYMAP_THEMES.items():
+        if theme == known:
+            return name, known
+    colors: Any = {**EASYMAP_THEMES["default"], **theme}
+    return "custom", colors
+
+
+def _clean_style(kwargs: Mapping[str, Any], *, area: bool = False) -> dict[str, Any]:
+    """
+    Use one name for each keyword, so that one style can replace another.
+
+    Matplotlib accepts both ``lw`` and ``linewidth``, but not at the same time.
+    ``color`` is the color of the line, or of the inside of an area.
+    """
+    style = normalize_kwargs(dict(kwargs), Collection)
+    color = style.pop("color", None)
+    if color is not None:
+        style.setdefault("facecolor" if area else "edgecolor", color)
+    return style
+
+
 class EasyMap:
     """
     Build a Cartopy axes with commonly used map elements.
 
-    Most the time when I use Cartopy, I just want to make a map that I
-    can easily add data to. This class does about 98% of what I need
-    from Cartopy.
+    Most of the time when using Cartopy, you simply need a standard map
+    to quickly plot data onto. This class provides a fast, chainable API
+    that covers 98% of typical Cartopy map generation needs.
+
+    - Methods in CAPITALS add an element to the map, such as ``OCEAN()``.
+    - Methods in lowercase change the extent or plot your data, such as
+      ``center_extent()``.
+    - All of them return the `EasyMap`, so they can be chained.
+    - ``.ax`` is the Cartopy `GeoAxes`, for everything else.
+
+    Each element has good defaults from the theme. Change them with keyword
+    arguments of Matplotlib, such as ``STATES(color="red", lw=2)``. The style of
+    an element is, from weak to strong:
+
+    1. the theme and the defaults of the element
+    2. the style you give to ``EasyMap(...)``, for all lines
+    3. the style you give to the element
+
+    Examples
+    --------
+    >>> ax = EasyMap("50m", theme="dark").OCEAN().LAND().STATES().ax
+
+    Change one element, and give all others a thicker line
+
+    >>> EasyMap(linewidth=1).BORDERS().STATES(color="red", alpha=1)
+
+    Several maps in one figure
+
+    >>> maps = EasyMap.subplots(1, 2, extent="CONUS").OCEAN().STATES()
     """
 
     def __init__(
         self,
-        scale: Literal["110m", "50m", "10m"] = "110m",
-        ax=None,
-        crs=pc,
+        scale: Scale = "110m",
+        ax: GeoAxes | None = None,
+        crs: ccrs.CRS | None = None,
         *,
-        figsize=None,
-        fignum: int = None,
-        dpi: int = None,
-        theme: Optional[Literal["dark", "grey"]] = None,
+        extent: MapExtent | Literal["global"] | None = None,
+        figsize: float | Sequence[float] | None = None,
+        fignum: int | None = None,
+        dpi: float | None = None,
+        theme: EasyMapTheme | Mapping[str, Any] | None = None,
         add_coastlines: bool = True,
-        facecolor: Optional[str] = None,
-        coastlines_kw={},
-        verbose: bool = False,
-        **kwargs,
-    ):
+        facecolor: str | None = None,
+        coastlines_kw: Mapping[str, Any] | None = None,
+        verbose: bool | Literal["debug"] = False,
+        **kwargs: Any,
+    ) -> None:
         """
         Initialize a Cartopy axes.
 
         Coastlines are added automatically. Use other methods to add
         other common features to the Cartopy axes.
 
-        Extra Methods
-        -------------
-        .adjust_extent
-        .center_extent
-        .copy_extent
-        .scatterplot
-
         Parameters
         ----------
-        scale : {'10m', '50m' 110m'}
-            The cartopy feature's level of detail.
+        scale : {'110m', '50m', '10m'}
+            The level of detail of all elements. Each element also has its own
+            ``scale``.
             .. note::  The ``'10m'`` scale for OCEAN and LAND takes a *long* time.
-        ax : plot axes
-            The axis to add the feature to.
-            If None, it will create a new cartopy axes with ``crs``.
+        ax : cartopy axes
+            The axes to add the elements to.
+            If None, use the current axes if it is a map with the projection
+            ``crs``, or else create a new map.
         crs : cartopy.crs
-            Coordinate reference system (aka "projection") to create new map
-            if no cartopy axes is given. Default is ccrs.PlateCarree.
-        theme : {None, 'dark', 'grey', 'gray'}
-            Use alternative color themes for land and water.
+            Coordinate reference system (aka "projection") of a new map.
+            Default is ccrs.PlateCarree.
+        extent : str, tuple, or xarray object
+            The part of the Earth to show:
 
-            .. figure:: _static/BB_maps/common_features-1.png
-            .. figure:: _static/BB_maps/common_features-2.png
-
-        add_coastlines : bool
-            For convince, the coastlines are added to the axes by default.
-            This can be turned off and instead controlled with the COASTLINES
-            method.
-        coastlines_kw : dict
-            kwargs for the default COASTLINES method.
-
+            - ``"CONUS"``, or a quarter of the Earth ``"NW"``, ``"NE"``,
+              ``"SW"``, ``"SE"``
+            - ``"global"``
+            - ``(west, east, south, north)`` in degrees
+            - a Dataset or DataArray, to show the area of its grid
         figsize : tuple or float
             Set the figure size.
             If single number given, then will make a square figure.
         fignum : int
-            If given, create a new figure and supblot for the given crs.
+            If given, create a new figure and subplot for the given crs.
             (This might be handy in a loop when you want to create maps on
             several figures instead of plotting on the same figure.)
-        dpi : int
+        dpi : float
             Set the figure dpi
+        theme : str or dict
+            A name from ``EASYMAP_THEMES``, or a dict with your own colors. Those
+            that it does not have are from the default theme. To change another
+            theme, use ``EASYMAP_THEMES["dark"] | {"water": "navy"}``.
+            If None, a map that already has a theme keeps it.
+        add_coastlines : bool
+            For convenience, the coastlines are added to the axes by default.
+            This can be turned off and instead controlled with the COASTLINES
+            method.
+        facecolor : str
+            Color of the background: any color, or one from the theme, such as
+            ``"land"`` or ``"water"``.
+        coastlines_kw : dict
+            kwargs for the default COASTLINES method.
+        verbose : bool or {'debug'}
+            Print setup messages, or print feature details with ``"debug"``.
+        **kwargs
+            Style for all lines, such as ``linewidth``, ``edgecolor`` or
+            ``linestyle``. Others, such as ``alpha`` and ``zorder``, are also
+            for areas.
 
         Examples
         --------
-        https://github.com/blaylockbk/Carpenter_Workshop/blob/main/notebooks/demo_cartopy_tools.ipynb
-
         >>> feat = EasyMap()
         >>> feat.OCEAN().STATES()
         >>> ax = feat.ax
@@ -657,209 +1077,335 @@ class EasyMap:
         Add a scatter plot from a dataframe supported by Narwhals, such as a
         pandas or Polars DataFrame (requires ``pip install 'herbie-data[plot]'``):
 
-        >>> ax = EasyMap().ax
-        >>> ax.scatterplot(df, hue="station_type")
+        >>> EasyMap().scatterplot(df, hue="station_type")
         """
+        if figsize is not None:
+            if np.ndim(figsize) == 0:
+                figsize = (figsize, figsize)
+            if len(figsize) != 2:
+                raise ValueError("figsize must be a number or two numbers.")
+        # Check these before there is a figure.
+        if theme is not None:
+            _get_theme(theme)
+
         self.scale = scale
-        self.ax = ax
-        self.crs = crs
         self.figsize = figsize
         self.fignum = fignum
         self.dpi = dpi
-        self.theme = None if theme is None else theme.lower()
         self.verbose = verbose
-        self.kwargs = kwargs
-
-        self.ax = check_cartopy_axes(
-            ax=self.ax, crs=self.crs, fignum=self.fignum, verbose=self.verbose
+        self.kwargs: dict[str, Any] = _clean_style(kwargs)
+        self.ax: GeoAxes = check_cartopy_axes(
+            ax=ax, crs=crs, fignum=fignum, verbose=verbose
         )
+        self.crs = self.ax.projection
+
+        before = getattr(self.ax, "EasyMap", None)
+        if theme is None and before is not None:
+            theme = before.theme_dict
+        self.theme, self.theme_dict = _get_theme(theme)
+        self.land = self.theme_dict["land"]
+        self.land1 = self.theme_dict["land1"]
+        self.water = self.theme_dict["water"]
 
         # In a round-about way, you can get this EasyMap object from the axes
         # >>> ax = EasyMap().ax
         # >>> ax.EasyMap.STATES()
         self.ax.EasyMap = self
 
-        self.kwargs.setdefault("linewidth", 0.75)
+        # Instead of applying both LAND and OCEAN, it may be faster to just set
+        # the facecolor to land and then only apply the OCEAN method.
+        if facecolor is not None:
+            if isinstance(facecolor, str):
+                facecolor = self.theme_dict.get(facecolor.lower()) or facecolor
+            self.ax.set_facecolor(facecolor)
+        elif before is None and self.theme_dict["facecolor"] is not None:
+            self.ax.set_facecolor(self.theme_dict["facecolor"])
 
-        # NOTE: I don't use the 'setdefault' method here because it doesn't
-        # work as expect when switching between themes.
-        if self.theme == "dark":
-            self.land = "#060613"  # dark (default)
-            self.land1 = "#3f3f3f"  # lighter (alternative)
-            self.water = "#0f2b38"
-            self.ax.set_facecolor(self.land)
-            self.kwargs = {**{"edgecolor": ".5"}, **self.kwargs}
-        elif self.theme in {"grey", "gray"}:
-            self.land = "#bdbdbd"  # dark (default)
-            self.land1 = "#bdbdbd"  # lighter (alternative)
-            self.water = "#ffffff"
-            self.ax.set_facecolor(self.land)
-            self.kwargs = {**{"edgecolor": ".5"}, **self.kwargs}
-        else:
-            self.land = "#efefdb"  # tan (default)
-            self.land1 = "#dbdbdb"  # grey (alternative)
-            self.water = "#97b6e1"
-            self.kwargs = {**{"edgecolor": ".15"}, **self.kwargs}
-
-        if facecolor:
-            # Instead of applying both LAND and OCEAN,
-            # it may be faster to just set the facecolor of land
-            # and then only apply the OCEAN method.
-            if facecolor.lower() == "land":
-                self.ax.set_facecolor(self.land)
-            elif facecolor.lower() == "land1":
-                self.ax.set_facecolor(self.land1)
-            elif facecolor.lower() == "water":
-                self.ax.set_facecolor(self.water)
-            else:
-                self.ax.set_facecolor(facecolor)
-
-        if add_coastlines:
-            # Default map will automatically add COASTLINES
-            self.COASTLINES(**coastlines_kw)
-
+        fig = self.ax.get_figure(root=True)
         if figsize is not None:
-            if hasattr(figsize, "__len__"):
-                plt.gcf().set_figwidth(self.figsize[0])
-                plt.gcf().set_figheight(self.figsize[1])
-            else:
-                plt.gcf().set_figwidth(self.figsize)
-                plt.gcf().set_figheight(self.figsize)
+            fig.set_size_inches(*figsize)
         if dpi is not None:
-            plt.gcf().set_dpi(self.dpi)
+            fig.set_dpi(dpi)
 
         # Attach my custom methods
-        self.ax.__class__.adjust_extent = _adjust_extent
-        self.ax.__class__.center_extent = _center_extent
-        self.ax.__class__.copy_extent = _copy_extent
-        self.ax.__class__.scatterplot = _scatterplot
+        GeoAxes.adjust_extent = _adjust_extent
+        GeoAxes.center_extent = _center_extent
+        GeoAxes.copy_extent = _copy_extent
+        GeoAxes.scatterplot = _scatterplot
+
+        if extent is not None:
+            _apply_extent(self.ax, extent)
+        if add_coastlines:
+            # Default map will automatically add COASTLINES
+            self.COASTLINES(**(coastlines_kw or {}))
+
+    @classmethod
+    def subplots(
+        cls,
+        nrows: int = 1,
+        ncols: int = 1,
+        *,
+        crs: ccrs.CRS | Sequence[Any] | None = None,
+        extent: Any = None,
+        theme: Any = None,
+        scale: Scale | Sequence[Any] = "110m",
+        figsize: float | Sequence[float] | None = None,
+        dpi: float | None = None,
+        layout: str | None = "compressed",
+        gridspec_kw: Mapping[str, Any] | None = None,
+        **kwargs: Any,
+    ) -> EasyMapGrid:
+        """
+        Create a figure with a grid of maps.
+
+        This is ``plt.subplots`` for maps. Add elements to all maps at once, or
+        to one of them.
+
+        Parameters
+        ----------
+        nrows, ncols : int
+            Number of rows and columns.
+        crs : cartopy.crs or list
+            Projection of all maps, or a list with one for each panel. In a list,
+            None makes a regular Matplotlib axes. Default is ccrs.PlateCarree.
+        extent, theme, scale
+            See `EasyMap`. For all maps, or a list with one for each panel.
+        figsize : tuple or float
+            Size of the figure. By default it fits the shape of the maps.
+        dpi : float
+            The figure dpi.
+        layout : str
+            How Matplotlib arranges the panels. The default keeps maps close to
+            each other, and leaves room for titles and colorbars. Use None if you
+            want to use ``plt.tight_layout`` or ``plt.subplots_adjust``.
+        gridspec_kw : dict
+            Passed to ``Figure.add_gridspec``, such as ``width_ratios``.
+        **kwargs
+            All other options of `EasyMap`.
+
+        Returns
+        -------
+        EasyMapGrid
+
+        Examples
+        --------
+        >>> maps = EasyMap.subplots(1, 3, extent="CONUS").OCEAN().STATES()
+        >>> for ax, field in zip(maps.axes.flat, fields):
+        ...     p = ax.pcolormesh(field.longitude, field.latitude, field, transform=pc)
+        >>> maps.fig.colorbar(p, ax=maps.axes)
+
+        Change one map
+
+        >>> maps[0].COUNTIES()
+
+        Two projections, and a regular axes for a line plot
+
+        >>> maps = EasyMap.subplots(
+        ...     1, 3, crs=[ccrs.NorthPolarStereo(), ccrs.SouthPolarStereo(), None]
+        ... )
+        >>> maps[2].plot([1, 2, 3])
+        """
+        for name in {"ax", "fignum"} & set(kwargs):
+            raise TypeError(f"EasyMap.subplots() makes a new figure; remove {name!r}.")
+        panels = nrows * ncols
+        projections = _for_each_panel("crs", pc if crs is None else crs, panels)
+        options = {
+            "scale": _for_each_panel("scale", scale, panels),
+            "theme": _for_each_panel("theme", theme, panels),
+            "extent": _for_each_panel("extent", extent, panels),
+        }
+
+        fig = plt.figure(dpi=dpi, layout=layout)
+        grid = fig.add_gridspec(nrows, ncols, **(gridspec_kw or {}))
+        axes = np.empty(panels, dtype=object)
+        for i, projection in enumerate(projections):
+            axes[i] = fig.add_subplot(grid[i], projection=projection)
+            if projection is not None:
+                chosen = {name: values[i] for name, values in options.items()}
+                chosen["scale"] = chosen["scale"] or "110m"
+                cls(ax=axes[i], **chosen, **kwargs)
+
+        if figsize is None:
+            # Each row is as high as the highest map in it.
+            shapes = [
+                np.ptp(ax.get_ylim()) / np.ptp(ax.get_xlim())
+                if isinstance(ax, GeoAxes)
+                else 0.6
+                for ax in axes
+            ]
+            rows = np.clip(shapes, 0.4, 1.3).reshape(nrows, ncols).max(axis=1)
+            width = min(6.0, max(3.0, 14 / ncols))
+            heights = width * rows + 0.3  # For a title.
+            if "height_ratios" not in (gridspec_kw or {}):
+                grid.set_height_ratios(heights)
+            figsize = (width * ncols, heights.sum())
+        elif np.ndim(figsize) == 0:
+            figsize = (figsize, figsize)
+        fig.set_size_inches(*figsize)
+        return EasyMapGrid(fig, axes.reshape(nrows, ncols))
+
+    # ================
+    # Extents and data
+    def adjust_extent(
+        self,
+        pad: ExtentPadding = "auto",
+        fraction: float = 0.05,
+        verbose: bool = False,
+    ) -> EasyMap:
+        """Make the extent larger or smaller. ``ax.adjust_extent`` explains it."""
+        _adjust_extent(self.ax, pad=pad, fraction=fraction, verbose=verbose)
+        return self
+
+    def center_extent(
+        self,
+        lon: float | None = None,
+        lat: float | None = None,
+        city: str | None = None,
+        state: str | None = None,
+        *,
+        pad: ExtentPadding = "auto",
+        verbose: bool = False,
+    ) -> EasyMap:
+        """Center the map on coordinates, a city, or a US state."""
+        _center_extent(self.ax, lon, lat, city, state, pad=pad, verbose=verbose)
+        return self
+
+    def copy_extent(self, src_ax: GeoAxes | EasyMap) -> EasyMap:
+        """Copy the extent of another map."""
+        _copy_extent(self.ax, src_ax.ax if isinstance(src_ax, EasyMap) else src_ax)
+        return self
+
+    def scatterplot(
+        self, data: Any, x: str = "longitude", y: str = "latitude", **kwargs: Any
+    ) -> EasyMap:
+        """Plot the points of a dataframe with ``seaborn.scatterplot``."""
+        _scatterplot(self.ax, data, x=x, y=y, **kwargs)
+        return self
+
+    # ===================
+    # How things are added
+    def _debug(self, name: str, style: Any) -> None:
+        if self.verbose == "debug":
+            print(f"🐛 {name}:", style)
+
+    def _halo(self) -> withStroke:
+        """Make text readable over data and lines."""
+        return withStroke(linewidth=1.8, foreground=self.theme_dict["alpha_mask"])
+
+    def _add_lines(
+        self,
+        name: str,
+        what: feature.Feature,
+        given: Mapping[str, Any],
+        **defaults: Any,
+    ) -> EasyMap:
+        """Add an element that is drawn as lines."""
+        style = {
+            "linewidth": 0.75,
+            "edgecolor": self.theme_dict["inner"],
+            "facecolor": "none",
+            **defaults,
+            **self.kwargs,
+            **_clean_style(given),
+        }
+        self.ax.add_feature(what, **style)
+        self._debug(name, style)
+        return self
+
+    def _add_area(
+        self,
+        name: str,
+        what: feature.Feature,
+        given: Mapping[str, Any],
+        **defaults: Any,
+    ) -> EasyMap:
+        """Add an element that is filled with a color. It has no edge by default."""
+        # The style of the whole map is for its lines.
+        lines = {"edgecolor", "linewidth", "linestyle", "facecolor"}
+        shared = {key: v for key, v in self.kwargs.items() if key not in lines}
+        style = {
+            "linewidth": 0.75,
+            "edgecolor": "none",
+            **defaults,
+            **shared,
+            **_clean_style(given, area=True),
+        }
+        self.ax.add_feature(what, **style)
+        self._debug(name, style)
+        return self
 
     # ========================
     # Commonly needed features
-    def COASTLINES(self, **kwargs):
+    def COASTLINES(self, *, scale: Scale | None = None, **kwargs: Any) -> EasyMap:
         """Add coastlines to map."""
-        kwargs.setdefault("zorder", 100)
-        kwargs.setdefault("facecolor", "none")
-        kwargs = {**self.kwargs, **kwargs}
-        self.ax.add_feature(feature.COASTLINE.with_scale(self.scale), **kwargs)
-        if self.verbose == "debug":
-            print("🐛 COASTLINES:", kwargs)
-        return self
+        return self._add_lines(
+            "COASTLINES",
+            feature.COASTLINE.with_scale(scale or self.scale),
+            kwargs,
+            edgecolor=self.theme_dict["edgecolor"],
+            zorder=_ZORDER["coastline"],
+        )
 
-    def BORDERS(self, **kwargs):
-        """Add country borders to map (ecludes coastlines)."""
-        kwargs.setdefault("linewidth", 0.5)
-        kwargs = {**self.kwargs, **kwargs}
-        self.ax.add_feature(feature.BORDERS.with_scale(self.scale), **kwargs)
-        if self.verbose == "debug":
-            print("🐛 BORDERS:", kwargs)
-        return self
+    def BORDERS(self, *, scale: Scale | None = None, **kwargs: Any) -> EasyMap:
+        """Add country borders to map (excludes coastlines)."""
+        what = feature.BORDERS.with_scale(scale or self.scale)
+        return self._add_lines("BORDERS", what, kwargs, linewidth=0.5)
 
-    def STATES(self, **kwargs):
+    def STATES(self, *, scale: Scale | None = None, **kwargs: Any) -> EasyMap:
         """State and Province borders.
 
         Note: If scale="110m", only the US States are drawn.
               If scale="50m", then more country states/provinces are drawn.
               If scale="10m", then even *more* countries drawn.
         """
-        kwargs.setdefault("alpha", 0.15)
+        what = feature.STATES.with_scale(scale or self.scale)
+        return self._add_lines("STATES", what, kwargs, alpha=0.15)
 
-        kwargs = {**self.kwargs, **kwargs}
-        self.ax.add_feature(feature.STATES.with_scale(self.scale), **kwargs)
-        if self.verbose == "debug":
-            print("🐛 STATES:", kwargs)
-        return self
-
-    def STATES2(self, **kwargs):
-        """States and Provinces (US, Canada, Australia, Brazil, China, Inda, etc.).
+    def STATES2(self, **kwargs: Any) -> EasyMap:
+        """States and Provinces (US, Canada, Australia, Brazil, China, India, etc.).
 
         Alternative source for data than provided by STATES.
         """
-        kwargs.setdefault("alpha", 0.15)
-
-        kwargs = {**self.kwargs, **kwargs}
-        states_provinces = feature.NaturalEarthFeature(
-            category="cultural",
-            name="admin_1_states_provinces_lines",
-            scale="50m",
-            facecolor="none",
+        what = feature.NaturalEarthFeature(
+            "cultural", "admin_1_states_provinces_lines", "50m"
         )
-        self.ax.add_feature(states_provinces, **kwargs)
+        return self._add_lines("STATES2", what, kwargs, alpha=0.15)
 
-        if self.verbose == "debug":
-            print("🐛 STATES2:", kwargs)
-        return self
-
-    def COUNTIES(self, counties_scale="20m", **kwargs):
+    def COUNTIES(
+        self, counties_scale: Literal["20m", "5m", "500k"] = "20m", **kwargs: Any
+    ) -> EasyMap:
         """Add US counties to map."""
-        _counties_scale = {"20m", "5m", "500k"}
-        assert (
-            counties_scale in _counties_scale
-        ), f"counties_scale must be {_counties_scale}"
-        kwargs.setdefault("linewidth", 0.33)
-        kwargs.setdefault("alpha", 0.15)
-        kwargs = {**self.kwargs, **kwargs}
-        self.ax.add_feature(USCOUNTIES.with_scale(counties_scale), **kwargs)
-        if self.verbose == "debug":
-            print("🐛 COUNTIES:", kwargs)
-        return self
+        valid = ("20m", "5m", "500k")
+        if counties_scale not in valid:
+            raise ValueError(f"counties_scale must be one of {valid}.")
+        what = USCOUNTIES.with_scale(counties_scale)
+        return self._add_lines("COUNTIES", what, kwargs, linewidth=0.33, alpha=0.15)
 
-    def OCEAN(self, **kwargs):
+    def OCEAN(self, *, scale: Scale | None = None, **kwargs: Any) -> EasyMap:
         """Add color-filled ocean area to map."""
-        kwargs.setdefault("edgecolor", "none")
-        kwargs = {**self.kwargs, **kwargs}
+        what = feature.OCEAN.with_scale(scale or self.scale)
+        return self._add_area("OCEAN", what, kwargs, facecolor=self.water)
 
-        if self.theme is not None:
-            kwargs = {**{"facecolor": self.water}, **kwargs}
-
-        self.ax.add_feature(feature.OCEAN.with_scale(self.scale), **kwargs)
-        if self.verbose == "debug":
-            print("🐛 OCEAN:", kwargs)
-        return self
-
-    def LAND(self, **kwargs):
+    def LAND(self, *, scale: Scale | None = None, **kwargs: Any) -> EasyMap:
         """Add color-filled land area to map."""
-        kwargs.setdefault("edgecolor", "none")
-        kwargs.setdefault("linewidth", 0)
-        kwargs = {**self.kwargs, **kwargs}
+        what = feature.LAND.with_scale(scale or self.scale)
+        return self._add_area("LAND", what, kwargs, facecolor=self.land)
 
-        if self.theme is not None:
-            kwargs = {**{"facecolor": self.land}, **kwargs}
-
-        self.ax.add_feature(feature.LAND.with_scale(self.scale), **kwargs)
-        if self.verbose == "debug":
-            print("🐛 LAND:", kwargs)
-        return self
-
-    def RIVERS(self, **kwargs):
+    def RIVERS(self, *, scale: Scale | None = None, **kwargs: Any) -> EasyMap:
         """Add rivers to map."""
-        kwargs.setdefault("linewidth", 0.3)
-        kwargs = {**self.kwargs, **kwargs}
-        if "color" not in kwargs:
-            # Not `color`, as that is also for the inside, which a river has not.
-            kwargs = {**{"edgecolor": self.water}, **kwargs}
+        what = feature.RIVERS.with_scale(scale or self.scale)
+        color = self.theme_dict["river"]
+        return self._add_lines("RIVERS", what, kwargs, edgecolor=color, linewidth=0.3)
 
-        self.ax.add_feature(feature.RIVERS.with_scale(self.scale), **kwargs)
-        if self.verbose == "debug":
-            print("🐛 RIVERS:", kwargs)
-        return self
-
-    def LAKES(self, **kwargs):
-        """Add color-filled lake area to map."""
-        kwargs.setdefault("linewidth", 0)
-        kwargs = {**self.kwargs, **kwargs}
-
-        if self.theme is not None:
-            kwargs = {**{"facecolor": self.water}, **kwargs}
-            kwargs = {**{"edgecolor": self.water}, **kwargs}
-        else:
-            kwargs = {**{"facecolor": feature.COLORS["water"]}, **kwargs}
-            kwargs = {**{"edgecolor": feature.COLORS["water"]}, **kwargs}
-
-        self.ax.add_feature(feature.LAKES.with_scale(self.scale), **kwargs)
-        if self.verbose == "debug":
-            print("🐛 LAKES:", kwargs)
-        return self
+    def LAKES(self, *, scale: Scale | None = None, **kwargs: Any) -> EasyMap:
+        """Add color-filled lake area to map. Data is drawn over it."""
+        return self._add_area(
+            "LAKES",
+            feature.LAKES.with_scale(scale or self.scale),
+            kwargs,
+            facecolor=self.theme_dict["lake"],
+            zorder=_ZORDER["lake"],
+        )
 
     # =============================
     # Less commonly needed features
@@ -869,9 +1415,9 @@ class EasyMap:
         *,
         top: Literal["ice", "bedrock"] = "ice",
         kind: Literal["pcolormesh", "contourf"] = "pcolormesh",
-        extent=None,
-        **kwargs,
-    ):
+        extent: MapExtent | None = None,
+        **kwargs: Any,
+    ) -> EasyMap:
         """
         Add terrain data from ETOPO1 dataset to map.
 
@@ -894,55 +1440,16 @@ class EasyMap:
             - by extent (len==4 tuple/list), e.g. `[-130, -100, 20, 50]`
             - by xarray.Dataset (must have coordinates 'lat' and 'lon')
               TODO: Currently does not allow domains that cross -180 lon.
+        **kwargs
+            Passed to ``ax.pcolormesh`` or ``ax.contourf``.
         """
-        da = get_ETOPO1(top=top, coarsen=coarsen)
-
-        if extent:
-            if isinstance(extent, (list, tuple)):
-                assert (
-                    len(extent) == 4
-                ), "extent tuple must be len 4 (minLon, maxLon, minLat, maxLat)"
-            elif isinstance(extent, str):
-                assert (
-                    extent in _extents
-                ), f"extent string must be one of {_extents.keys()}"
-                extent = _extents[extent]
-            elif hasattr(extent, "coords"):
-                # Get extent from lat/lon bounds in xarray DataSet
-                extent = extent.rename({"latitude": "lat", "longitude": "lon"})
-                extent["lon"] = to_180(extent["lon"])
-                extent = (
-                    extent.lon.min().item(),
-                    extent.lon.max().item(),
-                    extent.lat.min().item(),
-                    extent.lat.max().item(),
-                )
-
-            da = da.where(
-                (da.lon >= extent[0])
-                & (da.lon <= extent[1])
-                & (da.lat >= extent[2])
-                & (da.lat <= extent[3])
-            )
-
-        # Get "land" points (elevation is 0 and above, crude estimation)
-        da = da.where(da >= 0)
-
-        kwargs.setdefault("zorder", 0)
-        kwargs.setdefault("cmap", "YlOrBr")
-        kwargs.setdefault("levels", range(0, 8000, 500))
-        kwargs.setdefault("vmin", 0)
-        kwargs.setdefault("vmax", 8000)
-
-        if kind == "contourf":
-            _ = kwargs.pop("vmax")
-            _ = kwargs.pop("vmin")
-            self.ax.contourf(da.lon, da.lat, da, transform=pc, **kwargs)
-        elif kind == "pcolormesh":
-            _ = kwargs.pop("levels")
-            self.ax.pcolormesh(da.lon, da.lat, da, transform=pc, **kwargs)
-
-        return self
+        # Crude estimation of what is land.
+        da = self._elevation(top, coarsen, extent)
+        defaults = {"cmap": "YlOrBr", "vmin": 0, "vmax": 8000}
+        levels = range(0, 8000, 500)
+        return self._add_relief(
+            "TERRAIN", da.where(da >= 0), kind, levels, defaults | kwargs
+        )
 
     def BATHYMETRY(
         self,
@@ -950,115 +1457,70 @@ class EasyMap:
         *,
         top: Literal["ice", "bedrock"] = "ice",
         kind: Literal["pcolormesh", "contourf"] = "pcolormesh",
-        extent=None,
-        **kwargs,
-    ):
+        extent: MapExtent | None = None,
+        **kwargs: Any,
+    ) -> EasyMap:
         """
         Add bathymetry data from ETOPO1 dataset to map.
 
-        Parameters
-        ----------
-        coarsen : int
-            ETOPO1 data is a 1-minute arc dataset. This is huge.
-            For global plots, you don't need this resolution, and can
-            be happy with a 30-minute arc resolution (default).
-        top : {"ice", "bedrock"}
-            Top of the elevation model. "ice" is top of ice sheets in
-            Greenland and Antarctica and "bedrock" is elevation of
-            of ground under the ice.
-        kind : {"contourf", "pcolormesh"}
-            Plot data as a contour plot or pcolormesh
-        extent :
-            Trim the huge dataset to a specific region. (Variable cases).
-            - by hemisphere {"NE", "SE", "NW", "SW"}
-            - by region {"CONUS"}
-            - by extent (len==4 tuple/list), e.g. `[-130, -100, 20, 50]`
-            - by xarray.Dataset (must have coordinates 'lat' and 'lon')
-              TODO: Currently does not allow domains that cross -180 lon.
+        The parameters are the same as for `TERRAIN`.
         """
+        # Crude estimation of what is water.
+        da = self._elevation(top, coarsen, extent)
+        defaults = {"cmap": "Blues_r", "vmin": -10000, "vmax": 0}
+        levels = range(-10000, 1, 500)
+        return self._add_relief(
+            "BATHYMETRY", da.where(da <= 0), kind, levels, defaults | kwargs
+        )
+
+    @staticmethod
+    def _elevation(top: Any, coarsen: int, extent: MapExtent | None) -> xr.DataArray:
+        """Return the heights above the sea, and below it."""
         da = get_ETOPO1(top=top, coarsen=coarsen)
+        if extent is None:
+            return da
+        west, east, south, north = _normalize_extent(extent)
+        inside = (da.lon >= west) & (da.lon <= east)
+        return da.where(inside & (da.lat >= south) & (da.lat <= north))
 
-        if extent:
-            if isinstance(extent, (list, tuple)):
-                assert (
-                    len(extent) == 4
-                ), "extent tuple must be len 4 (minLon, maxLon, minLat, maxLat)"
-            elif isinstance(extent, str):
-                assert (
-                    extent in _extents
-                ), f"extent string must be one of {_extents.keys()}"
-                extent = _extents[extent]
-            elif hasattr(extent, "coords"):
-                # Get extent from lat/lon bounds in xarray DataSet
-                extent = extent.rename({"latitude": "lat", "longitude": "lon"})
-                extent["lon"] = to_180(extent["lon"])
-                extent = (
-                    extent.lon.min().item(),
-                    extent.lon.max().item(),
-                    extent.lat.min().item(),
-                    extent.lat.max().item(),
-                )
-
-            da = da.where(
-                (da.lon >= extent[0])
-                & (da.lon <= extent[1])
-                & (da.lat >= extent[2])
-                & (da.lat <= extent[3])
-            )
-
-        # Get "water" points (elevation is 0 and above, crude estimation)
-        da = da.where(da <= 0)
-
-        kwargs.setdefault("zorder", 0)
-        kwargs.setdefault("cmap", "Blues_r")
-        kwargs.setdefault("levels", range(-10000, 1, 500))
-        kwargs.setdefault("vmax", 0)
-        kwargs.setdefault("vmin", -10000)
-
-        if kind == "contourf":
-            _ = kwargs.pop("vmax")
-            _ = kwargs.pop("vmin")
-            self.ax.contourf(da.lon, da.lat, da, transform=pc, **kwargs)
-        elif kind == "pcolormesh":
-            _ = kwargs.pop("levels")
-            self.ax.pcolormesh(da.lon, da.lat, da, transform=pc, **kwargs)
-
+    def _add_relief(
+        self,
+        name: str,
+        da: xr.DataArray,
+        kind: str,
+        levels: range,
+        style: dict[str, Any],
+    ) -> EasyMap:
+        """Draw heights as colors."""
+        style = {"zorder": _ZORDER["image"], "transform": pc, "levels": levels} | style
+        # Each kind has its own way to choose the colors.
+        unused = {"contourf": ("vmin", "vmax"), "pcolormesh": ("levels",)}
+        if kind not in unused:
+            raise ValueError(f"kind must be one of {tuple(unused)}.")
+        for key in unused[kind]:
+            style.pop(key)
+        getattr(self.ax, kind)(da.lon, da.lat, da, **style)
+        self._debug(name, style)
         return self
 
-    def PLAYAS(self, **kwargs):
-        """Add color-filled playa area to map."""
-        kwargs.setdefault("linewidth", 0)
-        kwargs = {**self.kwargs, **kwargs}
+    def PLAYAS(self, **kwargs: Any) -> EasyMap:
+        """Add color-filled playa area to map. Data is drawn over it."""
+        return self._add_area(
+            "PLAYAS",
+            feature.NaturalEarthFeature("physical", "playas", "10m"),
+            kwargs,
+            facecolor=self.theme_dict["playa"],
+            zorder=_ZORDER["playa"],
+        )
 
-        if self.theme == "dark":
-            kwargs = {**{"facecolor": "#4D311A73"}, **kwargs}
-            kwargs = {**{"edgecolor": "none"}, **kwargs}
-        elif self.theme in {"grey", "gray"}:
-            kwargs = {**{"facecolor": "#42424273"}, **kwargs}
-            kwargs = {**{"edgecolor": "none"}, **kwargs}
-        else:
-            kwargs = {**{"facecolor": "#FDA65473"}, **kwargs}
-            kwargs = {**{"edgecolor": "none"}, **kwargs}
-
-        playa = feature.NaturalEarthFeature("physical", "playas", "10m")
-        self.ax.add_feature(playa, **kwargs)
-        if self.verbose == "debug":
-            print("🐛 PLAYAS:", kwargs)
-        return self
-
-    def TIMEZONE(self, **kwargs):
+    def TIMEZONE(self, **kwargs: Any) -> EasyMap:
         """Add timezone boundaries to map."""
-        kwargs.setdefault("linewidth", 0.2)
-        kwargs.setdefault("facecolor", "none")
-        kwargs.setdefault("linestyle", ":")
-        kwargs = {**self.kwargs, **kwargs}
-        tz = feature.NaturalEarthFeature("cultural", "time_zones", "10m")
-        self.ax.add_feature(tz, **kwargs)
-        if self.verbose == "debug":
-            print("🐛 TIMEZONE:", kwargs)
-        return self
+        what = feature.NaturalEarthFeature("cultural", "time_zones", "10m")
+        return self._add_lines("TIMEZONE", what, kwargs, linewidth=0.2, linestyle=":")
 
-    def ROADS(self, road_types=None, **kwargs):
+    def ROADS(
+        self, road_types: str | Sequence[str] | None = None, **kwargs: Any
+    ) -> EasyMap:
         """
         Add major roads to map.
 
@@ -1074,186 +1536,186 @@ class EasyMap:
         "length_km", etc. Filters for each of these could be added if I
         need them later.
         """
-        kwargs.setdefault("edgecolor", "#b30000")
-        kwargs.setdefault("facecolor", "none")
-        kwargs.setdefault("linewidth", 0.2)
-
-        kwargs = {**self.kwargs, **kwargs}
-
         if road_types is None:
-            # Plot all roadways
-            roads = feature.NaturalEarthFeature("cultural", "roads", "10m", **kwargs)
-            self.ax.add_feature(roads)
+            what = feature.NaturalEarthFeature("cultural", "roads", "10m")
         else:
-            # Specify the type of road to include in plot
-            if isinstance(road_types, str):
-                road_types = [road_types]
-            shpfilename = shapereader.natural_earth("10m", "cultural", "roads")
-            df = geopandas.read_file(shpfilename)
-            _types = df["type"].unique()
-            assert np.all(
-                [i in _types for i in road_types]
-            ), f"`ROADS_kwargs['type']` must be a list of these: {_types}"
-            road_geom = df.loc[
-                df["type"].apply(lambda x: x in road_types)
-            ].geometry.values
-            self.ax.add_geometries(road_geom, crs=pc, **kwargs)
-
-        if self.verbose == "debug":
-            print("🐛 ROADS:", kwargs)
-        return self
+            wanted = {road_types} if isinstance(road_types, str) else set(road_types)
+            path = shapereader.natural_earth("10m", "cultural", "roads")
+            roads = list(shapereader.Reader(path).records())
+            valid = {road.attributes["type"] for road in roads}
+            if not wanted <= valid:
+                raise ValueError(
+                    f"Unknown road types {sorted(wanted - valid)}. "
+                    f"Choose from: {', '.join(sorted(valid))}."
+                )
+            what = feature.ShapelyFeature(
+                [r.geometry for r in roads if r.attributes["type"] in wanted], pc
+            )
+        color = self.theme_dict["road"]
+        return self._add_lines("ROADS", what, kwargs, edgecolor=color, linewidth=0.2)
 
     def PLACES(
         self,
-        country: str = "United States",
-        rank: int = 2,
+        country: str | None = None,
+        *,
+        density: Literal[1, 2, 3, 4, 5] = 3,
+        min_population: int | None = None,
         scatter: bool = True,
         labels: bool = True,
-        label_kw={},
-        scatter_kw={},
-    ):
+        label_kw: Mapping[str, Any] | None = None,
+        scatter_kw: Mapping[str, Any] | None = None,
+    ) -> EasyMap:
         """
-        Add points and labels for major cities to map.
+        Add points and names of cities to map.
+
+        The largest cities that have enough space are shown, and smaller ones if
+        the map shows a smaller area. They are chosen when the map is drawn, so
+        you can change the extent before or after this.
+
+        The cities are from GeoNames (CC BY 4.0). The list is downloaded the first
+        time, about 14 MB.
 
         Parameters
         ----------
         country : str
-            Country to filter
-        rank : int
-            City rank threshold. Large cities have small rank. Small
-            cities have large rank.
+            Only cities of this country, such as 'United States' or 'US'.
+        density : {1, 2, 3, 4, 5}
+            From 1, for few cities, to 5.
+        min_population : int
+            Only cities with this many people. By default, it depends on the
+            width of the map and the density.
         scatter : bool
-            Add scatter points
+            Add points
         labels : bool
-            Add city name labels
+            Add city names
+        label_kw : dict
+            Style of the names, such as ``fontsize`` or ``color``.
+        scatter_kw : dict
+            Style of the points, passed to ``ax.scatter``.
         """
-        scatter_kw.setdefault("marker", ".")
-        label_kw.setdefault("fontweight", "bold")
-        label_kw.setdefault("alpha", 0.5)
+        if density not in places.SPACE:
+            raise ValueError("density must be a whole number from 1 to 5.")
+        table = places.table()
+        if country is not None:
+            wanted = country.lower()
+            names = [table[name].str.to_lowercase() for name in ("country", "code")]
+            table = table.filter((names[0] == wanted) | (names[1] == wanted))
+            if table.is_empty():
+                raise ValueError(f"There are no cities for {country=}.")
 
-        places = shapereader.natural_earth("10m", "cultural", "populated_places")
-        df = geopandas.read_file(places)
+        text = {
+            "fontsize": 7.5,
+            "color": self.theme_dict["text"],
+            "verticalalignment": "center_baseline",
+            "path_effects": [self._halo()],
+            **normalize_kwargs(dict(label_kw or {}), Text),
+        }
+        points = {
+            "s": 7,
+            "edgecolors": self.theme_dict["alpha_mask"],
+            "linewidths": 0.6,
+            **(scatter_kw or {}),
+        }
+        if not {"c", "color", "facecolor", "facecolors"} & set(points):
+            points["facecolors"] = self.theme_dict["text"]
+        zorder = points.setdefault("zorder", _ZORDER["place"])
 
-        df = df[df.SOV0NAME == country]
-        df = df[df.SCALERANK <= rank]
-
-        xs = df.geometry.values.x
-        ys = df.geometry.values.y
-        names = df.NAME
-
-        if scatter:
-            self.ax.scatter(xs, ys, transform=pc, **scatter_kw)
-
-        if labels:
-            for x, y, name in zip(xs, ys, names):
-                self.ax.text(x, y, name, clip_on=True, **label_kw)
+        artist = places.Places(
+            self.ax,
+            table,
+            density=density,
+            min_population=min_population,
+            # They get their places when the map is drawn, just before they are.
+            dots=self.ax.scatter([], [], **points) if scatter else None,
+            text=text if labels else None,
+        )
+        artist.set_zorder(zorder - 0.001)
+        self.ax.add_artist(artist)
+        self.places = artist
+        self._debug("PLACES", f"{points=}, {text=}")
         return self
 
     # ============
     # Tiled images
+    def _add_tiles(
+        self, name: str, tiles: Any, zoom: int, alpha: float, kwargs: dict[str, Any]
+    ) -> EasyMap:
+        """Add a tiled image, which is asked for when the map is drawn."""
+        self.ax.add_image(tiles, zoom, **{"zorder": _ZORDER["image"]} | kwargs)
+        if alpha < 1:
+            # Need to manually put a layer over the tiles
+            self.ax.add_feature(
+                feature.ShapelyFeature([self.ax.projection.domain], self.ax.projection),
+                facecolor=self.theme_dict["alpha_mask"],
+                edgecolor="none",
+                alpha=1 - alpha,
+                zorder=_ZORDER["mask"],
+            )
+        self._debug(name, f"{zoom=}, {alpha=}")
+        return self
+
     def STAMEN(
         self,
         style: Literal[
             "terrain-background", "terrain", "toner-background", "toner", "watercolor"
         ] = "terrain-background",
         zoom: int = 3,
-        alpha=1,
-    ):
+        alpha: float = 1,
+        **kwargs: Any,
+    ) -> EasyMap:
         """
         Add Stamen map tiles to background.
 
-        When adding a tile product to a map, it might be better to add
-        it to the map first, then set the map extent, then make a separate
-        call to ``EasyMap()`` to add other features like roads and
-        counties. The reason is because, if you add a tile map to
+        .. warning::
+            Stamen stopped serving these tiles in 2023, and Cartopy warns about it.
+            Stadia Maps has them now, but needs a key. With one, use
+            ``ax.add_image(cartopy.io.img_tiles.StadiaMapsTiles(key, style), zoom)``.
+
+        Set the extent of the map before you use a high zoom level.
 
         Parameters
         ----------
         style : {'terrain-background', 'terrain', 'toner-background', 'toner', 'watercolor'}
             Type of image tile
         zoom : int
-            Zoom level between 0 and 10.
+            Zoom level between 0 and 11.
         alpha : float
             Alpha value (transparency); a value between 0 and 1.
+        **kwargs
+            Passed to ``ax.imshow``.
         """
-        # Zoom can't be bigger than 11
-        zoom = min(11, zoom)
+        zoom = max(0, min(11, zoom))
+        return self._add_tiles("STAMEN", cimgt.Stamen(style), zoom, alpha, kwargs)
 
-        # Zoom can't be smaller than 0
-        zoom = max(0, zoom)
-
-        if self.verbose:
-            print(
-                "😎 Please use `ax.set_extent` before increasing Zoom level for faster plotting."
-            )
-        stamen_terrain = cimgt.Stamen(style)
-        self.ax.add_image(stamen_terrain, zoom)
-
-        if alpha < 1:
-            # Need to manually put a white layer over the STAMEN terrain
-            if self.theme == "dark":
-                alpha_color = "k"
-            else:
-                alpha_color = "w"
-            poly = self.ax.projection.domain
-            self.ax.add_feature(
-                feature.ShapelyFeature([poly], self.ax.projection),
-                color=alpha_color,
-                alpha=1 - alpha,
-                zorder=1,
-            )
-        if self.verbose == "debug":
-            print("🐛 STAMEN:", f"{style=}, {zoom=}, {alpha=}")
-
-        return self
-
-    def OSM(self, zoom: int = 1, alpha=1):
+    def OSM(self, zoom: int = 1, alpha: float = 1, **kwargs: Any) -> EasyMap:
         """
         Add Open Street Map tiles as background image.
 
-        When adding a tile product to a map, it might be better to add
-        it to the map first, then set the map extent, then make a separate
-        call to ``EasyMap()`` to add other features like roads and
-        counties. The reason is because, if you add a tile map to
+        Set the extent of the map before you use a high zoom level.
 
         Parameters
         ----------
         zoom : int
-            Zoom level between 0 and ?.
+            Zoom level between 0 and 19.
         alpha : float
             Alpha value (transparency); a value between 0 and 1.
+        **kwargs
+            Passed to ``ax.imshow``.
         """
-        image = cimgt.OSM()
-        self.ax.add_image(image, zoom)
-        if alpha < 1:
-            # Need to manually put a white layer over the STAMEN terrain
-            if self.theme == "dark":
-                alpha_color = "k"
-            else:
-                alpha_color = "w"
-            poly = self.ax.projection.domain
-            self.ax.add_feature(
-                feature.ShapelyFeature([poly], self.ax.projection),
-                color=alpha_color,
-                alpha=1 - alpha,
-                zorder=1,
-            )
-        if self.verbose == "debug":
-            print("🐛 OSM:", f"{zoom=}, {alpha=}")
+        return self._add_tiles("OSM", cimgt.OSM(), zoom, alpha, kwargs)
 
-        return self
-
-    def STOCK(self, **kwargs):
+    def STOCK(self, **kwargs: Any) -> EasyMap:
         """Show stock image background (suitable for full-globe images)."""
-        self.ax.stock_img()
+        self.ax.stock_img(**kwargs)
         return self
 
     def NASA(
         self,
-        DATE,
-        layer="VIIRS_NOAA20_CorrectedReflectance_TrueColor",
-        pixels=1000,
-    ):
+        DATE: date | datetime,
+        layer: str = "VIIRS_NOAA20_CorrectedReflectance_TrueColor",
+        pixels: int = 1000,
+        **kwargs: Any,
+    ) -> EasyMap:
         """Add NASA image from Global Imagery Browse Service (GIBS).
 
         Parameters
@@ -1275,16 +1737,10 @@ class EasyMap:
             I don't actually think this number is pixels, but it is the number
             used at the HEIGHT and WIDTH argument in the URL. Larger number is
             higher resolution image.
+        **kwargs
+            Passed to ``ax.imshow``.
         """
-        try:
-            from skimage import io
-        except ImportError:
-            raise ImportError(
-                "Requires skimage; try `conda install -c conda-forge scikit-image`."
-            )
-
-        # Get Image
-        proj4326 = (
+        url = (
             "https://gibs.earthdata.nasa.gov/wms/epsg4326/best/wms.cgi?version=1.3.0"
             "&service=WMS"
             "&request=GetMap"
@@ -1297,36 +1753,39 @@ class EasyMap:
             f"&TIME={DATE:%Y-%m-%d}"
             f"&layers={layer}"
         )
+        answer = requests.get(url, timeout=60)
+        answer.raise_for_status()
+        # An error of the service is a text, but with the status of a success.
+        if not answer.content.startswith(b"\x89PNG"):
+            raise ValueError(f"NASA has no image of {layer=}: {answer.text[:300]}")
 
-        # Display image on map.
-        self.ax.imshow(
-            io.imread(proj4326),
-            transform=pc,
-            extent=(-180, 180, -90, 90),
-            origin="upper",
-        )
-
+        style = {"transform": pc, "origin": "upper", "zorder": _ZORDER["image"]}
+        image = plt.imread(BytesIO(answer.content))
+        self.ax.imshow(image, extent=(-180, 180, -90, 90), **style | kwargs)
+        self._debug("NASA", url)
         return self
 
     # ==================
     # Other map elements
     def DOMAIN(
         self,
-        x,
-        y=None,
+        x: xr.Dataset | xr.DataArray | np.ndarray,
+        y: np.ndarray | None = None,
         *,
-        text: Optional[str] = None,
+        text: str | None = None,
         method: Literal["fill", "cutout", "border"] = "cutout",
-        facealpha: Union[Literal[0], Literal[1], float] = 0.25,
-        text_kwargs={},
-        **kwargs,
-    ):
+        facealpha: float = 0.25,
+        text_kw: Mapping[str, Any] | None = None,
+        text_kwargs: Mapping[str, Any] | None = None,
+        **kwargs: Any,
+    ) -> EasyMap:
         """
         Add a polygon of the domain boundary to a map.
 
         The border is drawn from the outside values of the latitude and
         longitude xarray coordinates or numpy array.
-        Lat/lon values should be given as degrees.
+        Lat/lon values should be given as degrees. The polygons are kept as
+        ``.domain_polygon`` and ``.domain_polygon_latlon``.
 
         Parameters
         ----------
@@ -1342,103 +1801,167 @@ class EasyMap:
             Plot the domain as a filled area Polygon, a Cutout from the
             map, or as a simple border.
         facealpha : float between 0 and 1
-            Since there isn't a "facealpha" attribute for plotting,
-            this will be it.
-        polygon_only : bool
-            - True: Only return the polygons and don't plot on axes.
+            How dark the area is, if you do not give a ``facecolor``.
+        text_kw : dict
+            Passed to ``ax.text``. ``text_kwargs`` is its old name.
         """
-        _method = {"fill", "cutout", "border"}
-        assert method in _method, f"Method must be one of {_method}."
+        if method not in {"fill", "cutout", "border"}:
+            raise ValueError("Method must be one of 'fill', 'cutout' or 'border'.")
 
-        ####################################################################
-        # Determine how to handle output...xarray or numpy
-        if isinstance(x, (xr.core.dataset.Dataset, xr.core.dataarray.DataArray)):
-            if self.verbose:
-                print("process input as xarray")
-
-            if "latitude" in x.coords:
-                x = x.rename({"latitude": "lat", "longitude": "lon"})
-            LON = x.lon.data
-            LAT = x.lat.data
-
+        if isinstance(x, (xr.Dataset, xr.DataArray)):
+            LON, LAT = _lonlat(x)
         elif isinstance(x, np.ndarray):
-            assert y is not None, "Please supply a value for x and y"
-            if self.verbose:
-                print("process input as numpy array")
-            LON = x
-            LAT = y
+            if y is None:
+                raise ValueError("Please supply a value for x and y")
+            LON, LAT = x, y
         else:
             raise ValueError("Review your input")
-        ####################################################################
 
         # Path of array outside border starting from the lower left corner
         # and going around the array counter-clockwise.
-        outside = (
-            list(zip(LON[0, :], LAT[0, :]))
-            + list(zip(LON[:, -1], LAT[:, -1]))
-            + list(zip(LON[-1, ::-1], LAT[-1, ::-1]))
-            + list(zip(LON[::-1, 0], LAT[::-1, 0]))
+        outside = np.concatenate(
+            [
+                np.stack([LON[side], LAT[side]], axis=-1)
+                for side in (np.s_[0, :], np.s_[:, -1], np.s_[-1, ::-1], np.s_[::-1, 0])
+            ]
         )
-        outside = np.array(outside)
+        domain_polygon_latlon = sgeom.Polygon(outside)
 
-        ## Polygon in latlon coordinates
-        ## -----------------------------
-        x = outside[:, 0]
-        y = outside[:, 1]
-        domain_polygon_latlon = sgeom.Polygon(zip(x, y))
+        # Polygon in projection coordinates, without any points that run off
+        # the projection map (i.e., point's value is `inf`).
+        points = self.ax.projection.transform_points(pc, outside[:, 0], outside[:, 1])
+        domain_polygon = sgeom.Polygon(points[~np.isinf(points).any(axis=1)][:, :2])
 
-        ## Polygon in projection coordinates
-        ## ----------------------------------
-        transform = self.ax.projection.transform_points(pc, x, y)
-
-        # Remove any points that run off the projection map (i.e., point's value is `inf`).
-        transform = transform[~np.isinf(transform).any(axis=1)]
-
-        # These are the x and y points we need to create the Polygon for
-        x = transform[:, 0]
-        y = transform[:, 1]
-
-        domain_polygon = sgeom.Polygon(
-            zip(x, y)
-        )  # This is the boundary of the LAT/LON array supplied.
-        global_polygon = (
-            self.ax.projection.domain
-        )  # This is the projection globe polygon
-        cutout = global_polygon.difference(
-            domain_polygon
-        )  # This is the difference between the domain and glob polygon
-
-        # Plot
-        kwargs.setdefault("edgecolors", "k")
-        kwargs.setdefault("linewidths", 1)
-        if method == "fill":
-            kwargs.setdefault("facecolor", (0, 0, 0, facealpha))
-            self.ax.add_feature(
-                feature.ShapelyFeature([domain_polygon], self.ax.projection),
-                **kwargs,
-            )
-        elif method == "cutout":
-            kwargs.setdefault("facecolor", (0, 0, 0, facealpha))
-            self.ax.add_feature(
-                feature.ShapelyFeature([cutout], self.ax.projection), **kwargs
-            )
+        style: dict[str, Any] = {
+            "edgecolor": self.theme_dict["inner"],
+            "linewidth": 1,
+            "facecolor": (0, 0, 0, facealpha),
+        }
+        shape: Any = domain_polygon
+        if method == "cutout":
+            shape = self.ax.projection.domain.difference(domain_polygon)
         elif method == "border":
-            kwargs.setdefault("facecolor", "none")
-            self.ax.add_feature(
-                feature.ShapelyFeature([domain_polygon.exterior], self.ax.projection),
-                **kwargs,
-            )
+            shape = domain_polygon.exterior
+            style["facecolor"] = "none"
+        style |= _clean_style(kwargs, area=method != "border")
+        self.ax.add_feature(
+            feature.ShapelyFeature([shape], self.ax.projection), **style
+        )
+        self._debug("DOMAIN", style)
 
         if text:
-            text_kwargs.setdefault("verticalalignment", "bottom")
-            text_kwargs.setdefault("fontsize", 15)
+            words = normalize_kwargs({**(text_kwargs or {}), **(text_kw or {})}, Text)
+            defaults = {
+                "verticalalignment": "bottom",
+                "fontsize": 15,
+                "color": self.theme_dict["text"],
+                "path_effects": [self._halo()],
+            }
             xx, yy = outside[0]
-            self.ax.text(xx + 0.2, yy + 0.2, text, transform=pc, **text_kwargs)
+            self.ax.text(
+                xx + 0.2, yy + 0.2, text, **{"transform": pc} | defaults | words
+            )
 
         self.domain_polygon = domain_polygon
         self.domain_polygon_latlon = domain_polygon_latlon
         return self
 
-    def INSET_GLOBE(self, **kwargs):
-        """Add an axis showing a global inset map."""
-        return inset_global_map(self.ax, **kwargs)
+    def INSET_GLOBE(
+        self,
+        x: float = 0.95,
+        y: float = 0.95,
+        size: float = 0.3,
+        theme: EasyMapTheme | ThemeStyle | None = None,
+        facecolor: str = "#f88d0083",
+        kind: Literal["point", "area"] = "area",
+    ) -> EasyMap:
+        """
+        Add a small globe that shows the location of this map.
+
+        Set the extent first. The axes of the globe is ``.inset_ax``; to get it
+        directly, use `inset_global_map`, which also explains the parameters.
+        """
+        self.inset_ax = inset_global_map(
+            self.ax, x=x, y=y, size=size, theme=theme, facecolor=facecolor, kind=kind
+        )
+        return self
+
+
+def _for_each_panel(name: str, value: Any, panels: int) -> list[Any]:
+    """Return a value for each panel, from a list with them or one for all."""
+
+    def is_list(value: Any) -> bool:
+        if isinstance(value, np.ndarray):
+            value = value.tolist()
+        # Numbers are one extent.
+        return isinstance(value, (list, tuple)) and not (
+            value and all(np.isscalar(i) and not isinstance(i, str) for i in value)
+        )
+
+    if not is_list(value):
+        return [value] * panels
+    values = [i for row in value for i in (row if is_list(row) else [row])]
+    if len(values) != panels:
+        raise ValueError(f"{name} has {len(values)} values for {panels} panels.")
+    return values
+
+
+class EasyMapGrid:
+    """
+    Several maps in one figure, made by `EasyMap.subplots`.
+
+    It has the same methods as `EasyMap`, such as ``OCEAN()``, which change all
+    maps. ``maps[i]`` or ``maps[row, column]`` is one of them.
+
+    Attributes
+    ----------
+    fig : matplotlib.figure.Figure
+        The figure.
+    axes : numpy.ndarray
+        The axes, always with the shape (rows, columns).
+    """
+
+    def __init__(self, fig: Any, axes: np.ndarray) -> None:
+        self.fig = fig
+        self.axes = axes
+
+    def __repr__(self) -> str:
+        """Tell how many panels there are."""
+        rows, columns = self.axes.shape
+        return f"<EasyMapGrid: {rows} x {columns}>"
+
+    def __len__(self) -> int:
+        """Return the number of panels."""
+        return self.axes.size
+
+    def __iter__(self) -> Iterator[Any]:
+        """Go through the panels, row by row."""
+        return (getattr(ax, "EasyMap", ax) for ax in self.axes.flat)
+
+    def __getitem__(self, place: int | tuple[int, int]) -> Any:
+        """Return the `EasyMap` of a panel, or the axes if it is not a map."""
+        ax = self.axes[place] if isinstance(place, tuple) else self.axes.flat[place]
+        if not isinstance(ax, Axes):
+            raise TypeError("Choose one panel, as in maps[2] or maps[0, 1].")
+        return getattr(ax, "EasyMap", ax)
+
+    def __dir__(self) -> list[str]:
+        """Include the methods for all maps, for completion in notebooks."""
+        shared = [i for i in vars(EasyMap) if i[0] != "_" and i != "subplots"]
+        return sorted({*super().__dir__(), *shared})
+
+    def __getattr__(self, name: str) -> Callable[..., EasyMapGrid]:
+        """Return a method of `EasyMap` that changes all maps."""
+        method = None if name.startswith("_") else vars(EasyMap).get(name)
+        if not callable(method):
+            hint = " Use .axes for all axes." if name == "ax" else ""
+            raise AttributeError(f"EasyMapGrid has no attribute {name!r}.{hint}")
+
+        @functools.wraps(method)
+        def for_all(*args: Any, **kwargs: Any) -> EasyMapGrid:
+            for panel in self:
+                if isinstance(panel, EasyMap):
+                    getattr(panel, name)(*args, **kwargs)
+            return self
+
+        return for_all

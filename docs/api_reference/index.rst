@@ -13,6 +13,7 @@ Docstring reference for the ``herbie`` module
    fast
    latest
    paint
+   toolbox
    wgrib2
    misc
 
