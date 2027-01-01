@@ -53,6 +53,7 @@ def test_help_for_searches(kind, example):
 # ── Colors and logos ───────────────────────────────────────────────────────
 
 
+@pytest.mark.filterwarnings("ignore:paint:DeprecationWarning")
 def test_every_color_table():
     """Each has colors, and what a figure and its colorbar need."""
     mpl = pytest.importorskip("matplotlib")

@@ -481,6 +481,7 @@ Language models know Herbie v1 best. [`llms.txt`](ai-assistants.md) tells them w
 - Without `step`, you get the first lead time of the product, which is not 0 for every model.
 - Files are saved in `~/herbie-data`, so v2 does not see files that v1 downloaded.
 - `ds.herbie.pick_points(points)` gives a `FutureWarning` since Herbie 2027.1.0, **also for v1**. It still returns an xarray Dataset, but in a future release it will return a DataFrame by default. Use `return_as="dataframe"` to get that now: a pandas DataFrame if `points` is one, and a Polars DataFrame if it is one of Polars. Use `return_as="xarray"` to keep the Dataset. See [Pick points](../user_guide/tutorial/accessor_notebooks/pick_points.ipynb).
+- The color scales of `herbie.paint` can be made for the unit of your data, such as `paint.NWSWindSpeed("kt")`. The classes without a unit, such as `paint.NWSWindSpeed.kwargs2`, work as before, but some give a `DeprecationWarning` because their steps are far from those of the National Weather Service. See [Paint](../user_guide/tutorial/paint.md).
 - The NAVGEM archive on GODAE is only in v2, as `NAVGEM_GODAE`. The v1 template `navgem_godae` was removed because its files moved to another server and it no longer worked.
 
 The [migration guide](migration-guide.rst) has the details.
