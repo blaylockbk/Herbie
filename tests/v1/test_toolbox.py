@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import sys
+from io import BytesIO
 from types import SimpleNamespace
 
 import numpy as np
@@ -246,7 +247,7 @@ def test_projection_of_a_map(maps):
 
 LINES = {
     "COASTLINES": ("edgecolor", 0.75),
-    "BORDERS": ("inner", 0.5),
+    "BORDERS": ("border", 0.5),
     "STATES": ("inner", 0.75),
     "STATES2": ("inner", 0.75),
     "COUNTIES": ("inner", 0.33),
@@ -273,7 +274,11 @@ def look(maps):
             face=tuple(face[0][:3]) if len(face) else None,
             width=artist.get_linewidth()[0],
             zorder=artist.get_zorder(),
-            theme={k: v and to_rgba(v)[:3] for k, v in easy.theme_dict.items()},
+            alpha=artist.get_alpha(),
+            theme={
+                k: to_rgba(v)[:3] if isinstance(v, str) else v
+                for k, v in easy.theme_dict.items()
+            },
         )
 
     return look
@@ -313,6 +318,28 @@ def test_shapes_are_read_as_cartopy_does(maps, tmp_path, monkeypatch):
     expected = list(shapereader.BasicReader(str(file)).geometries())
     assert [area.area for area in areas] == [20**2 - 10**2 + 5**2 - 2**2 + 5**2, 25]
     assert all(map(shapely.equals, areas, expected))
+
+
+@pytest.mark.parametrize("lon", [-125, -95, -70])
+def test_ocean_does_not_cover_land(maps, monkeypatch, lon):
+    """Also if an island is near the edge of the part that is on the map."""
+    import shapely
+    from cartopy import feature
+
+    from herbie.toolbox import cartopy_tools
+
+    coast = shapely.segmentize(shapely.box(-125, 22, -65, 50), 0.5)
+    island = shapely.box(lon, 15.3, lon + 1, 15.6)
+    ocean = shapely.box(-180, -80, 180, 85).difference(coast).difference(island)
+    monkeypatch.setattr(cartopy_tools, "_natural_earth", lambda *_: [ocean])
+    area = cartopy_tools._NaturalEarthArea(feature.OCEAN.with_scale("50m"))
+    (part,) = area.intersecting_geometries([-138, -59, 19, 57])
+    crs = maps.ccrs.LambertConformal(-95, 25, standard_parallels=(25, 25))
+    water = crs.project_geometry(part, maps.pc)
+    places = np.array([[-100, 40], [-130, 35]])
+    land, sea = crs.transform_points(maps.pc, *places.T)
+    assert not water.contains(shapely.Point(land))
+    assert water.contains(shapely.Point(sea))
 
 
 @pytest.mark.parametrize("theme", ["default", "dark", "black", "print"])
@@ -398,7 +425,9 @@ def test_themes(maps):
     EasyMap, themes = maps.EasyMap, maps.EASYMAP_THEMES
     for theme in themes.values():
         assert list(theme) != [] and set(theme) == set(themes["default"])
-        assert all(is_color_like(color) for color in theme.values() if color)
+        colors = [value for name, value in theme.items() if name != "inner_alpha"]
+        assert all(is_color_like(color) for color in colors if color)
+        assert 0 < theme["inner_alpha"] <= 1
     assert EasyMap(theme="Grey", fignum=1).theme_dict is themes["gray"]
     # A map keeps its theme until it gets another.
     assert EasyMap().theme_dict is themes["gray"]
@@ -410,6 +439,127 @@ def test_themes(maps):
         EasyMap(theme="x")
     with pytest.raises(ValueError, match=r"Unknown colors \['sea'\]"):
         EasyMap(theme={"sea": "navy"})
+
+
+@pytest.mark.parametrize("name", ["STATES", "STATES2", "COUNTIES"])
+def test_lines_on_dark_land(look, name):
+    """They were too faint to see. Other themes, and your own alpha, stay."""
+    assert look(name, {"theme": "dark"}).alpha == 0.5
+    assert look(name, {"theme": "default"}).alpha == 0.15
+    assert look(name, {"theme": "dark"}, alpha=1).alpha == 1
+
+
+def test_borders_of_your_own_theme(maps):
+    """They have the color of the other lines, unless you give another."""
+    own = maps.EasyMap(theme={"inner": "red"}, fignum=1).theme_dict
+    assert own["border"] == "red"
+    own = maps.EasyMap(theme={"border": "blue", "facecolor": "navy"}, fignum=2)
+    assert own.theme_dict["border"] == "blue"
+    assert own.theme_dict["figure"] == "navy"
+
+
+def test_dark_figure(maps):
+    """All around a dark map is dark, also what comes later or is on other axes."""
+    from matplotlib.colors import same_color
+
+    theme = maps.EASYMAP_THEMES["dark"]
+    light, dark = "#d5d8e0", theme["figure"]
+    grid = maps.EasyMap.subplots(
+        1, 3, crs=[maps.pc, None, None], theme="dark", add_coastlines=False
+    )
+    fig, (ax, plain, filled) = grid.fig, grid.axes.flat
+    art = ax.pcolormesh([0, 20], [0, 20], [[1, 2], [3, 4]], shading="nearest")
+    bar = fig.colorbar(art, label="Rain")
+    lines = ax.gridlines(draw_labels=True)
+    ax.set_title("left", loc="left")
+    ax.set_title("red", color="red")
+    fig.suptitle("All")
+    plain.set_ylabel("y")
+    plain.tick_params(axis="x", labelcolor="red")
+    plain.plot([1, 2], label="line")
+    legend = plain.legend(title="Title")
+    own = ax.legend([], [], facecolor="yellow", title="Own")
+    inside = plain.text(0.5, 0.5, "inside")
+    filled.contourf([[1, 2], [3, 4]])
+    on_data = filled.text(0.5, 0.5, "on data")
+    for _ in range(2):  # Nothing changes if it is drawn again.
+        fig.canvas.draw()
+        for background in (fig, plain, filled):
+            assert same_color(background.get_facecolor(), dark)
+        assert same_color(legend.get_frame().get_facecolor()[:3], dark)
+        seen = [ax._left_title, bar.ax.yaxis.label, plain.yaxis.label, *fig.texts]
+        seen += [*bar.ax.get_yticklabels(), *plain.get_yticklabels()]
+        seen += [inside, legend.get_title(), *legend.get_texts()]
+        assert {text.get_color() for text in seen} == {light}
+        assert lines.xlabel_style["color"] == light
+        assert same_color(plain.spines["left"].get_edgecolor(), light)
+        assert same_color(ax.spines["geo"].get_edgecolor(), theme["edgecolor"])
+        # Your own colors stay, and so do names on data.
+        assert ax.title.get_color() == "red"
+        assert {text.get_color() for text in plain.get_xticklabels()} == {"red"}
+        assert same_color(own.get_frame().get_facecolor()[:3], "yellow")
+        assert {own.get_title().get_color(), on_data.get_color()} == {"black"}
+
+
+def test_background_of_the_figure(maps):
+    """Only dark themes change it, unless you say so or chose a color."""
+    import matplotlib.pyplot as plt
+    from matplotlib.colors import same_color, to_hex
+
+    def color(**options):
+        plt.close("all")
+        fig = maps.EasyMap(**options).ax.figure
+        return to_hex(fig.get_facecolor()), len(fig.artists)
+
+    themes = maps.EASYMAP_THEMES
+    assert color(theme="dark") == (themes["dark"]["figure"], 1)
+    assert color(theme="night") == (themes["night"]["figure"], 1)
+    assert color(theme="dark", theme_figure=False) == ("#ffffff", 0)
+    assert color() == color(theme="gray") == ("#ffffff", 0)
+    assert color(theme="gray", theme_figure=True) == (themes["gray"]["figure"], 0)
+
+    plt.close("all")
+    ax = plt.figure(facecolor="pink").add_subplot(projection=maps.pc)
+    maps.EasyMap(ax=ax, theme="dark")
+    assert same_color(ax.figure.get_facecolor(), "pink") and not ax.figure.artists
+    maps.EasyMap(ax=ax, theme="dark", theme_figure=True)
+    maps.EasyMap(ax=ax, theme="dark", theme_figure=True)
+    assert len(ax.figure.artists) == 1
+    # Several maps: only if all of them are dark.
+    options = {"crs": [maps.pc, maps.pc, None], "add_coastlines": False}
+    for themes, expected in (
+        (["dark", "dark", None], "dark"),
+        (["dark", "gray", None], None),
+    ):
+        fig = maps.EasyMap.subplots(1, 3, theme=themes, **options).fig
+        wanted = maps.EASYMAP_THEMES[expected]["figure"] if expected else "#ffffff"
+        assert to_hex(fig.get_facecolor()) == wanted
+
+
+def test_a_white_figure_stays_white(maps):
+    """Also if more is added to the map, or a dark globe to a light map."""
+    from matplotlib.colors import same_color
+
+    easy = maps.EasyMap(theme="dark", theme_figure=False, fignum=1)
+    maps.EasyMap("50m", ax=easy.ax).STATES()
+    light = maps.EasyMap(extent="CONUS", fignum=2).INSET_GLOBE(theme="dark")
+    for fig in (easy.ax.figure, light.ax.figure):
+        assert same_color(fig.get_facecolor(), "white") and not fig.artists
+
+
+def test_dark_map_for_a_slide(maps):
+    """The background can be left out, and the labels stay light."""
+    import matplotlib.pyplot as plt
+
+    fig = maps.EasyMap(theme="dark", add_coastlines=False).ax.figure
+    fig.suptitle("Title")
+    file = BytesIO()
+    fig.savefig(file, facecolor="none")
+    file.seek(0)
+    title = plt.imread(file)[:40]
+    assert title[0, 0, 3] == 0
+    drawn = title[title[..., 3] > 0.9]
+    assert len(drawn) > 0 and drawn.min() > 0.5
 
 
 def test_size_of_a_figure(maps):

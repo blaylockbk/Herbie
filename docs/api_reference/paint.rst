@@ -10,6 +10,7 @@ herbie.paint
 .. autosummary::
    :toctree: _autosummary
 
+   ColorScale
    NWSTemperature
    NWSWindChill
    NWSHeatIndex
@@ -24,10 +25,18 @@ herbie.paint
    NWSPrecipitationSnow
    NWSPrecipitationIce
    NWSWaveHeight
+   NCARProbability
+   AQIPm25
+   AQIOzone
+   RadarReflectivity
+   RadarRadialVelocity
    LandTan
    LandBrown
    LandGreen
    Water
+   MODIS21
+   USGS24
+   SOIL16
    HerbieWhite
    HerbieTan
    HerbieBlack

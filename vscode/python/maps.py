@@ -757,10 +757,17 @@ class Paint:
 
     @property
     def smooth(self) -> bool:
-        """Return False if the steps are uneven, so that they have to be shown."""
-        return not self.names and all(
-            np.allclose(np.diff(b), b[1] - b[0], rtol=0.001)
-            for b in self.bounds.values()
+        """
+        Return False if the steps are uneven, so that they have to be shown.
+
+        Even steps in °F are not quite even in °C, where they are rounded.
+        """
+        return not self.names and (
+            not self.bounds
+            or any(
+                np.allclose(np.diff(b), b[1] - b[0], rtol=0.001)
+                for b in self.bounds.values()
+            )
         )
 
 
@@ -768,16 +775,17 @@ def _paints() -> dict[str, Paint]:
     """
     Collect the color maps of Herbie Paint, and where their colors change.
 
-    The National Weather Service made most of them for American units. Herbie
-    Paint rounds the steps to metric ones, for example 0.1 in to 2.5 mm. This is
-    undone here for American units, so that the steps are round numbers in all.
+    The National Weather Service made most of them for American units. Herbie Paint
+    has steps for other units too, which are close to those and short numbers.
     """
-    in_units: dict[str, dict[str, tuple[float, float]]] = {
-        "°C": {"°C": (1, 0), "°F": (2, 30), "K": (1, 273.15)},
-        "m s-1": {"m s-1": (1, 0), "kt": (2, 0), "mph": (2, 0), "km h-1": (3.6, 0)},
-        "mm": {"mm": (1, 0), "in": (1 / 25, 0)},
-        "snow": {"cm": (0.1, 0), "in": (1 / 25, 0), "m": (0.001, 0)},
-        "m": {"m": (1, 0), "ft": (1 / 0.3, 0)},
+    # How Herbie Paint names the units. All units of a kind in `UNITS` are needed.
+    in_units = {
+        "°C": {"°C": "C", "°F": "F", "K": "K"},
+        "m s-1": {"m s-1": "m/s", "kt": "kt", "mph": "mph", "km h-1": "km/h"},
+        "mm": {"mm": "mm", "in": "in"},
+        "snow": {"cm": "cm", "in": "in", "m": "m"},
+        "m": {"m": "m", "ft": "ft"},
+        "µg m-3": {"µg m-3": "ug/m3"},
     }
     result = {}
     for kind, base in (
@@ -801,8 +809,8 @@ def _paints() -> dict[str, Paint]:
         (paint.AQIOzone, "ppb"),
     ):
         bounds = {
-            unit: [float(f"{b * factor + offset:.6g}") for b in kind.bounds]
-            for unit, (factor, offset) in in_units.get(base, {base: (1, 0)}).items()
+            unit: [float(f"{step:.6g}") for step in kind.steps[known]]
+            for unit, known in in_units.get(base, {base: base}).items()
         }
         result[kind.name] = Paint(kind.variable, bounds)
     for kind, label in (

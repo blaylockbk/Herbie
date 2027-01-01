@@ -26,7 +26,7 @@ from __future__ import annotations
 
 import functools
 import urllib.request
-from collections.abc import Callable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from datetime import date, datetime
 from io import BytesIO
 from pathlib import Path
@@ -43,11 +43,16 @@ import shapely.geometry as sgeom
 import xarray as xr
 from cartopy.io import shapereader
 from cartopy.mpl.geoaxes import GeoAxes
+from cartopy.mpl.gridliner import Gridliner
+from matplotlib.artist import Artist
 from matplotlib.axes import Axes
 from matplotlib.cbook import normalize_kwargs
-from matplotlib.collections import Collection
-from matplotlib.text import Text
+from matplotlib.collections import Collection, QuadMesh
+from matplotlib.colors import rgb_to_hsv, same_color, to_rgb
+from matplotlib.contour import ContourSet
+from matplotlib.legend import Legend
 from matplotlib.patheffects import withStroke
+from matplotlib.text import Text
 from metpy.plots import USCOUNTIES
 
 from herbie.toolbox import places
@@ -82,10 +87,13 @@ class ThemeStyle(TypedDict):
     playa: str
     road: str
     edgecolor: str  # Coastlines.
-    inner: str  # Borders, states, counties, time zones and domains.
+    border: str  # Borders of countries. The same as `inner` by default.
+    inner: str  # States, counties, time zones and domains.
+    inner_alpha: float  # How strong the lines of states and counties are.
     text: str  # Names and points of places.
     alpha_mask: str  # Around text, and what map tiles fade to.
     facecolor: str | None  # Behind everything. None does not change it.
+    figure: str  # Around the map. See ``theme_figure``.
 
 
 pc = ccrs.PlateCarree()
@@ -602,7 +610,9 @@ def inset_global_map(
     # Inset Map Cosmetics
     if theme is None and isinstance(getattr(ax, "EasyMap", None), EasyMap):
         theme = ax.EasyMap.theme_dict
-    EasyMap(ax=ax_inset, theme=theme, add_coastlines=False).LAND().OCEAN()
+    EasyMap(
+        ax=ax_inset, theme=theme, theme_figure=False, add_coastlines=False
+    ).LAND().OCEAN()
 
     ax_inset.gridlines(
         xlocs=range(-180, 180, 10),
@@ -794,6 +804,9 @@ EASYMAP_THEMES: dict[str, ThemeStyle] = {
         "text": "#f2f5f8",
         "alpha_mask": "#12161b",
         "facecolor": "#22272e",
+        "border": "#a9b4c0",
+        "inner_alpha": 0.5,  # Faint lines are not visible on dark land.
+        "figure": "#181c21",
     },
     # Dark blue.
     "night": {
@@ -809,6 +822,9 @@ EASYMAP_THEMES: dict[str, ThemeStyle] = {
         "text": "#eef4fb",
         "alpha_mask": "#0c1a2e",
         "facecolor": "#1f3450",
+        "border": "#b7cbe3",
+        "inner_alpha": 0.5,
+        "figure": "#152438",
     },
     # Strong contrast, for slides with a black background.
     "black": {
@@ -824,8 +840,14 @@ EASYMAP_THEMES: dict[str, ThemeStyle] = {
         "text": "#ffffff",
         "alpha_mask": "#000000",
         "facecolor": "#111111",
+        "inner_alpha": 0.5,
+        "figure": "#000000",
     },
 }
+for _theme in EASYMAP_THEMES.values():
+    _theme.setdefault("border", _theme["inner"])
+    _theme.setdefault("inner_alpha", 0.15)
+    _theme.setdefault("figure", _theme["facecolor"] or "#ffffff")
 EASYMAP_THEMES["grey"] = EASYMAP_THEMES["gray"]
 
 
@@ -861,7 +883,107 @@ def _get_theme(theme: str | Mapping[str, Any] | None) -> tuple[str, ThemeStyle]:
         if theme == known:
             return name, known
     colors: Any = {**EASYMAP_THEMES["default"], **theme}
+    colors["border"] = theme.get("border", colors["inner"])
+    colors["figure"] = theme.get("figure", colors["facecolor"] or "#ffffff")
     return "custom", colors
+
+
+class _FigureLabels(Artist):
+    """
+    Makes everything around a dark map dark, with light titles, labels and ticks.
+
+    Regular plots and legends next to the map are dark, too.
+
+    It draws nothing. It is the first artist of the figure, and changes the others
+    just before they are drawn, as most are added after the map was made.
+    """
+
+    def __init__(self, color: str, background: str) -> None:
+        super().__init__()
+        self.color = color
+        self.background = background
+        self.set_zorder(-np.inf)
+        self.set_in_layout(False)
+
+    def _recolor(self, texts: Iterable[Text], default: str) -> None:
+        """Change texts that have the default color, and none that the user chose."""
+        for text in texts:
+            if same_color(text.get_color(), default):
+                text.set_color(self.color)
+
+    def _darken(self, ax: Axes, color: str) -> None:
+        """Change the inside of a regular plot, if it has the default background."""
+        if isinstance(ax, GeoAxes) or hasattr(ax, "_colorbar"):
+            return
+        if not same_color(ax.get_facecolor(), plt.rcParams["axes.facecolor"]):
+            return
+        ax.set_facecolor(self.background)
+        # Names on bright data are easier to read as they are.
+        filled = any(isinstance(i, (QuadMesh, ContourSet)) for i in ax.collections)
+        if not (ax.images or filled):
+            self._recolor(ax.texts, color)
+
+    def _darken_legend(self, legend: Legend, color: str) -> None:
+        """Change a legend, if it has the default background."""
+        frame = legend.get_frame()
+        default = plt.rcParams["legend.facecolor"]
+        if default == "inherit":
+            default = plt.rcParams["axes.facecolor"]
+        if frame.get_visible():
+            if not same_color(to_rgb(frame.get_facecolor()), to_rgb(default)):
+                return
+            frame.set_facecolor(self.background)
+            frame.set_edgecolor(".35")
+        self._recolor([*legend.get_texts(), legend.get_title()], color)
+
+    def draw(self, renderer: Any) -> None:
+        """Change the colors."""
+        fig = self.get_figure(root=True)
+        color = plt.rcParams["text.color"]
+        self._recolor(fig.texts, color)
+        title_color = plt.rcParams["axes.titlecolor"]
+        for legend in fig.findobj(Legend):
+            self._darken_legend(legend, color)
+        for ax in fig.axes:
+            self._darken(ax, color)
+            titles = [ax.title, ax._left_title, ax._right_title]
+            self._recolor(titles, color if title_color == "auto" else title_color)
+            self._recolor(
+                [ax.xaxis.label, ax.yaxis.label], plt.rcParams["axes.labelcolor"]
+            )
+            for axis in (ax.xaxis, ax.yaxis):
+                for which in ("major", "minor"):
+                    chosen = axis.get_tick_params(which=which)
+                    wanted = {"color": self.color, "labelcolor": self.color}
+                    new = {k: v for k, v in wanted.items() if k not in chosen}
+                    if new:
+                        axis.set_tick_params(which=which, **new)
+                self._recolor(
+                    [axis.offsetText], plt.rcParams[f"{axis.axis_name}tick.color"]
+                )
+            for spine in ax.spines.values():
+                if same_color(spine.get_edgecolor(), plt.rcParams["axes.edgecolor"]):
+                    # The frame of a map should not be stronger than its lines.
+                    spine.set_edgecolor(
+                        ".35" if isinstance(ax, GeoAxes) else self.color
+                    )
+            for grid in ax.findobj(Gridliner):
+                for style in (grid.xlabel_style, grid.ylabel_style):
+                    if "color" not in style:
+                        style["color"] = self.color
+
+
+def _is_dark(color: Any) -> bool:
+    return rgb_to_hsv(to_rgb(color))[2] < 0.5
+
+
+def _color_figure(fig: Any, background: str) -> None:
+    """Set the background of a figure, and make the rest of it fit."""
+    fig.set_facecolor(background)
+    for artist in [i for i in fig.artists if isinstance(i, _FigureLabels)]:
+        artist.remove()
+    if _is_dark(background):
+        fig.add_artist(_FigureLabels("#d5d8e0", background))
 
 
 def _clean_style(kwargs: Mapping[str, Any], *, area: bool = False) -> dict[str, Any]:
@@ -954,6 +1076,9 @@ class _NaturalEarthArea(feature.NaturalEarthFeature):
             x, y = (east - west) / 10, (north - south) / 10
             box = shapely.box(west - x, south - y, east + x, north + y)
             cut = [shapely.intersection(shape, box) for shape in shapes]
+            # A long straight edge would cross coasts near it after the projection,
+            # and Cartopy would then mix up land and water.
+            cut = [shapely.segmentize(shape, 1) for shape in cut]
             self.last = (tuple(extent), [shape for shape in cut if not shape.is_empty])
         return iter(self.last[1])
 
@@ -1004,6 +1129,7 @@ class EasyMap:
         fignum: int | None = None,
         dpi: float | None = None,
         theme: EasyMapTheme | Mapping[str, Any] | None = None,
+        theme_figure: bool | None = None,
         add_coastlines: bool = True,
         facecolor: str | None = None,
         coastlines_kw: Mapping[str, Any] | None = None,
@@ -1051,6 +1177,15 @@ class EasyMap:
             that it does not have are from the default theme. To change another
             theme, use ``EASYMAP_THEMES["dark"] | {"water": "navy"}``.
             If None, a map that already has a theme keeps it.
+        theme_figure : bool
+            Whether the theme is also for the figure around the map. A dark theme
+            does this by default, so that the background, other plots and legends
+            are dark, and titles, labels and colorbars are light. Use False for a
+            white figure. Colors that you choose stay. A figure with several maps is
+            dark if all of them are.
+
+            For a slide that has its own background, save only the map and the
+            labels with ``fig.savefig("map.png", facecolor="none")``.
         add_coastlines : bool
             For convenience, the coastlines are added to the axes by default.
             This can be turned off and instead controlled with the COASTLINES
@@ -1107,6 +1242,9 @@ class EasyMap:
         before = getattr(self.ax, "EasyMap", None)
         if theme is None and before is not None:
             theme = before.theme_dict
+        if theme_figure is None and before is not None:
+            theme_figure = before.theme_figure
+        self.theme_figure = theme_figure
         self.theme, self.theme_dict = _get_theme(theme)
         self.land = self.theme_dict["land"]
         self.land1 = self.theme_dict["land1"]
@@ -1129,6 +1267,12 @@ class EasyMap:
             self.ax.spines["geo"].set_edgecolor(self.theme_dict["edgecolor"])
 
         fig = self.ax.get_figure(root=True)
+        if theme_figure is None:
+            # Not if the figure already has another color.
+            white = same_color(fig.get_facecolor(), plt.rcParams["figure.facecolor"])
+            theme_figure = white and _is_dark(self.theme_dict["figure"])
+        if theme_figure:
+            _color_figure(fig, self.theme_dict["figure"])
         if figsize is not None:
             fig.set_size_inches(*figsize)
         if dpi is not None:
@@ -1221,6 +1365,12 @@ class EasyMap:
             "theme": _for_each_panel("theme", theme, panels),
             "extent": _for_each_panel("extent", extent, panels),
         }
+        if kwargs.get("theme_figure") is None:
+            # One dark map among light ones does not make the figure dark.
+            maps = zip(options["theme"], projections, strict=True)
+            themes = [_get_theme(t)[1] for t, crs in maps if crs is not None]
+            if not all(_is_dark(theme["figure"]) for theme in themes):
+                kwargs["theme_figure"] = False
 
         fig = plt.figure(dpi=dpi, layout=layout)
         grid = fig.add_gridspec(nrows, ncols, **(gridspec_kw or {}))
@@ -1358,7 +1508,8 @@ class EasyMap:
     def BORDERS(self, *, scale: Scale | None = None, **kwargs: Any) -> EasyMap:
         """Add country borders to map (excludes coastlines)."""
         what = feature.BORDERS.with_scale(scale or self.scale)
-        return self._add_lines("BORDERS", what, kwargs, linewidth=0.5)
+        color = self.theme_dict["border"]
+        return self._add_lines("BORDERS", what, kwargs, edgecolor=color, linewidth=0.5)
 
     def STATES(self, *, scale: Scale | None = None, **kwargs: Any) -> EasyMap:
         """State and Province borders.
@@ -1368,7 +1519,8 @@ class EasyMap:
               If scale="10m", then even *more* countries drawn.
         """
         what = feature.STATES.with_scale(scale or self.scale)
-        return self._add_lines("STATES", what, kwargs, alpha=0.15)
+        alpha = self.theme_dict["inner_alpha"]
+        return self._add_lines("STATES", what, kwargs, alpha=alpha)
 
     def STATES2(self, **kwargs: Any) -> EasyMap:
         """States and Provinces (US, Canada, Australia, Brazil, China, India, etc.).
@@ -1378,7 +1530,8 @@ class EasyMap:
         what = feature.NaturalEarthFeature(
             "cultural", "admin_1_states_provinces_lines", "50m"
         )
-        return self._add_lines("STATES2", what, kwargs, alpha=0.15)
+        alpha = self.theme_dict["inner_alpha"]
+        return self._add_lines("STATES2", what, kwargs, alpha=alpha)
 
     def COUNTIES(
         self, counties_scale: Literal["20m", "5m", "500k"] = "20m", **kwargs: Any
@@ -1388,7 +1541,8 @@ class EasyMap:
         if counties_scale not in valid:
             raise ValueError(f"counties_scale must be one of {valid}.")
         what = USCOUNTIES.with_scale(counties_scale)
-        return self._add_lines("COUNTIES", what, kwargs, linewidth=0.33, alpha=0.15)
+        alpha = self.theme_dict["inner_alpha"]
+        return self._add_lines("COUNTIES", what, kwargs, linewidth=0.33, alpha=alpha)
 
     def OCEAN(self, *, scale: Scale | None = None, **kwargs: Any) -> EasyMap:
         """Add color-filled ocean area to map."""

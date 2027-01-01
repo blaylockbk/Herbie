@@ -6,6 +6,9 @@
 - **ERA5** and the models of the Met Office, **UKV** and **UKMOGlobal**, which have NetCDF files: maps, wind barbs,
   specialized plots, time series, skew-T, cross-sections, comparisons and downloads work as for the other models.
   Only the levels and the area that are needed are downloaded where possible
+- The colors of Herbie Paint change at the values of the National Weather Service in every unit, and not only in
+  °F, mph and other American units. Before, the color of 160 mph was for 80 m/s, and is now for 72 m/s.
+  The colors of radar reflectivity begin at 5 dBZ, and those of probabilities change at 5, 10, 20 … 100 %
 
 ## 0.1.0
 
