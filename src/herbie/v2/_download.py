@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import filecmp
 import os
+import tempfile
 import time
 import uuid
 import zlib
@@ -66,6 +67,9 @@ class ByteRange:
 # Progress for other programs
 # ---------------------------------------------------------------------------
 
+Change = Callable[[Path, Path], None]
+"""Reads the first file, and writes the second, which is saved instead of it."""
+
 Tell = Callable[[int, int | None], None]
 """Gets the bytes that are here, and those of the whole file if that is known."""
 
@@ -107,20 +111,52 @@ class _Watched(Progress):
 
 
 def download_file(
-    url: str, dest: Path, *, max_workers: int = 5, verbose: bool = True
+    url: str,
+    dest: Path,
+    *,
+    max_workers: int = 5,
+    verbose: bool = True,
+    change: Change | None = None,
 ) -> Path:
-    """Download a complete remote file to *dest*, and unpack it if it is gzipped."""
+    """
+    Download a complete remote file to *dest*, and unpack it if it is gzipped.
+
+    With *change*, only what that makes of the file is saved.
+    """
     if _http.is_packed(url):
-        return _stream(url, dest, verbose=verbose)
+        return _stream(url, dest, verbose=verbose, change=change)
     info = _http.check(url)
     if info.size and info.ranges:
         whole = ByteRange(url, 0, info.size - 1)
-        return _write([whole], dest, max_workers=max_workers, verbose=verbose)
-    return _stream(url, dest, verbose=verbose)
+        return _write(
+            [whole], dest, max_workers=max_workers, verbose=verbose, change=change
+        )
+    return _stream(url, dest, verbose=verbose, change=change)
+
+
+def change_file(
+    path: Path, dest: Path, change: Change, *, verbose: bool = True
+) -> Path:
+    """Save what *change* makes of a file on this computer, which stays as it is."""
+    started = time.monotonic()
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    _finish(path, dest, change)
+    return _finished(dest, started, verbose=verbose)
+
+
+def join_files(paths: Sequence[Path], dest: Path, *, verbose: bool = True) -> Path:
+    """Join whole GRIB files on this computer."""
+    ranges = [ByteRange(str(path)) for path in paths]
+    return _write(ranges, dest, max_workers=5, verbose=verbose, check_grib=True)
 
 
 def download_groups(
-    groups: pl.DataFrame, dest: Path, *, max_workers: int = 5, verbose: bool = True
+    groups: pl.DataFrame,
+    dest: Path,
+    *,
+    max_workers: int = 5,
+    verbose: bool = True,
+    change: Change | None = None,
 ) -> Path:
     """
     Download byte ranges in parallel and join them, in order, into *dest*.
@@ -136,6 +172,8 @@ def download_groups(
         Maximum simultaneous requests.
     verbose
         Show a progress bar.
+    change
+        Save what this makes of the file instead.
     """
     ranges = [
         ByteRange(source, start, end)
@@ -146,7 +184,12 @@ def download_groups(
     if not ranges:
         raise ValueError("There is nothing to download.")
     return _write(
-        ranges, dest, max_workers=max_workers, verbose=verbose, check_grib=True
+        ranges,
+        dest,
+        max_workers=max_workers,
+        verbose=verbose,
+        check_grib=True,
+        change=change,
     )
 
 
@@ -182,6 +225,17 @@ def _put(part: Path, dest: Path) -> None:
     )
 
 
+def _finish(path: Path, dest: Path, change: Change | None) -> None:
+    """Give a complete file, or what *change* makes of it, its final name."""
+    if change is None:
+        _put(path, dest)
+        return
+    with tempfile.TemporaryDirectory(dir=dest.parent, prefix=".change-") as folder:
+        new = Path(folder) / "new.grib2"
+        change(path, new)
+        _put(new, dest)
+
+
 def _progress(*, verbose: bool) -> Progress:
     if tell := _watcher.get():
         return _Watched(tell)
@@ -214,6 +268,7 @@ def _write(
     max_workers: int,
     verbose: bool,
     check_grib: bool = False,
+    change: Change | None = None,
 ) -> Path:
     """Fetch *ranges* in parallel into *dest*, one after the other."""
     started = time.monotonic()
@@ -249,13 +304,15 @@ def _write(
         if check_grib:
             for item, offset in zip(ranges, offsets, strict=True):
                 _check_messages(part, offset, item)
-        _put(part, dest)
+        _finish(part, dest, change)
     finally:
         part.unlink(missing_ok=True)
     return _finished(dest, started, verbose=verbose)
 
 
-def _stream(url: str, dest: Path, *, verbose: bool) -> Path:
+def _stream(
+    url: str, dest: Path, *, verbose: bool, change: Change | None = None
+) -> Path:
     """Download a file in one piece, and unpack it if it is gzipped."""
     started = time.monotonic()
     part = _part_path(dest)
@@ -291,7 +348,7 @@ def _stream(url: str, dest: Path, *, verbose: bool) -> Path:
             raise SourceUnavailableError(
                 f"Connection lost ({problem}) while reading {url}"
             )
-        _put(part, dest)
+        _finish(part, dest, change)
     finally:
         part.unlink(missing_ok=True)
     return _finished(dest, started, verbose=verbose)

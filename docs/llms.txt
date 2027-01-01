@@ -124,6 +124,23 @@ from herbie.v2 import HRRR
 ds = HRRR.from_zarr("dynamical", "analysis")
 ```
 
+To keep only a region, use `preprocess` in `download()`, `write_grib()` or `xarray()`:
+
+```python
+from herbie.v2 import GFS, HRRR
+from herbie.v2.preprocess import earth_relative, region, regrid, wind_speed_direction
+
+utah = region((-114, -109, 37, 42))                             # (lon_min, lon_max, lat_min, lat_max)
+H = HRRR("2026-12-20 12:00", step=range(19))
+paths = H.download(":TMP:2 m above", preprocess=utah)           # only small files are kept
+ds = H.xarray(":[UV]GRD:10 m above", preprocess=[utah, earth_relative()])
+
+# A function for a Dataset works only in xarray(), and needs no wgrib2
+ds = GFS("2026-12-20").xarray(":TMP:2 m above", preprocess=lambda ds: ds.sel(latitude=slice(60, 40)))
+```
+
+The steps of `herbie.v2.preprocess` need the command `wgrib2` (Linux and macOS). After `region()`, latitudes go from south to north. A function is called before the values are loaded, so use it instead of cropping the result if memory is short; for a DataTree it is called for each node. The download itself does not become smaller. NetCDF models have `sel=` instead.
+
 ### Search for fields
 
 `ERA5`, `UKMOGlobal` and `UKV` have NetCDF files instead of GRIB (extra `[netcdf]`). Their searches use their own names, `download()` returns a list of files, `write_to` does not exist, and `sel` reads only a part:
@@ -598,6 +615,7 @@ These are all classes of `herbie.v2`, with the values of their options. The valu
 - [Dates and lead times](https://herbie.readthedocs.io/en/stable/v2/example_step.html): what `date` and `step` accept
 - [Where is my file?](https://herbie.readthedocs.io/en/stable/v2/example_status.html): sources, missing files, the newest run
 - [Many files at once](https://herbie.readthedocs.io/en/stable/v2/many-files.html): several runs, lead times and members, and files joined into one
+- [Crop and change data while downloading](https://herbie.readthedocs.io/en/stable/v2/preprocess.html): regions, winds and other grids, and your own functions
 - [Opening data with xarray](https://herbie.readthedocs.io/en/stable/v2/example_datatree.html): Dataset or DataTree, names of variables, other readers
 - [Zarr stores](https://herbie.readthedocs.io/en/stable/v2/example_zarr.html): long periods without GRIB files
 - [Configuration](https://herbie.readthedocs.io/en/stable/v2/configuration.html): every setting of `herbie.toml`

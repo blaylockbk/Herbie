@@ -293,6 +293,10 @@ fields in common, and ``unique_fields=True`` gives you each of them only once:
 
 See :doc:`Many files at once <many-files>`.
 
+If you cropped the files of v1 with ``wgrib2.region()`` after the download, v2 can do it
+for you, and does not keep the large files. See
+:doc:`Crop and change data while downloading <preprocess>`.
+
 Download What You See
 ---------------------
 

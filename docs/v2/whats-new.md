@@ -411,6 +411,29 @@ H.write_grib("both.grib2", ":500 mb:", unique_fields=True)
 
 See [Many files at once](many-files.ipynb).
 
+## Crop and Change Data While Downloading
+
+`preprocess` keeps only what you need of each file, such as a region, and takes much less place on your disk and in memory.
+
+```python
+from herbie.v2 import GFS, HRRR
+from herbie.v2.preprocess import region
+
+utah = region((-114, -109, 37, 42))
+
+H = HRRR("2026-12-20", step=range(19))
+H.download(":TMP:2 m", preprocess=utah)                # 19 small GRIB files
+H.write_grib("utah.grib2", ":TMP:2 m", preprocess=utah)
+H.xarray(":TMP:2 m", preprocess=utah)
+
+# Or any function for a Dataset
+GFS("2026-12-20").xarray(":TMP:2 m", preprocess=lambda ds: ds.sel(latitude=slice(60, 40)))
+```
+
+Names of files in `save_dir` say what was done, as in `…__region-114W-109W-37N-42N`. Steps for GRIB files, such as `region()`, need `wgrib2`. Functions for Datasets need nothing else, and only what they keep is loaded: a region of many fields no longer takes the memory of the whole grid.
+
+The idea is from [@karlwx](https://github.com/karlwx) ([#457](https://github.com/blaylockbk/Herbie/pull/457)). See [Crop and change data while downloading](preprocess.ipynb).
+
 ## Zarr Support
 
 Some models are also available as Zarr stores, which hold many runs in one dataset:

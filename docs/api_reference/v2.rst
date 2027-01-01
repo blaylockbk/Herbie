@@ -140,6 +140,24 @@ Errors
    SourceUnavailableError
    DownloadError
 
+Preprocessing
+-------------
+
+For the argument ``preprocess`` of ``download()``, ``write_grib()`` and ``xarray()``. See
+:doc:`/v2/preprocess`.
+
+.. currentmodule:: herbie.v2.preprocess
+
+.. autosummary::
+   :toctree: _autosummary
+   :nosignatures:
+
+   region
+   earth_relative
+   wind_speed_direction
+   regrid
+   GribStep
+
 For figures
 -----------
 

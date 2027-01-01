@@ -36,6 +36,7 @@ CI runs the same checks, and the most used models on the real servers: `uv run p
 | `src/herbie/v2/_unique.py` | Finding fields that several products have in common |
 | `src/herbie/v2/_table.py` | `Inventory`: the table of `H.inventory()`, and rows of it as a search |
 | `src/herbie/v2/_http.py`, `_download.py` | All network access |
+| `src/herbie/v2/preprocess.py` | Steps that change a file before it is saved, for `preprocess=` |
 | `src/herbie/v2/_search_map.py` | Search translation |
 | `src/herbie/v2/_variables.py`, `_variables.tsv` | Names of variables |
 | `src/herbie/v2/logo.py`, `_logo.svg` | The logo for figures; the VS Code extension uses it too |
