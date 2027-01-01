@@ -1,6 +1,6 @@
 # ⌨️ Herbie CLI
 
-The `herbie` command finds, inspects and downloads weather model data from the terminal.
+The `herbie` command finds, inspects, downloads and plots weather model data from the terminal.
 
 ## Installation
 
@@ -28,7 +28,7 @@ The command uses the Herbie v2 API. Without the `[v2]` extra, it only tells you 
 | `sources`   | Print every possible address as JSON                    |
 | `status`    | Check every source and show which has the file          |
 | `list`      | List the models, or the options of one model            |
-| `plot`      | Not available yet                                       |
+| `plot`      | Draw maps of fields and save them as images             |
 
 `herbie --help` and `herbie COMMAND --help` show all options.
 
@@ -47,6 +47,9 @@ herbie inventory -m rap -d 2023031512 -f 0
 
 # Several runs and lead times
 herbie download -m hrrr -d 2023-03-15T00:00 2023-03-15T06:00 -f 1 3 6 --subset ":UGRD:10 m"
+
+# A map of the temperature, with contours of the sea level pressure
+herbie plot -m hrrr --latest -f 6 --subset ":(TMP:2 m above|MSLMA)"
 
 # Look on Google only
 herbie data -m hrrr -d 2023-03-15 -f 0 -p google
@@ -120,7 +123,7 @@ With several dates and lead times, you get every combination.
 
 ## Choosing fields
 
-`inventory` and `download` accept two kinds of filters. A field must match all of them.
+`inventory`, `download` and `plot` accept two kinds of filters. A field must match all of them.
 
 - `--subset SEARCH` is a regular expression, such as `":TMP:2 m"`, `":[UV]GRD:10 m"` or `":500 mb:"`. NOAA names also work for ECMWF files and the other way around; a notice shows the translation.
 - `--where COLUMN=VALUE` compares a column of the inventory, such as `variable=TMP,RH` or `level="2 m above ground"`.
@@ -160,9 +163,37 @@ herbie download -m era5 -d "2025-01-05 04:00" --product pl --subset ":t:" --sel 
 herbie download -m ukv -d 2026-12-28 -f 6 --subset wind_speed_at_10m --sel latitude=50:52 longitude=-2:1
 ```
 
+## Plotting
+
+`plot` draws a map for each field, like [`H.plot()` in Python](../v2/plots.ipynb), and prints the path of each image. It needs some more packages: `pip install 'herbie-data[v2,plot]'`.
+
+```bash
+# With the names of cities, in °F, for a part of the map: west, east, south, north
+herbie plot -m hrrr --latest -f 6 --subset ":(TMP:2 m above|MSLMA)" --places --units F --extent -115 -105 36 43
+
+# Add heights and wind barbs from the same file, and choose the name of the image
+herbie plot -m gfs --latest -f 24 --subset ":TMP:500 mb" --contours --barbs -o map.png
+
+# One image for each hour
+herbie plot -m hrrr -d 2026-12-20T12:00 -f {0..18} --subset ":REFC:" --theme dark -o radar
+```
+
+| Option | Meaning |
+| --- | --- |
+| `-o`, `--output` | Folder for the images, or the file for one map, such as `map.png` or `map.pdf`. Default: the folder `plots` next to the data |
+| `--show` | Also open a window with the maps |
+| `--extent` | West, east, south and north in degrees, or a name such as `CONUS` |
+| `--contours`, `--barbs` | Add contours or wind barbs that suit the field, or those of a search, such as `--contours ":HGT:500 mb"` |
+| `--highs-lows`, `--places`, `--counties` | Add the highs and lows, cities (`--places 1` for few, up to 5), or counties of the United States |
+| `--units` | Units to show, such as `F mph in` |
+| `--theme`, `--cmap`, `--vmin`, `--vmax`, `--title`, `--dpi` | Other colors, words and size |
+| `--separate` | A map of every field. Otherwise, sea level pressure, heights and wind barbs are added to the maps that they belong to |
+
+What you leave out is as in the [section `[plot]` of `herbie.toml`](../v2/configuration.md#settings-for-plots).
+
 ## Use in scripts
 
-Results go to stdout; progress, notices and errors go to stderr. `download` prints the path of each file it saved.
+Results go to stdout; progress, notices and errors go to stderr. `download` and `plot` print the path of each file they saved.
 
 ```bash
 FILE=$(herbie download -m hrrr --latest --subset ":TMP:2 m")

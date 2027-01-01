@@ -115,6 +115,31 @@ These are defaults, so you can still ask for anything else in your code. With th
 A default can get in the way of another option. With `domain = "alaska"`, `RTMA("2026-12-20", product="pcp")` is an error, because that product does not exist for Alaska. The message says that the domain is a setting. Write `domain="conus"` in your code for such a file.
 ```
 
+## Settings for plots
+
+The section `[plot]` is for [`H.plot()` and `herbie plot`](plots.ipynb). It holds for all models:
+
+```toml
+[plot]
+theme = "dark"
+places = true
+units = ["F", "mph", "in"]
+extent = [-115, -105, 36, 43]
+save_dir = "~/maps"
+```
+
+| Setting | If you write nothing | Meaning |
+|---|---|---|
+| `theme` | `"default"` | A theme of [EasyMap](../user_guide/tutorial/EasyMap.ipynb), such as `"dark"` |
+| `units` | those of each field, such as °C | Units to show. Each is used for the fields that it fits. |
+| `extent` | all of the model | West, east, south and north in degrees, or a name such as `"CONUS"` |
+| `places` | `false` | Names of cities: `true`, or a number from 1 for few to 5 |
+| `highs_lows` | `false` | H and L on the map, if the file has the sea level pressure |
+| `counties` | `false` | Counties of the United States |
+| `logo` | `true` | The logo of Herbie above the map |
+| `dpi` | `150` | Dots per inch of saved images |
+| `save_dir` | the folder `plots` in the folder of the data | Folder for saved images |
+
 ## In pyproject.toml
 
 A Python project often has this file already. Everything works as in `herbie.toml`, but the names of the sections start with `tool.herbie`:

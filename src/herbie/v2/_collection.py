@@ -42,7 +42,7 @@ from typing import TYPE_CHECKING, Any, Literal, Never, TypeVar, overload
 import polars as pl
 from rich.progress import track
 
-from herbie.v2 import _http
+from herbie.v2 import _http, _plot
 from herbie.v2._base import HerbieModel
 from herbie.v2._console import console
 from herbie.v2._contents import Contents, example_search, format_size, plural
@@ -1107,6 +1107,12 @@ class HerbieCollection:
         return _xarray.join_options(names, dict(zip(parts, opened, strict=True)))
 
     # ── File names ─────────────────────────────────────────────────────────
+
+    # ── Plots ──────────────────────────────────────────────────────────────
+
+    plot = _plot.plot
+
+    # ── Names of files ─────────────────────────────────────────────────────
 
     def _stem(
         self, df: pl.DataFrame, search: Fields | None, parts: Sequence[_Part]

@@ -33,6 +33,8 @@ import xarray as xr
 from bulk import quoted
 from maps import Box, centers
 
+from herbie.v2 import _layers, _styles
+
 WIDE = 96
 """Longer calls get a line for each argument."""
 
@@ -183,6 +185,8 @@ def best_track(storm: str, name: str) -> pl.DataFrame:
 
 OWN = {path.stem for path in Path(__file__).parent.glob("*.py")}
 """The modules of this extension, which a script cannot import."""
+SHARED = (_layers, _styles)
+"""What `maps` takes from Herbie. It can change, so a script gets a copy of it."""
 
 
 @functools.cache
@@ -192,8 +196,10 @@ def _definitions(first: str) -> dict[str, tuple[str, ast.stmt, str]]:
 
     If two modules have the same name, that of the module *first* counts.
     """
-    modules = [inspect.getmodule(closest), maps, special, points]
-    modules.sort(key=lambda module: module.__name__ != first)
+    modules = [inspect.getmodule(closest), maps, *SHARED, special, points]
+    wanted = (maps, *SHARED) if first == maps.__name__ else ()
+    modules.sort(key=lambda m: m not in wanted and m.__name__ != first)
+    private = {*OWN, *(module.__name__ for module in SHARED)}
     found: dict[str, tuple[str, ast.stmt, str]] = {}
     for module in modules:
         text = inspect.getsource(module)
@@ -210,7 +216,8 @@ def _definitions(first: str) -> dict[str, tuple[str, ast.stmt, str]]:
                         one = type(node)(
                             **{**dict(ast.iter_fields(node)), "names": [item]}
                         )
-                        if getattr(node, "module", None) not in OWN and name not in OWN:
+                        where = getattr(node, "module", None)
+                        if where not in private and name not in private:
                             found.setdefault(name, (ast.unparse(one), node, "import"))
                     continue
                 case _:
@@ -307,7 +314,7 @@ def projection(crs: Any) -> str:
     middle = number(get("lon_0", 0))
     match crs:
         case ccrs.PlateCarree():
-            middle = number(get("pm", 0))
+            middle = number(_layers.middle_of(crs))
             return f"ccrs.PlateCarree({'' if middle == '0' else middle})"
         case ccrs.RotatedPole():
             pole = number((get("lon_0") - 180 + 180) % 360 - 180)
@@ -527,7 +534,7 @@ class Script:
             or attrs.get("GRIB_jPointsAreConsecutive")
         )
         middle = (
-            number(layer.crs.proj4_params.get("pm", 0))
+            number(_layers.middle_of(layer.crs))
             if isinstance(layer.crs, ccrs.PlateCarree)
             else "0"
         )
@@ -574,7 +581,7 @@ class Script:
     def netcdf_reader(self, layer: Any) -> str:
         """Return the name of a function that reads one level of a NetCDF file."""
         is_plain = isinstance(layer.crs, ccrs.PlateCarree)
-        middle = number(layer.crs.proj4_params.get("pm", 0)) if is_plain else "0"
+        middle = number(_layers.middle_of(layer.crs)) if is_plain else "0"
         self.is_netcdf = True
         return self.keep_reader(
             "Read one field, with rows from south to north and columns from west to east.",

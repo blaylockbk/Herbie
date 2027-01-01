@@ -20,6 +20,7 @@ Herbie v2 introduces:
 - improved **Jupyter notebook display**
 - support for **Zarr model sources**
 - **NetCDF models**: ERA5 and the models of the Met Office
+- **quick maps** of any field with [`H.plot()`](plots.ipynb) and `herbie plot`
 - more flexible **inventory filtering**
 - models of the **weather services of Germany and France**: [ICON, AICON, ARPEGE, AROME and MFWAM](models/GermanyFrance.md)
 - templates for **80+ models and observation products**, from HRRR to radar mosaics (MRMS), checked against the real servers every night
@@ -102,6 +103,7 @@ They are not part of a plain `pip install herbie-data`, which keeps the v1 API a
 | `pip install "herbie-data[v2,cfgrib]"` | xarray with cfgrib |
 | `pip install "herbie-data[v2,gribberish]"` | xarray with gribberish (Python 3.12+) |
 | `pip install "herbie-data[v2,zarr]"` | Zarr stores |
+| `pip install "herbie-data[v2,plot]"` | maps with `H.plot()` and EasyMap |
 | `pip install "herbie-data[vscode]"` | what the VS Code extension needs in your own environment (it includes `v2`) |
 
 `herbie show-versions` in a terminal, or `herbie.show_versions()` in Python, lists every package with its version, grouped by these extras, and the command that installs what is missing. Please include it when you report a problem.
@@ -325,6 +327,19 @@ scan("s3://noaa-hrrr-bdp-pds/hrrr.20261220/conus/hrrr.t12z.wrfsfcf06.grib2")
 
 In a notebook, `H` by itself shows the run, where it is available, its contents once they have been read, the model's options, and code to copy for the next step. Displaying an object never uses the network. An object for [many files](many-files.ipynb) has the same view, with a table of the runs and lead times that were found.
 
+## Quick Maps with `H.plot()`
+
+Since Herbie 2027.1.0, `H.plot()` draws a map of each field that you search for, with the colors, units and layers of the VS Code extension:
+
+```python
+H.plot(":(TMP:2 m above|MSLMA)", places=True, highs_lows=True)
+H.inventory().filter(pl.col("level") == "500 mb").plot(save=True)
+```
+
+Sea level pressure and heights become contours, and the two parts of the wind a map of its speed with barbs. It works in notebooks, in scripts, and as `herbie plot` in a terminal. See [Quick maps](plots.ipynb).
+
+The table of `H.inventory()` also has `.plot()`. It replaces the chart method that Polars tables have, which is still there with `pl.DataFrame(table).plot`.
+
 ## The Herbie Logo on Your Figures
 
 The new logo comes with Herbie. `add_logo` puts it above the upper right corner of a Matplotlib plot:
@@ -333,6 +348,7 @@ The new logo comes with Herbie. `add_logo` puts it above the upper right corner 
 from herbie.v2.logo import add_logo
 
 add_logo(ax)
+add_logo(ax, dark=True)  # the logo for dark figures
 ```
 
 It is drawn as shapes, so it stays sharp at any size and in PDF files. You can change the place, the height and the words before it.

@@ -15,6 +15,8 @@ your computer are left out of what is saved.
 from __future__ import annotations
 
 import argparse
+import base64
+import io
 import os
 import re
 import sys
@@ -26,9 +28,11 @@ from typing import Any
 import nbformat
 from nbclient import NotebookClient
 from nbclient.exceptions import CellExecutionError
+from PIL import Image
 
 DOCS = Path(__file__).parents[1] / "docs" / "v2"
 SAVE_DIR = "herbie-data"  # Relative, so that printed paths are as long as usual.
+LARGE = 1_000_000  # Letters of an image. Above this, it is saved as a JPEG.
 
 
 # The rest of a path, with the colours that Rich may put in the middle of it.
@@ -68,6 +72,16 @@ def clean(value: Any, folder: Path) -> Any:
     return value.replace("WindowsPath(", "PosixPath(")
 
 
+def shrink(data: dict[str, Any]) -> None:
+    """Save a large image as a JPEG, which is much smaller for maps of a model."""
+    if len(data.get("image/png", "")) > LARGE:
+        image = Image.open(io.BytesIO(base64.b64decode(data.pop("image/png"))))
+        image.thumbnail((1400, 1400))
+        file = io.BytesIO()
+        image.convert("RGB").save(file, "JPEG", quality=80, optimize=True)
+        data["image/jpeg"] = base64.b64encode(file.getvalue()).decode()
+
+
 def tidy(notebook: nbformat.NotebookNode, folder: Path) -> None:
     """Remove what differs between computers and runs."""
     notebook.metadata = nbformat.from_dict(
@@ -91,6 +105,7 @@ def tidy(notebook: nbformat.NotebookNode, folder: Path) -> None:
                 continue  # A progress bar, which only works while running.
             if set(data) == {"text/html", "text/plain"} and not data["text/plain"]:
                 continue  # What is left of one.
+            shrink(data)
             kept.append(nbformat.from_dict(clean(output, folder)))
         cell.outputs = kept
 

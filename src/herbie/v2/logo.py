@@ -24,12 +24,14 @@ if TYPE_CHECKING:
 __all__ = ["add_logo", "logo_width"]
 
 LOGO = File(__file__).with_name("_logo.svg")
+LOGO_DARK = File(__file__).with_name("_logo_dark.svg")
+"""The logo for dark figures, with light letters."""
 
 
 @functools.cache
-def _shapes() -> tuple[float, float, list[tuple[Path, str]]]:
+def _shapes(*, dark: bool = False) -> tuple[float, float, list[tuple[Path, str]]]:
     """Return the width, the height and the shapes of the logo, with their colors."""
-    text = LOGO.read_text(encoding="utf-8")
+    text = (LOGO_DARK if dark else LOGO).read_text(encoding="utf-8")
     width, height = map(float, re.findall(r'viewBox="0 0 (\S+) (\S+)"', text)[0])
     shapes = re.findall(r'<path[^>]* d="([^"]+)" fill="([^"]+)"', text)
     return width, height, [(_outline(shape), color) for shape, color in shapes]
@@ -90,6 +92,7 @@ def add_logo(
     offset: tuple[float, float] = (0, 7),
     height: float = 13,
     words: str = "MADE BY",
+    dark: bool = False,
 ) -> AnnotationBbox:
     """
     Put the Herbie logo on a figure, by default above the right end of a plot.
@@ -107,6 +110,8 @@ def add_logo(
         Height of the logo in points.
     words : str, default "MADE BY"
         What is written before the logo. Use ``""`` for the logo alone.
+    dark : bool, default False
+        Use the logo for dark figures. Its letters, and the words, are light.
     """
     try:
         from matplotlib.axes import Axes
@@ -119,12 +124,14 @@ def add_logo(
     from matplotlib.text import Text
     from matplotlib.transforms import Affine2D
 
-    _, high, shapes = _shapes()
+    _, high, shapes = _shapes(dark=dark)
     scale, space = height / high, _space(words, height)
     area = DrawingArea(logo_width(height=height, words=words), height)
     if words:
         look: dict[str, Any] = {"fontsize": height * 0.62, "fontweight": "bold"}
-        area.add_artist(Text(0, height * 0.2, words, color="black", **look))
+        # Like the letters, which are the first shape.
+        color = shapes[0][1] if dark else "black"
+        area.add_artist(Text(0, height * 0.2, words, color=color, **look))
     # In an SVG file, y goes down.
     place = Affine2D().scale(scale, -scale).translate(space, height)
     for path, color in shapes:

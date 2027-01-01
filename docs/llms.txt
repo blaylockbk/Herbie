@@ -197,6 +197,21 @@ If a search finds nothing, look at `H.contents()` instead of guessing another na
 
 `H.scan()` lists the fields like `H.inventory()`, but reads the GRIB file itself instead of its index. It is slower, so use it only to check an index. `scan("path or address")` from `herbie.v2` does this for any GRIB file.
 
+### Maps
+
+`H.plot()` draws a Cartopy map for each field that matches, with fitting colors and units. It needs the extra `plot`: `pip install "herbie-data[v2,plot]"`. Prefer it for a quick look; for a custom figure, use `H.xarray()` with `EasyMap` from `herbie.toolbox`.
+
+```python
+H.plot(":TMP:2 m above")
+H.plot(":(TMP:2 m above|MSLMA)", places=True, extent=(-115, -105, 36, 43))  # pressure becomes contours
+H.plot(":TMP:500 mb", contours=True, barbs=True, units="F", theme="dark")   # height and wind of 500 mb
+H.inventory().filter(pl.col("level") == "500 mb").plot(save="maps")         # one image for each field
+plots = H.plot(":REFC:", save=True); plots.paths                            # in the folder plots of save_dir
+ax = H.plot(":REFC:").ax                                                    # one map: add to it with Matplotlib
+```
+
+`extent` is west, east, south, north. It also works for several files: `HRRR(date, step=range(7)).plot(":REFC:", save=True)`. More than 20 maps are only possible with `save`. In a script, call `.show()` to open a window. Sea level pressure, heights of pressure levels and U and V are put on the maps that they belong to, unless `combine=False`. Other options: `highs_lows`, `counties`, `cmap`, `vmin`, `vmax`, `crs`, `title`, `logo`, `ax`, `dpi`, and `sel` for NetCDF models.
+
 ### Convert v1 to v2
 
 | v1 | v2 |
@@ -317,6 +332,10 @@ priority = ["aws", "google"]
 
 [gfs]
 product = "pgrb2.0p50"
+
+[plot]                       # defaults for H.plot()
+theme = "dark"
+units = ["F", "mph"]
 ```
 
 ### Command line
@@ -329,6 +348,7 @@ herbie list gefs            # the options of one model
 herbie inventory -m hrrr -d 2026-12-20 -f 6 --subset ":TMP:2 m"
 herbie download -m gefs -d 2026-12-20 -f 12 24 --member 5 --subset ":TMP:2 m"
 herbie download -m hrrr --latest --subset ":TMP:2 m"
+herbie plot -m hrrr --latest -f 6 --subset ":(TMP:2 m above|MSLMA)" --places -o map.png
 ```
 
 ### Models and options of v2

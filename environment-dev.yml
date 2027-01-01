@@ -20,6 +20,7 @@ dependencies:
   - h5py
   - jupyter
   - matplotlib>=3.4.3
+  - cmcrameri
   - metpy
   - netcdf4
   - numpy>=1.25

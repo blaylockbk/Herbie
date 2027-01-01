@@ -2,10 +2,15 @@
 
 import subprocess
 import sys
+from pathlib import Path
 
 import pytest
 
 pytest.importorskip("matplotlib")
+from matplotlib.colors import to_hex
+from matplotlib.patches import PathPatch
+from matplotlib.text import Text
+
 from herbie.v2 import logo
 
 
@@ -37,6 +42,31 @@ def test_place(words):
 
     on_figure = logo.add_logo(fig, (1, 0), offset=(0, 0)).get_window_extent(renderer)
     assert (on_figure.x1, on_figure.y0) == pytest.approx((fig.bbox.x1, 0), abs=1)
+
+
+def test_the_logo_for_dark_figures():
+    """It is the official one, and the words have the color of its letters."""
+    from matplotlib.figure import Figure
+
+    def colors(**options):
+        sign = logo.add_logo(Figure(), **options)
+        words = next(text for text in sign.findobj(Text) if text.get_text())
+        shapes = [to_hex(one.get_facecolor()) for one in sign.findobj(PathPatch)]
+        return to_hex(words.get_color()), shapes
+
+    bars = ["#1d6acb", "#e2192a"]
+    assert colors() == ("#000000", ["#181818", *bars])
+    assert colors(dark=True) == ("#eee8dc", ["#eee8dc", *bars])
+
+
+@pytest.mark.parametrize(
+    ("mode", "file"), [("light", logo.LOGO), ("dark", logo.LOGO_DARK)]
+)
+def test_the_files_are_those_of_the_documentation(mode, file):
+    """A new logo must be copied to the package."""
+    docs = Path(__file__).parents[2] / "docs" / "_static" / "logo_v2"
+    official = (docs / f"herbie-{mode}-mode.svg").read_text(encoding="utf-8")
+    assert file.read_text(encoding="utf-8") == official
 
 
 def test_matplotlib_is_only_loaded_when_needed():

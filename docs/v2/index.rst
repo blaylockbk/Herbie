@@ -19,6 +19,7 @@ observation products. Each has its own class:
    H.contents()                            # what is in the file?
    H.download(":TMP:2 m above ground")     # only this field
    ds = H.xarray(":TMP:2 m above ground")  # open it with xarray
+   H.plot(":TMP:2 m above ground")         # see it on a map
 
 Install
 -------
@@ -68,10 +69,12 @@ you get the v1 API only. The conda package always includes v2.
      - xarray with cfgrib, the default reader
    * - ``gribberish``
      - xarray with gribberish, another reader; needs Python 3.12 or newer
+   * - ``plot``
+     - :doc:`Maps with H.plot() <plots>`, and EasyMap
    * - ``zarr``
      - :doc:`Zarr stores <example_zarr>`
    * - ``extras``
-     - Maps, and more tools for datasets, such as ``ds.herbie.pick_points()``
+     - ``plot``, and more tools for datasets, such as ``ds.herbie.pick_points()``
 
 ``herbie show-versions`` shows what is installed, and what is missing.
 
@@ -139,6 +142,7 @@ with an AI assistant? :doc:`Give it this file <ai-assistants>`.
    many-files
    preprocess
    example_datatree
+   plots
    example_zarr
    netcdf
    configuration

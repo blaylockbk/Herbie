@@ -10,6 +10,7 @@ sys.path.insert(0, str(Path(__file__).parents[1] / "python"))
 import eccodes
 import maps
 
+from herbie import paint
 from herbie.v2._xarray import _CFGRIB_READ_KEYS
 
 ROWS, COLUMNS = 6, 9
@@ -387,7 +388,7 @@ def test_colors_of_mostly_empty_fields():
 @pytest.mark.parametrize("name", ["modis21", "usgs24", "soil16"])
 def test_colors_of_categories(name):
     """Every category has the color that Herbie Paint gives it."""
-    kind = {k.name: k for k in vars(maps.paint).values() if hasattr(k, "landuse")}[name]
+    kind = {k.name: k for k in vars(paint).values() if hasattr(k, "landuse")}[name]
     numbers = np.ma.array(list(kind.landuse), dtype=float)
     norm = maps.normalize(numbers, maps.Style(name), name, name)
     shown = maps.color_map(name)(norm(numbers))
