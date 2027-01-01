@@ -611,6 +611,47 @@ def test_methods_of_the_extent(maps):
         easy.adjust_extent(fraction=-1)
 
 
+def test_extent_at_the_edge_of_a_map(maps):
+    """It stops there, and does not go around the whole Earth."""
+    easy = maps.EasyMap(add_coastlines=False)
+    fiji = easy.center_extent(lon=178, lat=-18, pad=5).ax.get_extent()
+    assert fiji == pytest.approx((173, 180, -23, -13))
+    assert easy.adjust_extent(pad=5).ax.get_extent() == pytest.approx(
+        (168, 180, -28, -8)
+    )
+    world = maps.EasyMap(extent="global", fignum=2, add_coastlines=False)
+    assert world.adjust_extent().ax.get_extent() == pytest.approx((-180, 180, -90, 90))
+
+
+@pytest.mark.parametrize("name", ["Orthographic", "NorthPolarStereo", "Robinson"])
+def test_extent_of_a_global_grid(maps, name):
+    """Some of its points are on the other side of the Earth, or far away."""
+    grid = xr.Dataset(
+        coords={"longitude": range(0, 360, 10), "latitude": range(90, -91, -10)}
+    )
+    crs = getattr(maps.ccrs, name)()
+    ax = maps.EasyMap(crs=crs, extent=grid, add_coastlines=False).ax
+    for shown, limits in [(ax.get_xlim(), crs.x_limits), (ax.get_ylim(), crs.y_limits)]:
+        assert limits[0] <= shown[0] < shown[1] <= limits[1]
+        assert np.ptp(shown) > 0.9 * np.ptp(limits)
+
+
+@pytest.mark.parametrize(
+    ("name", "options", "extent"),
+    [
+        ("PlateCarree", {"central_longitude": 180}, (170, 190, 50, 60)),
+        ("LambertConformal", {}, (-120, -80, 25, 50)),
+    ],
+)
+def test_copy_the_extent_of_the_same_projection(maps, name, options, extent):
+    """It is exactly the same."""
+    crs = getattr(maps.ccrs, name)(**options)
+    first = maps.EasyMap(crs=crs, extent=extent, fignum=1, add_coastlines=False)
+    second = maps.EasyMap(crs=crs, fignum=2, add_coastlines=False).copy_extent(first)
+    assert second.ax.get_xlim() == pytest.approx(first.ax.get_xlim())
+    assert second.ax.get_ylim() == pytest.approx(first.ax.get_ylim())
+
+
 CITIES = [
     # Name, plain name, lat, lon, kind, country, region, people
     ("Portland", "Portland", 43.66, -70.26, "PPLA2", "US", "ME", 66_881),
