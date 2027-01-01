@@ -7,6 +7,7 @@ import sys
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any, ClassVar
+from urllib.parse import unquote
 
 import polars as pl
 import pytest
@@ -275,6 +276,19 @@ def test_many_hours_are_read_from_one_file(many, options, server):
         int((h - datetime(1970, 1, 1)).total_seconds() * 1e9) for h in hours
     ]
     assert sum("list-type" in path for _, path, _ in server.requests) == 1
+
+
+@pytest.mark.parametrize("up", ["../../..", "%2e%2e/%2e%2e/%2e%2e"])
+def test_a_list_cannot_lead_to_another_folder(grid, options, server, tmp_path, up):
+    """Only the last part of a name in a bucket is compared with the pattern."""
+    good = "/bucket/2026122212/f001-"
+    name = f"{good}/{up}/../../evil/f001-t.nc"
+    for path in [path for path in server.files if path.startswith(good)]:
+        del server.files[path]
+    server.files[name] = server.files[unquote(name)] = b"evil"
+    with pytest.raises(ValueError, match="outside"):
+        grid(RUN, step=1, **options).download()
+    assert not list(tmp_path.rglob("f001-t.nc"))
 
 
 def test_an_hour_is_saved_and_not_the_whole_file(many, options):

@@ -69,6 +69,7 @@ from herbie.v2._sources import (
     LocalSource,
     Source,
     ZarrCatalogEntry,
+    safe_name,
 )
 from herbie.v2._table import (
     Fields,
@@ -747,9 +748,8 @@ class HerbieModel(ABC):
         if isinstance(main, LocalSource):
             name = main.path.as_posix().replace(":", "").strip("/")
         else:
-            name = urlparse(main.url).path.strip("/")
-        # Windows does not allow a colon, which a few archives have in their names.
-        name = name.replace(":", "-")
+            # Windows does not allow a colon, which a few archives have in their names.
+            name = safe_name(urlparse(main.url).path.replace(":", "-"))
         # Compressed files are unpacked while they are downloaded.
         path = self.save_dir / name.removesuffix(".gz")
         if isinstance(main, DirectorySource):
@@ -895,18 +895,21 @@ class HerbieModel(ABC):
                 return source.path
         return None
 
-    def _local_index(self) -> Path | None:
+    def _local_indexes(self) -> Iterator[Path]:
+        """Yield the indexes that are next to the saved file."""
         path = self.local_path
-        if self.overwrite or not path.is_file():
-            return None
         for candidate in (
             path.with_name(path.name + ".idx"),
             path.with_name(path.name + ".index"),
             path.with_suffix(".index"),
         ):
             if candidate.is_file():
-                return candidate
-        return None
+                yield candidate
+
+    def _local_index(self) -> Path | None:
+        if not self._has_local_file():
+            return None
+        return next(self._local_indexes(), None)
 
     def _index_candidates(self) -> Iterator[tuple[str, str, str]]:
         """
@@ -1098,6 +1101,11 @@ class HerbieModel(ABC):
                 continue
             except SourceUnavailableError as error:
                 self._checks[url] = _http.Check("unknown", detail=str(error))
+                continue
+            except (ValueError, TypeError, pl.exceptions.PolarsError) as error:
+                # An empty file, as it is still being written, or a page that says
+                # something else. Another source may have a good one.
+                self._checks[url] = _http.Check("missing", detail=f"No index: {error}")
                 continue
             self._checks[url] = _http.Check("found")
             if has_wrong_ranges(df):
@@ -1470,6 +1478,8 @@ class HerbieModel(ABC):
             )
             if change:
                 return dest  # The whole file is still only on the server.
+            for old in self._local_indexes():
+                old.unlink(missing_ok=True)  # It is of the file that was here before.
             self._forget()
             if inventory is not None and not has_wrong_ranges(inventory):
                 # It is the same file, so the byte ranges are still right.

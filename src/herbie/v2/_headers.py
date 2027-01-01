@@ -39,7 +39,7 @@ MAX_PARTS, _PART = 8, 16_000_000
 """Large files are read in up to 8 parts at once, each of at least 16 MB."""
 _PACKED = 16_384
 """Bytes of a gzipped file to read at a time."""
-_GAP = 512
+GAP = 512
 """Most bytes between two messages."""
 
 _FIRST_OF_TWO = {
@@ -65,6 +65,8 @@ class _RemoteFile:
 
     def read(self, offset: int, length: int) -> bytes:
         """Return *length* bytes, or fewer at the end of the file."""
+        if offset >= self.size:
+            return b""
         end = min(offset + length, self.size)
         if offset < self._start or end > self._start + len(self._data):
             last = min(offset + max(length, self.chunk), self.size) - 1
@@ -153,16 +155,24 @@ def _fields(
     It has the real description, sections 1 to 4, but no data: sections 5 to 7
     say that every value is 0. That is all ecCodes needs to name the field.
     """
+    damaged = ValueError(f"Damaged GRIB message at byte {start}.")
+    if length < 20:  # Not even its beginning and end. With 0, one never gets past it.
+        raise damaged
     head = file.read(start, 16)
     parts: dict[int, bytes] = {}
     position, end = start + 16, start + length - 4
     while position < end:
-        size, number = _number(file.read(position, 4)), file.read(position + 4, 1)[0]
+        begin = file.read(position, 5)
+        size, number = _number(begin[:4]), begin[4] if len(begin) == 5 else 0
         if not 5 <= size <= end - position or not 1 <= number <= 7:
-            raise ValueError(f"Damaged GRIB message at byte {start}.")
+            raise damaged
         if number <= 4:
             parts[number] = file.read(position, size)
+            if len(parts[number]) < size:
+                raise damaged  # The file ends here.
         if number == 4:
+            if size < 11 or len(parts.get(3, b"")) < 10:
+                raise damaged
             yield _without_data(head, parts)
             variable = (head[6], parts[4][9], parts[4][10])
             if variable not in _FIRST_OF_TWO:
@@ -248,7 +258,7 @@ def _walk(
     while offset < stop:
         # Some files have a short bulletin heading before each message, and some
         # are filled up with zeros at the end.
-        gap = file.read(offset, _GAP).find(b"GRIB")
+        gap = file.read(offset, GAP).find(b"GRIB")
         if gap < 0 and messages:
             break
         if gap < 0:
@@ -300,7 +310,7 @@ def read_headers(
     for (more, more_end), stop in zip(pieces[1:], edges[2:], strict=True):
         if not more:
             continue  # One message fills this whole part.
-        if not 0 <= more[0][0] - end <= _GAP:
+        if not 0 <= more[0][0] - end <= GAP:
             # What looked like the start of a message was not one.
             more, more_end = _walk_on(url, size, end, stop, total)
         found += more
@@ -314,6 +324,6 @@ def _walk_on(
 ) -> tuple[list[Header], int]:
     """Read on from a place that is known to be the end of a message."""
     found, end = _walk(url, size, start, stop, progress)
-    if found and found[0][0] - start > _GAP:
+    if found and found[0][0] - start > GAP:
         raise ValueError(f"The file has something else at byte {start}.")
     return found, end

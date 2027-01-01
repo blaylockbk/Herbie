@@ -203,6 +203,11 @@ class HAFSA(HerbieModel):
         storm = storm.lower()
         if match := re.fullmatch(r"(al|ep|cp|wp)(\d\d)\d{4}", storm):
             return match[2] + {"al": "l"}.get(match[1], match[1][0])
+        if not re.fullmatch(r"\d\d[a-z]", storm):
+            raise ValueError(
+                f"{storm!r} is not a storm. Give its number and basin (storm='14e'), "
+                "its ATCF ID (storm='ep142026'), or its name if it is active now."
+            )
         return storm
 
     def _reasons(self) -> list[str]:

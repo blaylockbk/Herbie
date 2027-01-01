@@ -2,8 +2,9 @@
 
 There is one way to write a file: work out which byte ranges it is made of,
 fetch them in parallel straight into their place in a temporary ``.part``
-file, check the result, and only then give it its final name. A file with the
-final name is therefore always complete.
+file, check that it is complete and all from the same version of the remote
+file, and only then give it its final name. A file with the final name is
+therefore always complete.
 """
 
 from __future__ import annotations
@@ -20,9 +21,10 @@ from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass
 from pathlib import Path
-from threading import Event
+from threading import Event, Lock
 
 import polars as pl
+import requests
 from rich.progress import (
     BarColumn,
     DownloadColumn,
@@ -37,12 +39,14 @@ from rich.progress import (
 from herbie.v2 import _http
 from herbie.v2._console import console
 from herbie.v2._errors import DownloadError, SourceUnavailableError
-from herbie.v2._headers import message_length
+from herbie.v2._headers import GAP, message_length
 
 CHUNK = 256 * 1024
 """Bytes read at a time."""
 PIECE = 16 * 1024 * 1024
 """Longer ranges are split so that several threads can share them."""
+SHORTEST = 12
+"""Bytes of the beginning and the end of a GRIB1 message; no message is shorter."""
 REPLACE_TRIES = 10
 REPLACE_PAUSE = 0.2
 """How often, and after how many seconds, a file that is in use is replaced again."""
@@ -122,6 +126,12 @@ def download_file(
     Download a complete remote file to *dest*, and unpack it if it is gzipped.
 
     With *change*, only what that makes of the file is saved.
+
+    Raises
+    ------
+    DownloadError
+        The file is not complete, or has changed meanwhile. Some servers, such as
+        NOMADS, show a file while it is still being uploaded.
     """
     if _http.is_packed(url):
         return _stream(url, dest, verbose=verbose, change=change)
@@ -129,7 +139,12 @@ def download_file(
     if info.size and info.ranges:
         whole = ByteRange(url, 0, info.size - 1)
         return _write(
-            [whole], dest, max_workers=max_workers, verbose=verbose, change=change
+            [whole],
+            dest,
+            max_workers=max_workers,
+            verbose=verbose,
+            is_whole=True,
+            change=change,
         )
     return _stream(url, dest, verbose=verbose, change=change)
 
@@ -268,15 +283,23 @@ def _write(
     max_workers: int,
     verbose: bool,
     check_grib: bool = False,
+    is_whole: bool = False,
     change: Change | None = None,
 ) -> Path:
-    """Fetch *ranges* in parallel into *dest*, one after the other."""
+    """
+    Fetch *ranges* in parallel into *dest*, one after the other.
+
+    *check_grib* is for ranges that must be GRIB messages, and *is_whole* for a range
+    that is a whole file of any kind.
+    """
     started = time.monotonic()
     part = _part_path(dest)
-    stop = Event()
+    stop, versions = Event(), _Versions()
     try:
         with ThreadPoolExecutor(max_workers=max_workers) as pool:
             ranges = list(pool.map(_with_end, ranges))
+            if is_whole:
+                versions.expect(ranges[0].source, size=ranges[0].length)
 
             offsets: list[int] = []
             total = 0
@@ -289,7 +312,7 @@ def _write(
             with _progress(verbose=verbose) as progress:
                 task = progress.add_task(dest.name, total=total)
                 futures = [
-                    pool.submit(_fetch, piece, part, at, progress, task, stop)
+                    pool.submit(_fetch, piece, part, at, progress, task, stop, versions)
                     for item, offset in zip(ranges, offsets, strict=True)
                     for piece, at in _split(item, offset)
                 ]
@@ -304,6 +327,8 @@ def _write(
         if check_grib:
             for item, offset in zip(ranges, offsets, strict=True):
                 _check_messages(part, offset, item)
+        if is_whole:
+            _check_file(part, ranges[0].source)
         _finish(part, dest, change)
     finally:
         part.unlink(missing_ok=True)
@@ -348,6 +373,7 @@ def _stream(
             raise SourceUnavailableError(
                 f"Connection lost ({problem}) while reading {url}"
             )
+        _check_file(part, url)
         _finish(part, dest, change)
     finally:
         part.unlink(missing_ok=True)
@@ -392,8 +418,45 @@ def _split(item: ByteRange, offset: int) -> list[tuple[ByteRange, int]]:
     ]
 
 
+class _Versions:
+    """Notices if a file on a server changes while its pieces are downloaded."""
+
+    def __init__(self) -> None:
+        self._known: dict[tuple[str, str], str] = {}
+        self._lock = Lock()
+
+    def expect(self, url: str, *, size: int) -> None:
+        """Say how long the file has to be."""
+        self._known[url, "size"] = str(size)
+
+    def check(self, url: str, response: requests.Response) -> None:
+        """Compare an answer with the first one. Some servers tell less than others."""
+        size = response.headers.get("Content-Range", "").rpartition("/")[2]
+        found = {
+            "size": size if size.isdigit() else "",
+            "time": response.headers.get("Last-Modified", ""),
+        }
+        with self._lock:
+            same = all(
+                self._known.setdefault((url, name), value) == value
+                for name, value in found.items()
+                if value
+            )
+        if not same:
+            raise DownloadError(
+                f"{url} has changed while it was downloaded, so it was not saved. It "
+                "may still be uploading: try again later, or use another source."
+            )
+
+
 def _fetch(
-    item: ByteRange, part: Path, offset: int, progress: Progress, task, stop: Event
+    item: ByteRange,
+    part: Path,
+    offset: int,
+    progress: Progress,
+    task,
+    stop: Event,
+    versions: _Versions,
 ) -> None:
     """Copy one range into *part* at *offset*."""
     if not _http.is_remote(item.source):
@@ -402,7 +465,7 @@ def _fetch(
         # The range is that of the unpacked file, which must be read in full.
         chunks = iter([_http.get_unpacked(item.source)[item.start :][: item.length]])
     else:
-        chunks = _read_remote(item, stop)
+        chunks = _read_remote(item, stop, versions)
     done = 0
     with part.open("r+b") as out:
         out.seek(offset)
@@ -425,7 +488,7 @@ def _read_local(item: ByteRange) -> Iterator[bytes]:
             yield chunk
 
 
-def _read_remote(item: ByteRange, stop: Event) -> Iterator[bytes]:
+def _read_remote(item: ByteRange, stop: Event, versions: _Versions) -> Iterator[bytes]:
     """Read a range from a server, going on where a lost connection stopped."""
     done, problem = 0, ""
     for _ in _http.tries():
@@ -441,6 +504,7 @@ def _read_remote(item: ByteRange, stop: Event) -> Iterator[bytes]:
                     "that was asked for. Download the full file with "
                     "H.download() and subset it locally."
                 )
+            versions.check(item.source, response)
             try:
                 for data in response.iter_content(CHUNK):
                     chunk = data[: item.length - done]
@@ -482,9 +546,52 @@ def _check_messages(part: Path, offset: int, item: ByteRange) -> None:
             length = message_length(header)
             if length is None:
                 return  # a very large GRIB1 message
-            if length < 16 or position + length > end:
+            if length < SHORTEST or position + length > end:
                 raise problem("cut off")
             file.seek(position + length - 4)
             if file.read(4) != b"7777":
                 raise problem("no end marker")
+            position += length
+
+
+def _check_file(path: Path, url: str) -> None:
+    """
+    Check that a whole GRIB file does not end in the middle of a message.
+
+    Only the two ends of each message are read. Other kinds of files are left alone,
+    and so is what does not say how long it is.
+    """
+
+    def problem(what: str) -> DownloadError:
+        return DownloadError(
+            f"{url} is not a complete GRIB file ({what}), so it was not saved. It may "
+            "still be uploading: try again later, or use another source."
+        )
+
+    size = path.stat().st_size
+    position = 0
+    with path.open("rb") as file:
+        while True:
+            # There can be a bulletin heading before a message, and padding at the end.
+            file.seek(position)
+            gap = file.read(GAP).find(b"GRIB")
+            if gap < 0:
+                return
+            position += gap
+            file.seek(position)
+            header = file.read(16)
+            if len(header) > 7 and header[7] not in (1, 2):
+                return  # Only the word, in another kind of file.
+            if len(header) < 16:
+                raise problem("it ends in the middle of a message")
+            length = message_length(header)
+            if length is None:
+                return  # a very large GRIB1 message
+            if length < SHORTEST:
+                raise problem(f"the message at byte {position:,} is damaged")
+            if position + length > size:
+                raise problem("it ends in the middle of a message")
+            file.seek(position + length - 4)
+            if file.read(4) != b"7777":
+                raise problem(f"the message at byte {position:,} has no end")
             position += length
