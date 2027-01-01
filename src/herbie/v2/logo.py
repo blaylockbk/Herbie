@@ -24,6 +24,8 @@ if TYPE_CHECKING:
 __all__ = ["add_logo", "logo_width"]
 
 LOGO = File(__file__).with_name("_logo.svg")
+_LETTERS = "#181818"
+"""The color of the name in that file."""
 
 
 @functools.cache
@@ -90,6 +92,7 @@ def add_logo(
     offset: tuple[float, float] = (0, 7),
     height: float = 13,
     words: str = "MADE BY",
+    color: str = "black",
 ) -> AnnotationBbox:
     """
     Put the Herbie logo on a figure, by default above the right end of a plot.
@@ -107,6 +110,9 @@ def add_logo(
         Height of the logo in points.
     words : str, default "MADE BY"
         What is written before the logo. Use ``""`` for the logo alone.
+    color : str, default "black"
+        Color of the words, and of the black letters of the logo. Use a light one on
+        a dark background.
     """
     try:
         from matplotlib.axes import Axes
@@ -124,11 +130,12 @@ def add_logo(
     area = DrawingArea(logo_width(height=height, words=words), height)
     if words:
         look: dict[str, Any] = {"fontsize": height * 0.62, "fontweight": "bold"}
-        area.add_artist(Text(0, height * 0.2, words, color="black", **look))
+        area.add_artist(Text(0, height * 0.2, words, color=color, **look))
     # In an SVG file, y goes down.
     place = Affine2D().scale(scale, -scale).translate(space, height)
-    for path, color in shapes:
-        area.add_artist(PathPatch(place.transform_path(path), fc=color, lw=0))
+    for path, own in shapes:
+        fill = color if color != "black" and own == _LETTERS else own
+        area.add_artist(PathPatch(place.transform_path(path), fc=fill, lw=0))
 
     on_axes = isinstance(where, Axes)
     sign = AnnotationBbox(

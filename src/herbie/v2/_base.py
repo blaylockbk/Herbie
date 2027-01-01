@@ -38,7 +38,7 @@ import polars as pl
 from rich import box
 from rich.table import Table
 
-from herbie.v2 import _config, _http
+from herbie.v2 import _config, _http, _plot
 from herbie.v2._console import console
 from herbie.v2._errors import DataNotFoundError, SourceUnavailableError
 from herbie.v2._inventory import (
@@ -1348,6 +1348,16 @@ class HerbieModel(ABC):
 
     # ── Download ───────────────────────────────────────────────────────────
 
+    def _no_fields(self, search: Fields | None) -> DataNotFoundError:
+        """Return the error for a search that matches nothing."""
+        search = self._as_search(search)
+        hints = hints_for(self._index_df, search)
+        return DataNotFoundError(
+            f"No fields matched {show_search(search)} in {self!r}. "
+            + "".join(f"{hint}. " for hint in hints)
+            + "Use H.inventory() to see what is available."
+        )
+
     def download(
         self,
         search: Fields | None = None,
@@ -1452,11 +1462,7 @@ class HerbieModel(ABC):
         df, translations = filter_inventory(self._index_df, search, translate=translate)
         self._report(translations, verbose=verbose)
         if df.is_empty():
-            raise DataNotFoundError(
-                f"No fields matched {show_search(search)} in {self!r}. "
-                + "".join(f"{hint}. " for hint in hints_for(self._index_df, search))
-                + "Use H.inventory() to see what is available."
-            )
+            raise self._no_fields(search)
         if source is not None and one_file:
             df = df.with_columns(pl.lit(self.SOURCES[source].url).alias("source"))
 
@@ -1741,6 +1747,10 @@ class HerbieModel(ABC):
             ds.close()
             local.unlink()
         return ds
+
+    # ── Plots ──────────────────────────────────────────────────────────────
+
+    plot = _plot.plot
 
     # ── Display ────────────────────────────────────────────────────────────
 

@@ -19,6 +19,13 @@ its own options::
     product = "pgrb2.0p50"
     step = 12
 
+The section ``[plot]`` holds defaults for ``H.plot()``::
+
+    [plot]
+    theme = "dark"
+    places = true
+    units = ["F", "mph", "in"]
+
 Arguments given in code always win over settings.
 
 A mistake in a file never stops Herbie, but always gives a warning.
@@ -45,6 +52,19 @@ _DEFAULTS: dict = {
     "verbose": True,
     "index_fallback_method": "auto",
 }
+
+_PLOT_DEFAULTS: dict[str, Any] = {
+    "theme": None,
+    "places": False,
+    "counties": False,
+    "highs_lows": False,
+    "units": [],
+    "extent": None,
+    "logo": True,
+    "dpi": None,
+    "save_dir": None,  # None means the folder "plots" in the save_dir of the model
+}
+"""The settings of the section ``[plot]``."""
 
 SETTINGS = (*_DEFAULTS, "step")
 """Settings that every model has, besides its own options."""
@@ -161,6 +181,44 @@ def _checked(name: str, value: Any) -> Any:
     return value
 
 
+def _checked_for_plots(name: str, value: Any) -> Any:
+    """Do the same for a setting of the section ``[plot]``."""
+    match name, value:
+        case "save_dir", _:
+            return _checked(name, value)
+        case "counties" | "highs_lows" | "logo", bool():
+            return value
+        case "counties" | "highs_lows" | "logo", _:
+            raise ValueError("it must be true or false, without quotes")
+        case "places", _ if value in (False, True, 1, 2, 3, 4, 5):
+            return value
+        case "places", _:
+            raise ValueError("it must be true, false, or a number from 1 to 5")
+        case "theme", str():
+            return value
+        case "theme", _:
+            raise ValueError("it must be the name of a theme")
+        case "dpi", int() | float() if not isinstance(value, bool) and value > 0:
+            return value
+        case "dpi", _:
+            raise ValueError("it must be a number")
+        case "units", str():
+            return [value]
+        case "units", list() if all(isinstance(unit, str) for unit in value):
+            return value
+        case "units", _:
+            raise ValueError("it must be the name of a unit, or a list of names")
+        case "extent", str():
+            return value
+        case "extent", list() if len(value) == 4 and all(
+            isinstance(edge, (int, float)) for edge in value
+        ):
+            return tuple(value)
+        case "extent", _:
+            raise ValueError("it must be [west, east, south, north] or a name")
+    return value
+
+
 def _tidy(layer: Mapping[str, Any], file: str, prefix: str = "") -> dict[str, Any]:
     """Return the settings of one file, without those that cannot be right."""
     result: dict[str, Any] = {}
@@ -177,9 +235,10 @@ def _tidy(layer: Mapping[str, Any], file: str, prefix: str = "") -> dict[str, An
         if section:
             _PLACES[plain(section), ""] = place
         kept: dict[str, Any] = {}
+        check = _checked_for_plots if plain(section) == "plot" else _checked
         for name, value in values.items():
             try:
-                kept[name] = _checked(name, value)
+                kept[name] = check(name, value)
             except ValueError as error:
                 _warn(
                     f"Ignoring {name} = {value!r} of {place}: {str(error).rstrip('.')}."
@@ -221,8 +280,8 @@ def load_config() -> dict:
         cfg = _merge(cfg, _tidy(layer, str(path), prefix))
 
     if save_dir := os.getenv("HERBIE_SAVE_DIR"):
-        for values in cfg.values():
-            if isinstance(values, dict):
+        for section, values in cfg.items():
+            if isinstance(values, dict) and section != "plot":
                 values.pop("save_dir", None)
         cfg["save_dir"] = str(Path(os.path.expandvars(save_dir)).expanduser())
     return cfg
@@ -253,6 +312,12 @@ def settings_for(*names: str) -> tuple[dict[str, Any], dict[str, Any]]:
     return general, own
 
 
+def plot_settings() -> dict[str, Any]:
+    """Return the settings for ``H.plot()``."""
+    report_problems()
+    return _PLOT_DEFAULTS | CONFIG.get("plot", {})
+
+
 def problems(
     config: Mapping[str, Any],
     models: Mapping[str, Collection[str]],
@@ -279,6 +344,14 @@ def problems(
                     yield (
                         f"Ignoring the unknown setting {name!r} in "
                         f"{place_of(name, section)}.{did_you_mean(name, known)}"
+                    )
+        elif section == "plot":
+            for name in values:
+                if name not in _PLOT_DEFAULTS:
+                    yield (
+                        f"Ignoring the unknown setting {name!r} in "
+                        f"{place_of(name, section)}."
+                        f"{did_you_mean(name, _PLOT_DEFAULTS)}"
                     )
         elif plain(section) not in known_sections:
             hint = did_you_mean(section, names_of_models, "[{}]")

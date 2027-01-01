@@ -22,6 +22,14 @@ from importlib.util import find_spec
 from pathlib import Path
 from typing import Any
 
+from herbie.v2._fields import (
+    FRACTION,
+    levels_in,
+    scale,
+    time_of,
+    title_of,
+)
+
 PACKAGES = ("h5netcdf", "h5py")
 """What a script needs to read these files, besides Herbie."""
 
@@ -31,78 +39,8 @@ GRAVITY = 9.80665
 # Names
 # ---------------------------------------------------------------------------
 
-#: The names of the Met Office that are not good English once the underscores are gone.
-NAMES = {
-    "cloud_amount_of_total_cloud": "Total cloud cover",
-    "cloud_amount_of_high_cloud": "High cloud cover",
-    "cloud_amount_of_medium_cloud": "Medium cloud cover",
-    "cloud_amount_of_low_cloud": "Low cloud cover",
-    "cloud_amount_of_total_convective_cloud": "Convective cloud cover",
-    "cloud_amount_below_1000ft_ASL": "Cloud cover below 1000 ft above sea level",
-    "cloud_amount": "Cloud cover",
-    "temperature_of_dew_point": "Dew point temperature",
-    "height_of_orography": "Geopotential height",
-    "landsea_mask": "Land-sea mask",
-    "wind_vertical_velocity": "Vertical velocity",
-    "height_AGL_at_cloud_base_where_cloud_cover_2p5_oktas": "Height of the cloud base "
-    "above ground, where clouds cover 2.5 oktas",
-    "height_AGL_at_freezing_level": "Height of the freezing level above ground",
-    "height_AGL_at_wet_bulb_freezing_level": "Height of the wet-bulb freezing level "
-    "above ground",
-}
-_AT_LEVEL = re.compile(
-    r"_(on_(pressure|height)_levels|at_(\d+m|screen_level|surface|tropopause"
-    r"|mean_sea_level))$"
-)
-_HOURS = re.compile(r"_(max|min|mean|accumulation)_(\d+)h$")
-_KINDS = {"max": "max", "min": "min", "mean": "ave", "accumulation": "acc"}
-
-WATER = re.compile(r"^(precipitation|rainfall|snowfall|hail_fall|snow_depth_water)_")
-"""Given as the depth of liquid water in m, or in m/s. Others use kg m-2, which is mm."""
-FRACTION = re.compile("^(relative_humidity|cloud_amount|fog_fraction)")
-
 WINDS = {10: "10", 100: "100", 200: "200"}
 """Heights in m that other models have in the name, such as 10u."""
-
-
-def title_of(variable: str) -> str:
-    """
-    Return a readable name for a variable of the Met Office.
-
-    >>> title_of("wind_gust_at_10m_max_1h")
-    'Wind gust'
-    """
-    plain = _HOURS.sub("", variable)
-    if variable != plain and "_accumulation_" in variable:
-        plain += "_accumulation"
-    plain = _AT_LEVEL.sub("", plain)
-    for known in (variable, plain):
-        if known in NAMES:
-            return NAMES[known]
-    if found := re.match("(CAPE|CIN)_(.+)", plain):
-        kind = "available potential energy" if found[1] == "CAPE" else "inhibition"
-        where = "" if found[2] == "surface" else f", {found[2].replace('_', ' ')}"
-        return f"Convective {kind}{where}"
-    if plain == "pressure" and variable.endswith("mean_sea_level"):
-        return "Pressure reduced to mean sea level"
-    words = plain.replace("_", " ")
-    return words[:1].upper() + words[1:]
-
-
-def scale(variable: str, units: str) -> tuple[float, str]:
-    """
-    Return by what to multiply the values of a file, and the units they then have.
-
-    These are the units that GRIB files have, which the colors and formulas expect.
-    """
-    units = units.replace("**", "").strip()
-    if units == "1" and FRACTION.match(variable):
-        return 100, "%"
-    if WATER.match(variable) and units in ("m", "m s-1"):
-        return 1000, "kg m-2" if units == "m" else "kg m-2 s-1"
-    if units == "m" and variable.startswith(("geopotential_height", "height_of_orog")):
-        return 1, "gpm"
-    return 1, {"(0-1)": "0-1", "degrees": "°", "1": "0-1"}.get(units, units)
 
 
 # ---------------------------------------------------------------------------
@@ -118,38 +56,6 @@ def is_netcdf(model: Any) -> bool:
         return False
     kind = model if isinstance(model, type) else type(model)
     return issubclass(kind, NetCDFModel)
-
-
-def time_of(variable: str, name: str, model: Any) -> str:
-    """Return the time as in an index file of NOAA, such as "5-6 hour acc fcst"."""
-    minutes = round(model._lead.total_seconds() / 60)
-    kind, hours = "", 1
-    if found := _HOURS.search(variable):
-        kind, hours = _KINDS[found[1]], int(found[2])
-    else:
-        # The short forecasts of ERA5 have values for the last hour.
-        product = model.params.get("product")
-        kind = {"accumu": "acc", "meanflux": "ave"}.get(product, "")
-        if product == "minmax":
-            kind = "min" if name.lower().startswith("minimum") else "max"
-    first, unit = minutes - hours * 60, "min"
-    if minutes % 60 == 0:
-        minutes, first, unit = minutes // 60, first // 60, "hour"
-    if kind and first >= 0:
-        return f"{first}-{minutes} {unit} {kind} fcst"
-    return f"{minutes} {unit} fcst" if minutes else "anl"
-
-
-def levels_in(model: Any, row: dict) -> list[tuple[str, float | None]]:
-    """Return the levels of a file: how other models write them, and their numbers."""
-    kind = row.get("level") or ""
-    levels = model.LEVELS.get(row["variable"]) or model.LEVELS.get(kind)
-    if not levels:
-        # The geopotential of the ground is a constant, and others look for it there.
-        ground = row["variable"] in ("z", "height_of_orography")
-        return [("surface" if ground else kind, None)]
-    end = "hPa" if "pressure" in kind else "m above ground"
-    return [(f"{level:g} {end}", level) for level in levels]
 
 
 def whole_rows(model: Any, rows: Iterable[dict]) -> list[dict]:
@@ -491,47 +397,10 @@ def messages(
 
 def layer(part: Part) -> Any:
     """Return a field as a layer on a map, with rows from south to north."""
-    import maps
-    import numpy as np
+    from herbie.v2 import _layers
 
-    values, grid = np.ma.masked_invalid(part.values), part.grid
-    values.mask = np.ma.getmaskarray(values)
-    if values.count() == 0:
-        raise ValueError("This field has no values to show.")
     attrs = {"name": part.name, "netcdf": True}
-    if "x" not in grid.dims:
-        lat, lon = np.asarray(grid.latitude), np.asarray(grid.longitude)
-        rows = values if lat[0] < lat[-1] else values[::-1]
-        return maps._from_axes(rows, lat, lon, part.units, attrs)
-    x, y = np.asarray(grid.x, float), np.asarray(grid.y, float)
-    if y[0] > y[-1]:
-        values = values[::-1]
-    dx, dy = abs(x[-1] - x[0]) / (len(x) - 1), abs(y[-1] - y[0]) / (len(y) - 1)
-    box = (x.min() - dx / 2, x.max() + dx / 2, y.min() - dy / 2, y.max() + dy / 2)
-    crs = projection(grid["gribfile_projection"].attrs)
-    return maps.Layer(values, tuple(map(float, box)), crs, part.units, attrs)
-
-
-def projection(cf: dict[str, Any]) -> Any:
-    """Return the projection that the attributes of a file tell."""
-    import cartopy.crs as ccrs
-
-    kind = cf.get("grid_mapping_name")
-    if kind != "lambert_azimuthal_equal_area":
-        raise ValueError(f"Maps on the projection {kind} are not possible yet.")
-    if "semi_major_axis" in cf:
-        axes = cf["semi_major_axis"], cf.get("semi_minor_axis", cf["semi_major_axis"])
-    else:
-        axes = cf["earth_radius"], cf["earth_radius"]
-    return ccrs.LambertAzimuthalEqualArea(
-        central_longitude=float(cf["longitude_of_projection_origin"]),
-        central_latitude=float(cf["latitude_of_projection_origin"]),
-        false_easting=float(cf.get("false_easting", 0)),
-        false_northing=float(cf.get("false_northing", 0)),
-        globe=ccrs.Globe(
-            semimajor_axis=float(axes[0]), semiminor_axis=float(axes[1]), ellipse=None
-        ),
-    )
+    return _layers.netcdf_layer(part.values, part.grid, part.units, attrs)
 
 
 # ---------------------------------------------------------------------------

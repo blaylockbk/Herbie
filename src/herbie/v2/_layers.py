@@ -426,6 +426,53 @@ def kilometers(crs: Any) -> float:
     return 111.2 if _degrees(crs) else 0.001
 
 
+def netcdf_layer(
+    values: Any, grid: Any, units: str, attrs: dict[str, Any] | None = None
+) -> Layer:
+    """
+    Return a field of a NetCDF file as a layer.
+
+    *grid* is the data of xarray that it comes from, for the coordinates.
+    """
+    values = np.ma.masked_invalid(values)
+    values.mask = np.ma.getmaskarray(values)
+    if values.count() == 0:
+        raise ValueError("This field has no values to show.")
+    attrs = attrs or {}
+    if "x" not in grid.dims:
+        lat, lon = np.asarray(grid.latitude), np.asarray(grid.longitude)
+        rows = values if lat[0] < lat[-1] else values[::-1]
+        return _from_axes(rows, lat, lon, units, attrs)
+    x, y = np.asarray(grid.x, float), np.asarray(grid.y, float)
+    if y[0] > y[-1]:
+        values = values[::-1]
+    dx, dy = abs(x[-1] - x[0]) / (len(x) - 1), abs(y[-1] - y[0]) / (len(y) - 1)
+    west, east = float(x.min() - dx / 2), float(x.max() + dx / 2)
+    south, north = float(y.min() - dy / 2), float(y.max() + dy / 2)
+    crs = netcdf_projection(grid["gribfile_projection"].attrs)
+    return Layer(values, (west, east, south, north), crs, units, attrs)
+
+
+def netcdf_projection(cf: dict[str, Any]) -> Any:
+    """Return the projection that the attributes of a NetCDF file tell."""
+    kind = cf.get("grid_mapping_name")
+    if kind != "lambert_azimuthal_equal_area":
+        raise ValueError(f"Maps on the projection {kind} are not possible yet.")
+    if "semi_major_axis" in cf:
+        axes = cf["semi_major_axis"], cf.get("semi_minor_axis", cf["semi_major_axis"])
+    else:
+        axes = cf["earth_radius"], cf["earth_radius"]
+    return ccrs.LambertAzimuthalEqualArea(
+        central_longitude=float(cf["longitude_of_projection_origin"]),
+        central_latitude=float(cf["latitude_of_projection_origin"]),
+        false_easting=float(cf.get("false_easting", 0)),
+        false_northing=float(cf.get("false_northing", 0)),
+        globe=ccrs.Globe(
+            semimajor_axis=float(axes[0]), semiminor_axis=float(axes[1]), ellipse=None
+        ),
+    )
+
+
 # ---------------------------------------------------------------------------
 # Wind
 # ---------------------------------------------------------------------------
@@ -515,6 +562,7 @@ class Contour:
     label: str
     units: str
     every: float
+    """The step between two lines; 0 for about ten lines."""
     color: str
     dashed: bool = False
     fine: bool = False
@@ -529,10 +577,14 @@ CONTOURS = {
 
 
 def contour_grid(
-    kind: str, source: Layer, crs: Any, box: Box
+    kind: str | Contour, source: Layer, crs: Any, box: Box
 ) -> tuple[np.ndarray, np.ndarray, np.ma.MaskedArray, np.ndarray]:
-    """Return x, y, smoothed values and levels for contours on another map."""
-    look = CONTOURS[kind]
+    """
+    Return x, y, smoothed values and levels for contours on another map.
+
+    A :class:`Contour` with the units of *source* can have any other field too.
+    """
+    look = CONTOURS[kind] if isinstance(kind, str) else kind
     width, height = box[1] - box[0], box[3] - box[2]
     cell = max(width, height) / (1000 if look.fine else 600)
     x = centers(box[0], box[1], max(2, round(width / cell)))
@@ -541,9 +593,11 @@ def contour_grid(
     scale = {"Pa": 0.01, "hPa": 1, "gpm": 0.1, "m": 0.1}.get(source.units)
     if source.units in ("m2 s-2", "m2 s-2"):
         scale = 0.1 / 9.80665
-    if scale is None:
+    if source.units == look.units:
+        scale = 1
+    elif scale is None:
         raise ValueError(f"{look.label} has unknown units {source.units!r}.")
-    if look.units == "m":
+    elif look.units == "m":
         scale *= 10
     # Fine models show every mountain and storm in the pressure, which makes the
     # lines unreadable, so details smaller than about 50 km are smoothed.
@@ -559,6 +613,8 @@ def contour_grid(
         raise ValueError(f"{look.label} does not cover this area.")
     every = look.every * (2 if wide > 15_000 else 1)
     spread = float(values.max() - values.min())
+    if not look.every:
+        return x, y, values, _round_steps(float(values.min()), float(values.max()))
     if look.fine:
         # Round numbers, down to hills on a map of a small area.
         steps = [step for step in (500, 200, 100, 50, 20) if step <= every]
@@ -569,6 +625,17 @@ def contour_grid(
     if look.fine:
         first = max(first, every)  # At zero, it would be the coast once more.
     return x, y, values, np.arange(first, float(values.max()) + every / 100, every)
+
+
+def _round_steps(low: float, high: float) -> np.ndarray:
+    """Return about ten round numbers between two values."""
+    rough = (high - low) / 10
+    if rough <= 0:
+        return np.array([])
+    power = 10 ** np.floor(np.log10(rough))
+    every = next(n * power for n in (1, 2, 2.5, 5, 10) if n * power >= rough * 0.999)
+    first = np.ceil(low / every) * every
+    return np.arange(first, high + every / 100, every)
 
 
 def smooth(values: np.ndarray, sigma: float) -> np.ndarray:

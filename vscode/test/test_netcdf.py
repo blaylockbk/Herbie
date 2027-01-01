@@ -18,7 +18,7 @@ import maps
 import netcdf
 import server
 
-from herbie.v2 import ERA5, UKV, Herbie, UKMOGlobal
+from herbie.v2 import ERA5, UKV, Herbie, UKMOGlobal, _layers
 
 LAT = np.arange(90, -90.1, -0.5)
 LON = np.arange(0, 360, 0.5)
@@ -214,7 +214,7 @@ def test_time_of_a_field():
 
 def test_the_projection_of_the_uk():
     """The grid of the UKV has its middle at 54.9 N, 2.5 W."""
-    crs = netcdf.projection(
+    crs = _layers.netcdf_projection(
         {
             "grid_mapping_name": "lambert_azimuthal_equal_area",
             "semi_major_axis": 6378137.0,
@@ -225,7 +225,7 @@ def test_the_projection_of_the_uk():
     )
     assert np.allclose(crs.transform_point(-2.5, 54.9, maps.PLATE), 0, atol=1e-6)
     with pytest.raises(ValueError, match="not possible yet"):
-        netcdf.projection({"grid_mapping_name": "geostationary"})
+        _layers.netcdf_projection({"grid_mapping_name": "geostationary"})
 
 
 def test_the_code_reads_the_same_field():

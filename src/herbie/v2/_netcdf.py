@@ -36,9 +36,7 @@ from herbie.v2._collection import HerbieCollection, OnError
 from herbie.v2._console import console
 from herbie.v2._contents import format_size, plural
 from herbie.v2._errors import DataNotFoundError, HerbieError, SourceUnavailableError
-from herbie.v2._inventory import show_search
 from herbie.v2._listing import list_all
-from herbie.v2._scan import hints_for
 from herbie.v2._sources import BucketSource
 from herbie.v2._table import Fields
 
@@ -386,13 +384,7 @@ class NetCDFCollection(HerbieCollection):
             model = self.objects[0]
             rows = model.inventory(search, translate=False)
             if rows.is_empty():
-                chosen = model._as_search(search)
-                hints = hints_for(model._index_df, chosen)
-                raise DataNotFoundError(
-                    f"No fields matched {show_search(search)} in {model!r}. "
-                    + "".join(f"{h}. " for h in hints)
-                    + "Use H.inventory() to see what is available."
-                )
+                raise model._no_fields(search)
             found = [(model, rows)]
         else:
             self._share_listings(max_workers)

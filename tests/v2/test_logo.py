@@ -6,6 +6,9 @@ import sys
 import pytest
 
 pytest.importorskip("matplotlib")
+from matplotlib.colors import to_hex
+from matplotlib.patches import PathPatch
+
 from herbie.v2 import logo
 
 
@@ -37,6 +40,19 @@ def test_place(words):
 
     on_figure = logo.add_logo(fig, (1, 0), offset=(0, 0)).get_window_extent(renderer)
     assert (on_figure.x1, on_figure.y0) == pytest.approx((fig.bbox.x1, 0), abs=1)
+
+
+def test_letters_for_a_dark_figure():
+    """Only the black letters change, not the bars."""
+    from matplotlib.figure import Figure
+
+    def colors(**options):
+        found = logo.add_logo(Figure(), (1, 1), **options).findobj(PathPatch)
+        return [to_hex(shape.get_facecolor()) for shape in found]
+
+    black, white = colors(), colors(color="white")
+    changed = [new for old, new in zip(black, white, strict=True) if old != new]
+    assert changed == ["#ffffff"]
 
 
 def test_matplotlib_is_only_loaded_when_needed():

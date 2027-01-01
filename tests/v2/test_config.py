@@ -230,3 +230,31 @@ def test_the_examples_in_the_documentation(write, text, monkeypatch):
                 assert H.params[option] == aliases.get(value, value)
             elif option == "step":
                 assert H.step == value
+
+
+def test_settings_for_plots(write):
+    """They are only for plots, and each is checked."""
+    write("""
+        save_dir = "data"
+        [plot]
+        theme = "dark"
+        units = "F"
+        places = 2
+        extent = [-115, -105, 36, 43]
+        save_dir = "maps"
+    """)
+    settings = _config.plot_settings()
+    assert settings["theme"] == "dark"
+    assert settings["places"] == 2
+    assert list(settings["extent"]) == [-115, -105, 36, 43]
+    assert settings["highs_lows"] is False
+    assert Path(settings["save_dir"]).name == "maps"
+    assert Path(_config.CONFIG["save_dir"]).name == "data"
+    assert not problems(_config.CONFIG)
+
+
+def test_a_mistake_in_the_settings_for_plots(write):
+    """A wrong name is reported, with what was probably meant."""
+    found = problems(write('[plot]\nthem = "dark"'))
+    assert "'them'" in found
+    assert "'theme'" in found
