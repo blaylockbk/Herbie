@@ -162,6 +162,51 @@ def test_options_of_the_colorbar(ax):
     assert paint.NWSWindSpeed("mph").cbar_kwargs2["label"] == "Wind Speed (mph)"
 
 
+@pytest.mark.parametrize(
+    ("name", "nothing", "something"),
+    [
+        ("NWSPrecipitation", 0.1, 0.3),
+        ("NWSPrecipitationSnow", 1, 3),
+        ("NWSProbabilityOfPrecipitation", 5, 15),
+        ("NWSProbabilityOfPrecipitationSnow", 5, 15),
+        ("NWSProbabilityOfPrecipitationIce", 5, 15),
+        ("NCARProbability", 3, 7),
+    ],
+)
+def test_nothing_is_transparent_on_a_dark_map(name, nothing, something):
+    """White would be the brightest color there."""
+    light, dark = getattr(paint, name)(), getattr(paint, name)(dark=True)
+    assert light.cmap2(light.norm2(nothing))[3] == 1
+    assert dark.cmap2(dark.norm2(nothing))[3] == 0
+    assert dark.cmap2(dark.norm2(-1))[3] == dark.cmap(dark.norm(0))[3] == 0
+    assert dark.cmap2(dark.norm2(something)) == light.cmap2(light.norm2(something))
+    assert repr(dark).endswith(", dark=True)")
+
+
+def test_strongest_echo_on_a_dark_map():
+    """Black is not visible there."""
+    for dark, color in ((False, (0, 0, 0, 1)), (True, (1, 1, 1, 1))):
+        echo = paint.RadarReflectivity(dark=dark)
+        for value in (77, 90):
+            assert echo.cmap2(echo.norm2(value)) == color
+            assert echo.cmap(echo.norm(value + 3)) == color
+
+
+def test_other_scales_stay_on_a_dark_map():
+    """They have the same colors, and the class is never changed."""
+    dark = paint.NWSWindSpeed("kt", dark=True)
+    assert dark.colors.tolist() == paint.NWSWindSpeed.colors.tolist()
+    assert paint.NWSPrecipitation.colors[0] == "#ffffff"
+
+
+def test_colorbar_of_a_dark_scale(ax):
+    """The transparent step shows the background."""
+    for dark in (True, False):
+        rain = paint.NWSPrecipitation(dark=dark)
+        bar = rain.colorbar(ax.pcolormesh([[1, 2], [3, 4]], **rain.kwargs2))
+        assert bar.ax.patch.get_visible() is not dark
+
+
 def test_pickle():
     """Figures can be saved with pickle or made in another process."""
     rain = pickle.loads(pickle.dumps(paint.NWSPrecipitation("in")))

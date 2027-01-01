@@ -380,6 +380,7 @@ class NWSProbabilityOfPrecipitation(ColorScale):
 
     unit = "%"
     steps = {"%": range(0, 101, 10)}
+    _dark = {0: "#e2f6da00"}
 
 
 class NWSProbabilityOfPrecipitationSnow(ColorScale):
@@ -404,6 +405,7 @@ class NWSProbabilityOfPrecipitationSnow(ColorScale):
 
     unit = "%"
     steps = {"%": range(0, 101, 10)}
+    _dark = {0: "#e3ebff00"}
 
 
 class NWSProbabilityOfPrecipitationIce(ColorScale):
@@ -429,6 +431,7 @@ class NWSProbabilityOfPrecipitationIce(ColorScale):
 
     unit = "%"
     steps = {"%": range(0, 101, 10)}
+    _dark = {0: "#ffd9ed00"}
 
 
 class NWSPrecipitation(ColorScale):
@@ -477,6 +480,7 @@ class NWSPrecipitation(ColorScale):
         "m": [mm / 1000 for mm in _mm],
     }
     _extend = "max"
+    _dark = {0: "#c7e9c000"}
 
 
 class NWSPrecipitationSnow(ColorScale):
@@ -520,6 +524,7 @@ class NWSPrecipitationSnow(ColorScale):
         "m": [mm / 1000 for mm in _mm],
     }
     _extend = "max"
+    _dark = {0: "#bdd7e700"}
 
 
 class NWSPrecipitationIce(ColorScale):
@@ -631,6 +636,7 @@ class NCARProbability(ColorScale):
     unit = "%"
     steps = {"%": [0, 5, *range(10, 101, 10)]}
     _outdated = "its steps are 9.09 % wide, as 11 colors share 100 %"
+    _dark = {0: "#d7e3ee00"}
 
 
 # ======================================================================
@@ -728,6 +734,7 @@ class RadarReflectivity(ColorScale):
     _extend = "max"
     _hide_below = True
     _outdated = "its steps are 5.33 dBZ wide: yellow begins at 32 dBZ, and not at 35"
+    _dark = {-1: "#ffffff"}
 
 
 class RadarRadialVelocity(ColorScale):

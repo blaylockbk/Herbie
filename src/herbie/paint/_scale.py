@@ -166,6 +166,10 @@ class ColorScale:
         The unit of the data, such as "m/s", "kt" or "mph". The steps are round
         numbers in every unit. Names in files are understood too, so that
         `NWSTemperature(ds.t2m.units)` works. `steps` has the units of each scale.
+    dark : bool, default False
+        For a dark map. The first step is transparent if its white means "nothing",
+        such as no rain, and black at the end of a scale is white. Most scales have
+        neither, and stay the same.
 
     Attributes
     ----------
@@ -186,7 +190,7 @@ class ColorScale:
     name: ClassVar[str]
     """Name of the smooth color map in Matplotlib. The one with steps ends with 2."""
     variable: ClassVar[str]
-    colors: ClassVar[np.ndarray]
+    colors: np.ndarray
     steps: ClassVar[Mapping[str, Iterable[float]]]
     """Where the colors change, for each unit. The first unit is the original one."""
     unit: str
@@ -208,6 +212,8 @@ class ColorScale:
     """The ends of the scale that values can pass: neither, min, max or both."""
     _hide_below: ClassVar[bool] = False
     """Whether values below the first step are left out, such as places without ice."""
+    _dark: ClassVar[Mapping[int, str]] = {}
+    """Other colors for a dark map, by their place in `colors`."""
 
     # For the attributes of the class, which stay as they were.
     _outdated: ClassVar[str] = ""
@@ -234,11 +240,17 @@ class ColorScale:
             "cbar_kwargs2": bar | {"spacing": cls._old_spacing, "ticks": ticks},
         }
 
-    def __init__(self, unit: str | None = None) -> None:
+    def __init__(self, unit: str | None = None, *, dark: bool = False) -> None:
         if unit is not None:
             self.unit = self._find(unit)
         self.units = LABELS.get(self.unit, self.unit)
         self.bounds = np.array(self.steps[self.unit], dtype=float)
+        self.dark = dark
+        if dark and self._dark:
+            colors = [str(color) for color in type(self).colors]
+            for place, color in self._dark.items():
+                colors[place] = color
+            self.colors = np.array(colors)
 
     @classmethod
     def _find(cls, unit: str) -> str:
@@ -254,7 +266,8 @@ class ColorScale:
 
     def __repr__(self) -> str:
         """Return the code that makes this object."""
-        return f'{type(self).__name__}("{self.unit}")'
+        dark = ", dark=True" if self.dark else ""
+        return f'{type(self).__name__}("{self.unit}"{dark})'
 
     def _extremes(self, cmap: mcolors.Colormap) -> mcolors.Colormap:
         under = TRANSPARENT if self._hide_below else self.colors[0]
@@ -318,4 +331,9 @@ class ColorScale:
         options = self.cbar_kwargs2 if steps else self.cbar_kwargs
         if isinstance(mappable, ContourSet):
             del options["extend"]  # The contours know which ends are filled.
-        return mappable.get_figure(root=False).colorbar(mappable, **options | kwargs)
+        figure = mappable.get_figure(root=False)
+        colorbar = figure.colorbar(mappable, **options | kwargs)
+        if self.dark:
+            # A transparent step looks like the background, and not white.
+            colorbar.ax.patch.set_visible(False)
+        return colorbar

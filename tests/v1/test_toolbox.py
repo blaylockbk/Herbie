@@ -244,7 +244,7 @@ def test_projection_of_a_map(maps):
 
 LINES = {
     "COASTLINES": ("edgecolor", 0.75),
-    "BORDERS": ("inner", 0.5),
+    "BORDERS": ("border", 0.5),
     "STATES": ("inner", 0.75),
     "STATES2": ("inner", 0.75),
     "COUNTIES": ("inner", 0.33),
@@ -272,7 +272,11 @@ def look(maps):
             face=tuple(face[0][:3]) if len(face) else None,
             width=artist.get_linewidth()[0],
             zorder=artist.get_zorder(),
-            theme={k: v and to_rgba(v)[:3] for k, v in easy.theme_dict.items()},
+            alpha=artist.get_alpha(),
+            theme={
+                k: to_rgba(v)[:3] if isinstance(v, str) else v
+                for k, v in easy.theme_dict.items()
+            },
         )
 
     return look
@@ -337,7 +341,9 @@ def test_themes(maps):
     EasyMap, themes = maps.EasyMap, maps.EASYMAP_THEMES
     for theme in themes.values():
         assert list(theme) != [] and set(theme) == set(themes["default"])
-        assert all(is_color_like(color) for color in theme.values() if color)
+        colors = [value for name, value in theme.items() if name != "inner_alpha"]
+        assert all(is_color_like(color) for color in colors if color)
+        assert 0 < theme["inner_alpha"] <= 1
     assert EasyMap(theme="Grey", fignum=1).theme_dict is themes["gray"]
     # A map keeps its theme until it gets another.
     assert EasyMap().theme_dict is themes["gray"]
@@ -349,6 +355,71 @@ def test_themes(maps):
         EasyMap(theme="x")
     with pytest.raises(ValueError, match=r"Unknown colors \['sea'\]"):
         EasyMap(theme={"sea": "navy"})
+
+
+@pytest.mark.parametrize("name", ["STATES", "STATES2", "COUNTIES"])
+def test_lines_on_dark_land(look, name):
+    """They were too faint to see. Other themes, and your own alpha, stay."""
+    assert look(name, {"theme": "dark"}).alpha == 0.5
+    assert look(name, {"theme": "default"}).alpha == 0.15
+    assert look(name, {"theme": "dark"}, alpha=1).alpha == 1
+
+
+def test_borders_of_your_own_theme(maps):
+    """They have the color of the other lines, unless you give another."""
+    own = maps.EasyMap(theme={"inner": "red"}, fignum=1).theme_dict
+    assert own["border"] == "red"
+    own = maps.EasyMap(theme={"border": "blue", "facecolor": "navy"}, fignum=2)
+    assert own.theme_dict["border"] == "blue"
+    assert own.theme_dict["figure"] == "navy"
+
+
+def test_theme_of_the_figure(maps):
+    """Labels are readable on it, also those that come later or are on other axes."""
+    import matplotlib.pyplot as plt
+    from matplotlib.colors import same_color
+
+    light = "#d5d8e0"
+    grid = maps.EasyMap.subplots(
+        1, 2, crs=[maps.pc, None], theme="dark", theme_figure=True
+    )
+    fig, (ax, plain) = grid.fig, grid.axes.flat
+    art = ax.pcolormesh([0, 20], [0, 20], [[1, 2], [3, 4]], shading="nearest")
+    bar = fig.colorbar(art, label="Rain")
+    lines = ax.gridlines(draw_labels=True)
+    ax.set_title("left", loc="left")
+    ax.set_title("red", color="red")
+    fig.suptitle("All")
+    plain.set_ylabel("y")
+    plain.tick_params(axis="x", labelcolor="red")
+    inside = plain.text(0.5, 0.5, "inside")
+    for _ in range(2):  # Nothing changes if it is drawn again.
+        fig.canvas.draw()
+        assert same_color(fig.get_facecolor(), "#0d0f18")
+        seen = [ax._left_title, bar.ax.yaxis.label, plain.yaxis.label, *fig.texts]
+        seen += [*bar.ax.get_yticklabels(), *plain.get_yticklabels()]
+        assert {text.get_color() for text in seen} == {light}
+        assert lines.xlabel_style["color"] == light
+        assert same_color(plain.spines["left"].get_edgecolor(), light)
+        assert same_color(ax.spines["geo"].get_edgecolor(), ".35")
+        # Your own colors stay, and so does what is on the white axes.
+        assert ax.title.get_color() == "red"
+        assert {text.get_color() for text in plain.get_xticklabels()} == {"red"}
+        assert inside.get_color() == plt.rcParams["text.color"]
+
+
+def test_the_figure_stays_without_asking(maps):
+    """A theme is only for the map, and a light figure keeps its labels."""
+    from matplotlib.colors import same_color
+
+    fig = maps.EasyMap(theme="dark", fignum=1).ax.figure
+    assert same_color(fig.get_facecolor(), "white") and not fig.artists
+    fig = maps.EasyMap(theme="gray", theme_figure=True, fignum=2).ax.figure
+    assert same_color(fig.get_facecolor(), "#bdbdbd") and not fig.artists
+    # The last theme counts.
+    easy = maps.EasyMap(theme="dark", theme_figure=True, fignum=3)
+    maps.EasyMap(ax=easy.ax, theme="dark", theme_figure=True)
+    assert len(easy.ax.figure.artists) == 1
 
 
 def test_size_of_a_figure(maps):

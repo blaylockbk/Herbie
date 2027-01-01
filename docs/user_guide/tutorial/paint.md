@@ -132,6 +132,30 @@ For filled contours, use the steps as levels:
 art = ax.contourf(lon, lat, speed, levels=wind.bounds, extend="max", **wind.kwargs2)
 ```
 
+### Dark maps
+
+Add `dark=True` for a map with a dark theme:
+
+```python
+rain = paint.NWSPrecipitation("mm", dark=True)
+
+ax = (
+    EasyMap("50m", crs=ds.herbie.crs, theme="dark", theme_figure=True)
+    .OCEAN()
+    .STATES()
+    .ax
+)
+art = ax.pcolormesh(ds.longitude, ds.latitude, ds.tp, **rain.kwargs2, transform=pc)
+rain.colorbar(art, orientation="horizontal", pad=0.01)
+```
+
+![](../../_static/paint/herbie_paint_dark.png)
+
+- The first step of rain, snow and the probabilities is transparent. It is white or almost white, for little or nothing, and would be the brightest color of a dark map.
+- Reflectivity of 75 dBZ and more is white. It is black on other maps.
+
+All other scales stay the same. `theme_figure=True` makes the figure around the map dark, too, with light titles, labels and colorbars.
+
 ### Scales and units
 
 The first unit is the original one. The unit in bold is used if you give none.
