@@ -8,7 +8,7 @@ The v2 API was introduced with Herbie 2026.12.0, and is imported as follows
 from herbie.v2 import Herbie
 ```
 
-New here? Begin with [Getting started](getting-started.ipynb). If you know v1, the [migration guide](migration-guide.rst) shows what to change.
+New here? Begin with [Getting started](getting-started.ipynb). For complete analyses of real weather, see the case studies on [Hurricane Helene](case-studies/helene-rain.ipynb), [a cold front](case-studies/cold-front.ipynb) and [AI models](case-studies/ai-or-physics.ipynb). If you know v1, the [migration guide](migration-guide.rst) shows what to change.
 
 Herbie v2 introduces:
 
