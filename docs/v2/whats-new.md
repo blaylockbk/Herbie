@@ -342,9 +342,10 @@ It is drawn as shapes, so it stays sharp at any size and in PDF files. You can c
 `EasyMap` in `herbie.toolbox`, which works with both APIs, was reviewed for Herbie 2027.1.0. Every element has its own good defaults, and takes the same keywords of Matplotlib to change them, such as `STATES(color="red", lw=2)`.
 
 - **Several maps** in one figure: `EasyMap.subplots(1, 3, crs=ds.herbie.crs).OCEAN().STATES()`. Panels can have different projections, and can also be a regular plot.
-- **16 themes**, or your own colors: `EasyMap(theme="night")`.
+- **New colors**: land, water, lines and names are quieter, so that your data stands out. There are ten themes, such as `EasyMap(theme="dark")`, and you can use your own colors.
 - `theme="dark"` has state lines and borders that you can see. The figure around a dark map is dark, too, with light titles, labels and colorbars. Use `theme_figure=False` to keep it white.
 - `extent=` for a part of the Earth, such as `"CONUS"`, or `ds` for the area of a model.
+- `"10m"` maps are **much faster**. `OCEAN()` took a minute, and now a second or two for a state.
 - `PLACES()` chooses the cities that fit the map, from 200,000 cities and towns of GeoNames.
 
 Some things changed for code that already uses it:

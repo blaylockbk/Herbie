@@ -39,7 +39,11 @@ START = r"(^|\x1b\[[\d;]*m|[^\w/\\~.-])"  # Not in the middle of a path.
 def clean(value: Any, folder: Path) -> Any:
     """Replace the folders of this computer in every text of an output."""
     if isinstance(value, dict):
-        return {key: clean(item, folder) for key, item in value.items()}
+        return {
+            # The letters of an image can look like a folder, such as "/root".
+            key: item if key.startswith("image/") else clean(item, folder)
+            for key, item in value.items()
+        }
     if isinstance(value, list):
         return [clean(item, folder) for item in value]
     if not isinstance(value, str):

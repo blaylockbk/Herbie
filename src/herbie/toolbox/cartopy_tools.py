@@ -63,22 +63,16 @@ Region: TypeAlias = Literal["NW", "SW", "NE", "SE", "CONUS"]
 MapExtent: TypeAlias = Region | Sequence[float] | xr.Dataset | xr.DataArray
 EasyMapTheme: TypeAlias = Literal[
     "default",
-    "dark",
-    "grey",
+    "light",
     "gray",
-    "black",
-    "black_white",
-    "mario",
-    "star_wars",
-    "mono",
-    "colorblind_friendly",
-    "muted",
+    "grey",
     "print",
-    "high_contrast",
+    "natural",
+    "sand",
     "ocean",
-    "retro",
+    "dark",
     "night",
-    "candy",
+    "black",
 ]
 
 
@@ -394,7 +388,10 @@ def _scatterplot(
 
     plot_data = nw.from_native(data).to_pandas()
     kwargs.setdefault("transform", pc)
-    return sns.scatterplot(data=plot_data, x=x, y=y, ax=self, **kwargs)
+    sns.scatterplot(data=plot_data, x=x, y=y, ax=self, **kwargs)
+    if legend := self.get_legend():
+        legend.set_zorder(_ZORDER["place"] + 1)  # Above the coastlines.
+    return self
 
 
 ########################################################################
@@ -685,234 +682,166 @@ def state_polygon(
     return poly
 
 
+# Land and water are pale (or dark), so that the data on them has the strongest
+# colors. Lakes and rivers are stronger than the ocean, as they are small. Names have a contrast of at least 7 to their outline and to the land.
 EASYMAP_THEMES: dict[str, ThemeStyle] = {
+    # Warm white and light blue.
     "default": {
-        "land": "#efefdb",
-        "land1": "#dbdbdb",
-        "water": "#97b6e1",
-        "edgecolor": ".15",
-        "playa": "#FDA65473",
-        "lake": "#97b6e1",
-        "river": "#97b6e1",
-        "alpha_mask": "w",
+        "land": "#f6f4ee",
+        "land1": "#e9e6dc",
+        "water": "#c9dfee",
+        "lake": "#aecfe6",
+        "river": "#7fb2d6",
+        "playa": "#eadfc8",
+        "road": "#d08c60",
+        "edgecolor": "#223040",
+        "inner": "#394959",
+        "text": "#111a24",
+        "alpha_mask": "#ffffff",
         "facecolor": None,
-        "road": "#b30000",
-        "inner": ".15",
-        "text": "#000000",
     },
-    "dark": {
-        "land": "#060613",
-        "land1": "#3f3f3f",
-        "water": "#0f2b38",
-        "edgecolor": ".5",
-        "playa": "#4D311A73",
-        "lake": "#0f2b38",
-        "river": "#0f2b38",
-        "alpha_mask": "k",
-        "facecolor": "#060613",
-        "figure": "#0d0f18",
-        "road": "#b30000",
-        "border": ".7",
-        "inner": ".5",
-        # Faint gray lines are not visible on dark land.
-        "inner_alpha": 0.5,
-        "text": "#ffffff",
+    # Almost white, for data with many colors.
+    "light": {
+        "land": "#fafafa",
+        "land1": "#f0f1f2",
+        "water": "#e6ebef",
+        "lake": "#d3dee7",
+        "river": "#b3c5d3",
+        "playa": "#f0ede6",
+        "road": "#c9b8a6",
+        "edgecolor": "#46525e",
+        "inner": "#5a6672",
+        "text": "#1f2933",
+        "alpha_mask": "#ffffff",
+        "facecolor": "#fafafa",
     },
+    # Gray land and white water.
     "gray": {
-        "land": "#bdbdbd",
-        "land1": "#bdbdbd",
-        "water": "#ffffff",
-        "edgecolor": ".5",
-        "playa": "#42424273",
-        "lake": "#ffffff",
-        "river": "#ffffff",
-        "alpha_mask": "w",
-        "facecolor": "#bdbdbd",
-        "road": "#b30000",
-        "inner": ".5",
-        "text": "#000000",
+        "land": "#d6d9dc",
+        "land1": "#c6cace",
+        "water": "#f4f6f7",
+        "lake": "#eaf1f6",
+        "river": "#f7fafc",
+        "playa": "#c9c4bb",
+        "road": "#a8917a",
+        "edgecolor": "#4b545d",
+        "inner": "#66707a",
+        "text": "#20262c",
+        "alpha_mask": "#ffffff",
+        "facecolor": "#d6d9dc",
     },
-    "black": {
-        "land": ".02",
-        "land1": ".02",
-        "water": "#000000",
-        "edgecolor": "#ffffff",
-        "playa": "#333333",
-        "lake": "#000000",
-        "river": "#ffffff",
-        "alpha_mask": "k",
-        "facecolor": "#000000",
-        "road": "#b30000",
-        "inner": "#ffffff",
-        "text": "#ffffff",
-    },
-    "black_white": {
-        "land": "#000000",
-        "land1": "#000000",
-        "water": "#ffffff",
-        "edgecolor": "#000000",
-        "playa": "#bdbdbd",
-        "lake": "#ffffff",
-        "river": "#000000",
-        "alpha_mask": "w",
-        "facecolor": "#ffffff",
-        "road": "#b30000",
-        "inner": "#ffffff",
-        "text": "#000000",
-    },
-    "mario": {
-        "land": "#f8e0b0",
-        "land1": "#4aa932",
-        "water": "#5c94fc",
-        "edgecolor": "#000000",
-        "playa": "#c84c0c",
-        "lake": "#00A800",
-        "river": "#00A800",
-        "alpha_mask": "w",
-        "facecolor": "#f8e0b0",
-        "road": "#b30000",
-        "inner": "#000000",
-        "text": "#000000",
-    },
-    "star_wars": {
-        "land": "#333333",
-        "land1": "#111111",
-        "water": "#000000",
-        "edgecolor": "#2b67ff",
-        "playa": "#c2b280",
-        "lake": "#000000",
-        "river": "#000000",
-        "alpha_mask": "k",
-        "facecolor": "#333333",
-        "road": "#b30000",
-        "inner": "#2b67ff",
-        "text": "#ffffff",
-    },
-    "mono": {
-        "land": "#e0e0e0",
-        "land1": "#f0f0f0",
-        "water": "#ffffff",
-        "edgecolor": "#000000",
-        "playa": "#cccccc",
-        "lake": "#ffffff",
-        "river": "#ffffff",
-        "alpha_mask": "w",
-        "facecolor": "#e0e0e0",
-        "road": "#b30000",
-        "inner": "#000000",
-        "text": "#000000",
-    },
-    "colorblind_friendly": {
-        "land": "#f0e442",
-        "land1": "#e69f00",
-        "water": "#56b4e9",
-        "edgecolor": "#000000",
-        "playa": "#d55e00",
-        "lake": "#56b4e9",
-        "river": "#56b4e9",
-        "alpha_mask": "w",
-        "facecolor": "#f0e442",
-        "road": "#b30000",
-        "inner": "#000000",
-        "text": "#000000",
-    },
-    "muted": {
-        "land": "#f1f0e8",
-        "land1": "#e3e1d5",
-        "water": "#e4ecf1",
-        "edgecolor": "#636e72",
-        "playa": "#e2e6e9",
-        "lake": "#e4ecf1",
-        "river": "#e4ecf1",
-        "alpha_mask": "w",
-        "facecolor": "#f1f0e8",
-        "road": "#b30000",
-        "inner": "#636e72",
-        "text": "#000000",
-    },
+    # Black, white and gray, for paper.
     "print": {
-        "land": "#e8e8e8",
-        "land1": "#c8c8c8",
+        "land": "#ececec",
+        "land1": "#dcdcdc",
         "water": "#ffffff",
-        "edgecolor": "#333333",
-        "playa": "#a6a6a6",
         "lake": "#ffffff",
-        "river": "#ffffff",
-        "alpha_mask": "w",
-        "facecolor": "#e8e8e8",
-        "road": "#b30000",
+        "river": "#8a8a8a",
+        "playa": "#d8d8d8",
+        "road": "#8c8c8c",
+        "edgecolor": "#111111",
         "inner": "#333333",
         "text": "#000000",
+        "alpha_mask": "#ffffff",
+        "facecolor": "#ececec",
     },
-    "high_contrast": {
-        "land": "#f0e442",
-        "land1": "#e69f00",
-        "water": "#0072b2",
-        "edgecolor": "#111111",
-        "playa": "#d55e00",
-        "lake": "#56b4e9",
-        "river": "#56b4e9",
-        "alpha_mask": "w",
-        "facecolor": "#f0e442",
-        "road": "#b30000",
-        "inner": "#111111",
-        "text": "#000000",
+    # Green land and blue water.
+    "natural": {
+        "land": "#e3ead4",
+        "land1": "#d3ddbf",
+        "water": "#a8d0e6",
+        "lake": "#86bfdd",
+        "river": "#5ba3cb",
+        "playa": "#ead9b5",
+        "road": "#c8825a",
+        "edgecolor": "#35505c",
+        "inner": "#4d6670",
+        "text": "#1d3038",
+        "alpha_mask": "#ffffff",
+        "facecolor": "#e3ead4",
     },
+    # The colors of an old atlas.
+    "sand": {
+        "land": "#f3e9d7",
+        "land1": "#e8d9bd",
+        "water": "#b5d0d3",
+        "lake": "#96bcc1",
+        "river": "#6c9ea6",
+        "playa": "#e3c9a0",
+        "road": "#b9683f",
+        "edgecolor": "#5b4a3a",
+        "inner": "#77634f",
+        "text": "#3a2e23",
+        "alpha_mask": "#fffaf1",
+        "facecolor": "#f3e9d7",
+    },
+    # Deep blue water, for when the land matters.
     "ocean": {
-        "land": "#f5e6cc",
-        "land1": "#c9b79c",
-        "water": "#003b5c",
-        "edgecolor": "#194b5a",
-        "playa": "#c17c4a",
-        "lake": "#2a9d8f",
-        "river": "#003b5c",
-        "alpha_mask": "w",
-        "facecolor": "#f5e6cc",
-        "road": "#b30000",
-        "inner": "#194b5a",
-        "text": "#000000",
+        "land": "#f3f1ea",
+        "land1": "#e4e0d5",
+        "water": "#2b6a8f",
+        "lake": "#5b9cbf",
+        "river": "#4b8fb4",
+        "playa": "#e5d9bf",
+        "road": "#c98a5b",
+        "edgecolor": "#123a52",
+        "inner": "#3d6074",
+        "text": "#0f2c3e",
+        "alpha_mask": "#ffffff",
+        "facecolor": "#f3f1ea",
     },
-    "retro": {
-        "land": "#e8c999",
-        "land1": "#d9b77e",
-        "water": "#4f8a8b",
-        "edgecolor": "#3e3a34",
-        "playa": "#bd6e4b",
-        "lake": "#4f8a8b",
-        "river": "#4f8a8b",
-        "alpha_mask": "w",
-        "facecolor": "#e8c999",
-        "road": "#b30000",
-        "inner": "#3e3a34",
-        "text": "#000000",
+    # For radar, satellite images and smoke.
+    "dark": {
+        "land": "#22272e",
+        "land1": "#2f363f",
+        "water": "#12161b",
+        "lake": "#1d3a4f",
+        "river": "#4a7391",
+        "playa": "#3b352c",
+        "road": "#b0793f",
+        "edgecolor": "#a9b4c0",
+        "inner": "#8d99a6",
+        "text": "#f2f5f8",
+        "alpha_mask": "#12161b",
+        "facecolor": "#22272e",
+        "border": "#a9b4c0",
+        "inner_alpha": 0.5,  # Faint lines are not visible on dark land.
+        "figure": "#181c21",
     },
+    # Dark blue.
     "night": {
-        "land": "#263849",
-        "land1": "#374b5c",
-        "water": "#0b1f33",
-        "edgecolor": "#d9e2ec",
-        "playa": "#9c6644",
-        "lake": "#1f6f8b",
-        "river": "#0b1f33",
-        "alpha_mask": "k",
-        "facecolor": "#263849",
-        "road": "#b30000",
-        "inner": "#d9e2ec",
-        "text": "#ffffff",
+        "land": "#1f3450",
+        "land1": "#2b4465",
+        "water": "#0c1a2e",
+        "lake": "#15406b",
+        "river": "#4a7fb5",
+        "playa": "#4a4338",
+        "road": "#cf9450",
+        "edgecolor": "#b7cbe3",
+        "inner": "#94abc6",
+        "text": "#eef4fb",
+        "alpha_mask": "#0c1a2e",
+        "facecolor": "#1f3450",
+        "border": "#b7cbe3",
+        "inner_alpha": 0.5,
+        "figure": "#152438",
     },
-    "candy": {
-        "land": "#f4a7c3",
-        "land1": "#cdb4db",
-        "water": "#7bdff2",
-        "edgecolor": "#563d7c",
-        "playa": "#f7c59f",
-        "lake": "#7bdff2",
-        "river": "#7bdff2",
-        "alpha_mask": "w",
-        "facecolor": "#f4a7c3",
-        "road": "#b30000",
-        "inner": "#563d7c",
-        "text": "#000000",
+    # Strong contrast, for slides with a black background.
+    "black": {
+        "land": "#111111",
+        "land1": "#222222",
+        "water": "#000000",
+        "lake": "#1c2f3d",
+        "river": "#4f6b7f",
+        "playa": "#2a2a2a",
+        "road": "#9c6b3c",
+        "edgecolor": "#f0f0f0",
+        "inner": "#c8c8c8",
+        "text": "#ffffff",
+        "alpha_mask": "#000000",
+        "facecolor": "#111111",
+        "inner_alpha": 0.5,
+        "figure": "#000000",
     },
 }
 for _theme in EASYMAP_THEMES.values():
@@ -1071,6 +1000,86 @@ def _clean_style(kwargs: Mapping[str, Any], *, area: bool = False) -> dict[str, 
     return style
 
 
+@functools.cache
+def _natural_earth(category: str, name: str, scale: str) -> list[Any]:
+    """
+    Read the areas of a file of Natural Earth.
+
+    Cartopy needs a minute to read the ocean at 10m: for each island, it looks in
+    Python which ocean it is in. This gives the same shapes in half a second.
+    """
+    import shapefile  # Cartopy has it too.
+
+    file = shapereader.natural_earth(scale, category, name)
+    areas = []
+    with shapefile.Reader(file) as reader:
+        for shape in reader.iterShapes():
+            ends = [*shape.parts[1:], len(shape.points)]
+            rings = np.array(
+                [
+                    shapely.linearrings(shape.points[start:end])
+                    for start, end in zip(shape.parts, ends, strict=True)
+                ]
+            )
+            is_hole = shapely.is_ccw(rings)
+            islands, parts = rings[is_hole], shapely.polygons(rings[~is_hole])
+            if len(islands):
+                owner: dict[int, int] = {}
+                size = shapely.area(parts)
+                pairs = shapely.STRtree(islands).query(parts, predicate="covers")
+                for part, island in pairs.T.tolist():
+                    # An island in a lake on an island is in more than one.
+                    if island not in owner or size[part] < size[owner[island]]:
+                        owner[island] = part
+                inside: list[list[Any]] = [[] for _ in parts]
+                for island, part in owner.items():
+                    inside[part].append(islands[island])
+                parts = [
+                    shapely.polygons(part.exterior, holes or None)
+                    for part, holes in zip(parts, inside, strict=True)
+                ]
+            areas.append(parts[0] if len(parts) == 1 else shapely.multipolygons(parts))
+    return areas
+
+
+def _has_edge(style: Mapping[str, Any]) -> bool:
+    edge = style["edgecolor"]
+    return not (isinstance(edge, str) and edge.lower() == "none")
+
+
+class _NaturalEarthArea(feature.NaturalEarthFeature):
+    """
+    An area of Natural Earth, which is quick to read and to draw.
+
+    The ocean is one shape. Cartopy transforms all of it, also for the map of a
+    town. This gives it only the part that is on the map.
+    """
+
+    def __init__(self, area: feature.NaturalEarthFeature) -> None:
+        super().__init__(area.category, area.name, area.scaler, **area.kwargs)
+        # Cartopy keeps what it transformed as long as it gets the same shapes.
+        self.last: tuple[Any, list[Any]] = (None, [])
+
+    def geometries(self) -> Iterator[Any]:
+        """Return the whole shapes."""
+        return iter(_natural_earth(self.category, self.name, self.scale))
+
+    def intersecting_geometries(self, extent: Any) -> Iterator[Any]:
+        """Return the shapes in this extent, cut a little outside of it."""
+        shapes = super().intersecting_geometries(extent)
+        if extent is None or not np.all(np.isfinite(extent)):
+            return shapes
+        west, east, south, north = extent
+        if east - west > 90:  # Maybe the edge of the Earth or a pole is on the map.
+            return shapes
+        if self.last[0] != tuple(extent):
+            x, y = (east - west) / 10, (north - south) / 10
+            box = shapely.box(west - x, south - y, east + x, north + y)
+            cut = [shapely.intersection(shape, box) for shape in shapes]
+            self.last = (tuple(extent), [shape for shape in cut if not shape.is_empty])
+        return iter(self.last[1])
+
+
 class EasyMap:
     """
     Build a Cartopy axes with commonly used map elements.
@@ -1135,7 +1144,7 @@ class EasyMap:
         scale : {'110m', '50m', '10m'}
             The level of detail of all elements. Each element also has its own
             ``scale``.
-            .. note::  The ``'10m'`` scale for OCEAN and LAND takes a *long* time.
+            .. note::  Maps of large areas take longer to draw with ``'10m'``.
         ax : cartopy axes
             The axes to add the elements to.
             If None, use the current axes if it is a map with the projection
@@ -1169,7 +1178,8 @@ class EasyMap:
             Whether the theme is also for the figure around the map. A dark theme
             does this by default, so that the background, other plots and legends
             are dark, and titles, labels and colorbars are light. Use False for a
-            white figure. Colors that you choose stay.
+            white figure. Colors that you choose stay. A figure with several maps is
+            dark if all of them are.
 
             For a slide that has its own background, save only the map and the
             labels with ``fig.savefig("map.png", facecolor="none")``.
@@ -1250,6 +1260,8 @@ class EasyMap:
             self.ax.set_facecolor(facecolor)
         elif before is None and self.theme_dict["facecolor"] is not None:
             self.ax.set_facecolor(self.theme_dict["facecolor"])
+        if before is None or before.theme_dict is not self.theme_dict:
+            self.ax.spines["geo"].set_edgecolor(self.theme_dict["edgecolor"])
 
         fig = self.ax.get_figure(root=True)
         if theme_figure is None:
@@ -1350,6 +1362,12 @@ class EasyMap:
             "theme": _for_each_panel("theme", theme, panels),
             "extent": _for_each_panel("extent", extent, panels),
         }
+        if kwargs.get("theme_figure") is None:
+            # One dark map among light ones does not make the figure dark.
+            maps = zip(options["theme"], projections, strict=True)
+            themes = [_get_theme(t)[1] for t, crs in maps if crs is not None]
+            if not all(_is_dark(theme["figure"]) for theme in themes):
+                kwargs["theme_figure"] = False
 
         fig = plt.figure(dpi=dpi, layout=layout)
         grid = fig.add_gridspec(nrows, ncols, **(gridspec_kw or {}))
@@ -1426,7 +1444,7 @@ class EasyMap:
 
     def _halo(self) -> withStroke:
         """Make text readable over data and lines."""
-        return withStroke(linewidth=1.8, foreground=self.theme_dict["alpha_mask"])
+        return withStroke(linewidth=2.2, foreground=self.theme_dict["alpha_mask"])
 
     def _add_lines(
         self,
@@ -1466,6 +1484,8 @@ class EasyMap:
             **shared,
             **_clean_style(given, area=True),
         }
+        if isinstance(what, feature.NaturalEarthFeature) and not _has_edge(style):
+            what = _NaturalEarthArea(what)
         self.ax.add_feature(what, **style)
         self._debug(name, style)
         return self
@@ -1570,11 +1590,12 @@ class EasyMap:
         top : {"ice", "bedrock"}
             Top of the elevation model. "ice" is top of ice sheets in
             Greenland and Antarctica and "bedrock" is elevation of
-            of ground under the ice.
+            ground under the ice.
         kind : {"contourf", "pcolormesh"}
             Plot data as a contour plot or pcolormesh
         extent :
             Trim the huge dataset to a specific region. (Variable cases).
+
             - by hemisphere {"NE", "SE", "NW", "SW"}
             - by region {"CONUS"}
             - by extent (len==4 tuple/list), e.g. `[-130, -100, 20, 50]`
@@ -1671,7 +1692,9 @@ class EasyMap:
             string or a list of road types.
             e.g. ['Major Highway', 'Secondary Highway']
 
-        Of course, the shapefile has many other road classifiers for each
+        Notes
+        -----
+        The shapefile has many other road classifiers for each
         road, like "level" (Federal, State, Interstate), road "name",
         "length_km", etc. Filters for each of these could be added if I
         need them later.

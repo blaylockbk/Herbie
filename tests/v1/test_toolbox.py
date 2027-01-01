@@ -13,6 +13,8 @@ import xarray as xr
 
 pytest.importorskip("cartopy", reason="the toolbox needs the [extras]")
 
+from matplotlib.colors import to_hex, to_rgba
+
 from herbie.toolbox import pressure, units, wind
 
 # ── Wind ───────────────────────────────────────────────────────────────────
@@ -260,7 +262,6 @@ AREAS = {"OCEAN": "water", "LAND": "land", "LAKES": "lake", "PLAYAS": "playa"}
 def look(maps):
     """Return a function that gives the style of an element on a new map."""
     import matplotlib.pyplot as plt
-    from matplotlib.colors import to_rgba
 
     def look(name, options=None, **style):
         plt.close("all")
@@ -283,7 +284,43 @@ def look(maps):
     return look
 
 
-@pytest.mark.parametrize("theme", ["default", "dark", "black_white", "mario"])
+def test_shapes_are_read_as_cartopy_does(maps, tmp_path, monkeypatch):
+    """Also an island in a lake on an island; only much faster."""
+    import shapefile
+    import shapely
+    from cartopy.io import shapereader
+
+    from herbie.toolbox import cartopy_tools
+
+    def ring(x, y, size, hole=False):
+        corners = [(x, y), (x, y + size), (x + size, y + size), (x + size, y), (x, y)]
+        return corners[::-1] if hole else corners
+
+    file = tmp_path / "ocean.shp"
+    with shapefile.Writer(str(file)) as out:
+        out.field("name", "C")
+        out.poly(
+            [
+                ring(0, 0, 20),
+                ring(5, 5, 10, hole=True),
+                ring(6, 6, 5),
+                ring(7, 7, 2, hole=True),
+                ring(30, 0, 5),
+            ]
+        )
+        out.record("with islands")
+        out.poly([ring(50, 0, 5)])
+        out.record("without islands")
+    monkeypatch.setattr(shapereader, "natural_earth", lambda *_: str(file))
+    cartopy_tools._natural_earth.cache_clear()
+    areas = cartopy_tools._natural_earth("physical", "ocean", "10m")
+    cartopy_tools._natural_earth.cache_clear()
+    expected = list(shapereader.BasicReader(str(file)).geometries())
+    assert [area.area for area in areas] == [20**2 - 10**2 + 5**2 - 2**2 + 5**2, 25]
+    assert all(map(shapely.equals, areas, expected))
+
+
+@pytest.mark.parametrize("theme", ["default", "dark", "black", "print"])
 @pytest.mark.parametrize("name", LINES)
 def test_lines_have_their_own_defaults(look, name, theme):
     """Of the color and the width; nothing is filled."""
@@ -293,7 +330,7 @@ def test_lines_have_their_own_defaults(look, name, theme):
     assert seen.zorder > 1  # Above data.
 
 
-@pytest.mark.parametrize("theme", ["default", "dark", "black_white", "mario"])
+@pytest.mark.parametrize("theme", ["default", "dark", "black", "print"])
 @pytest.mark.parametrize("name", AREAS)
 def test_areas_have_their_own_defaults(look, name, theme):
     """Of the color; they have no edge, and are below data."""
@@ -335,6 +372,30 @@ def test_detail_of_one_element(maps, capsys):
         easy.COUNTIES("1m")
 
 
+def _contrast(first, second):
+    """Return the contrast of two colors, as WCAG defines it."""
+
+    def brightness(color):
+        parts = [
+            c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4
+            for c in to_rgba(color)[:3]
+        ]
+        return 0.2126 * parts[0] + 0.7152 * parts[1] + 0.0722 * parts[2] + 0.05
+
+    low, high = sorted([brightness(first), brightness(second)])
+    return high / low
+
+
+def test_themes_can_be_read(maps):
+    """Also by people who do not see colors well."""
+    for name, theme in maps.EASYMAP_THEMES.items():
+        assert _contrast(theme["text"], theme["alpha_mask"]) > 7, name
+        assert _contrast(theme["text"], theme["land"]) > 7, name
+        assert _contrast(theme["edgecolor"], theme["land"]) > 4.5, name
+        assert _contrast(theme["inner"], theme["land"]) > 3, name
+        assert _contrast(theme["land"], theme["water"]) > 1.1, name
+
+
 def test_themes(maps):
     """They all have the same colors, and can be changed."""
     from matplotlib.colors import is_color_like
@@ -350,8 +411,8 @@ def test_themes(maps):
     assert EasyMap().theme_dict is themes["gray"]
     assert EasyMap(theme="dark").theme == "dark"
     own = EasyMap(theme={"water": "navy"}, fignum=2)
-    assert (own.theme, own.water, own.land) == ("custom", "navy", "#efefdb")
-    assert themes["default"]["water"] == "#97b6e1"
+    assert (own.theme, own.water, own.land) == ("custom", "navy", "#f6f4ee")
+    assert themes["default"]["water"] == "#c9dfee"
     with pytest.raises(ValueError, match="Unknown theme 'x'. Choose from: black, "):
         EasyMap(theme="x")
     with pytest.raises(ValueError, match=r"Unknown colors \['sea'\]"):
@@ -379,7 +440,8 @@ def test_dark_figure(maps):
     """All around a dark map is dark, also what comes later or is on other axes."""
     from matplotlib.colors import same_color
 
-    light, dark = "#d5d8e0", "#0d0f18"
+    theme = maps.EASYMAP_THEMES["dark"]
+    light, dark = "#d5d8e0", theme["figure"]
     grid = maps.EasyMap.subplots(
         1, 3, crs=[maps.pc, None, None], theme="dark", add_coastlines=False
     )
@@ -409,7 +471,7 @@ def test_dark_figure(maps):
         assert {text.get_color() for text in seen} == {light}
         assert lines.xlabel_style["color"] == light
         assert same_color(plain.spines["left"].get_edgecolor(), light)
-        assert same_color(ax.spines["geo"].get_edgecolor(), ".35")
+        assert same_color(ax.spines["geo"].get_edgecolor(), theme["edgecolor"])
         # Your own colors stay, and so do names on data.
         assert ax.title.get_color() == "red"
         assert {text.get_color() for text in plain.get_xticklabels()} == {"red"}
@@ -427,11 +489,12 @@ def test_background_of_the_figure(maps):
         fig = maps.EasyMap(**options).ax.figure
         return to_hex(fig.get_facecolor()), len(fig.artists)
 
-    assert color(theme="dark") == ("#0d0f18", 1)
-    assert color(theme="night") == ("#263849", 1)
+    themes = maps.EASYMAP_THEMES
+    assert color(theme="dark") == (themes["dark"]["figure"], 1)
+    assert color(theme="night") == (themes["night"]["figure"], 1)
     assert color(theme="dark", theme_figure=False) == ("#ffffff", 0)
     assert color() == color(theme="gray") == ("#ffffff", 0)
-    assert color(theme="gray", theme_figure=True) == ("#bdbdbd", 0)
+    assert color(theme="gray", theme_figure=True) == (themes["gray"]["figure"], 0)
 
     plt.close("all")
     ax = plt.figure(facecolor="pink").add_subplot(projection=maps.pc)
@@ -440,6 +503,15 @@ def test_background_of_the_figure(maps):
     maps.EasyMap(ax=ax, theme="dark", theme_figure=True)
     maps.EasyMap(ax=ax, theme="dark", theme_figure=True)
     assert len(ax.figure.artists) == 1
+    # Several maps: only if all of them are dark.
+    options = {"crs": [maps.pc, maps.pc, None], "add_coastlines": False}
+    for themes, expected in (
+        (["dark", "dark", None], "dark"),
+        (["dark", "gray", None], None),
+    ):
+        fig = maps.EasyMap.subplots(1, 3, theme=themes, **options).fig
+        wanted = maps.EASYMAP_THEMES[expected]["figure"] if expected else "#ffffff"
+        assert to_hex(fig.get_facecolor()) == wanted
 
 
 def test_a_white_figure_stays_white(maps):
@@ -640,8 +712,9 @@ def test_style_of_places(maps, places, monkeypatch):
     options = {"extent": "CONUS", "add_coastlines": False, "theme": "dark"}
     easy = maps.EasyMap(**options).PLACES()
     shown(easy)
-    assert (drawn[0]["color"], drawn[0]["fontsize"]) == ("#ffffff", 7.5)
-    assert easy.ax.collections[0].get_facecolor()[0].tolist() == [1, 1, 1, 1]
+    color = easy.theme_dict["text"]
+    assert (drawn[0]["color"], drawn[0]["fontsize"]) == (color, 7.5)
+    assert to_hex(easy.ax.collections[0].get_facecolor()[0]) == color
     drawn.clear()
     easy = maps.EasyMap(**options, fignum=5)
     easy.PLACES(label_kw={"size": "small", "c": "red"}, scatter_kw={"c": "red"})
@@ -737,7 +810,7 @@ def test_images(maps, monkeypatch):
     ]
     mask = easy.ax.collections[0]
     assert mask.get_alpha() == pytest.approx(0.7)
-    assert mask.get_facecolor()[0][:3].tolist() == [0, 0, 0]
+    assert to_hex(mask.get_facecolor()[0]) == easy.theme_dict["alpha_mask"]
     assert 0 < mask.get_zorder() < 1
 
     image = BytesIO()
@@ -765,8 +838,9 @@ def test_style_of_a_domain(maps):
     easy = maps.EasyMap(add_coastlines=False, theme="dark")
     easy.DOMAIN(grid, method="border", text="x", text_kw={"size": 7})
     assert easy.domain_polygon_latlon.bounds == (0, 0, 4, 2)
-    assert easy.ax.collections[0].get_edgecolor()[0].tolist() == [0.5, 0.5, 0.5, 1]
-    assert easy.ax.texts[0].get_color() == "#ffffff"
+    edge = easy.ax.collections[0].get_edgecolor()[0]
+    assert to_hex(edge) == easy.theme_dict["inner"]
+    assert easy.ax.texts[0].get_color() == easy.theme_dict["text"]
     assert easy.ax.texts[0].get_size() == 7
     easy.DOMAIN(grid, ec="red", lw=3, text="x", text_kwargs={"color": "red"})
     assert easy.ax.collections[1].get_edgecolor()[0].tolist() == [1, 0, 0, 1]
@@ -779,7 +853,7 @@ def test_globe_has_the_theme_of_the_map(maps):
     """Unless it gets another."""
     easy = maps.EasyMap(theme="dark", extent="CONUS").INSET_GLOBE()
     assert easy.inset_ax.EasyMap.theme == "dark"
-    assert easy.INSET_GLOBE(theme="candy").inset_ax.EasyMap.theme == "candy"
+    assert easy.INSET_GLOBE(theme="sand").inset_ax.EasyMap.theme == "sand"
 
 
 # ── Several maps ───────────────────────────────────────────────────────────
@@ -915,5 +989,10 @@ def test_scatterplot(maps, scatterplot):
     }
     plot(table, x="lon", y="lat")
     assert (given["x"], given["y"]) == ("lon", "lat")
+    # The coastlines are not drawn over the legend.
+    ax.scatter([0], [0], label="A")
+    ax.legend()
+    plot(table)
+    assert ax.get_legend().get_zorder() > 100
     with pytest.raises(TypeError, match="Unsupported dataframe type"):
         plot({"longitude": [-110]})
