@@ -62,6 +62,7 @@ from herbie.v2._layers import (  # noqa: F401  Others take them from here.
     contour_grid,
     in_order,
     kilometers,
+    middle_of,
     layer,
     north_angle,
     north_at,
@@ -588,7 +589,7 @@ def project(shape: Any, crs: Any, box: Box) -> Any:
         return shape
     if isinstance(crs, ccrs.PlateCarree):
         # Only the middle is another one. Each side of the edge is moved for itself.
-        middle = crs.proj4_params.get("pm", 0)
+        middle = middle_of(crs)
         area = rectangle(box[0], box[2], box[1], box[3])
         moved = (translate(shape, turn - middle) for turn in (-360, 0, 360))
         parts = [part.intersection(area) for part in moved if part.intersects(area)]

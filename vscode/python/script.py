@@ -314,7 +314,7 @@ def projection(crs: Any) -> str:
     middle = number(get("lon_0", 0))
     match crs:
         case ccrs.PlateCarree():
-            middle = number(get("pm", 0))
+            middle = number(_layers.middle_of(crs))
             return f"ccrs.PlateCarree({'' if middle == '0' else middle})"
         case ccrs.RotatedPole():
             pole = number((get("lon_0") - 180 + 180) % 360 - 180)
@@ -534,7 +534,7 @@ class Script:
             or attrs.get("GRIB_jPointsAreConsecutive")
         )
         middle = (
-            number(layer.crs.proj4_params.get("pm", 0))
+            number(_layers.middle_of(layer.crs))
             if isinstance(layer.crs, ccrs.PlateCarree)
             else "0"
         )
@@ -581,7 +581,7 @@ class Script:
     def netcdf_reader(self, layer: Any) -> str:
         """Return the name of a function that reads one level of a NetCDF file."""
         is_plain = isinstance(layer.crs, ccrs.PlateCarree)
-        middle = number(layer.crs.proj4_params.get("pm", 0)) if is_plain else "0"
+        middle = number(_layers.middle_of(layer.crs)) if is_plain else "0"
         self.is_netcdf = True
         return self.keep_reader(
             "Read one field, with rows from south to north and columns from west to east.",

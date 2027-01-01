@@ -83,7 +83,7 @@ class Layer:
         if not isinstance(self.crs, ccrs.PlateCarree) or not 359 < whole < 361:
             return self
         cells = round((x - (self.box[0] + self.box[1]) / 2) / self.cell)
-        middle = self.crs.proj4_params.get("pm", 0) + cells * self.cell
+        middle = middle_of(self.crs) + cells * self.cell
         return replace(
             self,
             values=np.ma.masked_invalid(np.roll(self.values, -cells, axis=1)),
@@ -419,6 +419,12 @@ def _neighbors(a: np.ndarray) -> np.ndarray:
 
 def _degrees(crs: Any) -> bool:
     return isinstance(crs, (ccrs.PlateCarree, ccrs.RotatedPole))
+
+
+def middle_of(crs: Any) -> float:
+    """Return the longitude in the middle of a map in degrees."""
+    known = crs.proj4_params
+    return known.get("pm", known.get("lon_0", 0))  # Cartopy 0.25 has the second one.
 
 
 def kilometers(crs: Any) -> float:
