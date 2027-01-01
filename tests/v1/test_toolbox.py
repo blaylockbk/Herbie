@@ -12,6 +12,8 @@ import xarray as xr
 
 pytest.importorskip("cartopy", reason="the toolbox needs the [extras]")
 
+from matplotlib.colors import to_hex, to_rgba
+
 from herbie.toolbox import pressure, units, wind
 
 # ── Wind ───────────────────────────────────────────────────────────────────
@@ -189,7 +191,8 @@ def test_a_small_globe_and_a_scale(maps):
     easy = maps.EasyMap(add_coastlines=False)
     easy.ax.set_extent([-120, -100, 30, 45])
     for kind in ("area", "point"):
-        assert easy.INSET_GLOBE(kind=kind) in easy.ax.child_axes
+        assert easy.INSET_GLOBE(kind=kind) is easy
+        assert easy.inset_ax in easy.ax.child_axes
     with pytest.raises(ValueError, match="`kind`"):
         easy.INSET_GLOBE(kind="x")
     with pytest.warns(UserWarning, match="set_extent"):
@@ -209,11 +212,602 @@ def test_only_maps_are_accepted(maps):
     _, ax = plt.subplots()
     with pytest.raises(TypeError, match="not a cartopy axes"):
         maps.EasyMap(ax=ax)
-    # A new map replaces the axes that were open.
-    assert maps.EasyMap(add_coastlines=False).ax is not ax
 
 
-def test_borders_of_states(maps, web):
+def test_a_map_does_not_destroy_other_axes(maps):
+    """It takes the place of an empty one, and stays away from one with data."""
+    import matplotlib.pyplot as plt
+
+    fig, axes = plt.subplots(1, 2)
+    place = axes[1].get_subplotspec()
+    easy = maps.EasyMap(add_coastlines=False)
+    assert fig.axes == [axes[0], easy.ax]
+    assert easy.ax.get_subplotspec() == place
+
+    fig, ax = plt.subplots()
+    ax.plot([1, 2])
+    assert maps.EasyMap(add_coastlines=False).ax.figure is not fig
+    assert fig.axes == [ax]
+
+    fig = plt.figure()
+    assert fig.axes == [] and maps.EasyMap(add_coastlines=False).ax.figure is fig
+
+
+def test_projection_of_a_map(maps):
+    """The current map is used again, but not if it has another projection."""
+    first = maps.EasyMap(add_coastlines=False)
+    assert maps.EasyMap(add_coastlines=False).ax is first.ax
+    assert maps.EasyMap(crs=maps.ccrs.PlateCarree()).ax is first.ax
+    robinson = maps.EasyMap(crs=maps.ccrs.Robinson(), add_coastlines=False)
+    assert robinson.ax.projection == maps.ccrs.Robinson()
+    assert robinson.ax.figure is not first.ax.figure
+    assert maps.EasyMap(add_coastlines=False).ax is robinson.ax
+
+
+LINES = {
+    "COASTLINES": ("edgecolor", 0.75),
+    "BORDERS": ("inner", 0.5),
+    "STATES": ("inner", 0.75),
+    "STATES2": ("inner", 0.75),
+    "COUNTIES": ("inner", 0.33),
+    "RIVERS": ("river", 0.3),
+    "TIMEZONE": ("inner", 0.2),
+    "ROADS": ("road", 0.2),
+}
+AREAS = {"OCEAN": "water", "LAND": "land", "LAKES": "lake", "PLAYAS": "playa"}
+
+
+@pytest.fixture
+def look(maps):
+    """Return a function that gives the style of an element on a new map."""
+    import matplotlib.pyplot as plt
+
+    def look(name, options=None, **style):
+        plt.close("all")
+        easy = maps.EasyMap(add_coastlines=False, **(options or {}))
+        assert getattr(easy, name)(**style) is easy
+        artist = easy.ax.collections[-1]
+        edge, face = artist.get_edgecolor(), artist.get_facecolor()
+        return SimpleNamespace(
+            edge=tuple(edge[0][:3]) if len(edge) else None,
+            face=tuple(face[0][:3]) if len(face) else None,
+            width=artist.get_linewidth()[0],
+            zorder=artist.get_zorder(),
+            theme={k: v and to_rgba(v)[:3] for k, v in easy.theme_dict.items()},
+        )
+
+    return look
+
+
+def test_shapes_are_read_as_cartopy_does(maps, tmp_path, monkeypatch):
+    """Also an island in a lake on an island; only much faster."""
+    import shapefile
+    import shapely
+    from cartopy.io import shapereader
+
+    from herbie.toolbox import cartopy_tools
+
+    def ring(x, y, size, hole=False):
+        corners = [(x, y), (x, y + size), (x + size, y + size), (x + size, y), (x, y)]
+        return corners[::-1] if hole else corners
+
+    file = tmp_path / "ocean.shp"
+    with shapefile.Writer(str(file)) as out:
+        out.field("name", "C")
+        out.poly(
+            [
+                ring(0, 0, 20),
+                ring(5, 5, 10, hole=True),
+                ring(6, 6, 5),
+                ring(7, 7, 2, hole=True),
+                ring(30, 0, 5),
+            ]
+        )
+        out.record("with islands")
+        out.poly([ring(50, 0, 5)])
+        out.record("without islands")
+    monkeypatch.setattr(shapereader, "natural_earth", lambda *_: str(file))
+    cartopy_tools._natural_earth.cache_clear()
+    areas = cartopy_tools._natural_earth("physical", "ocean", "10m")
+    cartopy_tools._natural_earth.cache_clear()
+    expected = list(shapereader.BasicReader(str(file)).geometries())
+    assert [area.area for area in areas] == [20**2 - 10**2 + 5**2 - 2**2 + 5**2, 25]
+    assert all(map(shapely.equals, areas, expected))
+
+
+@pytest.mark.parametrize("theme", ["default", "dark", "black", "print"])
+@pytest.mark.parametrize("name", LINES)
+def test_lines_have_their_own_defaults(look, name, theme):
+    """Of the color and the width; nothing is filled."""
+    seen = look(name, {"theme": theme})
+    color, width = LINES[name]
+    assert (seen.edge, seen.face, seen.width) == (seen.theme[color], None, width)
+    assert seen.zorder > 1  # Above data.
+
+
+@pytest.mark.parametrize("theme", ["default", "dark", "black", "print"])
+@pytest.mark.parametrize("name", AREAS)
+def test_areas_have_their_own_defaults(look, name, theme):
+    """Of the color; they have no edge, and are below data."""
+    seen = look(name, {"theme": theme})
+    assert (seen.edge, seen.face) == (None, seen.theme[AREAS[name]])
+    assert seen.zorder < 1
+
+
+@pytest.mark.parametrize("name", LINES)
+def test_style_of_lines(look, name):
+    """An element replaces the style of the map, and that replaces the defaults."""
+    red, blue = (1, 0, 0), (0, 0, 1)
+    shared = {"linewidth": 3, "color": "red"}
+    seen = look(name, shared)
+    assert (seen.edge, seen.face, seen.width) == (red, None, 3)
+    for style in ({"color": "blue", "lw": 2}, {"ec": "blue", "linewidths": 2}):
+        for options in (None, shared):
+            seen = look(name, options, **style)
+            assert (seen.edge, seen.face, seen.width) == (blue, None, 2)
+
+
+@pytest.mark.parametrize("name", AREAS)
+def test_style_of_areas(look, name):
+    """The lines of the map do not give them an edge; their own style does."""
+    seen = look(name, {"linewidth": 3, "edgecolor": "red"})
+    assert (seen.edge, seen.face) == (None, seen.theme[AREAS[name]])
+    seen = look(name, None, color="red", ec="blue")
+    assert (seen.edge, seen.face, seen.width) == ((0, 0, 1), (1, 0, 0), 0.75)
+
+
+def test_detail_of_one_element(maps, capsys):
+    """It can have another scale than the map."""
+    easy = maps.EasyMap("50m", add_coastlines=False, verbose="debug")
+    easy.OCEAN().LAND(scale="110m")
+    scales = [artist._feature.scale for artist in easy.ax.collections]
+    assert scales == ["50m", "110m"]
+    assert "🐛 LAND:" in capsys.readouterr().out
+    with pytest.raises(ValueError, match="counties_scale"):
+        easy.COUNTIES("1m")
+
+
+def _contrast(first, second):
+    """Return the contrast of two colors, as WCAG defines it."""
+
+    def brightness(color):
+        parts = [
+            c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4
+            for c in to_rgba(color)[:3]
+        ]
+        return 0.2126 * parts[0] + 0.7152 * parts[1] + 0.0722 * parts[2] + 0.05
+
+    low, high = sorted([brightness(first), brightness(second)])
+    return high / low
+
+
+def test_themes_can_be_read(maps):
+    """Also by people who do not see colors well."""
+    for name, theme in maps.EASYMAP_THEMES.items():
+        assert _contrast(theme["text"], theme["alpha_mask"]) > 7, name
+        assert _contrast(theme["text"], theme["land"]) > 7, name
+        assert _contrast(theme["edgecolor"], theme["land"]) > 4.5, name
+        assert _contrast(theme["inner"], theme["land"]) > 3, name
+        assert _contrast(theme["land"], theme["water"]) > 1.1, name
+
+
+def test_themes(maps):
+    """They all have the same colors, and can be changed."""
+    from matplotlib.colors import is_color_like
+
+    EasyMap, themes = maps.EasyMap, maps.EASYMAP_THEMES
+    for theme in themes.values():
+        assert list(theme) != [] and set(theme) == set(themes["default"])
+        assert all(is_color_like(color) for color in theme.values() if color)
+    assert EasyMap(theme="Grey", fignum=1).theme_dict is themes["gray"]
+    # A map keeps its theme until it gets another.
+    assert EasyMap().theme_dict is themes["gray"]
+    assert EasyMap(theme="dark").theme == "dark"
+    own = EasyMap(theme={"water": "navy"}, fignum=2)
+    assert (own.theme, own.water, own.land) == ("custom", "navy", "#f6f4ee")
+    assert themes["default"]["water"] == "#c9dfee"
+    with pytest.raises(ValueError, match="Unknown theme 'x'. Choose from: black, "):
+        EasyMap(theme="x")
+    with pytest.raises(ValueError, match=r"Unknown colors \['sea'\]"):
+        EasyMap(theme={"sea": "navy"})
+
+
+def test_size_of_a_figure(maps):
+    """One number is for a square. It is the figure of the map that changes."""
+    import matplotlib.pyplot as plt
+
+    easy = maps.EasyMap(figsize=5)
+    plt.figure()
+    maps.EasyMap(ax=easy.ax, figsize=np.array([6, 3]))
+    assert easy.ax.figure.get_size_inches().tolist() == [6, 3]
+    with pytest.raises(ValueError, match="figsize"):
+        maps.EasyMap(figsize=(8,))
+
+
+def test_first_extent(maps):
+    """By the name of a region, by numbers, or from a grid."""
+    import matplotlib.pyplot as plt
+
+    def extent(given, crs=None):
+        plt.close("all")
+        return maps.EasyMap(extent=given, crs=crs, add_coastlines=False).ax.get_extent()
+
+    assert extent("CONUS") == pytest.approx((-130, -60, 20, 55))
+    assert extent([-120, -100, 30, 40]) == pytest.approx((-120, -100, 30, 40))
+    assert extent("global") == pytest.approx((-180, 180, -90, 90))
+    grid = xr.Dataset(coords={"longitude": [170, 200], "latitude": [50, 60]})
+    # Across the date line.
+    other_side = maps.ccrs.PlateCarree(central_longitude=180)
+    assert extent(grid, other_side) == pytest.approx((-10, 20, 50, 60))
+    with pytest.raises(ValueError, match="Unknown extent 'x'"):
+        extent("x")
+    with pytest.raises(ValueError, match="min_lon"):
+        extent([1, 2])
+    with pytest.raises(ValueError, match="coordinates"):
+        extent(xr.Dataset())
+
+
+def test_methods_of_the_extent(maps):
+    """They can be chained too, and do not change what they are given."""
+    easy = maps.EasyMap(add_coastlines=False)
+    pad = {"top": 1}
+    assert easy.center_extent(-110, 40, pad=5).adjust_extent(pad) is easy
+    assert pad == {"top": 1}
+    other = maps.EasyMap(fignum=2, add_coastlines=False)
+    assert other.copy_extent(easy).ax.get_extent() == easy.ax.get_extent()
+    with pytest.raises(ValueError, match="Provide both lon and lat"):
+        easy.center_extent()
+    with pytest.raises(ValueError, match="Fraction"):
+        easy.adjust_extent(fraction=-1)
+
+
+CITIES = [
+    # Name, plain name, lat, lon, kind, country, region, people
+    ("Portland", "Portland", 43.66, -70.26, "PPLA2", "US", "ME", 66_881),
+    ("Portland", "Portland", 45.52, -122.68, "PPLA2", "US", "OR", 652_503),
+    ("Vancouver", "Vancouver", 45.64, -122.66, "PPLA2", "US", "WA", 190_915),
+    ("Denver", "Denver", 39.74, -104.98, "PPLA", "US", "CO", 715_522),
+    ("Zürich", "Zuerich", 47.37, 8.55, "PPLA", "CH", "ZH", 341_730),
+    ("Suva", "Suva", -18.14, 178.44, "PPLC", "FJ", "01", 77_366),
+    ("Old Town", "Old Town", 40, -105, "PPLQ", "US", "CO", 9_000_000),
+]
+
+
+@pytest.fixture
+def places(maps, web, monkeypatch, tmp_path):
+    """Put small files at the addresses of GeoNames."""
+    import io
+    import zipfile
+
+    import pooch
+
+    from herbie.toolbox import places
+
+    rows = []
+    for i, (name, plain, lat, lon, kind, code, region, people) in enumerate(CITIES):
+        row = [str(i), name, plain, "", str(lat), str(lon), "P", kind, code]
+        rows.append("\t".join([*row, "", region, "", "", "", str(people), *[""] * 4]))
+    packed = io.BytesIO()
+    with zipfile.ZipFile(packed, "w") as file:
+        file.writestr("cities500.txt", "\n".join(rows))
+    names = {"US": "United States", "CH": "Switzerland", "FJ": "Fiji"}
+    web[places.URL + "cities500.zip"] = packed.getvalue()
+    web[places.URL + "countryInfo.txt"] = "#ISO\tISO3\n" + "\n".join(
+        f"{code}\tX\t1\tX\t{name}\t" for code, name in names.items()
+    )
+    monkeypatch.setattr(pooch, "os_cache", lambda _: tmp_path)
+    places.table.cache_clear()
+    yield places
+    places.table.cache_clear()
+
+
+def shown(easy):
+    """Return the names on a map, after drawing it without other elements."""
+    easy.ax.figure.canvas.draw()
+    return easy.places.shown
+
+
+def test_places(maps, places, tmp_path):
+    """The largest that fit, when the map is drawn."""
+    easy = maps.EasyMap(extent="CONUS", add_coastlines=False).PLACES()
+    # Vancouver is too close to Portland, and the other Portland too small.
+    assert shown(easy) == ["Denver", "Portland"]
+    easy.ax.set_extent([-123, -122.3, 45.3, 45.8])
+    assert shown(easy) == ["Portland", "Vancouver"]
+    assert easy.ax.collections[0].get_offsets()[0] == pytest.approx((-122.68, 45.52))
+    easy.ax.set_extent([0, 15, 40, 50])
+    assert shown(easy) == ["Zürich"]
+    assert (tmp_path / "cities.parquet").is_file()
+
+
+def test_which_places(maps, places):
+    """By country, and by the number of people."""
+
+    def names(*args, extent="global", **options):
+        easy = maps.EasyMap(extent=extent, add_coastlines=False, figsize=(20, 10))
+        before = easy.ax.get_extent()
+        easy.PLACES(*args, density=5, **options)
+        names = shown(easy)
+        # Cities do not zoom the map.
+        assert easy.ax.get_extent() == before
+        return names
+
+    assert names() == ["Denver", "Portland", "Zürich"]
+    found = names("US", extent="CONUS", min_population=0)
+    assert found == ["Denver", "Portland", "Portland"]
+    # The name of Suva would be over the edge of a map of the world.
+    assert "Suva" not in names(min_population=70_000)
+    for country in ("fiji", "FJ"):
+        found = names(country, extent=[170, 180, -25, -10], min_population=0)
+        assert found == ["Suva"]
+    with pytest.raises(ValueError, match="no cities for country='Utah'"):
+        names("Utah")
+    with pytest.raises(ValueError, match="density must be"):
+        maps.EasyMap().PLACES(density=9)
+
+
+@pytest.mark.parametrize(
+    "installed",
+    [True, False],
+    ids=["geopolars", "cartopy"],
+)
+@pytest.mark.parametrize(
+    ("crs", "count"),
+    [
+        ("PlateCarree", 6),
+        ("LambertConformal", 6),
+        ("Robinson", 6),
+        ("Orthographic", 5),  # Without Zürich.
+        ("Geostationary", 4),  # Also without Suva.
+    ],
+)
+def test_places_in_all_projections(maps, places, monkeypatch, crs, count, installed):
+    """Also if a part of the Earth is not on the map, and without GeoPolars."""
+    if not installed:
+        monkeypatch.setitem(sys.modules, "geopolars", None)
+    crs = getattr(maps.ccrs, crs)(central_longitude=-100)
+    found = places.on_map(places.table(), crs)
+    lon, lat = found["lon"].to_numpy(), found["lat"].to_numpy()
+    expected = crs.transform_points(maps.pc, lon, lat)[:, :2]
+    np.testing.assert_allclose(found.select("x", "y").to_numpy(), expected, atol=1e-6)
+    assert found["name"][0] == "Denver"
+    assert len(found) == count
+
+
+def test_style_of_places(maps, places, monkeypatch):
+    """They fit the theme, and can be changed."""
+    drawn = []
+    label = places.Annotation
+    monkeypatch.setattr(
+        places, "Annotation", lambda *a, **k: drawn.append(k) or label(*a, **k)
+    )
+    options = {"extent": "CONUS", "add_coastlines": False, "theme": "dark"}
+    easy = maps.EasyMap(**options).PLACES()
+    shown(easy)
+    color = easy.theme_dict["text"]
+    assert (drawn[0]["color"], drawn[0]["fontsize"]) == (color, 7.5)
+    assert to_hex(easy.ax.collections[0].get_facecolor()[0]) == color
+    drawn.clear()
+    easy = maps.EasyMap(**options, fignum=5)
+    easy.PLACES(label_kw={"size": "small", "c": "red"}, scatter_kw={"c": "red"})
+    assert shown(easy) == ["Denver", "Portland"]
+    assert (drawn[0]["color"], drawn[0]["fontsize"]) == ("red", "small")
+    drawn.clear()
+    assert shown(maps.EasyMap(**options, fignum=6).PLACES(labels=False)) != []
+    assert drawn == []
+    assert (
+        maps.EasyMap(**options, fignum=7).PLACES(scatter=False).ax.collections[:] == []
+    )
+
+
+@pytest.mark.parametrize(
+    ("city", "lon"),
+    [
+        ("Portland", -122.68),
+        ("portland, me", -70.26),
+        ("Zurich", 8.55),
+        ("Zuerich", 8.55),
+        ("Zürich, Switzerland", 8.55),
+    ],
+)
+def test_center_on_a_city(maps, places, city, lon):
+    """The largest, if several have the name."""
+    easy = maps.EasyMap(add_coastlines=False).center_extent(city=city, pad=1)
+    assert easy.ax.get_extent()[:2] == pytest.approx((lon - 1, lon + 1))
+
+
+def test_unknown_city(maps, places):
+    """The message shows how to write it."""
+    with pytest.raises(ValueError, match="'Atlantis' was not found.*'Portland, ME'"):
+        maps.EasyMap(add_coastlines=False).center_extent(city="Atlantis")
+
+
+def test_types_of_roads(maps, monkeypatch):
+    """Only those that are asked for."""
+    from shapely.geometry import LineString
+
+    from herbie.toolbox import cartopy_tools
+
+    roads = [
+        SimpleNamespace(
+            attributes={"type": kind}, geometry=LineString([(0, 0), (i, 1)])
+        )
+        for i, kind in enumerate(["Road", "Major Highway"])
+    ]
+    reader = SimpleNamespace(
+        natural_earth=lambda *_: "",
+        Reader=lambda _: SimpleNamespace(records=lambda: roads),
+    )
+    monkeypatch.setattr(cartopy_tools, "shapereader", reader)
+    easy = maps.EasyMap(add_coastlines=False).ROADS("Major Highway")
+    assert list(easy.ax.collections[0]._feature.geometries()) == [roads[1].geometry]
+    with pytest.raises(ValueError, match="Choose from: Major Highway, Road"):
+        easy.ROADS(["Path"])
+
+
+@pytest.mark.parametrize("kind", ["pcolormesh", "contourf"])
+def test_relief(maps, monkeypatch, kind):
+    """The land is above the sea, and both are below data."""
+    from herbie.toolbox import cartopy_tools
+
+    heights = xr.DataArray(
+        np.linspace(-4000, 4000, 16).reshape(4, 4),
+        coords={"lat": [30.0, 35, 40, 45], "lon": [-120.0, -110, -100, -90]},
+    )
+    monkeypatch.setattr(cartopy_tools, "get_ETOPO1", lambda **_: heights)
+    easy = maps.EasyMap(add_coastlines=False).TERRAIN(kind=kind).BATHYMETRY(kind=kind)
+    land, sea = easy.ax.collections
+    assert land.get_cmap().name == "YlOrBr" and sea.get_cmap().name == "Blues_r"
+    assert land.get_zorder() == sea.get_zorder() == 0
+    easy.TERRAIN(kind=kind, cmap="Greys", extent=[-115, -85, 30, 45])
+    assert easy.ax.collections[-1].get_cmap().name == "Greys"
+    with pytest.raises(ValueError, match="kind must be one of"):
+        easy.TERRAIN(kind="x")
+
+
+def test_images(maps, monkeypatch):
+    """They are below data, and their keywords can be changed."""
+    from io import BytesIO
+
+    import matplotlib.pyplot as plt
+
+    from herbie.toolbox import cartopy_tools
+
+    easy = maps.EasyMap(add_coastlines=False, theme="dark")
+    easy.STOCK(alpha=0.5).OSM(zoom=2, alpha=0.3, interpolation="none")
+    assert easy.ax.images[0].get_alpha() == 0.5
+    assert easy.ax.img_factories[0][1:] == [
+        (2,),
+        {"zorder": 0, "interpolation": "none"},
+    ]
+    mask = easy.ax.collections[0]
+    assert mask.get_alpha() == pytest.approx(0.7)
+    assert to_hex(mask.get_facecolor()[0]) == easy.theme_dict["alpha_mask"]
+    assert 0 < mask.get_zorder() < 1
+
+    image = BytesIO()
+    plt.imsave(image, np.zeros((4, 4)))
+    asked = []
+
+    def get(url, timeout):
+        asked.append(url)
+        content = image.getvalue() if "TrueColor" in url else b"<Error/>"
+        return SimpleNamespace(
+            content=content, text="<Error/>", raise_for_status=lambda: None
+        )
+
+    monkeypatch.setattr(cartopy_tools.requests, "get", get)
+    easy.NASA(pd.Timestamp("2026-12-20"), alpha=0.2)
+    assert "&TIME=2026-12-20&" in asked[0]
+    assert easy.ax.images[-1].get_alpha() == 0.2
+    with pytest.raises(ValueError, match="no image of layer='x'"):
+        easy.NASA(pd.Timestamp("2026-12-20"), layer="x")
+
+
+def test_style_of_a_domain(maps):
+    """All names of a keyword work, and a grid can have 1D coordinates."""
+    grid = xr.Dataset(coords={"lon": np.arange(5.0), "lat": np.arange(3.0)})
+    easy = maps.EasyMap(add_coastlines=False, theme="dark")
+    easy.DOMAIN(grid, method="border", text="x", text_kw={"size": 7})
+    assert easy.domain_polygon_latlon.bounds == (0, 0, 4, 2)
+    edge = easy.ax.collections[0].get_edgecolor()[0]
+    assert to_hex(edge) == easy.theme_dict["inner"]
+    assert easy.ax.texts[0].get_color() == easy.theme_dict["text"]
+    assert easy.ax.texts[0].get_size() == 7
+    easy.DOMAIN(grid, ec="red", lw=3, text="x", text_kwargs={"color": "red"})
+    assert easy.ax.collections[1].get_edgecolor()[0].tolist() == [1, 0, 0, 1]
+    assert easy.ax.texts[1].get_color() == "red"
+    with pytest.raises(ValueError, match="Method"):
+        easy.DOMAIN(grid, method="x")
+
+
+def test_globe_has_the_theme_of_the_map(maps):
+    """Unless it gets another."""
+    easy = maps.EasyMap(theme="dark", extent="CONUS").INSET_GLOBE()
+    assert easy.inset_ax.EasyMap.theme == "dark"
+    assert easy.INSET_GLOBE(theme="sand").inset_ax.EasyMap.theme == "sand"
+
+
+# ── Several maps ───────────────────────────────────────────────────────────
+
+
+def test_grid_of_maps(maps):
+    """All have the same projection, and get the same elements."""
+    grid = maps.EasyMap.subplots(
+        2, 3, crs=maps.ccrs.Robinson(), theme="dark", add_coastlines=False, linewidth=2
+    )
+    assert grid.axes.shape == (2, 3) and len(grid) == 6
+    assert grid.fig.axes == list(grid.axes.flat)
+    assert {ax.projection for ax in grid.axes.flat} == {maps.ccrs.Robinson()}
+    assert grid.BORDERS().OCEAN(color="red") is grid
+    grid[1, 2].LAND()
+    assert [len(easy.ax.collections) for easy in grid] == [2, 2, 2, 2, 2, 3]
+    assert {easy.theme for easy in grid} == {"dark"}
+    assert grid[0].ax.collections[0].get_linewidth() == [2]
+    assert grid[5] is grid[1, 2] is grid[-1]
+    assert "OCEAN" in dir(grid) and "subplots" not in dir(grid)
+    assert repr(grid) == "<EasyMapGrid: 2 x 3>"
+
+
+def test_grid_of_different_panels(maps):
+    """With a list for what differs; None makes axes that are not a map."""
+    north, south = maps.ccrs.NorthPolarStereo(), maps.ccrs.SouthPolarStereo()
+    grid = maps.EasyMap.subplots(
+        2,
+        2,
+        crs=[[north, south], [maps.pc, None]],
+        theme=["dark", "gray", None, None],
+        extent=["global", "global", (-120, -100, 30, 40), None],
+        scale=["50m", "110m", None, None],
+    )
+    assert [getattr(ax, "projection", None) for ax in grid.axes.flat] == [
+        north,
+        south,
+        maps.pc,
+        None,
+    ]
+    assert [easy.theme for easy in list(grid)[:3]] == ["dark", "gray", "default"]
+    assert [easy.scale for easy in list(grid)[:3]] == ["50m", "110m", "110m"]
+    assert grid[2].ax.get_extent() == pytest.approx((-120, -100, 30, 40))
+    assert grid[3] is grid.axes[1, 1]
+    grid.STATES()
+    assert len(grid[3].get_children()) < len(grid[0].ax.get_children())
+    assert len(grid[3].collections) == 0
+
+
+def test_extent_of_a_grid(maps):
+    """Four numbers are one extent, also for four maps."""
+    grid = maps.EasyMap.subplots(1, 4, extent=[-120, -100, 30, 40])
+    for easy in grid:
+        assert easy.ax.get_extent() == pytest.approx((-120, -100, 30, 40))
+    # The figure has the shape of the maps.
+    width, height = grid.fig.get_size_inches()
+    assert width > 4 * height
+    assert maps.EasyMap.subplots(figsize=4).fig.get_size_inches().tolist() == [4, 4]
+
+
+def test_mistakes_with_a_grid(maps):
+    """They say what to do."""
+    import matplotlib.pyplot as plt
+
+    plt.close("all")
+    with pytest.raises(ValueError, match="crs has 1 values for 2 panels"):
+        maps.EasyMap.subplots(1, 2, crs=[maps.pc])
+    with pytest.raises(TypeError, match="makes a new figure; remove 'ax'"):
+        maps.EasyMap.subplots(1, 2, ax=None)
+    assert plt.get_fignums() == []
+    grid = maps.EasyMap.subplots(1, 2)
+    with pytest.raises(AttributeError, match=r"Use \.axes"):
+        _ = grid.ax
+    with pytest.raises(AttributeError, match="'OCEANS'"):
+        grid.OCEANS()
+    with pytest.raises(TypeError, match="Choose one panel"):
+        grid[0, :]
+    with pytest.raises(IndexError):
+        grid[2]
+
+
+def test_borders_of_states(maps, web, capsys):
     """They are downloaded, and are a polygon."""
     from herbie.toolbox.cartopy_tools import state_polygon
 
@@ -225,8 +819,12 @@ def test_borders_of_states(maps, web):
     assert state_polygon("ut").area == 25
     assert state_polygon("UT", county="Weber").area == 25
     assert state_polygon(country="can").area == 25
+    with pytest.raises(ValueError, match="no borders for state='XX'"):
+        state_polygon("XX")
     ax = maps.EasyMap(add_coastlines=False).ax
+    capsys.readouterr()
     extent = ax.center_extent(state="UT", pad=1)
+    assert capsys.readouterr().out == ""
     assert extent == pytest.approx((-112.5, -110.5, 38.5, 40.5))
 
 
@@ -263,5 +861,10 @@ def test_scatterplot(maps, scatterplot):
     }
     plot(table, x="lon", y="lat")
     assert (given["x"], given["y"]) == ("lon", "lat")
+    # The coastlines are not drawn over the legend.
+    ax.scatter([0], [0], label="A")
+    ax.legend()
+    plot(table)
+    assert ax.get_legend().get_zorder() > 100
     with pytest.raises(TypeError, match="Unsupported dataframe type"):
         plot({"longitude": [-110]})

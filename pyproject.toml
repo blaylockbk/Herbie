@@ -95,6 +95,7 @@ docs = [
 [project.optional-dependencies]
 plot = [
     "cartopy>=0.25.0",
+    "geopolars>=0.1.0",  # Places on maps
     "matplotlib>=3.10.0",
     "metpy>=1.7.1",
     "narwhals>=1.17.1",
