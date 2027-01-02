@@ -37,7 +37,7 @@ from herbie.v2._console import console
 from herbie.v2._contents import format_size, plural
 from herbie.v2._errors import DataNotFoundError, HerbieError, SourceUnavailableError
 from herbie.v2._listing import list_all
-from herbie.v2._sources import BucketSource
+from herbie.v2._sources import BucketSource, safe_name
 from herbie.v2._table import Fields
 
 if TYPE_CHECKING:
@@ -215,7 +215,7 @@ class NetCDFModel(HerbieModel):
 
     def _whole_path(self, location: str) -> Path:
         """Return where an original file is saved."""
-        return self.save_dir / unquote(urlparse(location).path).strip("/")
+        return self.save_dir / safe_name(unquote(urlparse(location).path))
 
     def _time_code(self) -> str:
         """Return the run and step, for the name of a part of a file."""

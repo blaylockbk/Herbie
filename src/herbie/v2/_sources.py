@@ -40,7 +40,7 @@ import warnings
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from importlib import import_module
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
@@ -279,6 +279,24 @@ class BucketSource:
             return None
         groups = match.groupdict()
         return self.parse_metadata(groups) if self.parse_metadata else groups
+
+
+# ---------------------------------------------------------------------------
+# Names of local files
+# ---------------------------------------------------------------------------
+
+
+def safe_name(path: str) -> str:
+    """
+    Return the path of an address as one below the folder for downloads.
+
+    Parts of it come from options and from lists of files on a server, so it must not
+    lead to another folder, on any system.
+    """
+    name = path.strip("/")
+    if ".." in re.split(r"[/\\]", name) or PureWindowsPath(name).anchor:
+        raise ValueError(f"{path!r} would be saved outside the folder for downloads.")
+    return name
 
 
 # ---------------------------------------------------------------------------

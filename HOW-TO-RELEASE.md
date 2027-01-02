@@ -7,8 +7,7 @@ _Note to self_
 Update Herbie version number in
 
 - Update `./CITATION.cff` citation document
-- Update `./docs/_static/switcher.json` with a new item for the version you will soon create
-  - (You will need to go into the _readthedocs.org_ dashboard and activate the version later.)
+- Update the version in `./vscode/package.json` and `./vscode/package-lock.json` if the VS Code extension should be published too; see `./vscode/AGENTS.md`
 - Make sure all leftover changes on main are committed that you want.
 - **Create a tag and release in GitHub**.
 
@@ -48,7 +47,7 @@ Manually updating the package on conda-forge involves the following steps:
 
 ## 📄 readthedocs
 
-1. If a new version is included in the version switcher, then you'll need to activate the pages for that version.
+1. Activate the pages for the new version in the _readthedocs.org_ dashboard.
 
 <hr>
 

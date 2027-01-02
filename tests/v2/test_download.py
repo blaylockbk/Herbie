@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import gzip
 import sys
+from contextlib import contextmanager
 from io import BytesIO, TextIOWrapper
 
 import polars as pl
@@ -10,10 +12,10 @@ import pytest
 import requests
 
 from herbie.v2 import DataNotFoundError, HerbieModel, _download, _http
-from herbie.v2._download import download_groups, watching
+from herbie.v2._download import download_file, download_groups, watching
 from herbie.v2._errors import DownloadError, SourceUnavailableError
 from herbie.v2._headers import message_length
-from herbie.v2._sources import DirectorySource
+from herbie.v2._sources import DirectorySource, safe_name
 
 from .conftest import fake_message
 
@@ -386,3 +388,116 @@ def test_messages_never_stop_a_download(fake, ncep_file, monkeypatch):
     text = output.getvalue().decode("cp1252")
     assert "? Done" in text
     assert "No fields matched" in text
+
+
+@pytest.mark.parametrize("keep", [450, 407, 201 + 202 + 10])
+def test_a_file_that_is_still_uploading_is_not_saved(fake, server, ncep_file, keep):
+    """Otherwise, it would be taken for the whole file from then on."""
+    server.files[MAIN] = ncep_file[:keep]
+    H = fake.ncep()
+    with pytest.raises(DownloadError, match="still be uploading"):
+        H.download()
+    assert not H.local_path.exists()
+    server.files[MAIN] = ncep_file
+    assert H.download().read_bytes() == ncep_file
+
+
+def test_a_gzipped_file_that_is_not_complete(server, tmp_path):
+    """The size of a packed file says nothing about what is in it."""
+    server.files["/a.grib2.gz"] = gzip.compress(fake_message(1) + fake_message(2)[:90])
+    with pytest.raises(DownloadError, match="middle of a message"):
+        download_file(f"{server.url}/a.grib2.gz", tmp_path / "a", verbose=False)
+    assert not list(tmp_path.iterdir())
+
+
+@pytest.mark.parametrize(
+    "data",
+    [
+        b"\r\r\nHEADING\r\r\n" + fake_message(1) + b"heading" + fake_message(2),
+        fake_message(1) + bytes(700),
+        b"\x89HDF\r\n\x1a\n converted from GRIB to NetCDF",
+        b"GRIB\xff\xff\xff\x01" + bytes(50),  # It does not say how long it is.
+    ],
+)
+def test_what_else_a_whole_file_can_be(server, tmp_path, data):
+    """Headings, padding and other kinds of files are no reason to refuse a file."""
+    server.files["/a"] = data
+    path = download_file(f"{server.url}/a", tmp_path / "a", verbose=False)
+    assert path.read_bytes() == data
+
+
+@pytest.mark.parametrize("tells", ["size", "time"])
+def test_a_file_that_changes_meanwhile(fake, server, monkeypatch, tells):
+    """A file is never put together from two versions."""
+    monkeypatch.setattr(_download, "PIECE", 1000)
+    old, new = fake_message(1, 9000), fake_message(2, 9000)
+    server.files[MAIN], server.modified[MAIN] = old, "Tue, 22 Dec 2026 13:00:00 GMT"
+    open_url, ranges = _http.open_url, []
+
+    @contextmanager
+    def opened(url, **options):
+        if options.get("byte_range"):
+            ranges.append(options["byte_range"])
+        if len(ranges) == 4:
+            server.files[MAIN] = new if tells == "time" else new + bytes(5)
+            if tells == "time":
+                server.modified[MAIN] = "Tue, 22 Dec 2026 13:05:00 GMT"
+        with open_url(url, **options) as response:
+            yield response
+
+    monkeypatch.setattr(_http, "open_url", opened)
+    H = fake.ncep()
+    with pytest.raises(DownloadError, match="has changed while"):
+        H.download(max_workers=1)
+    assert not H.local_path.exists()
+
+
+@pytest.mark.parametrize("suffix", [".idx", ".index"])
+def test_an_old_index_goes_with_its_file(fake, server, ncep_file, suffix):
+    """A new file has its fields at other places."""
+    path = fake.ncep().download()
+    old = path.with_name(path.name + suffix)
+    old.write_bytes(server.files[MAIN + ".idx"])
+    assert fake.ncep().inventory()["start_byte"][1] == 201
+
+    messages = [fake_message(i, 900 + i) for i in range(1, 6)]
+    server.files[MAIN] = b"".join(messages)
+    starts = [0, 901, 1803, 2706, 3610]
+    lines = server.files[MAIN + ".idx"].decode().splitlines()
+    fields = [line.split(":", 2)[2] for line in lines]
+    server.files[MAIN + ".idx"] = "\n".join(
+        f"{i}:{start}:{field}"
+        for i, (start, field) in enumerate(zip(starts, fields, strict=True), 1)
+    ).encode()
+    fake.ncep().download(overwrite=True)
+    assert not old.exists()
+    assert fake.ncep().download(":RH:").read_bytes() == messages[1]
+
+
+@pytest.mark.parametrize("index", [b"", b"<html>Busy: try again</html>", b"1:x:d=2:T"])
+def test_an_index_that_cannot_be_read(fake, server, ncep_file, index):
+    """It can be empty while it is written; then another source is used."""
+    server.files[MAIN + ".idx"] = index
+    fake.add_ncep(BACKUP)
+    H = fake.ncep()
+    assert H.inventory().height == 5
+    assert H.idx_source == "backup"
+
+
+def test_an_empty_index_of_ecmwf_is_not_there_yet(fake, server, ecmwf_file):
+    """The error is the one of a file without an index."""
+    server.files["/ec/oper-fc.index"] = b""
+    with pytest.raises(DataNotFoundError, match="No index found"):
+        fake.ecmwf().inventory()
+
+
+@pytest.mark.parametrize("name", ["a/../../b", "..", "a/..\\b", "C:/b", "C:b"])
+def test_nothing_is_saved_in_another_folder(name):
+    """Names can come from a server, and from options."""
+    with pytest.raises(ValueError, match="outside"):
+        safe_name(f"/{name}")
+
+
+def test_usual_names_are_kept():
+    """Dots are only dangerous on their own."""
+    assert safe_name("/a..b/c.d/file.t00z.grib2") == "a..b/c.d/file.t00z.grib2"

@@ -74,8 +74,6 @@ and Open VSX take each version only once, so a version that has been published c
 - The ID of the extension is `brian-blaylock.herbie-data`. Never change `publisher` or `name`
   in `package.json`; that would make another extension.
 - Only use three numbers. The Marketplace does not accept versions such as `0.2.0-beta`.
-- Version 0.1.0 is not published yet. Until it is, keep that number and add to its section
-  in `CHANGELOG.md`.
 - Every change that users can notice gets a line in `CHANGELOG.md`, in the section of the
   next version. Write what they can do now, not how the code does it.
 - The version of the extension is independent of the version of Herbie. Do not make git tags

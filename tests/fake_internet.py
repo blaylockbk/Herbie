@@ -44,6 +44,8 @@ class FakeServer:
     ``"drop"`` closes the connection halfway, ``"ignore-range"`` answers a
     range request with the whole file, and a number is an HTTP status.
     """
+    modified: dict[str, str] = field(default_factory=dict)
+    """Path -> when the file was last changed, if the server should tell."""
     requests: list[tuple[str, str, str | None]] = field(default_factory=list)
     url: str = ""
     page: int = 1000
@@ -113,6 +115,8 @@ def running_server() -> Iterator[FakeServer]:
                 return
 
             status, headers = 200, [("Accept-Ranges", "bytes")]
+            if path in state.modified:
+                headers.append(("Last-Modified", state.modified[path]))
             match = re.fullmatch(r"bytes=(\d+)-(\d*)", byte_range or "")
             if match and fault != "ignore-range":
                 start = int(match[1])

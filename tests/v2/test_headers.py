@@ -416,3 +416,29 @@ def test_reading_headers_shows_progress(fake, server, monkeypatch):
     model.SOURCES["main"] = GribSource(server.url + PATH, index_suffixes=[])
     assert model.inventory().height == 3
     assert "3 messages, 100%" in said[-1]
+
+
+@pytest.mark.parametrize("length", [0, 8, 15, 30])
+def test_a_message_with_a_wrong_length(server, length):
+    """One of 0 bytes must not be read again and again for ever."""
+    server.files["/a"] = b"GRIB\0\0\0\x02" + length.to_bytes(8, "big") + bytes(3000)
+    with pytest.raises(ValueError, match="Damaged GRIB message at byte 0"):
+        _headers.read_headers(f"{server.url}/a", 3016)
+
+
+@pytest.mark.parametrize("keep", [16, 18, 20, 30, 100])
+def test_a_file_that_ends_in_its_first_message(fake, server, keep):
+    """The error says what is wrong, and is one that Herbie knows."""
+    server.files[PATH] = message()[:keep]
+    with pytest.raises(DataNotFoundError) as caught:
+        fake.ncep().inventory()
+    assert "Damaged GRIB message" in " ".join(caught.value.__notes__)
+
+
+def test_a_field_without_its_grid(server):
+    """Section 4 needs the one before it."""
+    section = (40).to_bytes(4, "big") + b"\x04" + bytes(35)
+    length = (16 + len(section) + 4).to_bytes(8, "big")
+    server.files["/a"] = b"GRIB\0\0\0\x02" + length + section + b"7777"
+    with pytest.raises(ValueError, match="Damaged"):
+        _headers.read_headers(f"{server.url}/a", len(server.files["/a"]))

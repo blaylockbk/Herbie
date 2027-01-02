@@ -767,6 +767,13 @@ def test_storms_can_be_given_by_their_atcf_id():
         assert f"/00/{name}.2026091500." in url
 
 
+@pytest.mark.parametrize("storm", ["../../../evil", "14", "14e/../x", "14é"])
+def test_a_storm_that_cannot_be_one(storm):
+    """It becomes a part of the address, and of the name of the local file."""
+    with pytest.raises(ValueError, match="is not a storm"):
+        _ = HAFSA(RUN, storm=storm).SOURCES
+
+
 def test_rrfs_ensemble_products():
     """A member and the products that only members have imply each other."""
     first = RRFS(RUN, product="2dfldnomads")

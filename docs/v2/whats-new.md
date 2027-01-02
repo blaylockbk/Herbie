@@ -264,6 +264,8 @@ Subset downloads now run in **parallel threads**. Fields that are next to each o
 
 A file gets its final name only when it is complete, so an interrupted download is never taken for a finished one. Short network problems are tried again, and a server that does not answer is no longer reported as a missing file.
 
+Since Herbie 2027.1.0, a file on the server is checked too. Some servers show a file while it is still uploading: if a GRIB file ends in the middle of a message, or changes during the download, you get a `DownloadError` and nothing is saved. An index that is empty or cannot be read counts as missing, so the next source is used. And downloading a whole file again also removes the index next to the old one, which no longer fits.
+
 ### Rich Progress Bars
 
 Downloads now include **Rich-powered progress bars**, providing clear feedback during large downloads.
