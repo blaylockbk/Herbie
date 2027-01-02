@@ -353,7 +353,7 @@ Some things changed for code that already uses it:
 - Lakes are now below your data. Use `LAKES(zorder=1.5)` to have them above it.
 - `EasyMap(crs=...)` makes a new figure if the current map has another projection. Before, it ignored `crs`.
 - `EasyMap(linewidth=...)` and `edgecolor=` are for all lines. Before, some elements ignored them.
-- `center_extent()` and `adjust_extent()` stop at the edge of the map. Before, a map of a place near the date line, such as Fiji, was a strip around the whole Earth. `copy_extent()` gives exactly the same extent if both maps have the same projection.
+- `center_extent()` and `adjust_extent()` stop at the edge of the map. Before, a map of a place near the date line, such as Fiji, was a strip around the whole Earth. Use `EasyMap(crs=ccrs.PlateCarree(central_longitude=180))` to show both sides of this line. `copy_extent()` gives exactly the same extent if both maps have the same projection.
 - `INSET_GLOBE()` returns the `EasyMap`, as all other methods do. The axes of the globe is `.inset_ax`.
 - `PLACES()` has `density=` and `min_population=` instead of `rank=`, and shows all countries by default.
 

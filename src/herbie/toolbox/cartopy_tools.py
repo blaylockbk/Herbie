@@ -174,6 +174,12 @@ def _set_limits(
     With ``ax.set_extent()``, a box that goes over the date line becomes a strip around
     the whole Earth.
     """
+    # A projection can be smaller than its limits. A Lambert map is a fan, for example.
+    box = [west, south, east, north]
+    if not (
+        np.isfinite(box).all() and sgeom.box(*box).intersects(ax.projection.domain)
+    ):
+        raise ValueError("This projection does not have this area.")
     ax.set_xlim(sorted(np.clip([west, east], *ax.projection.x_limits)))
     ax.set_ylim(sorted(np.clip([south, north], *ax.projection.y_limits)))
 
@@ -1438,7 +1444,12 @@ class EasyMap:
         pad: ExtentPadding = "auto",
         verbose: bool = False,
     ) -> EasyMap:
-        """Center the map on coordinates, a city, or a US state."""
+        """
+        Center the map on coordinates, a city, or a US state.
+
+        The map stops at the edge of its projection. Near the date line, use
+        ``EasyMap(crs=ccrs.PlateCarree(central_longitude=180))`` to show both sides.
+        """
         _center_extent(self.ax, lon, lat, city, state, pad=pad, verbose=verbose)
         return self
 

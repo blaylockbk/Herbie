@@ -623,6 +623,23 @@ def test_extent_at_the_edge_of_a_map(maps):
     assert world.adjust_extent().ax.get_extent() == pytest.approx((-180, 180, -90, 90))
 
 
+@pytest.mark.parametrize(
+    ("name", "options", "lon", "lat"),
+    [
+        ("LambertConformal", {}, 151.2, -33.9),  # Sydney
+        ("UTM", {"zone": 12}, -74, 40.7),  # New York
+        ("Orthographic", {"central_longitude": -100}, 77.2, 28.6),  # New Delhi
+    ],
+)
+def test_center_outside_the_projection(maps, name, options, lon, lat):
+    """It does not show an empty map, or another place."""
+    easy = maps.EasyMap(crs=getattr(maps.ccrs, name)(**options), add_coastlines=False)
+    before = easy.ax.get_xlim(), easy.ax.get_ylim()
+    with pytest.raises(ValueError, match="does not have this area"):
+        easy.center_extent(lon=lon, lat=lat)
+    assert (easy.ax.get_xlim(), easy.ax.get_ylim()) == before
+
+
 @pytest.mark.parametrize("name", ["Orthographic", "NorthPolarStereo", "Robinson"])
 def test_extent_of_a_global_grid(maps, name):
     """Some of its points are on the other side of the Earth, or far away."""
