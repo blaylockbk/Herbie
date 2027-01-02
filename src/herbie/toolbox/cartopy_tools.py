@@ -165,6 +165,25 @@ def _normalize_extent(extent: MapExtent) -> tuple[float, float, float, float]:
     return extent[0], extent[1], extent[2], extent[3]
 
 
+def _set_limits(
+    ax: GeoAxes, west: float, east: float, south: float, north: float
+) -> None:
+    """
+    Show this box, in the units of the map, but nothing past the edge of the projection.
+
+    With ``ax.set_extent()``, a box that goes over the date line becomes a strip around
+    the whole Earth.
+    """
+    # A projection can be smaller than its limits. A Lambert map is a fan, for example.
+    box = [west, south, east, north]
+    if not (
+        np.isfinite(box).all() and sgeom.box(*box).intersects(ax.projection.domain)
+    ):
+        raise ValueError("This projection does not have this area.")
+    ax.set_xlim(sorted(np.clip([west, east], *ax.projection.x_limits)))
+    ax.set_ylim(sorted(np.clip([south, north], *ax.projection.y_limits)))
+
+
 def _apply_extent(ax: GeoAxes, extent: MapExtent | Literal["global"]) -> None:
     """Show only this part of the Earth on a map."""
     if isinstance(extent, str) and extent == "global":
@@ -173,8 +192,7 @@ def _apply_extent(ax: GeoAxes, extent: MapExtent | Literal["global"]) -> None:
         # In the units of the map, as a grid can be across the date line.
         points = ax.projection.transform_points(pc, *_lonlat(extent))
         x, y = (np.where(np.isfinite(i), i, np.nan) for i in np.rollaxis(points, 2)[:2])
-        bounds = [np.nanmin(x), np.nanmax(x), np.nanmin(y), np.nanmax(y)]
-        ax.set_extent(bounds, crs=ax.projection)
+        _set_limits(ax, np.nanmin(x), np.nanmax(x), np.nanmin(y), np.nanmax(y))
     else:
         ax.set_extent(_normalize_extent(extent), crs=pc)
 
@@ -231,13 +249,13 @@ def _adjust_extent(
     else:
         pad = dict(top=pad, bottom=pad, left=pad, right=pad)
 
-    ymin, ymax = crs.y_limits
-    north = np.minimum(ymax, north + pad["top"])
-    south = np.maximum(ymin, south - pad["bottom"])
-    east = east + pad["right"]
-    west = west - pad["left"]
-
-    self.set_extent([west, east, south, north], crs=crs)
+    _set_limits(
+        self,
+        west - pad["left"],
+        east + pad["right"],
+        south - pad["bottom"],
+        north + pad["top"],
+    )
 
     if verbose:
         print(f"📐 Adjust Padding for {crs.__class__}: {pad}")
@@ -311,13 +329,13 @@ def _center_extent(
     else:
         pad = dict(top=pad, bottom=pad, left=pad, right=pad)
 
-    ymin, ymax = crs.y_limits
-    north = np.minimum(ymax, lat + pad["top"])
-    south = np.maximum(ymin, lat - pad["bottom"])
-    east = lon + pad["right"]
-    west = lon - pad["left"]
-
-    self.set_extent([west, east, south, north], crs=crs)
+    _set_limits(
+        self,
+        lon - pad["left"],
+        lon + pad["right"],
+        lat - pad["bottom"],
+        lat + pad["top"],
+    )
 
     if verbose:
         print(f"📐 Padding from point for {crs.__class__}: {pad}")
@@ -346,7 +364,10 @@ def _copy_extent(self: GeoAxes, src_ax: GeoAxes) -> tuple[float, float, float, f
     """
     src_ax = check_cartopy_axes(src_ax)
 
-    self.set_extent(src_ax.get_extent(crs=pc), crs=pc)
+    if src_ax.projection == self.projection:
+        _set_limits(self, *src_ax.get_xlim(), *src_ax.get_ylim())
+    else:
+        self.set_extent(src_ax.get_extent(crs=pc), crs=pc)
 
     return self.get_extent(crs=pc)
 
@@ -1423,7 +1444,12 @@ class EasyMap:
         pad: ExtentPadding = "auto",
         verbose: bool = False,
     ) -> EasyMap:
-        """Center the map on coordinates, a city, or a US state."""
+        """
+        Center the map on coordinates, a city, or a US state.
+
+        The map stops at the edge of its projection. Near the date line, use
+        ``EasyMap(crs=ccrs.PlateCarree(central_longitude=180))`` to show both sides.
+        """
         _center_extent(self.ax, lon, lat, city, state, pad=pad, verbose=verbose)
         return self
 
